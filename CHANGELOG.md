@@ -66,6 +66,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Reduce memory spikes and improve frame handling on iOS.
 - Save downloads to Files on iOS and improve keyboard input and tab
   shortcuts.
+- Use VoiceOver to explore web pages and browser controls on iOS, with
+  actions, rotors, and live announcements.
 
 ## [0.2.0] - 2026-12-26
 

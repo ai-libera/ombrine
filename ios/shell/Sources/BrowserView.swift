@@ -40,6 +40,7 @@ final class BrowserView: UIView, UITextInput, UITextInputTraits {
     init(shell: Shell) {
         self.shell = shell
         super.init(frame: .zero)
+        accessibilityElementsHidden = true
         isMultipleTouchEnabled = true
         isOpaque = false
         backgroundColor = .clear

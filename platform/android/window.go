@@ -73,6 +73,7 @@ type OpenOptions struct {
 // Window is the app's single window: the shell's SurfaceView (Android)
 // or Metal/UIKit view (iOS).
 type Window struct {
+	ax         axBridge
 	c          *conn
 	sdk        int
 	inProcess  bool
@@ -264,6 +265,8 @@ func (w *Window) handle(m msg) {
 		closeFDs(m.fds)
 	}
 	switch m.typ {
+	case sAccessibility, sAXAction:
+		w.ax.receive(m)
 	case sHello:
 		if w.inProcess {
 			if h, ok := parseHello(m.p); ok {

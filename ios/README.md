@@ -130,3 +130,31 @@ ios/test_sim.sh
 
 For stub builds, pass `EXPECT_STUB=1 ios/test_sim.sh` to also verify the RGBA
 color-channel calibration swatches and stub status counters.
+
+### Accessibility
+
+VoiceOver, Switch Control and AssistiveTouch enable the browser
+accessibility tree. A container query by automation also enables it for
+15 seconds after the last query. The first query can return an empty
+array while the browser publishes its first snapshot. Wait for the
+desired label. Headings, links and form control rotors cover the current
+viewport. Scroll to expose more content. Activating an editable field
+uses the browser view's existing UITextInput responder. Password values
+are omitted from accessibility snapshots.
+
+Run the standalone codec checks from the repository root on macOS and
+the external XCUITest on a dedicated, booted iPhone simulator in English.
+
+```sh
+mkdir -p ios/out
+swiftc ios/shell/Sources/Wire.swift ios/shell/Sources/Accessibility.swift \
+  ios/shell/Tests/AccessibilityTests.swift -o ios/out/ax-tests
+ios/out/ax-tests
+TARGETS=sim CONFIGURATION=Debug sh ios/build.sh
+SIM_UDID="$device" sh ios/test_accessibility.sh
+```
+
+The Debug simulator check serves a loopback fixture. XCUITest prints
+the external hierarchy, checks browser and page labels and password
+redaction, then opens and closes the phone tab switcher. VoiceOver
+speech and gestures still require manual testing.

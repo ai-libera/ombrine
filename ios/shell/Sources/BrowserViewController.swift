@@ -8,6 +8,7 @@ import Darwin
 final class BrowserViewController: UIViewController, UIDocumentPickerDelegate {
     private let shell: Shell
     let browserView: BrowserView
+    let accessibilitySurface = AccessibilitySurface()
 
     private var topConstraint: NSLayoutConstraint!
     private var bottomConstraint: NSLayoutConstraint!
@@ -61,6 +62,16 @@ final class BrowserViewController: UIViewController, UIDocumentPickerDelegate {
 
         browserView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(browserView)
+        accessibilitySurface.pageAX = PageAccessibility(view: accessibilitySurface, shell: shell)
+        accessibilitySurface.translatesAutoresizingMaskIntoConstraints = false
+        accessibilitySurface.isUserInteractionEnabled = false
+        view.addSubview(accessibilitySurface)
+        NSLayoutConstraint.activate([
+            accessibilitySurface.leadingAnchor.constraint(equalTo: browserView.leadingAnchor),
+            accessibilitySurface.trailingAnchor.constraint(equalTo: browserView.trailingAnchor),
+            accessibilitySurface.topAnchor.constraint(equalTo: browserView.topAnchor),
+            accessibilitySurface.bottomAnchor.constraint(equalTo: browserView.bottomAnchor)
+        ])
 
         topConstraint = browserView.topAnchor.constraint(equalTo: view.topAnchor)
         bottomConstraint = browserView.bottomAnchor.constraint(equalTo: view.bottomAnchor)

@@ -18,6 +18,7 @@ final class Shell {
     private let downloads = DispatchQueue(label: "org.ombrine.browser.downloads", qos: .utility)
     private let shares = DispatchQueue(label: "org.ombrine.browser.shares", qos: .userInitiated)
     private let shareSlot = ShareSlot()
+    private let axInbox = AXInbox()
 
     private var socket: WireSocket?
     private var started = false
@@ -365,6 +366,16 @@ final class Shell {
             let proto = try d.u32()
             let pid = try d.u32()
             os_log("browser connected (protocol=%u pid=%u)", log: log, type: .info, proto, pid)
+
+            DispatchQueue.main.async { [weak self] in
+                self?.viewController?.accessibilitySurface.pageAX?.refresh()
+                #if targetEnvironment(simulator) && DEBUG
+                self?.viewController?.accessibilitySurface.pageAX?.testFixture()
+                #endif
+            }
+
+        case 119:
+            if let update = try? AXWindow(msg.payload) { axInbox.enqueue(update, shell: self) }
 
         case Wire.gBuffers:
             let set = try BufferSet.parse(msg.payload)

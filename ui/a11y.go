@@ -51,10 +51,11 @@ const (
 
 // chromeAX is the accessibility state of a window.
 type chromeAX struct {
-	hub   *a11y.Hub
-	root  *a11y.Mirror
-	stop  func()
-	unsub func()
+	switcher map[a11y.NodeID]swHit
+	hub      *a11y.Hub
+	root     *a11y.Mirror
+	stop     func()
+	unsub    func()
 
 	trees  map[*tab]*a11y.Mirror
 	tabIDs map[*tab]a11y.NodeID
@@ -260,6 +261,11 @@ func (b *Browser) buildChrome() ([]a11y.Node, a11y.NodeID) {
 	win := a11y.Node{ID: axWindow, Role: a11y.RoleWindow, Name: title, NameFrom: a11y.NameFromAttribute,
 		States: a11y.StateActive | a11y.StateShowing,
 		Bounds: geom.Rect{Max: geom.Pt(float64(b.w), float64(b.h))}}
+	ax.switcher = nil
+	if b.tabSwitcherOpen() {
+		ax.names = names
+		return b.switcherAX(win)
+	}
 	var winKids []a11y.NodeID
 	var rest []a11y.Node
 	if shown {
@@ -607,6 +613,58 @@ func (b *Browser) buildChrome() ([]a11y.Node, a11y.NodeID) {
 	return nodes, focus
 }
 
+const (
+	axPhoneDone    a11y.NodeID = 8
+	axPhonePrivate a11y.NodeID = 9
+)
+
+// The switcher covers the whole surface. Keep tab identities across scrolls.
+func (b *Browser) switcherAX(win a11y.Node) ([]a11y.Node, a11y.NodeID) {
+	hits := make(map[a11y.NodeID]swHit)
+	b.acc.ax.switcher = hits
+	nodes := []a11y.Node{win}
+	focus := axPhoneDone
+	add := func(id a11y.NodeID, title string, r geom.Rect, hit swHit) {
+		if r.Empty() {
+			return
+		}
+		hits[id] = hit
+		nodes[0].Children = append(nodes[0].Children, id)
+		n := a11y.Node{ID: id, Parent: axWindow, Role: a11y.RoleButton, Name: title, NameFrom: a11y.NameFromAttribute,
+			Bounds: b.dev(r), States: a11y.StateShowing, Actions: a11y.ActDefault, SelStart: -1, SelEnd: -1}
+		if hit.kind == swCard && hit.t == b.cur() {
+			n.States |= a11y.StateSelected
+			focus = id
+		}
+		nodes = append(nodes, n)
+	}
+	L := b.swLayout()
+	menu, rows := b.swMenuLayout()
+	add(axMenuBtn, i18n.T("a11y.menu_name", "Customize and control {name}", "name", brand.Name), menu, swHit{kind: swMenu})
+	if len(rows) > 0 {
+		for _, row := range rows {
+			add(axMenuRow+a11y.NodeID(row.kind), row.label, row.rect, swHit{kind: row.kind})
+		}
+		return nodes, axMenuBtn
+	}
+	add(axNewTab, i18n.T("a11y.new_tab", "New Tab"), L.plus, swHit{kind: swPlus})
+	add(axPhonePrivate, i18n.T("phone_layout.new_private_tab", "New private tab"), L.plusPriv, swHit{kind: swPlusPriv})
+	add(axPhoneDone, i18n.T("common.done", "Done"), L.done, swHit{kind: swDone})
+	clip := geom.RectXYWH(0, swHeadH, b.uiW(), b.uiH()-swHeadH)
+	for i, t := range b.tabs {
+		r := b.swCardRect(L, i)
+		if r.Intersect(clip).Empty() {
+			continue
+		}
+		id := b.acc.ax.tabIDs[t]
+		closeRect := swCloseRect(r)
+		r.Max.X = closeRect.Min.X
+		add(id, tabTitle(t), r.Intersect(clip), swHit{kind: swCard, t: t})
+		add(id+1, i18n.T("common.close", "Close"), closeRect.Intersect(clip), swHit{kind: swClose, t: t})
+	}
+	return nodes, focus
+}
+
 // publishChrome builds the chrome tree and sends what changed to the
 // root mirror, with events.
 func (b *Browser) publishChrome(reset bool) {
@@ -779,6 +837,18 @@ func (h chromeHandler) Do(a a11y.Action) bool {
 func (b *Browser) chromeAction(a a11y.Action) {
 	ax := b.acc.ax
 	name := ax.names[a.Node]
+	if b.tabSwitcherOpen() {
+		if hit, ok := ax.switcher[a.Node]; ok && (a.Kind == a11y.DoDefault || a.Kind == a11y.DoSelect) {
+			b.swActivate(hit)
+		}
+		return
+	}
+	if name == "tabs" {
+		if a.Kind == a11y.DoDefault {
+			b.openTabSwitcher()
+		}
+		return
+	}
 	if a.Node == axWebView {
 		if a.Kind == a11y.DoFocus || a.Kind == a11y.DoDefault {
 			b.focusPage(0)

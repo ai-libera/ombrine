@@ -11,6 +11,7 @@
 		AA0000020000000000000001 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000020000000000000001 /* SceneDelegate.swift */; };
 		AA0000030000000000000001 /* BrowserViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000030000000000000001 /* BrowserViewController.swift */; };
 		AA0000040000000000000001 /* BrowserView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000040000000000000001 /* BrowserView.swift */; };
+		AA0000F40000000000000001 /* Accessibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000F40000000000000001 /* Accessibility.swift */; };
 		AA0000050000000000000001 /* Shell.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000050000000000000001 /* Shell.swift */; };
 		AA0000060000000000000001 /* Presenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000060000000000000001 /* Presenter.swift */; };
 		AA0000070000000000000001 /* Wire.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000070000000000000001 /* Wire.swift */; };
@@ -26,6 +27,7 @@
 		BB0000020000000000000001 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		BB0000030000000000000001 /* BrowserViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserViewController.swift; sourceTree = "<group>"; };
 		BB0000040000000000000001 /* BrowserView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserView.swift; sourceTree = "<group>"; };
+		BB0000F40000000000000001 /* Accessibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Accessibility.swift; sourceTree = "<group>"; };
 		BB0000050000000000000001 /* Shell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shell.swift; sourceTree = "<group>"; };
 		BB0000060000000000000001 /* Presenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Presenter.swift; sourceTree = "<group>"; };
 		BB0000070000000000000001 /* Wire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wire.swift; sourceTree = "<group>"; };
@@ -49,11 +51,23 @@
 		};
 /* End PBXFrameworksBuildPhase section */
 
+		AC0000010000000000000001 = {
+			isa = PBXVariantGroup;
+			children = (AC0000030000000000000001, AC0000040000000000000001, AC0000050000000000000001,);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+		AC0000020000000000000001 = {isa = PBXBuildFile; fileRef = AC0000010000000000000001; };
+		AC0000030000000000000001 = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		AC0000040000000000000001 = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/Localizable.strings; sourceTree = "<group>"; };
+		AC0000050000000000000001 = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/Localizable.strings; sourceTree = "<group>"; };
+
 /* Begin PBXGroup section */
 		DD0000010000000000000001 = {
 			isa = PBXGroup;
 			children = (
 				DD0000020000000000000001 /* shell */,
+				AB0000020000000000000001,
 				DD0000040000000000000001 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -62,6 +76,7 @@
 			isa = PBXGroup;
 			children = (
 				DD0000030000000000000001 /* Sources */,
+				AC0000010000000000000001 /* Localizable.strings */,
 				BB00000B0000000000000001 /* Assets.xcassets */,
 				BB00000C0000000000000001 /* Info.plist */,
 				BB00000D0000000000000001 /* Ombrine-Bridging-Header.h */,
@@ -76,6 +91,7 @@
 				BB0000020000000000000001 /* SceneDelegate.swift */,
 				BB0000030000000000000001 /* BrowserViewController.swift */,
 				BB0000040000000000000001 /* BrowserView.swift */,
+				BB0000F40000000000000001 /* Accessibility.swift */,
 				BB0000050000000000000001 /* Shell.swift */,
 				BB0000060000000000000001 /* Presenter.swift */,
 				BB0000070000000000000001 /* Wire.swift */,
@@ -91,11 +107,50 @@
 			isa = PBXGroup;
 			children = (
 				BB0000FF0000000000000001 /* Ombrine.app */,
+				AB0000030000000000000001,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
+
+		AB0000010000000000000001 /* BrowserUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AB0000060000000000000001;
+			buildPhases = (AB0000040000000000000001,);
+			dependencies = ();
+			name = BrowserUITests;
+			productName = BrowserUITests;
+			productReference = AB0000030000000000000001;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		AB0000020000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = shell/Tests/BrowserUITests.swift; sourceTree = "<group>"; };
+		AB0000030000000000000001 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = BrowserUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AB0000040000000000000001 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AB0000050000000000000001,); runOnlyForDeploymentPostprocessing = 0; };
+		AB0000050000000000000001 = {isa = PBXBuildFile; fileRef = AB0000020000000000000001; };
+		AB0000060000000000000001 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (AB0000070000000000000001, AB0000080000000000000001,);
+			defaultConfigurationName = Debug;
+		};
+		AB0000070000000000000001 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = org.ombrine.browser.uitests;
+				PRODUCT_NAME = BrowserUITests;
+			};
+			name = Debug;
+		};
+		AB0000080000000000000001 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = org.ombrine.browser.uitests;
+				PRODUCT_NAME = BrowserUITests;
+			};
+			name = Release;
+		};
 
 /* Begin PBXNativeTarget section */
 		EE0000010000000000000001 /* Ombrine */ = {
@@ -130,13 +185,14 @@
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
-				en,
+				en, fr, es,
 			);
 			mainGroup = DD0000010000000000000001;
 			productRefGroup = DD0000040000000000000001 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				AB0000010000000000000001,
 				EE0000010000000000000001 /* Ombrine */,
 			);
 		};
@@ -148,6 +204,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA00000B0000000000000001 /* Assets.xcassets in Resources */,
+				AC0000020000000000000001 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -162,6 +219,7 @@
 				AA0000020000000000000001 /* SceneDelegate.swift in Sources */,
 				AA0000030000000000000001 /* BrowserViewController.swift in Sources */,
 				AA0000040000000000000001 /* BrowserView.swift in Sources */,
+				AA0000F40000000000000001 /* Accessibility.swift in Sources */,
 				AA0000050000000000000001 /* Shell.swift in Sources */,
 				AA0000060000000000000001 /* Presenter.swift in Sources */,
 				AA0000070000000000000001 /* Wire.swift in Sources */,

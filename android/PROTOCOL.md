@@ -430,3 +430,32 @@ big-endian):
   `BACK`, `LIFECYCLE`, `TRIM`, `INTENT`, `REQUEST`/`REPLY`, `NETWORK`,
   `LOCALES`, `TEXT_INPUT`, `CLIP_SET`, `SECURE`, `HAPTIC`, etc.) keep
   the exact wire format defined above. `OOM_ADJ` is ignored on iOS.
+
+## Accessibility
+
+Optional extension version 1. No file descriptors. Each payload starts
+with its own u32 version. Unsupported versions are ignored. The shell
+requests a snapshot stream only while serving accessibility clients.
+
+| Type | Direction | Payload after version |
+| --- | --- | --- |
+| 23 ACCESSIBILITY | shell → browser | u32 enabled (0 or 1) |
+| 24 AX_ACTION | shell → browser | u32 tree, u64 node, u32 operation |
+| 119 AX_WINDOW | browser → shell | u32 screenChanged, str announcement, u32 count, count records |
+
+Each record has u32 tree, u64 node (opaque bit pattern), u32 flags,
+four i32 device pixel edges (left, top, right, bottom) relative to the
+drawing surface, then four strings in order (role, label, value, hint).
+Roles use the strings from a11y.Role.String. Flags from low to high are
+control, selected/checked/pressed, disabled, protected, live, adjustable,
+editable, activatable. Protected records omit values and hints. The
+announcement, label and value each allow 1024 UTF-8 bytes, role 64 and
+hint 512. The 1 MiB frame limit still applies.
+
+Each window replaces the last in reading order, with up to 512 visible
+records from the chrome and its active document. Stop adding records
+after reaching 512 KiB. Updates coalesce at 125 ms intervals. Preserve
+element identity by the pair (tree, node). Actions target a published
+pair. Surface scrolling uses tree and node zero. Operations 1–7 respectively activate, increment, decrement, scroll
+up, down, left and right. Editing continues over TEXT_INPUT and the
+existing input messages. Older shells need no changes.

@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -200,4 +202,92 @@ func TestChromeTextEvents(t *testing.T) {
 	if len(ce) != 2 || ce[0].Child != 2 || ce[0].On || ce[1].Child != 4 || !ce[1].On {
 		t.Fatalf("%+v", ce)
 	}
+}
+
+func TestPhoneAXSwitcher(t *testing.T) {
+	h := startTouch(t, 800, 1600, 2, true, Config{})
+	h.b.Hub().SetActive(true)
+	root := h.b.Hub().Root()
+	waitTree(t, root, "phone toolbar", func(v a11y.View) bool { return v.Node(axAddr) != nil })
+	h.call(func() {
+		b := h.b
+		if root.Has(axTabList) {
+			t.Error("desktop strip on phone")
+		}
+		var tabs a11y.NodeID
+		for id, name := range b.acc.ax.names {
+			if name == "tabs" {
+				tabs = id
+			}
+		}
+		n, ok := root.Node(tabs)
+		if !ok || n.Bounds != b.dev(b.phoneTabsRect()) {
+			t.Error("missing phone Tabs button")
+			return
+		}
+		b.chromeAction(a11y.Action{Kind: a11y.DoDefault, Node: tabs})
+		if !b.tabSwitcherOpen() {
+			t.Error("switcher did not open")
+			return
+		}
+		nodes, _ := b.buildChrome()
+		card := b.acc.ax.tabIDs[b.cur()]
+		seen := map[a11y.NodeID]bool{}
+		for _, n := range nodes {
+			seen[n.ID] = true
+		}
+		if seen[axWebView] || seen[axAddr] || !seen[card] || !seen[card+1] || !seen[axNewTab] {
+			t.Errorf("wrong switcher nodes %v", seen)
+		}
+		b.chromeAction(a11y.Action{Kind: a11y.DoDefault, Node: card})
+		if b.tabSwitcherOpen() {
+			t.Error("card did not return to tab")
+		}
+	})
+}
+
+func TestAXReturnToPassword(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(`<title>Login</title><input type=password aria-label="Pass" oninput="if(this.value.length==4)document.title='Edited'">`))
+	}))
+	t.Cleanup(srv.Close)
+	h := startBrowse(t, Config{Home: srv.URL})
+	h.waitTitle("Login")
+	hub := h.b.Hub()
+	hub.SetActive(true)
+	root := hub.Root()
+	waitTree(t, root, "page host", func(v a11y.View) bool { return v.Node(axWebView) != nil && v.Node(axWebView).ChildTree != 0 })
+	host, _ := root.Node(axWebView)
+	page := hub.Tree(host.ChildTree)
+	var field a11y.NodeID
+	waitTree(t, page, "password", func(v a11y.View) bool {
+		queue := []a11y.NodeID{v.Doc().Root}
+		for i := 0; i < len(queue) && i < 100; i++ {
+			if n := v.Node(queue[i]); n != nil {
+				if n.States.Has(a11y.StateProtected) {
+					field = n.ID
+					return true
+				}
+				queue = append(queue, n.Children...)
+			}
+		}
+		return false
+	})
+	focus := func() {
+		if !root.Do(a11y.Action{Kind: a11y.DoFocus, Node: axWebView}) || !page.Do(a11y.Action{Kind: a11y.DoFocus, Node: field}) {
+			t.Fatal("focus refused")
+		}
+		waitTree(t, root, "page focus", func(v a11y.View) bool { return v.Doc().Focus == axWebView })
+		waitTree(t, page, "DOM focus", func(v a11y.View) bool { return v.Doc().Focus == field })
+	}
+	focus()
+	root.Do(a11y.Action{Kind: a11y.DoFocus, Node: axAddr})
+	waitTree(t, root, "address focus", func(v a11y.View) bool { return v.Doc().Focus == axAddr })
+	focus()
+	h.typeText("abcd")
+	if addr, _ := h.shown(); strings.Contains(addr, "abcd") {
+		t.Fatal("typed in address bar")
+	}
+	h.waitTitle("Edited")
 }
