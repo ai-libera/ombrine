@@ -60,7 +60,8 @@ func (q *evQueue) push(e ptypes.Event) {
 			}
 		case ptypes.WheelEvent:
 			if last, ok := q.items[n-1].(ptypes.WheelEvent); ok && last.DeltaMode == ev.DeltaMode &&
-				last.Mods == ev.Mods && last.X == ev.X && last.Y == ev.Y {
+				last.Mods == ev.Mods && last.X == ev.X && last.Y == ev.Y &&
+				last.Precise == ev.Precise && last.Phase == ev.Phase {
 				last.DX += ev.DX
 				last.DY += ev.DY
 				q.items[n-1] = last

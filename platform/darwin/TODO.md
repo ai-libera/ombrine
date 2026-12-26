@@ -6,11 +6,9 @@ See README.md for status, the unverified list and known gaps.
 - ui/cmd: see "Requests from platform/darwin" in ui/TODO.md (cmd/browser
   must call `platform.RunMain`; ⌘ as the accelerator; ModAltGraph for
   Option-typed text; IME rect/preedit).
-- platform/internal/ptypes (owner of platform/): a `Phase` field on
-  `WheelEvent` (none/began/changed/ended/momentum/momentum-ended) would let
-  the darwin backend deliver trackpad gesture phases (already classified by
-  `ClassifyWheelPhase`); Wayland (wl_pointer.axis_stop) and Windows
-  precision touchpads could fill it too.
+- platform/internal/ptypes — Done (2026-12-25): added `WheelPhase` and
+  `WheelEvent.Phase` (plus `Precise`), wired in `view_darwin.go`,
+  `queue.go` and Wayland `input.go`.
 - platform: `ErrNoDisplay`'s message names $WAYLAND_DISPLAY/$DISPLAY; on
   macOS `platform.Open` joins it with `darwin.ErrNoGUI`, so the text reads
   oddly. A neutral message ("no display available") would fit all OSes.

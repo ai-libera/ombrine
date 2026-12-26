@@ -42,3 +42,10 @@ func scaleFromDPI(dpi uint32) float64 {
 	}
 	return clampScale(float64(dpi) / 96)
 }
+
+// wheelPrecise reports whether a raw WM_MOUSEWHEEL / WM_MOUSEHWHEEL
+// delta comes from a precision touchpad or high-resolution scroll source
+// (not a whole multiple of WHEEL_DELTA = 120).
+func wheelPrecise(rawDelta int16) bool {
+	return rawDelta != 0 && rawDelta%120 != 0
+}

@@ -484,6 +484,8 @@ const (
 	axisHorizontal       = 1
 	axisSourceWheel      = 0
 	axisSourceFinger     = 1
+	axisSourceContinuous = 2
+	axisSourceWheelTilt  = 3
 
 	toplevelStateMaximized   = 1
 	toplevelStateFullscreen  = 2

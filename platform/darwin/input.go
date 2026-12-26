@@ -114,16 +114,17 @@ const (
 	phaseMayBegin   = 1 << 5
 )
 
-// WheelPhase summarises the gesture phase of a scroll event.
-type WheelPhase uint8
+// WheelPhase summarises the gesture phase of a scroll event (re-exported
+// alias of ptypes.WheelPhase).
+type WheelPhase = ptypes.WheelPhase
 
 const (
-	WheelPhaseNone     WheelPhase = iota // classic wheel mouse: no gesture
-	WheelPhaseBegan                      // fingers touched / scrolling started
-	WheelPhaseChanged                    // finger scrolling
-	WheelPhaseEnded                      // fingers lifted (momentum may follow)
-	WheelPhaseMomentum                   // inertial scrolling after lift
-	WheelPhaseMomentumEnded
+	WheelPhaseNone          = ptypes.WheelPhaseNone
+	WheelPhaseBegan         = ptypes.WheelPhaseBegan
+	WheelPhaseChanged       = ptypes.WheelPhaseChanged
+	WheelPhaseEnded         = ptypes.WheelPhaseEnded
+	WheelPhaseMomentum      = ptypes.WheelPhaseMomentum
+	WheelPhaseMomentumEnded = ptypes.WheelPhaseMomentumEnded
 )
 
 // ClassifyWheelPhase combines NSEvent.phase and NSEvent.momentumPhase.

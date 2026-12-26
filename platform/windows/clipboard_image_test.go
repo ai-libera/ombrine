@@ -8,6 +8,8 @@ import (
 	"image/png"
 	"testing"
 	"time"
+
+	"browser/platform/internal/ptypes"
 )
 
 func TestEncodeClipboardDIB(t *testing.T) {
@@ -93,5 +95,50 @@ func TestWASAPILowLatencyBufferPlan(t *testing.T) {
 	}
 	if mf := wasapiMinFill(100*time.Millisecond, period, 48000, 1600); mf != 960 {
 		t.Errorf("100ms minFill = %d frames, want 960 (20ms)", mf)
+	}
+}
+
+func TestWheelPreciseAndCoalesce(t *testing.T) {
+	for _, tc := range []struct {
+		raw  int16
+		want bool
+	}{
+		{0, false},
+		{120, false},
+		{-120, false},
+		{240, false},
+		{15, true},
+		{-30, true},
+		{60, true},
+	} {
+		if got := wheelPrecise(tc.raw); got != tc.want {
+			t.Errorf("wheelPrecise(%d) = %v, want %v", tc.raw, got, tc.want)
+		}
+	}
+
+	// Queue must not coalesce WheelEvents with differing Precise or Phase.
+	q := newEvQueue()
+	q.push(ptypes.WheelEvent{DY: 10, Precise: true, Phase: ptypes.WheelPhaseChanged})
+	q.push(ptypes.WheelEvent{DY: 5, Precise: true, Phase: ptypes.WheelPhaseChanged})
+	q.push(ptypes.WheelEvent{DY: 48, Precise: false, Phase: ptypes.WheelPhaseNone})
+	q.push(ptypes.WheelEvent{DY: 2, Precise: true, Phase: ptypes.WheelPhaseEnded})
+	q.end()
+	out := make(chan ptypes.Event, 10)
+	q.run(out, make(chan struct{}))
+	var got []ptypes.WheelEvent
+	for e := range out {
+		got = append(got, e.(ptypes.WheelEvent))
+	}
+	if len(got) != 3 {
+		t.Fatalf("got %d wheel events %+v, want 3", len(got), got)
+	}
+	if got[0].DY != 15 || !got[0].Precise || got[0].Phase != ptypes.WheelPhaseChanged {
+		t.Errorf("event 0 = %+v", got[0])
+	}
+	if got[1].DY != 48 || got[1].Precise || got[1].Phase != ptypes.WheelPhaseNone {
+		t.Errorf("event 1 = %+v", got[1])
+	}
+	if got[2].DY != 2 || !got[2].Precise || got[2].Phase != ptypes.WheelPhaseEnded {
+		t.Errorf("event 2 = %+v", got[2])
 	}
 }

@@ -88,6 +88,7 @@ type axisFrame struct {
 	hasAxis      bool
 	source       uint32
 	hasSource    bool
+	stopped      bool
 }
 
 func (w *Window) bindSeat(name, ver uint32) {
@@ -284,6 +285,8 @@ func (in *input) handlePointer(op uint16, args []arg) {
 		out = append(out, in.flushAxisLocked()...)
 	case 6: // axis_source
 		in.axis.source, in.axis.hasSource = args[0].u, true
+	case 7: // axis_stop
+		in.axis.stopped = true
 	case 8: // axis_discrete (v5-7)
 		d := args[1].i()
 		if d < -1000 || d > 1000 {
@@ -342,8 +345,21 @@ func (in *input) flushAxisLocked() []ptypes.Event {
 	if mods&ptypes.ModShift != 0 && dx == 0 {
 		dx, dy = dy, 0 // Shift+wheel scrolls horizontally
 	}
+	precise := !a.hasV120 && !a.hasDisc && a.hasSource &&
+		(a.source == axisSourceFinger || a.source == axisSourceContinuous)
+	phase := ptypes.WheelPhaseNone
+	if a.hasSource && a.source == axisSourceFinger {
+		if a.stopped {
+			phase = ptypes.WheelPhaseEnded
+		} else {
+			phase = ptypes.WheelPhaseChanged
+		}
+	} else if a.stopped && precise {
+		phase = ptypes.WheelPhaseEnded
+	}
 	return []ptypes.Event{ptypes.WheelEvent{X: in.w.toDevice(in.px), Y: in.w.toDevice(in.py),
-		DX: dx * scale, DY: dy * scale, DeltaMode: ptypes.DeltaPixel, Mods: mods}}
+		DX: dx * scale, DY: dy * scale, DeltaMode: ptypes.DeltaPixel, Mods: mods,
+		Precise: precise, Phase: phase}}
 }
 
 // linuxButton maps evdev button codes to DOM button and buttons bit.

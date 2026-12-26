@@ -193,9 +193,7 @@ func viewScrollWheel(self, cmd, ev uintptr) {
 	dx := msgF64(ev, "scrollingDeltaX")
 	dy := msgF64(ev, "scrollingDeltaY")
 	precise := msgBool(ev, "hasPreciseScrollingDeltas")
-	// The gesture phase is not part of platform.WheelEvent yet; it is
-	// classified here so that a future field can carry it.
-	_ = ClassifyWheelPhase(uint64(msg(ev, "phase")), uint64(msg(ev, "momentumPhase")))
+	phase := ClassifyWheelPhase(uint64(msg(ev, "phase")), uint64(msg(ev, "momentumPhase")))
 	w.mu.Lock()
 	s := w.scale
 	w.mu.Unlock()
@@ -205,7 +203,7 @@ func viewScrollWheel(self, cmd, ev uintptr) {
 	}
 	x, y := w.location(ev)
 	w.q.push(ptypes.WheelEvent{X: x, Y: y, DX: ddx, DY: ddy, DeltaMode: ptypes.DeltaPixel,
-		Mods: ModsFromFlags(eventFlags(ev))})
+		Mods: ModsFromFlags(eventFlags(ev)), Precise: precise, Phase: phase})
 }
 
 // viewMagnify delivers a trackpad pinch step as Ctrl+wheel (as browsers
@@ -226,7 +224,7 @@ func viewMagnify(self, cmd, ev uintptr) {
 	}
 	x, y := w.location(ev)
 	w.q.push(ptypes.WheelEvent{X: x, Y: y, DY: dy, DeltaMode: ptypes.DeltaPixel,
-		Mods: ModsFromFlags(eventFlags(ev)) | ptypes.ModCtrl})
+		Mods: ModsFromFlags(eventFlags(ev)) | ptypes.ModCtrl, Precise: true})
 }
 
 // --- keyboard -------------------------------------------------------------

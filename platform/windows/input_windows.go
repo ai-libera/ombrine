@@ -140,13 +140,15 @@ func (w *Window) onMouse(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 }
 
 func (w *Window) onWheel(hwnd uintptr, msg uint32, wp, lp uintptr) {
-	delta := float64(int16(hiword(wp)))
+	rawDelta := int16(hiword(wp))
+	delta := float64(rawDelta)
 	if delta == 0 {
 		return
 	}
 	pt := point{int32(getXLParam(lp)), int32(getYLParam(lp))}
 	procScreenToClient.Call(hwnd, uintptr(unsafe.Pointer(&pt)))
-	ev := ptypes.WheelEvent{X: int(pt.X), Y: int(pt.Y), Mods: w.mods(), DeltaMode: ptypes.DeltaPixel}
+	ev := ptypes.WheelEvent{X: int(pt.X), Y: int(pt.Y), Mods: w.mods(), DeltaMode: ptypes.DeltaPixel,
+		Precise: wheelPrecise(rawDelta)}
 	if loword(wp)&mkControl != 0 && ev.Mods&ptypes.ModAltGraph == 0 {
 		// precision touchpad pinch arrives as WM_MOUSEWHEEL with
 		// MK_CONTROL, which the page sees as Ctrl+wheel (as in browsers);

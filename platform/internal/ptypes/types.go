@@ -162,6 +162,18 @@ const (
 	DeltaPage  = 2
 )
 
+// WheelPhase summarises the gesture phase of a trackpad scroll event.
+type WheelPhase uint8
+
+const (
+	WheelPhaseNone          WheelPhase = iota // classic wheel mouse: no gesture
+	WheelPhaseBegan                           // fingers touched / scrolling started
+	WheelPhaseChanged                         // finger scrolling
+	WheelPhaseEnded                           // fingers lifted (momentum may follow)
+	WheelPhaseMomentum                        // inertial scrolling after lift
+	WheelPhaseMomentumEnded                   // inertial scrolling stopped
+)
+
 // WheelEvent reports scrolling. Positive DY scrolls down (content moves
 // up), positive DX scrolls right, as in the DOM.
 type WheelEvent struct {
@@ -169,6 +181,14 @@ type WheelEvent struct {
 	DX, DY    float64
 	DeltaMode int
 	Mods      Mods
+	// Precise is true for smooth/high-resolution scroll sources
+	// (trackpad, Wayland finger/continuous axis, macOS
+	// hasPreciseScrollingDeltas, Windows fractional WHEEL_DELTA);
+	// false for notched mouse wheels.
+	Precise bool
+	// Phase is the gesture phase when reported by the backend
+	// (WheelPhaseNone otherwise).
+	Phase WheelPhase
 }
 
 // ResizeEvent reports a new client-area size.

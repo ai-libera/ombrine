@@ -777,11 +777,14 @@ Status per backend is kept in the subsections below.
   them with logical coordinates).
 
 ## WheelEvent: precise deltas (engine request, 2026-12-23)
-- The engine animates mouse-wheel scrolls (smooth scrolling) but not touchpad scrolls, as Chromium
-  does with hasPreciseScrollingDeltas. The backends do not say which a delta is; the engine guesses
-  from the size (under 40 px: precise). Wanted: a `Precise bool` on ptypes.WheelEvent (X11 XI2
-  smooth-scroll valuators vs button 4-7, Wayland axis source finger vs wheel, macOS
-  hasPreciseScrollingDeltas, Windows WM_MOUSEWHEEL multiples of WHEEL_DELTA vs touchpad drivers).
+- Done on the platform side (2026-12-25): added `Precise bool` and
+  `Phase WheelPhase` to `ptypes.WheelEvent` / `platform.WheelEvent`,
+  populated by Wayland (`axis_source` finger/continuous + `axis_stop`),
+  macOS (`hasPreciseScrollingDeltas` + `ClassifyWheelPhase`), and Windows
+  (fractional `WHEEL_DELTA` in `input_windows.go`); X11 core buttons 4–7
+  leave `Precise: false` (XI2 smooth-scroll valuators still open). Event
+  queue coalescing preserves distinct `Precise`/`Phase`. `engine/input.go`
+  can switch from its `<40px` heuristic to `ev.Precise`.
 
 ## From RX (rtc/audiodevice), 2026-12-23
 - Low-latency output for calls — Done (2026-12-25): WASAPI (`audio_plan.go`)

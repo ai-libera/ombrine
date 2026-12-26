@@ -25,6 +25,7 @@ type (
 	MouseEvent   = ptypes.MouseEvent
 	MouseKind    = ptypes.MouseKind
 	WheelEvent   = ptypes.WheelEvent
+	WheelPhase   = ptypes.WheelPhase
 	ResizeEvent  = ptypes.ResizeEvent
 	CloseEvent   = ptypes.CloseEvent
 	ExposeEvent  = ptypes.ExposeEvent
@@ -56,7 +57,7 @@ type (
 	// MenuCommandShower: optional menu bar items (macOS File › New
 	// Regular Window).
 	MenuCommandShower = ptypes.MenuCommandShower
-	PortalParenter   = ptypes.PortalParenter
+	PortalParenter    = ptypes.PortalParenter
 
 	// ColorScheme is the system light/dark preference (SystemColorScheme).
 	ColorScheme = ptypes.ColorScheme
@@ -92,6 +93,13 @@ const (
 	DeltaPixel = ptypes.DeltaPixel
 	DeltaLine  = ptypes.DeltaLine
 	DeltaPage  = ptypes.DeltaPage
+
+	WheelPhaseNone          = ptypes.WheelPhaseNone
+	WheelPhaseBegan         = ptypes.WheelPhaseBegan
+	WheelPhaseChanged       = ptypes.WheelPhaseChanged
+	WheelPhaseEnded         = ptypes.WheelPhaseEnded
+	WheelPhaseMomentum      = ptypes.WheelPhaseMomentum
+	WheelPhaseMomentumEnded = ptypes.WheelPhaseMomentumEnded
 
 	ColorSchemeNoPreference = ptypes.ColorSchemeNoPreference
 	ColorSchemeLight        = ptypes.ColorSchemeLight
