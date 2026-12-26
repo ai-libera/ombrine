@@ -112,8 +112,8 @@ type Service struct {
 	builtFP  string            // fingerprint of the current engine
 	building bool
 	again    bool
-	loading  map[string]bool // downloads in progress
-	bypass   map[string]bool // hosts the user let through a $document block
+	loading  map[string]*downloadProg // downloads in progress
+	bypass   map[string]bool          // hosts the user let through a $document block
 	started  bool
 	wake     chan struct{}
 	builtCh  chan struct{} // closed and replaced after every build (tests)
@@ -135,12 +135,18 @@ type Service struct {
 	byID     map[uint64]*Page // NewPage pages by ID (PageByID), the latest maxIDPages
 }
 
+// downloadProg tracks bytes transferred during an active list download.
+type downloadProg struct {
+	received atomic.Int64
+	expected atomic.Int64
+}
+
 // New returns a Service. It loads the cached engine (or the built-in
 // starter list) synchronously; parsing lists, if needed, happens in the
 // background.
 func New(opts Options) *Service {
 	s := &Service{opts: opts, now: opts.Now, meta: map[string]*listMeta{}, mem: map[string][]byte{},
-		loading: map[string]bool{}, bypass: map[string]bool{}, wake: make(chan struct{}, 1),
+		loading: map[string]*downloadProg{}, bypass: map[string]bool{}, wake: make(chan struct{}, 1),
 		builtCh: make(chan struct{})}
 	if s.now == nil {
 		s.now = time.Now
@@ -165,6 +171,9 @@ func New(opts Options) *Service {
 	}
 	if opts.threatsFrom != nil {
 		s.shareThreats(opts.threatsFrom) // before startThreats: no second build
+	}
+	if s.threat.idx.Load() == nil {
+		s.loadThreatCache()
 	}
 	s.startThreats()
 	return s
@@ -1226,11 +1235,12 @@ func (s *Service) updateDue(ctx context.Context) time.Time {
 // download fetches one list; it reports whether the stored text changed.
 func (s *Service) download(ctx context.Context, info ListInfo) bool {
 	s.mu.Lock()
-	if s.loading[info.ID] {
+	if s.loading[info.ID] != nil {
 		s.mu.Unlock()
 		return false
 	}
-	s.loading[info.ID] = true
+	prog := &downloadProg{}
+	s.loading[info.ID] = prog
 	m := s.meta[info.ID]
 	if m == nil {
 		m = &listMeta{}
@@ -1238,7 +1248,15 @@ func (s *Service) download(ctx context.Context, info ListInfo) bool {
 	}
 	m.Attempt = s.now()
 	s.mu.Unlock()
-	body, err := s.opts.Fetch(ctx, info.URL)
+	fetchCtx := withProgress(ctx, func(received, expected int64) {
+		if received >= 0 {
+			prog.received.Store(received)
+		}
+		if expected >= 0 {
+			prog.expected.Store(expected)
+		}
+	})
+	body, err := s.opts.Fetch(fetchCtx, info.URL)
 	if err == nil && (len(body) > listMaxBytes(info.ID) || !looksLikeFilterList(body)) {
 		err = errors.New("not a filter list")
 	}
@@ -1370,8 +1388,11 @@ type ListStatus struct {
 	Updated     time.Time
 	NextUpdate  time.Time
 	Error       string
+	Failures    int // consecutive failed download attempts
 	Downloading bool
-	Stored      bool // the list has been downloaded
+	Received    int64 // bytes received so far while Downloading
+	Expected    int64 // expected total bytes while Downloading (0 if unknown)
+	Stored      bool  // the list has been downloaded
 }
 
 // Status is the blocker's state for the settings page.
@@ -1404,9 +1425,15 @@ func (s *Service) Status() Status {
 	defer s.mu.Unlock()
 	st.Building = s.building
 	for _, info := range Catalog {
-		ls := ListStatus{ListInfo: info, Enabled: on[info.ID], Downloading: s.loading[info.ID]}
+		prog := s.loading[info.ID]
+		ls := ListStatus{ListInfo: info, Enabled: on[info.ID], Downloading: prog != nil}
+		if prog != nil {
+			ls.Received = prog.received.Load()
+			ls.Expected = prog.expected.Load()
+		}
 		if m := s.meta[info.ID]; m != nil {
 			ls.Network, ls.Cosmetic, ls.Scriptlets, ls.Updated, ls.Error = m.Network, m.Cosmetic, m.Scriptlets, m.Updated, m.Error
+			ls.Failures = m.Failures
 			ls.Stored = m.SHA != ""
 			if ls.Enabled {
 				ls.NextUpdate = s.dueAtLocked(info.ID)

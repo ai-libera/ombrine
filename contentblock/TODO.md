@@ -3,12 +3,13 @@
 Owner: contentblock agent. See doc.go for the design and limits.
 
 ## Open
-- Second review leftovers (netload/TODO.md): redirect stubs are served
-  before netload's mixed-content and bad-port checks, and a
-  `$removeparam` rewrite logs twice ("parameters removed", then
-  "allowed" for the new URL). Procedural passes now also have a 50 ms
-  deadline (ProcBudget.Deadline): if that proves too tight on slow
-  machines, raise maxProcTime rather than the visit budget.
+- Request filtering (netload/TODO.md): DONE (2026-12-25) — bad-port
+  and Mixed Content checks now run before blocker local stand-ins in
+  `netload/http.go`, and `netload.IsBlockRewritten(ctx)` prevents
+  `$removeparam` rewrites from logging a second "allowed" entry while
+  still blocking/redirecting rewritten URLs that match rules. Procedural
+  passes have a 50 ms deadline (ProcBudget.Deadline): if that proves too
+  tight on slow machines, raise maxProcTime rather than the visit budget.
 - `$csp`, `$header=`, `$permissions`, `$replace` and `$urlskip` rules are
   ignored (never applied wrongly). uBO scriptlet rules (`##+js(...)` and
   `#@#+js(...)` / `#@#+js()`) are now parsed, indexed, serialized and
@@ -42,7 +43,9 @@ Owner: contentblock agent. See doc.go for the design and limits.
   wait for the next frame.
 - `$to=` and `$method=` are unsupported options (the rule is ignored);
   `$from=` is supported as an alias of `$domain=`.
-- `$removeparam` with a negated value (`~name`) is unsupported.
+- `$removeparam` with a negated value (`~name` and `~/regex/[i]`): DONE
+  (2026-12-25) — parsed and applied when scoped by a URL pattern or
+  positive `$domain=`, keeping protected and signed parameters intact.
 - Cosmetic exception rules apply only by host (no `$elemhide` per path
   beyond what CheckPage handles).
 - Collapsing covers `<img>` (blocked image loads) and frames; `<object>`/
@@ -67,30 +70,32 @@ Owner: contentblock agent. See doc.go for the design and limits.
   ...). The set is our own and small; uBlock filters – Privacy has more.
 - The block page names the list; uBO also offers "Proceed once" vs
   "don't warn me again for this site": only the session-wide allow exists.
-- ARCHITECTURE.md's contentblock contract does not yet mention
-  netload.Decider/BlockedError, about:blocked or My filters.
+- ARCHITECTURE.md's contentblock contract: DONE (already documents
+  netload.Decider/BlockedError, about:blocked and My filters).
 
 ## Requests from engine (about:settings list status)
 
-- `ListStatus` has no byte progress: the settings page shows list-level progress ("1 of 3 ready"), queued /
-  downloading / failed states and refreshes every second, but a large list shows "Downloading…" without a
-  percentage. Wanted: `ListStatus.Received, Expected int64` (Content-Length when known), fed by a progress
-  callback in `FetchFunc`/`HTTPFetcher`; engine/settings_contentblock.go would draw them in the existing bar.
-- `ListStatus.Failures` (consecutive failures) would let the page say "failed 3 times".
+- `ListStatus.Received, Expected int64` and `ListStatus.Failures`: DONE
+  (2026-12-25) in `contentblock` (`ReportProgress`, streaming
+  `HTTPFetcher` via `netload.FetchStream`, and `ListStatus.Failures` from
+  `listMeta.Failures`). Left for `engine/settings_contentblock.go`: draw
+  byte progress and failure count once its i18n catalog files can be
+  updated.
 
 ## Phishing and malware lists (threat*.go, lookalike.go, popular.go)
 
-- The first-run "Strict" posture should turn on the recommended threat
-  lists: `p.BlockLists = contentblock.WithThreatLists(p.BlockLists,
-  contentblock.RecommendedThreatLists())` (nothing is fetched before).
-- The compiled ThreatIndex is not cached on disk: it is rebuilt from the
-  stored lists at start (in the background; about 0.5 s for the 400k
-  entries of Phishing.Database on a slow core, a few ms for the
-  recommended lists). Protection starts once it is built. A validated
-  binary cache like engine.bin would make it immediate.
+- First-run "Strict" posture recommended threat lists: DONE (already
+  wired in `engine/welcomepage.go` via `WithThreatLists(...,
+  RecommendedThreatLists())`).
+- Compiled `ThreatIndex` binary cache on disk (`threats.bin`): DONE
+  (2026-12-25, `threat_cache.go`) — CRC32-checked, validated binary cache
+  loaded synchronously in `New()` (and `ReadOnlyDir` private windows) for
+  immediate startup protection.
 - Host+path entries match `^`-terminated prefixes only: an entry without
-  `^` (`||host/path`) is treated as if it had one, and percent-encoding
-  differences between a list and the request are not normalized.
+  `^` (`||host/path`) is treated as if it had one. Percent-encoded RFC
+  3986 unreserved characters (`A-Za-z0-9-._~`) are now normalized on both
+  list entries and matched requests (2026-12-25); reserved escapes such
+  as `%2F` stay distinct.
 - uBO's Badware list has ~1200 rules the threat parser skips (regular
   expressions, `$to=`, type options, scriptlets); uBO applies them.
   Adding the list to the ad Engine as well would apply most of them, at

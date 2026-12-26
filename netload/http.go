@@ -262,6 +262,13 @@ func (l *Loader) fetchHTTP(ctx context.Context, req *Request, limit int64) (*Res
 		if err := checkPort(cur); err != nil {
 			return nil, err
 		}
+		// Check the upgraded scheme before serving even a local response.
+		if !l.AllowMixedContent && MixedContentPolicy(req, cur) == MixedContentUpgrade {
+			cur = upgradeToSecure(cur)
+			if err := checkPort(cur); err != nil {
+				return nil, err
+			}
+		}
 		// content blocking (blocker.go): every hop, before anything is
 		// looked up or dialled; a blocked hop may get a local stand-in,
 		// tracking parameters may be removed
@@ -274,11 +281,6 @@ func (l *Loader) fetchHTTP(ctx context.Context, req *Request, limit int64) (*Res
 		}
 		cur = next
 		beforeUpgrade := cur
-		// Mixed Content upgrade, then HSTS upgrades known hosts (Fetch
-		// "main fetch" order). Neither counts as a redirect.
-		if !l.AllowMixedContent && MixedContentPolicy(req, cur) == MixedContentUpgrade {
-			cur = upgradeToSecure(cur)
-		}
 		if l.HSTS != nil {
 			if up, ok := l.HSTS.Upgrade(cur); ok {
 				cur = up

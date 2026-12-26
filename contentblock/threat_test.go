@@ -101,6 +101,31 @@ münchen.example
 	}
 }
 
+func TestThreatPercentEncoding(t *testing.T) {
+	list := "||shared.example/phish/login^\n||shared.example/%73cam/form^\n||shared.example/a/b^\n"
+	ix, _ := threatIndexOf(t, ThreatDeceptive, list)
+	// Percent-encoded unreserved characters in requests cannot bypass a literal list entry.
+	for _, u := range []string{
+		"https://shared.example/%70hish/login",
+		"https://shared.example/%50hish/%6cogin?x=1",
+		"https://shared.example/scam/form",
+		"https://shared.example/%73cam/%66orm",
+	} {
+		if !threatMatches(ix, u, true) {
+			t.Errorf("%s not matched", u)
+		}
+	}
+	// Reserved delimiters (%2F) stay distinct from '/' and double-encoding (%2570) is not double-decoded.
+	for _, u := range []string{
+		"https://shared.example/a%2Fb",
+		"https://shared.example/%2570hish/login",
+	} {
+		if threatMatches(ix, u, true) {
+			t.Errorf("%s should not match", u)
+		}
+	}
+}
+
 func TestThreatBroadEntries(t *testing.T) {
 	list := "docs.google.com\nsites.google.com\n||google.com^\nwww.paypal.com\ncom\nco.uk\n||github.io^\n" +
 		"evil.blogspot.com\nphish.github.io\n||docs.google.com/forms/d/e/phish123^\nnot-google.com\n"

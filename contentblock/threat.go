@@ -285,21 +285,70 @@ func (b *ThreatBuilder) addLine(line []byte, li uint16, st *ThreatListStats) {
 
 // canonThreatRest canonicalizes the path and query of an entry like a
 // browser's URL parser and matchURL: no fragment, a "/" before a query,
-// repeated slashes collapsed in the path.
+// percent-encoded RFC 3986 unreserved characters decoded, and repeated
+// slashes collapsed in the path.
 func canonThreatRest(rest string) string {
 	rest, _, _ = strings.Cut(rest, "#")
 	if strings.HasPrefix(rest, "?") {
 		rest = "/" + rest
 	}
 	path, query, hasQuery := strings.Cut(rest, "?")
+	path = unescapeUnreservedMax(path, maxThreatURLBytes)
 	if strings.Contains(path, "//") {
 		path = collapseSlashes(path)
-		if hasQuery {
-			return path + "?" + query
-		}
-		return path
 	}
-	return rest
+	if hasQuery {
+		query = unescapeUnreservedMax(query, maxThreatURLBytes)
+		return path + "?" + query
+	}
+	return path
+}
+
+// unescapeUnreservedMax decodes percent-encoded RFC 3986 unreserved
+// characters (A-Z, a-z, 0-9, '-', '.', '_', '~') so a URL cannot bypass
+// a host+path threat entry by encoding literal characters (e.g. %70hish
+// for phish), while keeping reserved delimiters (like %2F vs /) intact.
+// Output is bounded to maxOut bytes.
+func unescapeUnreservedMax(s string, maxOut int) string {
+	if strings.IndexByte(s, '%') < 0 {
+		return s
+	}
+	limit := min(len(s), maxOut)
+	b := make([]byte, 0, limit)
+	for i := 0; i < len(s) && len(b) < maxOut; {
+		if s[i] == '%' && i+2 < len(s) {
+			if hi, ok1 := hexVal(s[i+1]); ok1 {
+				if lo, ok2 := hexVal(s[i+2]); ok2 {
+					v := hi<<4 | lo
+					if isUnreserved(v) {
+						b = append(b, v)
+						i += 3
+						continue
+					}
+				}
+			}
+		}
+		b = append(b, s[i])
+		i++
+	}
+	return string(b)
+}
+
+func hexVal(c byte) (byte, bool) {
+	switch {
+	case c >= '0' && c <= '9':
+		return c - '0', true
+	case c >= 'a' && c <= 'f':
+		return c - 'a' + 10, true
+	case c >= 'A' && c <= 'F':
+		return c - 'A' + 10, true
+	}
+	return 0, false
+}
+
+func isUnreserved(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
+		c == '-' || c == '.' || c == '_' || c == '~'
 }
 
 // collapseSlashes replaces each run of "/" in path by one (web servers
@@ -599,6 +648,15 @@ func (ix *ThreatIndex) match(v uint16, h string, isURL bool, key uint64) ThreatM
 // (the suffix + ":port" + path), then the entries without a port, which
 // match any port.
 func (ix *ThreatIndex) matchURL(st uint64, h, port, path, query string, doc bool, skip map[uint64]bool) (ThreatMatch, bool) {
+	if strings.IndexByte(path, '%') >= 0 {
+		path = unescapeUnreservedMax(path, maxThreatURLBytes)
+		if strings.Contains(path, "//") {
+			path = collapseSlashes(path)
+		}
+	}
+	if strings.IndexByte(query, '%') >= 0 {
+		query = unescapeUnreservedMax(query, maxThreatURLBytes)
+	}
 	if port != "" {
 		pst := fnvAddLower(fnvAddByte(st, ':'), port)
 		k := fmix(pst) // the port alone (host:port): any path
@@ -729,10 +787,22 @@ func newHashSet(es []threatEntry) hashSet {
 		n++
 	}
 	es = es[:n]
-	hs := hashSet{keys: make([]uint64, n), vals: make([]uint16, n)}
+	keys := make([]uint64, n)
+	vals := make([]uint16, n)
 	for i, e := range es {
-		hs.keys[i], hs.vals[i] = e.key, e.val
+		keys[i], vals[i] = e.key, e.val
 	}
+	return buildHashSetDir(keys, vals)
+}
+
+// buildHashSetDir constructs a hashSet from strictly increasing keys
+// and matching vals by building the high-bit directory index.
+func buildHashSetDir(keys []uint64, vals []uint16) hashSet {
+	n := len(keys)
+	if n == 0 {
+		return hashSet{}
+	}
+	hs := hashSet{keys: keys, vals: vals}
 	bits := 0
 	for 1<<(bits+2) < n && bits < 20 {
 		bits++ // about 4 keys per directory slot

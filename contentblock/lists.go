@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -241,8 +243,28 @@ func retryDelay(n int) time.Duration {
 	return min(d, retryMax)
 }
 
-// FetchFunc downloads a filter list.
+// FetchFunc downloads a filter list. Implementations may call
+// ReportProgress(ctx, received, expected) as bytes arrive.
 type FetchFunc func(ctx context.Context, rawURL string) ([]byte, error)
+
+type progressKey struct{}
+
+// withProgress attaches fn to ctx so ReportProgress delivers download
+// byte counts to it.
+func withProgress(ctx context.Context, fn func(received, expected int64)) context.Context {
+	return context.WithValue(ctx, progressKey{}, fn)
+}
+
+// ReportProgress reports the bytes received so far (and expected total
+// bytes, or 0 if unknown) for the list download running under ctx.
+func ReportProgress(ctx context.Context, received, expected int64) {
+	if ctx == nil {
+		return
+	}
+	if fn, ok := ctx.Value(progressKey{}).(func(int64, int64)); ok && fn != nil {
+		fn(received, expected)
+	}
+}
 
 // HTTPFetcher returns a FetchFunc downloading over HTTPS with l (a
 // loader without cookies and without a Blocker is best: list downloads
@@ -257,6 +279,7 @@ func HTTPFetcher(l *netload.Loader) FetchFunc {
 			return nil, errors.New("contentblock: filter lists are only downloaded over https")
 		}
 		orig := u
+		maxBytes := listMaxBytesURL(rawURL)
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 		// redirects are followed here, not by the loader: a hop to a
@@ -265,14 +288,17 @@ func HTTPFetcher(l *netload.Loader) FetchFunc {
 		// (blocking loopback, private networks and cloud metadata on
 		// every hop unless the loader allows private networks for tests).
 		for hop := 0; ; hop++ {
-			resp, err := l.Fetch(ctx, netload.Request{URL: u, Initiator: orig,
+			resp, stream, err := l.FetchStream(ctx, netload.Request{URL: u, Initiator: orig,
 				InitiatorAddressSpace: netload.AddressPublic, Credentials: netload.CredentialsOmit,
-				Cache: netload.CacheNoStore, MaxBodySize: int64(listMaxBytesURL(rawURL)), NoReferrer: true,
+				Cache: netload.CacheNoStore, MaxBodySize: int64(maxBytes), NoReferrer: true,
 				Redirect: netload.RedirectManual})
 			if err != nil {
 				return nil, err
 			}
 			if loc := resp.Header.Get("Location"); resp.Status >= 300 && resp.Status < 400 && loc != "" {
+				if stream != nil {
+					stream.Close()
+				}
 				next, err := u.Parse(loc)
 				switch {
 				case err != nil:
@@ -286,9 +312,52 @@ func HTTPFetcher(l *netload.Loader) FetchFunc {
 				continue
 			}
 			if err := checkListResponse(resp); err != nil {
+				if stream != nil {
+					stream.Close()
+				}
 				return nil, err
 			}
-			return resp.Body, nil
+			var expected int64
+			if cl := strings.TrimSpace(resp.Header.Get("Content-Length")); cl != "" {
+				if n, err := strconv.ParseInt(cl, 10, 64); err == nil && n > 0 {
+					expected = n
+				}
+			}
+			encoded := strings.TrimSpace(resp.Header.Get("Content-Encoding")) != ""
+			if stream == nil {
+				rec := int64(len(resp.Body))
+				if encoded && expected > 0 {
+					rec = expected
+				}
+				ReportProgress(ctx, rec, expected)
+				return resp.Body, nil
+			}
+			defer stream.Close()
+			body := append([]byte(nil), resp.Body...)
+			report := func() {
+				rec := int64(len(body))
+				if encoded {
+					rec = stream.RawBytes()
+				}
+				ReportProgress(ctx, rec, expected)
+			}
+			report()
+			for {
+				chunk, err := stream.Next()
+				if len(chunk) > 0 {
+					if len(body)+len(chunk) > maxBytes {
+						return nil, netload.ErrTooLarge
+					}
+					body = append(body, chunk...)
+					report()
+				}
+				if err == io.EOF {
+					return body, nil
+				}
+				if err != nil {
+					return nil, err
+				}
+			}
 		}
 	}
 }

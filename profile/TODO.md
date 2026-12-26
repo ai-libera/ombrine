@@ -21,10 +21,10 @@
   same rename/copy/keep rules, and then the old `browser-go` cache folder
   (migrate_rename_test.go). Backups (profile/backup) are written with
   format "ombrine-profile"; "browser-go-profile" is still imported.
-- Open: contentblock.NewForProfile (private windows) reads
-  `profile.DefaultDir()` directly, so a private window opened before the
-  first regular launch after the upgrade does not see the old profile's
-  filter lists.
+- DONE (2026-12-25): `contentblock.NewForProfile` (private windows) now
+  falls back to `appdirs.LegacyProfileDirs()` when `profile.DefaultDir()`
+  does not exist yet (skipping symlinks), so a private window opened
+  before the first regular launch sees the old profile's filter lists.
 
 ## Request from LEAD-PC (WebRTC, 2026-12-23)
 - WebRTC prefs (design decisions D3/D4/D5) live in a feature-owned extra section, no profile change
@@ -59,14 +59,11 @@
   closed tabs written to the session file (`ClosedTab`) do not carry it yet (in-run reopen does).
 
 ## Finding (fs-jstiers, 2026-12-23)
-- `prefs_js_test.go` never runs: the `_js` filename suffix is a GOOS=js
-  build constraint (`go list -f '{{.IgnoredGoFiles}}' ./profile` lists
-  it). Rename it (e.g. `prefs_jsdefault_test.go`); jstier_test.go covers
-  the trust tiers meanwhile.
+- DONE (already renamed to `profile/prefs_jsprefs_test.go`, runs normally).
 
 ## Privacy defaults (fs-privacy, 2026-12-23)
-- The strict first-run posture should set `Prefs.HTTPSOnly = true` (DefaultPrefs keeps it off so
-  agents, tools and tests are not upgraded); owner of the postures: fs-firstrun.
+- DONE (already set in `engine/welcomepage.go` for the Strict posture;
+  `DefaultPrefs` keeps `HTTPSOnly` off for tools and tests).
 - Clear on exit has no keep-list of sites (Firefox's "Manage exceptions"); a SiteSettings toggle
   would fit. The HTTP cache is cleared whole, not per site (SiteData shows no cache size).
 - Storage Access decisions live in the permission prefs' "storageAccess" section (cached per

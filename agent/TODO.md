@@ -1,12 +1,7 @@
 # agent: open items
 
-- Network bodies of streamed fetch() responses (webapi live fetch,
-  fetch_live.go): netobs keeps the body only when it arrived with the
-  headers, so `browser_network {"body": true}` shows "not kept" for them
-  (TestE2EConsoleAndNetwork fails while the live fetch work is in the
-  tree). Needs a netload.Stream observer (or webapi handing the finished
-  body to the agent recorder) to capture the rest, bounded by
-  maxBodyBytes.
+- DONE (already fixed in `agent/netobs.go` via `ObserveStream` /
+  `netload.StreamObserver`; `TestE2EConsoleAndNetwork` passes).
 - Attached mode: popups opened by an agent's tab (target=_blank,
   window.open) are not owned by the session (ui marks only tabs opened
   with browser_tabs new), so the session needs all_tabs to use them; the
@@ -24,27 +19,22 @@
 Found by an independent review of the in-browser assistant; outside
 assistant/, so recorded here for the agent owner.
 
-- browser_query prints the `value` attribute of `<input type=password>`
-  in cleartext, in keyAttrs (tools_page.go) and in the html:true output
-  (engine Doc.AgentOuterHTML). The snapshot masks it. Mask or drop
-  `value` for password inputs in both (engine part: engine/TODO.md).
-- Script-opened windows: a click on an innocent-looking control
-  ("Continue") gives the page user activation, so its `window.open` to a
-  collector address runs with no confirmation from the assistant (the
-  data-flow gate only sees addresses the model composes). Consider
-  blocking or reporting popups that an agent action opens when the
-  session asks for it (assistant sessions outside YOLO).
+- DONE (already fixed: `keyAttrs` in `agent/tools_page.go` and
+  `Doc.AgentOuterHTML` mask password `value` attributes).
+- Script-opened windows: DONE for assistant sessions outside YOLO
+  (2026-12-25) — `assistant/browser.go` (`effectGate`) now confirms
+  unexpected `AgentEffectNewTab` popups (`window.open` from non-link
+  controls or links whose script opens a different URL), even when "ask
+  before acting" is off.
 - Redirects: browser_navigate to an address the gate allowed may
   redirect cross-origin carrying its query. Consider reporting the
   final address in the result and letting a session refuse cross-origin
   redirects of agent navigations.
-- Upload jail (tools_input.go readUploads): the review found it holds
-  (.., absolute, symlink escape, NUL, directories rejected), with these
-  leftovers: EvalSymlinks then Open is a TOCTOU window (os.OpenRoot
-  closes it); filepath.Clean("/"+rel) strips a leading ../ instead of
-  rejecting it; each file is checked against the whole 50 MiB cap, not
-  the remainder; checkUploadDir accepts the profile directory itself
-  (assistant-keys.bin, passwords.vault).
+- Upload jail (`tools_input.go` `readUploads` and `checkUploadDir`): DONE
+  (`readUploads` already uses `os.OpenRoot`, rejects `..` segments and
+  tracks the remaining upload budget; `ui/agent_prefs.go` rejects
+  default and custom profile dirs; 2026-12-25: `ui/assistant_settings.go`
+  now also passes the active custom profile dir to `checkUploadDir`).
 - ui (attached mode): Stop / Disconnect should also cancel approval and
   permission prompts still open (mcp now voids an approval answered
   across a Stop, but the dialog stays up until answered); and session

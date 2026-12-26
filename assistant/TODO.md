@@ -3,13 +3,11 @@
 - agent: an in-process API to call tools (Controller.Call(ctx, session,
   name, args)) would replace the io.Pipe MCP session the assistant uses
   today (assistant/browser.go OpenBrowser); same checks, less copying.
-- agent/engine: a hook that reports "this action submits a form / starts
-  a download" from the engine itself (form submission algorithm, download
-  decision) would make the always-ask gate exact. Today it is inferred
-  before the call: submit controls found by a DOM query, download URLs
-  by extension, consequential buttons by name (assistant/browser.go
-  describe). A click on a non-button element with a script handler that
-  submits a form is only caught by "ask before acting".
+- agent/engine: DONE (already implemented via `engine/agentapi_guard.go`
+  `AddAgentGuard` / `AgentEffect`, `agent.ControllerConfig.Guard`, and
+  `assistant/browser.go` `effectGate`, which confirm form submissions,
+  downloads, changed destinations and unexpected new tabs at the browser
+  boundary).
 - agent: browser_snapshot with {ref, max_nodes:1} is used to name a
   click target for the confirmation; a dedicated "describe ref" call
   (role, name, form owner, submit/download flags) would be cheaper.
@@ -31,9 +29,9 @@
   which makes every later cross-site navigation with data ask. If the
   agent package tagged the tab list's per-tab origins, the gate could be
   narrower.
-- The model filter on Refresh models only understands OpenAI-style
-  /models lists (type, capabilities, architecture.output_modalities);
-  Anthropic and Gemini lists are taken as they are.
+- Refresh models also filters lists by `supportedGenerationMethods`
+  (`generateContent`), in addition to checking type, capabilities and
+  `architecture.output_modalities`. Chat-only lists need no filtering.
 - "Error pages show as Loaded": fixed in the agent package (MCP-fix
   agent); summarize() shows the tool's error as soon as it reports one.
 

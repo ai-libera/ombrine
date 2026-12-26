@@ -2,10 +2,14 @@ package contentblock
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"net/url"
+	"os"
 	"path/filepath"
 	"slices"
 
+	"browser/internal/appdirs"
 	"browser/netload"
 	"browser/profile"
 )
@@ -43,8 +47,8 @@ func NewForProfile(prof *profile.Profile, fetch FetchFunc) (*Service, func()) {
 	opts := Options{Fetch: fetch}
 	if d := prof.Dir(); d != "" {
 		opts.Dir = filepath.Join(d, DirName)
-	} else if d, err := profile.DefaultDir(); err == nil {
-		opts.ReadOnlyDir = filepath.Join(d, DirName)
+	} else if d := defaultReadOnlyDir(); d != "" {
+		opts.ReadOnlyDir = d
 	}
 	ps := prof.Prefs()
 	if opts.Dir != "" {
@@ -60,6 +64,31 @@ func NewForProfile(prof *profile.Profile, fetch FetchFunc) (*Service, func()) {
 		s.SetPolicy(PolicyFromPrefs(ps))
 	})
 	return s, cancel
+}
+
+// defaultReadOnlyDir returns the contentblock directory of the default
+// profile for a private window to read without opening the profile: the
+// current default profile directory, or the most recent unmigrated
+// legacy profile directory (appdirs.LegacyProfileDirs) when the new
+// default profile does not exist yet. Symlinks are never followed.
+func defaultReadOnlyDir() string {
+	d, err := profile.DefaultDir()
+	if err != nil {
+		return ""
+	}
+	if _, err := os.Lstat(d); errors.Is(err, fs.ErrNotExist) {
+		for _, old := range appdirs.LegacyProfileDirs() {
+			fi, err := os.Lstat(old)
+			if err != nil || !fi.IsDir() {
+				continue // skip missing dirs and symlinks
+			}
+			cb := filepath.Join(old, DirName)
+			if cfi, err := os.Lstat(cb); err == nil && cfi.IsDir() {
+				return cb
+			}
+		}
+	}
+	return filepath.Join(d, DirName)
 }
 
 // quickFixesKey marks a profile whose list choice was given Quick fixes

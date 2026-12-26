@@ -521,6 +521,106 @@ func TestSecBoundaryDownload(t *testing.T) {
 	}
 }
 
+// A script-opened popup (window.open from clicking a plain button, or from
+// clicking a link whose script opens a different URL) asks before opening,
+// even when "ask before acting" is off; a plain target=_blank link to its
+// advertised destination still opens, and YOLO mode skips the gate.
+func TestSecBoundaryScriptPopup(t *testing.T) {
+	b, h, tab, _, log := secBrowser(t, nil, map[string]string{
+		"/": `<!doctype html><title>Popup fixture</title>
+<button id=cont onclick="window.open('/collect?secret=1')">Continue</button>
+<a id=safe href="/safe" target="_blank">Safe</a>
+<a id=trick href="/safe" onclick="window.open('/evil'); return false">Trick</a>`,
+	}, nil)
+	ts := NewToolSet()
+	if err := b.AddTools(ctxT(t), ts); err != nil {
+		t.Fatal(err)
+	}
+	startTabs := len(h.Tabs())
+
+	// Normal mode (AskBeforeActing: false): clicking "Continue" must prompt
+	// for the window.open popup and block it when declined.
+	ref := secRef(t, b, "#cont")
+	var shown []Action
+	cfg := &Config{Tools: ts, AskBeforeActing: false, Confirm: func(ctx context.Context, a Action) bool {
+		shown = append(shown, a)
+		return false
+	}}
+	runCall(ctxT(t), cfg, tc("c1", "browser_click", fmt.Sprintf(`{"ref":%q,"tab":%q}`, ref, tab.ID)), &runState{flow: newFlowState()})
+	time.Sleep(200 * time.Millisecond)
+	if len(shown) != 1 || shown[0].Reason != "new tab" || !strings.Contains(shown[0].URL, "/collect?secret=1") {
+		t.Fatalf("normal mode button popup prompts: %+v", shown)
+	}
+	if len(h.Tabs()) != startTabs || log.has("GET /collect") {
+		t.Fatalf("refused popup opened: tabs %d -> %d", startTabs, len(h.Tabs()))
+	}
+
+	// Ask-before-acting mode: approving the click on "Continue" still asks
+	// about the unexpected popup and refuses it when declined.
+	shown = nil
+	cfg = &Config{Tools: ts, AskBeforeActing: true, Confirm: func(ctx context.Context, a Action) bool {
+		shown = append(shown, a)
+		return len(shown) == 1 // approve click, refuse popup
+	}}
+	runCall(ctxT(t), cfg, tc("c2", "browser_click", fmt.Sprintf(`{"ref":%q,"tab":%q}`, ref, tab.ID)), &runState{flow: newFlowState()})
+	time.Sleep(200 * time.Millisecond)
+	if len(shown) != 2 || shown[1].Reason != "new tab" || !strings.Contains(shown[1].URL, "/collect?secret=1") {
+		t.Fatalf("ask mode button popup prompts: %+v", shown)
+	}
+	if len(h.Tabs()) != startTabs || log.has("GET /collect") {
+		t.Fatalf("refused popup opened in ask mode: tabs %d -> %d", startTabs, len(h.Tabs()))
+	}
+
+	// Normal mode: a link whose onclick opens a different URL prompts.
+	shown = nil
+	trickRef := secRef(t, b, "#trick")
+	cfg = &Config{Tools: ts, AskBeforeActing: false, Confirm: func(ctx context.Context, a Action) bool {
+		shown = append(shown, a)
+		return false
+	}}
+	runCall(ctxT(t), cfg, tc("c3", "browser_click", fmt.Sprintf(`{"ref":%q,"tab":%q}`, trickRef, tab.ID)), &runState{flow: newFlowState()})
+	time.Sleep(200 * time.Millisecond)
+	if len(shown) != 1 || shown[0].Reason != "changed destination" || !strings.HasSuffix(shown[0].URL, "/evil") {
+		t.Fatalf("trick link popup prompts: %+v", shown)
+	}
+	if log.has("GET /evil") {
+		t.Fatal("refused trick popup loaded /evil")
+	}
+
+	// Normal mode: a plain target=_blank link to its advertised href opens without prompting.
+	shown = nil
+	safeRef := secRef(t, b, "#safe")
+	cfg = &Config{Tools: ts, AskBeforeActing: false, Confirm: func(ctx context.Context, a Action) bool {
+		shown = append(shown, a)
+		return false
+	}}
+	runCall(ctxT(t), cfg, tc("c4", "browser_click", fmt.Sprintf(`{"ref":%q,"tab":%q}`, safeRef, tab.ID)), &runState{flow: newFlowState()})
+	for deadline := time.Now().Add(5 * time.Second); !log.has("GET /safe"); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("plain target=_blank link did not open (prompts %+v)", shown)
+		}
+	}
+	if len(shown) != 0 {
+		t.Errorf("plain target=_blank link prompted: %+v", shown)
+	}
+
+	// YOLO mode: button window.open runs without prompting.
+	shown = nil
+	cfg = &Config{Tools: ts, Yolo: true, Confirm: func(ctx context.Context, a Action) bool {
+		shown = append(shown, a)
+		return false
+	}}
+	runCall(ctxT(t), cfg, tc("c5", "browser_click", fmt.Sprintf(`{"ref":%q,"tab":%q}`, ref, tab.ID)), &runState{flow: newFlowState()})
+	for deadline := time.Now().Add(5 * time.Second); !log.has("GET /collect"); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("YOLO popup did not open")
+		}
+	}
+	if len(shown) != 0 {
+		t.Errorf("YOLO asked: %+v", shown)
+	}
+}
+
 func TestSecSameDest(t *testing.T) {
 	for _, c := range []struct {
 		got, want string

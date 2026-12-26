@@ -39,6 +39,8 @@ func (e *Engine) RemoveParams(r *Request) (newURL string, d Decision, ok bool) {
 	type spec struct {
 		id     uint32
 		param  string
+		inner  string // param without leading '~'
+		neg    bool
 		re     *regexp.Regexp
 		reCost int
 	}
@@ -52,9 +54,13 @@ func (e *Engine) RemoveParams(r *Request) (newURL string, d Decision, ok bool) {
 		if !ok {
 			continue
 		}
-		s := spec{id: id, param: p}
-		if strings.HasPrefix(p, "/") {
-			if s.re, s.reCost = e.paramRegexWithCost(id, p); s.re == nil {
+		s := spec{id: id, param: p, inner: p}
+		if strings.HasPrefix(p, "~") {
+			s.neg = true
+			s.inner = p[1:]
+		}
+		if strings.HasPrefix(s.inner, "/") {
+			if s.re, s.reCost = e.paramRegexWithCost(id, s.inner); s.re == nil {
 				continue
 			}
 		}
@@ -126,10 +132,10 @@ func (e *Engine) RemoveParams(r *Request) (newURL string, d Decision, ok bool) {
 				work := int64(len(kv)+1) * int64(s.reCost)
 				if work <= int64(reBudget) {
 					reBudget -= int(work)
-					drop = s.re.MatchString(kv)
+					drop = s.re.MatchString(kv) != s.neg
 				}
 			default:
-				drop = name == s.param
+				drop = (name == s.inner) != s.neg
 			}
 			if drop {
 				if !removed {

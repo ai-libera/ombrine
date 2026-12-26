@@ -134,6 +134,56 @@ $removeparam=fbclid
 	}
 }
 
+func TestRemoveParamNegated(t *testing.T) {
+	e := build(t, `
+||neg.example^$removeparam=~id
+||negre.example^$removeparam=~/^(id|page)=/i
+@@||neg.example/keep^$removeparam=~id
+@@||neg.example/all^$removeparam
+$removeparam=~id
+$removeparam=~id,domain=scoped.example
+`)
+	cases := []struct {
+		url, src string
+		want     string
+	}{
+		// Keeps only id, drops tracking params, preserves fragment.
+		{"https://neg.example/p?id=42&utm_source=x&fbclid=y#sec", "site.example", "https://neg.example/p?id=42#sec"},
+		// Protected params (state, csrf_token) are kept even under ~id.
+		{"https://neg.example/cb?id=1&csrf_token=tok&trk=9", "site.example", "https://neg.example/cb?id=1&csrf_token=tok"},
+		// Signed / OAuth queries are left untouched.
+		{"https://neg.example/cb?code=a&state=b&trk=9", "site.example", ""},
+		// Negated regex (case-insensitive).
+		{"https://negre.example/list?ID=5&page=2&sort=asc&ref=home", "site.example", "https://negre.example/list?ID=5&page=2"},
+		// Exact-value exception and catch-all exception.
+		{"https://neg.example/keep?id=1&trk=9", "site.example", ""},
+		{"https://neg.example/all?id=1&trk=9", "site.example", ""},
+		// Unscoped global $removeparam=~id is ignored, while domain-scoped applies.
+		{"https://other.example/p?a=1&b=2", "other.example", ""},
+		{"https://other.example/p?id=1&b=2", "scoped.example", "https://other.example/p?id=1"},
+	}
+	for _, c := range cases {
+		got, d, ok := e.RemoveParams(&Request{URL: c.url, Type: TypeDocument, SourceHost: c.src})
+		if !ok {
+			got = ""
+		}
+		if got != c.want {
+			t.Errorf("%s (src=%s): got %q want %q", c.url, c.src, got, c.want)
+		}
+		if ok && !strings.Contains(e.RuleText(d), "removeparam=~") {
+			t.Errorf("%s: RuleText = %q, want removeparam=~...", c.url, e.RuleText(d))
+		}
+	}
+	// Cache round-trip preserves negated removeparam rules.
+	e2, _, err := Decode(e.Encode("m"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _, ok := e2.RemoveParams(&Request{URL: "https://neg.example/p?id=7&trk=1", Type: TypeDocument, SourceHost: "site.example"}); !ok || got != "https://neg.example/p?id=7" {
+		t.Errorf("decoded negated removeparam: %q %v", got, ok)
+	}
+}
+
 func TestEntityDomains(t *testing.T) {
 	e := build(t, `
 ||ads.example^$domain=google.*

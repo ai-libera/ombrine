@@ -375,6 +375,13 @@ func parseNetwork(line string) (netRule, bool) {
 	if !normalizePattern(pattern, &r) {
 		return netRule{}, false
 	}
+	// A negated $removeparam (~keep) strips every other query parameter:
+	// require a URL pattern or a positive domain= so a generic rule
+	// cannot wipe parameters across unrelated sites (uBO semantics).
+	if r.flags&fRemoveParam != 0 && r.flags&fException == 0 && strings.HasPrefix(r.param, "~") &&
+		r.pattern == "" && len(r.include) == 0 {
+		return netRule{}, false
+	}
 	return r, true
 }
 
@@ -596,19 +603,29 @@ func parseRedirect(value string, hasValue, block bool, r *netRule) bool {
 	return true
 }
 
-// parseRemoveParam parses "$removeparam[=name|=/regex/[i]]" into r.
+// parseRemoveParam parses "$removeparam[=[~]name|=[~]/regex/[i]]" into r.
 func parseRemoveParam(value string, hasValue bool, r *netRule) bool {
 	r.flags |= fRemoveParam
 	if !hasValue {
 		return true
 	}
-	if value == "" || len(value) > 256 || strings.HasPrefix(value, "~") || strings.ContainsAny(value, "|$,") && value[0] != '/' {
-		return false // "~name" (keep only) and odd values are not supported
+	if value == "" || len(value) > 256 {
+		return false
 	}
-	if value[0] == '/' {
-		body, flags := value, ""
-		if i := strings.LastIndexByte(value, '/'); i > 0 {
-			body, flags = value[1:i], value[i+1:]
+	inner := value
+	if strings.HasPrefix(inner, "~") {
+		inner = inner[1:]
+		if inner == "" || strings.HasPrefix(inner, "~") {
+			return false
+		}
+	}
+	if strings.ContainsAny(inner, "|$,") && inner[0] != '/' {
+		return false
+	}
+	if inner[0] == '/' {
+		body, flags := inner, ""
+		if i := strings.LastIndexByte(inner, '/'); i > 0 {
+			body, flags = inner[1:i], inner[i+1:]
 		} else {
 			return false
 		}

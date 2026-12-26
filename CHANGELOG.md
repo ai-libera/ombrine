@@ -26,6 +26,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   after navigating back.
 - Limit memory used by cached pages and restore scroll positions in
   discarded tabs.
+- Load cached phishing protection at startup and handle more tracking
+  parameter rules.
 
 ## [0.2.0] - 2026-12-26
 

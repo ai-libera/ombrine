@@ -396,7 +396,7 @@ func (g *effectGate) allow(e engine.AgentEffect, gen uint64) bool {
 		}
 		title, reason = txt("effect_download"), "download"
 		warn = txt("warn_download")
-	case engine.AgentEffectNavigate, engine.AgentEffectNewTab:
+	case engine.AgentEffectNavigate:
 		if !g.confirmed || a.URL == "" || a.Composed {
 			return true // no address was promised
 		}
@@ -414,10 +414,21 @@ func (g *effectGate) allow(e engine.AgentEffect, gen uint64) bool {
 		}
 		g.mu.Unlock()
 		title, reason = txt("effect_open"), "changed destination"
-		if e.Kind == engine.AgentEffectNewTab {
-			title = txt("effect_newtab")
-		}
 		warn = txt("warn_destination", tv("url", oneLineCut(a.URL, 300)))
+	case engine.AgentEffectNewTab:
+		// A click on a plain control ("Continue") gives the page user
+		// activation, so a script can call window.open to an address the
+		// user never approved (even with "ask before acting" off). Allow
+		// without prompting only when the action clicked a link whose
+		// advertised destination matches e.URL.
+		if a.URL != "" && !a.Composed && sameDest(e.URL, a.URL) {
+			return true
+		}
+		title, reason = txt("effect_newtab"), "new tab"
+		if a.URL != "" && !a.Composed {
+			reason = "changed destination"
+			warn = txt("warn_destination", tv("url", oneLineCut(a.URL, 300)))
+		}
 	default:
 		return true
 	}
@@ -437,7 +448,11 @@ func (g *effectGate) allow(e engine.AgentEffect, gen uint64) bool {
 		Reason: reason, Risk: RiskAlways, URL: e.URL}
 	p.setTitle(txt("effect_title", ts("lead", title), tv("url", oneLineCut(e.URL, 160))))
 	p.setLead(title)
-	p.setWarning(warn)
+	if !warn.IsZero() {
+		p.setWarning(warn)
+	} else if e.Kind == engine.AgentEffectNewTab {
+		p.Warning = "This action is opening a new tab, which you did not allow."
+	}
 	if e.Method == "POST" {
 		p.addLine(txt("line_post"))
 	}

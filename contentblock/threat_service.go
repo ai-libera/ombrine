@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/url"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -64,6 +66,9 @@ func (s *Service) threatFingerprint(ids []string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var b strings.Builder
+	b.WriteString("v")
+	b.WriteString(strconv.Itoa(threatFormatVersion))
+	b.WriteByte('|')
 	for _, id := range ids {
 		b.WriteString(id)
 		b.WriteByte(':')
@@ -77,6 +82,37 @@ func (s *Service) threatFingerprint(ids []string) string {
 		b.WriteByte('|')
 	}
 	return b.String()
+}
+
+// loadThreatCache installs the cached threat index from threats.bin if
+// it was built from the current enabled threat lists.
+func (s *Service) loadThreatCache() bool {
+	dir := s.readDir()
+	if dir == "" {
+		return false
+	}
+	ids := enabledThreatLists(s.pol.Load())
+	if len(ids) == 0 {
+		return false
+	}
+	fp := s.threatFingerprint(ids)
+	b, err := readFileMax(filepath.Join(dir, threatCacheFile), maxThreatCacheBytes)
+	if err != nil {
+		return false
+	}
+	if m, err := DecodeThreatMeta(b); err != nil || m != fp {
+		return false
+	}
+	ix, _, stats, err := DecodeThreatIndex(b)
+	if err != nil {
+		return false
+	}
+	t := &s.threat
+	t.mu.Lock()
+	t.fp, t.stats = fp, stats
+	t.idx.Store(ix)
+	t.mu.Unlock()
+	return true
 }
 
 // rebuildThreats compiles the enabled threat lists into a new index (one
@@ -155,6 +191,9 @@ func (s *Service) buildThreatsOnce() {
 	s.mu.Lock()
 	s.saveMetaLocked()
 	s.mu.Unlock()
+	if s.opts.Dir != "" {
+		_ = writeFileAtomic(filepath.Join(s.opts.Dir, threatCacheFile), ix.Encode(fp, stats))
+	}
 }
 
 // waitThreats returns a channel closed after the next completed threat

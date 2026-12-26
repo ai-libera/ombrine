@@ -2,17 +2,21 @@ package contentblock
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
+	"browser/internal/appdirs"
 	"browser/netload"
 	"browser/profile"
 )
@@ -96,6 +100,42 @@ func TestLoaderRedirectAndRemoveParam(t *testing.T) {
 	}
 	if s.PageByID(pg.ID()) != pg || s.PageByID(pg.ID()+1) != nil {
 		t.Error("PageByID")
+	}
+}
+
+// TestLoaderRemoveParamRewrittenStillBlocked verifies that the second
+// Decide pass after a $removeparam rewrite still blocks (and logs) a
+// rewritten URL that matches a blocking rule, while an allowed rewrite
+// logs only "parameters removed" (never a duplicate "allowed").
+func TestLoaderRemoveParamRewrittenStillBlocked(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+	port := itoa(srv.Listener.Addr().(*net.TCPAddr).Port)
+	s := New(Options{})
+	b := NewBuilder()
+	b.AddList("x", []byte("$removeparam=utm_source\n||bad.test:"+port+"/hit|\n"))
+	s.eng.Store(b.Build())
+	l := &netload.Loader{Blocker: s, AllowPrivateNetwork: true}
+	l.LookupIP = func(ctx context.Context, host string) ([]netipAddr, error) { return loopback(), nil }
+	top := mustURL("http://page.test/")
+	pg := s.NewPage(top, nil)
+	ctx := WithPage(context.Background(), pg)
+	// Removing utm_source produces http://bad.test:<port>/hit which matches ||bad.test:<port>/hit|.
+	if _, err := l.Fetch(ctx, netload.Request{
+		URL: mustURL("http://bad.test:" + port + "/hit?utm_source=1"), Dest: netload.DestScript, Initiator: top, TopLevel: top,
+	}); err == nil {
+		t.Fatal("rewritten URL matching block rule was not blocked")
+	}
+	log, _ := pg.Log()
+	var acts []string
+	for _, e := range log {
+		acts = append(acts, e.Action.String())
+	}
+	want := "parameters removed|blocked"
+	if strings.Join(acts, "|") != want {
+		t.Errorf("log actions %q, want %q", strings.Join(acts, "|"), want)
 	}
 }
 
@@ -287,3 +327,162 @@ func TestNewPrivate(t *testing.T) {
 }
 
 func hsURL(s string) *url.URL { u, _ := url.Parse(s); return u }
+
+// TestNewForProfileLegacyFallback verifies that a private window opened
+// before the first regular launch after an upgrade falls back to an
+// unmigrated legacy profile's contentblock directory (read-only) and
+// never follows a symlinked legacy profile directory.
+func TestNewForProfileLegacyFallback(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", base)
+	t.Setenv("HOME", base)
+	t.Setenv("LOCALAPPDATA", base)
+
+	defDir, err := profile.DefaultDir()
+	if err != nil {
+		t.Skip(err)
+	}
+	if !strings.HasPrefix(defDir, base) {
+		t.Skipf("DefaultDir %q not rooted in temp dir %q", defDir, base)
+	}
+	olds := appdirs.LegacyProfileDirs()
+	if len(olds) == 0 {
+		t.Skip("no legacy profile dirs on this platform")
+	}
+	legacyCB := filepath.Join(olds[0], DirName)
+	reg := New(Options{Dir: legacyCB})
+	if err := reg.SetUserRules("||legacy-ad.test^"); err != nil {
+		t.Fatal(err)
+	}
+	<-reg.WaitRebuilt()
+	reg.Close()
+
+	priv := profile.OpenPrivate(profile.DefaultPrefs(), nil)
+	defer priv.Close()
+	svc, cancel := NewForProfile(priv, nil)
+	defer func() { cancel(); svc.Close() }()
+	if svc.Status().Storage != "read-only" {
+		t.Fatalf("storage = %q, want read-only", svc.Status().Storage)
+	}
+	if !blocks(svc, "https://legacy-ad.test/x.js", netload.DestScript, "https://news.example/") {
+		t.Fatal("private NewForProfile did not load filters from unmigrated legacy profile")
+	}
+
+	// Once the new default profile directory exists, legacy is not used.
+	if err := os.MkdirAll(defDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	svc2, cancel2 := NewForProfile(priv, nil)
+	defer func() { cancel2(); svc2.Close() }()
+	if blocks(svc2, "https://legacy-ad.test/x.js", netload.DestScript, "https://news.example/") {
+		t.Fatal("legacy dir used even after new default profile dir exists")
+	}
+
+	// Symlinked legacy profile directory must never be followed.
+	if runtime.GOOS != "windows" {
+		base2 := t.TempDir()
+		t.Setenv("XDG_DATA_HOME", base2)
+		t.Setenv("HOME", base2)
+		olds2 := appdirs.LegacyProfileDirs()
+		if len(olds2) > 0 && strings.HasPrefix(olds2[0], base2) {
+			if err := os.MkdirAll(filepath.Dir(olds2[0]), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(olds[0], olds2[0]); err != nil {
+				t.Fatal(err)
+			}
+			svc3, cancel3 := NewForProfile(priv, nil)
+			defer func() { cancel3(); svc3.Close() }()
+			if blocks(svc3, "https://legacy-ad.test/x.js", netload.DestScript, "https://news.example/") {
+				t.Fatal("private NewForProfile followed a symlinked legacy profile directory")
+			}
+		}
+	}
+}
+
+// TestListStatusProgressAndFailures verifies ListStatus.Failures across
+// repeated failures and recovery, plus ListStatus.Received and Expected
+// during an active download (including HTTPFetcher streaming progress).
+func TestListStatusProgressAndFailures(t *testing.T) {
+	failNext := true
+	started := make(chan struct{})
+	release := make(chan struct{})
+	pol := Policy{Enabled: true, Lists: []string{"easylist"}}
+	var s *Service
+	fetch := func(ctx context.Context, rawURL string) ([]byte, error) {
+		if failNext {
+			return nil, errors.New("temporary outage")
+		}
+		ReportProgress(ctx, 4096, 16384)
+		close(started)
+		<-release
+		ReportProgress(ctx, 16384, 16384)
+		return []byte("! Title: Test\n||prog-ad.test^\n"), nil
+	}
+	s = New(Options{Fetch: fetch, Policy: &pol})
+	stat := func() ListStatus {
+		for _, l := range s.Status().Lists {
+			if l.ID == "easylist" {
+				return l
+			}
+		}
+		return ListStatus{}
+	}
+	// Two consecutive failures increment Failures to 2.
+	s.download(context.Background(), Catalog[0])
+	s.download(context.Background(), Catalog[0])
+	if l := stat(); l.Failures != 2 || l.Error == "" {
+		t.Fatalf("after 2 failures: %+v", l)
+	}
+	// Successful download reports Received/Expected mid-flight and resets Failures.
+	failNext = false
+	done := make(chan bool, 1)
+	go func() { done <- s.download(context.Background(), Catalog[0]) }()
+	<-started
+	if l := stat(); !l.Downloading || l.Received != 4096 || l.Expected != 16384 {
+		t.Errorf("mid-download status: %+v", l)
+	}
+	close(release)
+	if !<-done {
+		t.Fatal("download did not report changed")
+	}
+	if l := stat(); l.Downloading || l.Failures != 0 || l.Received != 0 || l.Expected != 0 || !l.Stored {
+		t.Errorf("post-download status: %+v", l)
+	}
+
+	// HTTPFetcher streams a multi-chunk response and reports monotonic progress.
+	payload := "! Title: Streamed\n" + strings.Repeat("||stream-ad.test/path\n", 4000)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+		fl, _ := w.(http.Flusher)
+		for off := 0; off < len(payload); off += 4096 {
+			end := min(off+4096, len(payload))
+			_, _ = w.Write([]byte(payload[off:end]))
+			if fl != nil {
+				fl.Flush()
+			}
+		}
+	}))
+	defer srv.Close()
+	l := &netload.Loader{Client: srv.Client(), AllowPrivateNetwork: true, MaxBodySize: MaxListBytes}
+	var calls int
+	var lastRec, lastExp int64
+	pctx := withProgress(context.Background(), func(rec, exp int64) {
+		if rec < lastRec {
+			t.Errorf("progress went backwards: %d < %d", rec, lastRec)
+		}
+		calls++
+		lastRec, lastExp = rec, exp
+	})
+	body, err := HTTPFetcher(l)(pctx, srv.URL+"/list.txt")
+	if err != nil {
+		t.Fatalf("HTTPFetcher: %v", err)
+	}
+	if string(body) != payload {
+		t.Fatalf("HTTPFetcher body len %d, want %d", len(body), len(payload))
+	}
+	if calls < 2 || lastRec != int64(len(payload)) || lastExp != int64(len(payload)) {
+		t.Errorf("HTTPFetcher progress: calls=%d rec=%d exp=%d want %d", calls, lastRec, lastExp, len(payload))
+	}
+}

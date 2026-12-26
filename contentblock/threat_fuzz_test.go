@@ -56,3 +56,24 @@ func FuzzLookalike(f *testing.F) {
 		skeleton(host)
 	})
 }
+
+func FuzzThreatDecode(f *testing.F) {
+	b := NewThreatBuilder()
+	st := b.AddList("f", ThreatDeceptive, []byte("||a.example^\n||b.example/p^\n"))
+	ix := b.Build()
+	f.Add(ix.Encode("v1|fp", map[string]ThreatListStats{"f": st}))
+	f.Add([]byte("CBLKTHR\x01"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 1<<20 {
+			return
+		}
+		_, _ = DecodeThreatMeta(data)
+		got, _, _, err := DecodeThreatIndex(data)
+		if err != nil {
+			return
+		}
+		got.Match("a.example", "", "/p", true)
+		got.Match("b.example", "8080", "/p?q=1", false)
+		_ = got.Stats()
+	})
+}
