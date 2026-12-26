@@ -441,10 +441,12 @@ Done for X11 (2026-12-25): `*x11.Window` implements `ScreenPositioner`
 via TranslateCoordinates.
 
 ## Image clipboard (featfix, 2026-12-23)
-- platform/x11 `WriteClipboardImage` serves CLIPBOARD as image/png only;
-  the ui offers "Copy image" on windows that implement it. Open: Wayland
-  (wl_data_source offering image/png), Windows (CF_DIB / "PNG" format) and
-  macOS (NSPasteboardTypePNG) are missing.
+- Done (2026-12-25): `WriteClipboardImage(png []byte) error` is now
+  implemented on all desktop backends: X11 (CLIPBOARD `image/png`, INCR),
+  Wayland (`wl_data_source` offering `image/png`, fake-compositor tested),
+  Windows (registered `"PNG"` + decoded `CF_DIB` via `imagecodec`), and
+  macOS (`NSPasteboardTypePNG` / `"public.png"`). Windows and macOS need
+  manual GUI verification on real OSes.
 
 ## Capture (videoconferencing seat CAPTURE, 2026-12-23)
 API: `platform/internal/ptypes/capture.go` (types, errors, limits,

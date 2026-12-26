@@ -127,6 +127,7 @@ var (
 
 	// Global constants (addresses resolved with Dlsym, then dereferenced).
 	nsPasteboardTypeString uintptr // NSString *
+	nsPasteboardTypePNG    uintptr // NSString *
 	kCGColorSpaceSRGB      uintptr // CFStringRef
 
 	loadOnce sync.Once
@@ -268,6 +269,9 @@ func doLoad() (err error) {
 	// Optional constants: fall back gracefully when absent.
 	if p, err := purego.Dlsym(appkit, "NSPasteboardTypeString"); err == nil && p != 0 {
 		nsPasteboardTypeString = deref(p)
+	}
+	if p, err := purego.Dlsym(appkit, "NSPasteboardTypePNG"); err == nil && p != 0 {
+		nsPasteboardTypePNG = deref(p)
 	}
 	if p, err := purego.Dlsym(cg, "kCGColorSpaceSRGB"); err == nil && p != 0 {
 		kCGColorSpaceSRGB = deref(p)

@@ -5,7 +5,9 @@ package darwin
 import (
 	"errors"
 	"image"
+	"runtime"
 	"sync"
+	"unsafe"
 
 	"browser/platform/internal/ptypes"
 )
@@ -415,6 +417,44 @@ func (w *Window) WriteClipboard(text string) error {
 	})
 	if err == nil && !ok {
 		err = errors.New("darwin: writing the pasteboard failed")
+	}
+	return err
+}
+
+func pasteboardPNGType() uintptr {
+	if nsPasteboardTypePNG != 0 {
+		return nsPasteboardTypePNG
+	}
+	return nsString("public.png")
+}
+
+var _ interface{ WriteClipboardImage([]byte) error } = (*Window)(nil)
+
+// WriteClipboardImage puts a PNG image on the general pasteboard
+// (NSPasteboardTypePNG, the browser's "Copy image").
+func (w *Window) WriteClipboardImage(png []byte) error {
+	if err := validateClipboardImage(png); err != nil {
+		return err
+	}
+	buf := append([]byte(nil), png...)
+	var ok bool
+	err := mainSync(func() {
+		withPool(func() {
+			pb := msg(class("NSPasteboard"), "generalPasteboard")
+			if pb == 0 {
+				return
+			}
+			data := msg(class("NSData"), "dataWithBytes:length:", unsafe.Pointer(&buf[0]), uint64(len(buf)))
+			runtime.KeepAlive(buf)
+			if data == 0 {
+				return
+			}
+			msg(pb, "clearContents")
+			ok = msgBool(pb, "setData:forType:", data, pasteboardPNGType())
+		})
+	})
+	if err == nil && !ok {
+		err = errors.New("darwin: writing image to the pasteboard failed")
 	}
 	return err
 }
