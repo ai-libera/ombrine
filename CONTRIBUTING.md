@@ -28,6 +28,11 @@ Never report a vulnerability in a public issue or pull request. Follow
 [.github/SECURITY.md](.github/SECURITY.md) instead. The security model is
 described in [docs/security-model.md](docs/security-model.md), and the
 known gaps are tracked in [docs/security-status.md](docs/security-status.md).
+The [security frontier](docs/frontier/security-frontier.md) maps enforcement code to
+explicit contracts and regression tests. Changes to those paths or their callers
+must preserve the contracts and update their evidence when APIs move. Run
+`go run ./cmd/securitycheck` before submitting such a change; skipped required
+tests fail the gate.
 
 ## Pure Go, and no C
 

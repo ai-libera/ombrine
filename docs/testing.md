@@ -27,6 +27,31 @@ All the tools under `cmd/` here are developer tools. They are never
 linked into the browser, and they are the only code allowed to start
 other programs (Chromium, Firefox, poppler).
 
+## Security contract gate
+
+The [security frontier](frontier/security-frontier.md) and its
+[machine-readable manifest](frontier/security-contracts.json) identify the security
+boundaries, source anchors and required regression tests. Run:
+
+```sh
+go test -timeout 10m ./cmd/securitycheck
+go run ./cmd/securitycheck -check
+go run ./cmd/securitycheck -report security-core.json
+```
+
+The first command tests the runner; `-check` validates references without
+executing tests. The last runs uncached contract tests and fails if any selected
+test or subtest is skipped, missing or fails. `-id` selects contract IDs;
+`-suite native` selects the host-dependent helper probes described in the
+[execution register](frontier/security-frontier-execution.md). Platform/suite exclusions
+are recorded as exclusions, not passes. Run with `-race` and `CGO_ENABLED=1`
+for race evidence. Saved fuzz seeds run normally; this is not a fuzz campaign.
+
+The Security frontier CI workflow runs the core gate on PRs and pushes to main;
+weekly and manual runs add the race gate, full suite and bounded fuzz
+campaigns. Real native sandbox probes still need provisioned hosts. A green
+core job does not cover them.
+
 ## Unit tests
 
 Every package has unit tests. Run them all from the repository root:

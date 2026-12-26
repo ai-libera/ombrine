@@ -64,6 +64,7 @@ New to Ombrine? Start with [Getting started](getting-started.md).
 |---|---|
 | [Reporting a vulnerability](../.github/SECURITY.md) | How to tell us about a security problem privately. |
 | [Privacy statement](privacy.md) | What Ombrine sends over the network, and when. |
+| [Security frontier](frontier/security-frontier.md) | Enforcement boundaries, executable contracts and regression gate. |
 | [Security model](security-model.md) | How Ombrine protects you, and its limits. |
 | [Security status](security-status.md) | Where Ombrine stands against the security guidelines. |
 | [Security guidelines](security-guidelines.md) | The guidelines Ombrine is checked against. |

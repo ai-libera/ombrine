@@ -1,0 +1,129 @@
+name: Security frontier
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-frontier-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Core security contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Validate runner and references
+        run: |
+          go test -timeout 10m ./cmd/securitycheck
+          go run ./cmd/securitycheck -check
+      - name: Build and vet
+        run: |
+          go build ./...
+          go vet ./...
+      - name: Run required contracts (skips fail)
+        run: go run ./cmd/securitycheck -report security-core.json -log security-core.log
+      - name: Retain evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-core
+          path: |
+            security-core.json
+            security-core.log
+          if-no-files-found: warn
+
+  race:
+    name: Security contracts with race detector
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go run ./cmd/securitycheck -race -timeout 20m -report security-race.json -log security-race.log
+      - name: Retain evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-race
+          path: |
+            security-race.json
+            security-race.log
+          if-no-files-found: warn
+
+  full:
+    name: Full regression suite
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test -p 2 -timeout 60m ./...
+
+  fuzz:
+    name: Bounded security fuzzing
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: '0'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: ./internal/whatwgurl
+            target: FuzzParse
+          - package: ./wasm
+            target: FuzzCompile
+          - package: ./imagecodec
+            target: FuzzDecode
+          - package: ./media/codec/video/hw/remote
+            target: FuzzReplies
+          - package: ./platform/gpu/proto
+            target: FuzzParseReply
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Fuzz one hostile-input boundary
+        run: go test -p 2 -parallel 2 -timeout 5m -run '^$' -fuzz '^${{ matrix.target }}$' -fuzztime 30s '${{ matrix.package }}'
+      - name: Retain reproducing inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-${{ matrix.target }}
+          path: '**/testdata/fuzz/**'
+          if-no-files-found: warn
