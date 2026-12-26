@@ -42,7 +42,6 @@ var rtcProbeVolatile = regexp.MustCompile(`^(userAgent|browser)$`)
 // rtcProbeKnownPaths are single answers inside otherwise compared keys.
 var rtcProbeKnownPaths = map[string]string{
 	"errors.illegalInvocation": "webapi binding layer prefixes the member name",
-	"iface.RTCError.proto":     "name/message/code shadowed until domExceptionOf accepts RTCError hosts (webapi/TODO.md)",
 }
 
 // rtcProbeNotImplemented are Chromium members deliberately absent

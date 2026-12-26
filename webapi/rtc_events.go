@@ -26,6 +26,8 @@ type rtcErrorHost struct {
 	httpStatus *int
 }
 
+func (e *rtcErrorHost) domException() *dom.DOMException { return &e.DOMException }
+
 var rtcErrorDetails = map[string]bool{
 	"data-channel-failure": true, "dtls-failure": true, "fingerprint-failure": true,
 	"sctp-failure": true, "sdp-syntax-error": true,
@@ -110,11 +112,6 @@ func (w *Window) installRTCErrors() {
 	re.Getter("receivedAlert", func(c *Call) js.Value { return optInt(eh(c).recvAlert) })
 	re.Getter("sentAlert", func(c *Call) js.Value { return optInt(eh(c).sentAlert) })
 	re.Getter("httpRequestStatusCode", func(c *Call) js.Value { return optInt(eh(c).httpStatus) })
-	// The DOMException accessors recognise only their own host types:
-	// RTCError answers them itself.
-	re.Getter("name", func(c *Call) js.Value { return Str(eh(c).Name) })
-	re.Getter("message", func(c *Call) js.Value { return Str(eh(c).Message) })
-	re.Getter("code", func(c *Call) js.Value { return Int(eh(c).Code()) })
 
 	w.defineRTCEvent("RTCErrorEvent", 2, []string{"error"}, func(c *Call, d *EventData, dict *js.Object) {
 		v := c.Get(dict, "error")

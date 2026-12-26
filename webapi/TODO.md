@@ -1297,7 +1297,8 @@ media_stream_src_test.go, which skip until it lands):
 
 ## API-INTEROP (seat 13, WebRTC bindings) requests, 2026-12-23
 APPLIED 2026-12-23: installRTC in installExtAPIs, rtcClose in Window.Close, "webrtc" in
-BFCacheBlockers. Still open: the domExceptionOf item (last bullet).
+BFCacheBlockers. Done 2026-12-25: domExceptionOf accepts interface{ domException() *dom.DOMException }
+and RTCError drops its shadowed name/message/code getters (events.go, rtc_events.go).
 The bindings are in webapi/rtc_*.go (owned by seat 13) and are tested through test hooks
 (rtc_export_test.go). Three lines in webapi-owner files expose them to pages:
 - ext_install.go, after WEB-MEDIA's `w.installMediaCapture()` (which must come first so the RTC

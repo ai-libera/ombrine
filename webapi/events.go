@@ -802,13 +802,17 @@ func (w *Window) setQuota(v js.Value, q *quotaExceededError) {
 }
 
 // domExceptionOf returns the DOMException behind a DOMException or
-// QuotaExceededError host value.
+// subclass host value (QuotaExceededError, RTCError).
 func domExceptionOf(h any) (*dom.DOMException, bool) {
 	switch e := h.(type) {
 	case *dom.DOMException:
 		return e, true
 	case *quotaExceededError:
 		return &e.DOMException, true
+	case interface{ domException() *dom.DOMException }:
+		if d := e.domException(); d != nil {
+			return d, true
+		}
 	}
 	return nil, false
 }
