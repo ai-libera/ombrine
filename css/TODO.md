@@ -512,9 +512,9 @@ style/neon_review_test.go, layout/neon_container_test.go, engine/neon_import_tes
   `@media` now rejects tree-counting functions as unknown (`media.go`), and
   `@container` resolves tree-counting math in ratio/number and typed `style()`
   queries.
-- `line-height: calc(10% / 1px)` (typed arithmetic with percentages
-  resolved against font-size) is not parsed: lineHeightP would need
-  `parseCalcFuncPct(c, catLength)` and accept catNumberPct as a number.
+- `line-height: calc(10% / 1px)`: DONE (2026-12-25): `lineHeightP` uses
+  `parseCalcFuncPct(c, catLength)` and evaluates `catNumberPct`/`catNumber`
+  math against `font-size` in `computeLineHeight` (`props_values.go`).
 - Negative calc() times (`animation-duration: calc(1s * -infinity)`) are
   rejected at parse time by timeItem; calc() results should be accepted
   and clamped at computed-value time.

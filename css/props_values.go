@@ -502,6 +502,7 @@ type lineHeightSpec struct {
 	kind LineHeightKind
 	num  float64
 	l    Length
+	calc *CalcNode
 }
 
 func lineHeightP(p *vcur) (any, bool) {
@@ -509,6 +510,25 @@ func lineHeightP(p *vcur) (any, bool) {
 		return lineHeightSpec{kind: LineHeightNormal}, true
 	}
 	c := p.peek()
+	if c != nil && c.Type == FunctionToken && isMathFunction(c.Value) {
+		n, cat, ok := parseCalcFuncPct(c, catLength)
+		if !ok {
+			return nil, false
+		}
+		switch cat {
+		case catNumber, catNumberPct:
+			p.i++
+			return lineHeightSpec{kind: LineHeightNumber, calc: n}, true
+		case catLength, catPercent, catLengthPercent:
+			l, ok := parseLengthCV(c, fPct)
+			if !ok {
+				return nil, false
+			}
+			p.i++
+			return lineHeightSpec{kind: LineHeightLength, l: l}, true
+		}
+		return nil, false
+	}
 	if v, ok := parseNumberCV(c); ok {
 		if v < 0 {
 			return nil, false
@@ -528,7 +548,16 @@ func computeLineHeight(cx *computeCtx, v any) any {
 	s := v.(lineHeightSpec)
 	switch s.kind {
 	case LineHeightNumber:
-		return LineHeight{Kind: LineHeightNumber, Value: s.num}
+		num := s.num
+		if s.calc != nil {
+			lc := cx.lc
+			lc.lineHeight = cx.parent.LineHeight.Px(cx.parent.FontSize)
+			num = clampFinite(nanTo0(s.calc.evalD(&lc, cx.cs.FontSize, 0)))
+			if num < 0 {
+				num = 0
+			}
+		}
+		return LineHeight{Kind: LineHeightNumber, Value: num}
 	case LineHeightLength:
 		lc := cx.lc
 		lc.lineHeight = cx.parent.LineHeight.Px(cx.parent.FontSize)

@@ -341,3 +341,34 @@ func (h *testContainerHost) ContainerSize(el Element) (float64, float64, bool) {
 	s, ok := h.sizes[el]
 	return s[0], s[1], ok
 }
+
+func TestLineHeightTypedArithmetic(t *testing.T) {
+	// WPT typed_arithmetic.html line-height cases (font-size: 10px, parent line-height: 20px)
+	for _, tc := range []struct {
+		in   string
+		kind LineHeightKind
+		val  float64
+	}{
+		{"calc(10% / 1px)", LineHeightNumber, 1},
+		{"calc(10% / 10%)", LineHeightNumber, 1},
+		{"calc(10% * 10% / 1px * 10deg / 1deg / 10px)", LineHeightNumber, 1},
+		{"calc(10% * 10% / 1px * 1deg / 1deg)", LineHeightLength, 1},
+		{"calc(1% * 100% / 10%)", LineHeightLength, 1},
+		{"calc(1px * 3deg / 1deg / 1px)", LineHeightNumber, 3},
+		{"calc(1lh / 1px)", LineHeightNumber, 20},
+		{"calc(-2)", LineHeightNumber, 0},
+	} {
+		root := E("div", "id=p", E("div", "id=t"))
+		sheet := "#p{line-height:20px} #t{font-size:10px;line-height:" + tc.in + "}"
+		cs := styleOf(t, sheet, root, "t")
+		if cs.LineHeight.Kind != tc.kind || math.Abs(cs.LineHeight.Value-tc.val) > 1e-6 {
+			t.Errorf("line-height: %s = {%v %v}, want {%v %v}", tc.in, cs.LineHeight.Kind, cs.LineHeight.Value, tc.kind, tc.val)
+		}
+	}
+	// Invalid values stay rejected
+	for _, bad := range []string{"-2", "calc(100% + 30)"} {
+		if got := specOf("line-height", bad); got != "" {
+			t.Errorf("line-height: %s parsed as %q, want invalid", bad, got)
+		}
+	}
+}
