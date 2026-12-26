@@ -451,9 +451,17 @@ func (w *Window) installFormsDialog() {
 	})
 }
 
-// formsDialogFocus runs simplified dialog focusing steps.
+// formsDialogFocus runs HTML's dialog focusing steps: autofocus on the
+// dialog itself, else the first autofocus focusable descendant, else the
+// first focusable descendant, else the dialog itself when focusable; if
+// nothing inside takes focus and the currently focused element is inert
+// (behind a modal dialog), blur it.
 func (w *Window) formsDialogFocus(dlg *dom.Node) {
 	if !dlg.IsConnected() {
+		return
+	}
+	if dlg.HasAttribute("autofocus") && dlg.IsFocusable() {
+		w.Focus(dlg)
 		return
 	}
 	var first, auto *dom.Node
@@ -472,6 +480,8 @@ func (w *Window) formsDialogFocus(dlg *dom.Node) {
 		w.Focus(auto)
 	} else if first != nil {
 		w.Focus(first)
+	} else if dlg.IsFocusable() {
+		w.Focus(dlg)
 	} else if f := dlg.OwnerDocument.Focused(); f != nil && f.Inert() {
 		w.Blur(f) // behind a modal dialog: inert, cannot keep focus
 	}

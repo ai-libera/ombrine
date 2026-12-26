@@ -282,3 +282,19 @@ func TestTimerThrottleGraceRevisedOnLoadWhileHidden(t *testing.T) {
 		t.Fatalf("at 5m01s after hide (31s after load): got %q, want intensive", m)
 	}
 }
+
+// TestDialogFocusesDialogItselfWhenNoFocusableDescendant verifies HTML's dialog
+// focusing steps when a focusable <dialog> has no focusable descendants or has
+// the autofocus attribute itself.
+func TestDialogFocusesDialogItselfWhenNoFocusableDescendant(t *testing.T) {
+	e := webapitest.New(t, `<body><button id=outside>out</button><dialog id=d1 tabindex=-1><p>hello</p></dialog><dialog id=d2 tabindex=-1 autofocus><button id=inside>in</button></dialog></body>`)
+	e.Run(`outside.focus(); d1.showModal();`)
+	e.Expect(`document.activeElement === d1`, "true")
+	e.Run(`d1.close();`)
+	e.Expect(`document.activeElement === outside`, "true")
+
+	e.Run(`d2.showModal();`)
+	e.Expect(`document.activeElement === d2`, "true")
+	e.Run(`d2.close();`)
+	e.Expect(`document.activeElement === outside`, "true")
+}

@@ -1387,12 +1387,12 @@ without hitting waWindowBudget. Suggested: waFits/waCharge 4 x (ceil(maxDelayTim
 ## dialog (mcpfix-dialog, 2026-12-23)
 
 showModal/close now use dom's modal dialog list (`Node.SetModal`,
-`IsModal`: `:modal`, top layer, inertness). Gaps vs. Chromium: no
-"previously focused element" restore on close; when the dialog has no
-focusable descendant focus is only dropped (the spec focuses the dialog
-itself); no Escape → `cancel`/close for modal dialogs (needs an engine key
-hook calling requestClose: engine/TODO.md); no `closedby` light dismiss;
-popover/fullscreen interplay with the top layer not modelled.
+`IsModal`: `:modal`, top layer, inertness). Done: previously focused
+element restore on close (`fkPrevFocus`), Escape → `cancel`/close
+(`DialogCloseRequest`), and (2026-12-25) dialog self-focus / `autofocus`
+on `<dialog>` itself (`formsDialogFocus`, forms_media.go). Gaps vs.
+Chromium: no `closedby` light dismiss; popover/fullscreen interplay with
+the top layer not modelled.
 
 ## AudioWorklet (webaudio_worklet.go, 2026-12-23)
 Done: Worklet/AudioWorklet (addModule: CORS fetch + strict JS MIME, blob: URLs of the same origin,
