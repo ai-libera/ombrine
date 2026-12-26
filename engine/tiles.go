@@ -89,6 +89,9 @@ type tileBand struct {
 	// shared: img was published to the compositor (compositor.go) and
 	// must not be written again; own() replaces it before a repaint
 	shared bool
+	// imgDirty: dirtied by a decoded image arriving (imageRedecoded);
+	// idle prepaint steps refresh such bands (unlike animations)
+	imgDirty bool
 }
 
 // own makes the band's image writable before a repaint: a shared image
@@ -624,7 +627,7 @@ func (p *Page) paintTiled(ds *docState, tree *layout.Tree, content bool, animRec
 				// shown stale meanwhile and repainted when in view;
 				// counting those kept an animated page from ever
 				// finishing its prepaint and painting low bands)
-				if !tc.rasterized(i) {
+				if !tc.rasterized(i) || tc.hasImgDirty(i) {
 					tc.more = true
 				}
 			}
@@ -911,7 +914,7 @@ func (tc *tileCache) ensureAll(ds *docState, tree *layout.Tree, first, last int,
 		lo = hi
 	}
 	for _, j := range jobs {
-		j.b.valid, j.b.dirty = true, j.b.dirty[:0]
+		j.b.valid, j.b.dirty, j.b.imgDirty = true, j.b.dirty[:0], false
 	}
 	// A panic while rasterizing in parallel leaves a region partially
 	// painted: repaint it directly (where the painter contains panics as
@@ -1104,8 +1107,26 @@ func (tc *tileCache) recheck(ds *docState) {
 
 // invalidate marks the document rectangle r for repainting.
 func (tc *tileCache) invalidate(r geom.Rect) {
-	if len(tc.bands) == 0 || r.Empty() || !finiteRectE(r) {
+	tc.invalidateKind(r, false)
+}
+
+// invalidateImage marks the document rectangle r for repainting after a
+// deferred or evicted image finishes decoding: affected prepainted bands are
+// refreshed on idle steps (imgDirty) and overlapping low-res bands are
+// dropped so the compositor does not keep showing stale placeholders.
+func (tc *tileCache) invalidateImage(r geom.Rect) {
+	if r.Empty() || !finiteRectE(r) {
 		return
+	}
+	tc.invalidateLow(r)
+	if tc.invalidateKind(r, true) {
+		tc.moreSteps = 0
+	}
+}
+
+func (tc *tileCache) invalidateKind(r geom.Rect, img bool) bool {
+	if len(tc.bands) == 0 || r.Empty() || !finiteRectE(r) {
+		return false
 	}
 	for _, e := range tc.iso {
 		// a change inside an isolated filter group (a canvas, an
@@ -1114,19 +1135,37 @@ func (tc *tileCache) invalidate(r geom.Rect) {
 			r = r.Union(e)
 		}
 	}
+	hit := false
 	for key, b := range tc.bands {
 		if b.valid {
 			_, i := bandOf(key)
-			tc.invalidateBand(i, b, r)
+			if tc.invalidateBand(i, b, r) {
+				hit = true
+				if img {
+					b.imgDirty = true
+				}
+			}
 		}
 	}
+	return hit
+}
+
+// hasImgDirty reports whether band i in any scrolling layer was dirtied by a
+// newly decoded image and has not yet been repainted.
+func (tc *tileCache) hasImgDirty(i int) bool {
+	for sl := 0; sl < max(tc.nScroll, 1); sl++ {
+		if b := tc.bands[bandKey(sl, i)]; b != nil && b.imgDirty {
+			return true
+		}
+	}
+	return false
 }
 
 // invalidateBand marks the part of document rectangle r in band i for
-// repainting.
-func (tc *tileCache) invalidateBand(i int, b *tileBand, r geom.Rect) {
+// repainting, reporting whether the band overlapped r.
+func (tc *tileCache) invalidateBand(i int, b *tileBand, r geom.Rect) bool {
 	if r.Empty() || !finiteRectE(r) {
-		return
+		return false
 	}
 	dpr := tc.dpr
 	x0 := int(math.Floor(math.Max(r.Min.X*dpr, -1e9))) - tc.sxDev - 1
@@ -1135,12 +1174,14 @@ func (tc *tileCache) invalidateBand(i int, b *tileBand, r geom.Rect) {
 	y1 := int(math.Ceil(math.Min(r.Max.Y*dpr, 1e9))) + 1
 	top := i * tileBandDev
 	if y1 <= top || y0 >= top+tileBandDev {
-		return
+		return false
 	}
 	local := image.Rect(x0, y0-top, x1, y1-top).Intersect(b.img.Rect)
 	if !local.Empty() {
 		b.addDirty(local)
+		return true
 	}
+	return false
 }
 
 // maxDirtyRects bounds the separately repainted regions of a band.

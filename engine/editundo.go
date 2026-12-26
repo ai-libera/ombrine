@@ -42,7 +42,7 @@ const (
 type tcStep struct {
 	start         int // rune index of the change
 	del, ins      []rune
-	anchor, caret int  // selection to restore
+	anchor, caret int    // selection to restore
 	kind          string // inputType of a coalescing step ("" if none)
 }
 
@@ -61,8 +61,8 @@ type undoState struct {
 	nodes    int
 	sealed   bool   // the next edit starts a new step
 	ceKind   string // inputType of the last host step if it coalesces
-	ceDirty  bool // the host changed outside the engine's edits
-	applying bool // an engine edit of the host is running
+	ceDirty  bool   // the host changed outside the engine's edits
+	applying bool   // an engine edit of the host is running
 }
 
 func (st *undoState) reset(n *dom.Node) {
@@ -324,7 +324,7 @@ func (ds *docState) ceUndoBegin(host *dom.Node, inputType string) *ceSnap {
 	s := &ceSnap{nodes: k}
 	s.anchor, s.focus = ds.ceSelPaths(host)
 	for c := host.FirstChild; c != nil; c = c.NextSibling {
-		s.kids = append(s.kids, c.Clone(true))
+		s.kids = append(s.kids, c.CloneSilent(true))
 	}
 	return s
 }

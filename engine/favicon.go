@@ -84,6 +84,8 @@ func (p *Page) checkFavicon() {
 	st.favSeq++
 	seq := st.favSeq
 	fonts := p.fonts
+	pm := &ds.p.mem
+	stop := ds.decodeStop(true)
 	var icon image.Image
 	var sub *future
 	// browser-initiated: page CSP (img-src) does not apply, as in Chromium (csp.go)
@@ -94,7 +96,7 @@ func (p *Page) checkFavicon() {
 				icon = nil
 			}
 		}()
-		icon = decodeFavicon(f.resp, resource.Null{DB: fonts})
+		icon = decodeFavicon(f.resp, resource.Null{DB: fonts}, pm, stop)
 	})
 	ds.onDone(fut, "networking", func() {
 		ds.accountBytes(fut.resp)
@@ -204,9 +206,13 @@ func faviconScore(n *dom.Node) (float64, bool) {
 	return score, true
 }
 
-// decodeFavicon decodes an icon response (worker goroutine).
-func decodeFavicon(resp *netload.Response, res resource.Provider) image.Image {
+// decodeFavicon decodes an icon response (worker goroutine). Raster decodes
+// go through process-wide decode admission (decodesched.go) and honor stop.
+func decodeFavicon(resp *netload.Response, res resource.Provider, pm *pageMem, stop func() bool) image.Image {
 	if resp == nil || !resp.OK() || len(resp.Body) == 0 || len(resp.Body) > maxFaviconBytes {
+		return nil
+	}
+	if stop != nil && stop() {
 		return nil
 	}
 	b := resp.Body
@@ -221,10 +227,22 @@ func decodeFavicon(resp *netload.Response, res resource.Provider) image.Image {
 		}
 		return svg.RenderDocument(doc, 32, 32, res)
 	}
-	img, _, err := imagecodec.DecodeBytes(b, imagecodec.Options{Limits: imagecodec.Limits{
+	lim := imagecodec.Limits{
 		MaxPixels: maxFaviconPixels, MaxWidth: 4096, MaxHeight: 4096, MaxInputBytes: maxFaviconBytes,
 		MaxFrames: 1, MaxTotalFramePixels: maxFaviconPixels,
-	}})
+	}
+	work := decodeBytes / 2
+	if info, err := imagecodec.DecodeInfo(b, imagecodec.Options{Limits: lim}); err == nil && info.Width > 0 && info.Height > 0 {
+		work = info.WorkingBytes + int64(info.Width)*int64(info.Height)*4
+	}
+	if pm != nil {
+		t, ok := acquireDecode(pm, work, stop)
+		if !ok {
+			return nil
+		}
+		defer t.release()
+	}
+	img, _, err := imagecodec.DecodeBytes(b, imagecodec.Options{Limits: lim, Stop: stop})
 	if err != nil || img == nil {
 		return nil
 	}

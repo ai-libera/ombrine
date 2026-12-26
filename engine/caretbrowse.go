@@ -164,17 +164,27 @@ func (ds *docState) caretBrowseKey(f *dom.Node, k platform.KeyEvent) bool {
 	if f != nil && (isTextControl(f) || editingHost(f) != nil || f.IsHTMLElement("select")) {
 		return false
 	}
-	if k.Mods.Alt() || k.Mods.Meta() {
-		return false
-	}
 	switch k.Key {
 	case "Tab":
-		if k.Mods.Ctrl() {
+		if k.Mods.Ctrl() || k.Mods.Alt() || k.Mods.Meta() {
 			return false
 		}
 		return ds.cbTab(f, k.Mods.Shift())
+	case "PageUp", "PageDown":
+		if k.Mods.Ctrl() || k.Mods.Alt() || k.Mods.Meta() {
+			return false
+		}
+		if !ds.cbEnsureCaret(f) {
+			return false
+		}
+		ds.cbMoveOp(opNone, k.Key, k.Mods.Shift())
+		return true
 	case "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End":
 	default:
+		return false
+	}
+	cmd := editCommand(k, ds.p.macKeys())
+	if !cmd.op.isMove() {
 		return false
 	}
 	if f != nil && f.IsHTMLElement("input") && f.InputType() == "radio" {
@@ -183,12 +193,13 @@ func (ds *docState) caretBrowseKey(f *dom.Node, k platform.KeyEvent) bool {
 	if !ds.cbEnsureCaret(f) {
 		return false
 	}
-	ds.cbMove(k.Key, k.Mods.Shift(), k.Mods.Ctrl())
+	ds.cbMoveOp(cmd.op, "", cmd.extend)
 	return true
 }
 
-// cbMove moves the caret (shift: extends the selection).
-func (ds *docState) cbMove(key string, shift, ctrl bool) {
+// cbMoveOp moves the caret according to platform editing op (or PageUp/PageDown
+// when pageKey is set); shift extends the selection.
+func (ds *docState) cbMoveOp(op editOp, pageKey string, shift bool) {
 	root := ds.cbRoot()
 	p, ok := ds.cbCaret()
 	if !ok || root == nil {
@@ -200,32 +211,34 @@ func (ds *docState) cbMove(key string, shift, ctrl bool) {
 	var np cePos
 	func() {
 		defer func() { ds.in.cbStrict = false }()
-		switch key {
-		case "ArrowLeft", "ArrowRight":
-			fwd := key == "ArrowRight"
+		switch {
+		case pageKey == "PageUp" || pageKey == "PageDown":
+			np = ds.cbPageMove(root, p, pageKey == "PageDown")
+		case op == opCharLeft || op == opCharRight:
+			fwd := op == opCharRight
 			if r := sel.Range(); !shift && r != nil && !r.Collapsed() {
 				if fwd {
 					np = cePos{r.EndContainer(), r.EndOffset()}
 				} else {
 					np = cePos{r.StartContainer(), r.StartOffset()}
 				}
-			} else if ctrl {
-				np = ds.ceWordStep(root, p, fwd)
 			} else {
 				np = ds.ceStep(root, p, fwd)
 			}
-		case "ArrowUp", "ArrowDown":
-			np = ds.cbLineMove(root, p, key == "ArrowDown")
-		case "Home", "End":
-			end := key == "End"
-			switch {
-			case ctrl && end:
-				np = ds.cbEdge(root, false)
-			case ctrl:
-				np = ds.cbEdge(root, true)
-			default:
-				np = ds.ceLineEdge(root, p, end)
-			}
+		case op == opWordLeft || op == opWordRight:
+			np = ds.ceWordStep(root, p, op == opWordRight)
+		case op == opLineUp || op == opLineDown:
+			np = ds.cbLineMove(root, p, op == opLineDown)
+		case op == opLineStart || op == opLineEnd:
+			np = ds.ceLineEdge(root, p, op == opLineEnd)
+		case op == opParaStart:
+			np = ceFirstPos(ds.ceBlockOf(root, p.n))
+		case op == opParaEnd:
+			np = ceLastPos(ds.ceBlockOf(root, p.n))
+		case op == opDocStart:
+			np = ds.cbEdge(root, true)
+		case op == opDocEnd:
+			np = ds.cbEdge(root, false)
 		}
 	}()
 	if np.n == nil || !np.n.IsConnected() || !ceOwns(root, np.n) {
@@ -300,6 +313,49 @@ func (ds *docState) cbLineMove(root *dom.Node, p cePos, down bool) cePos {
 		}
 	}
 	return p
+}
+
+// cbPageMove moves the caret by roughly one viewport height up or down,
+// probing outward from the target Y for a rendered text line and clamping to
+// the document edge if none is found further in that direction.
+func (ds *docState) cbPageMove(root *dom.Node, p cePos, down bool) cePos {
+	t := ds.layoutTree()
+	if t == nil {
+		return p
+	}
+	cr := t.CaretRect(p.n, p.o)
+	if cr.H() <= 0 {
+		return p
+	}
+	vp := ds.viewport()
+	step := math.Max(vp.H*0.9, math.Max(cr.H(), 16))
+	_, docH := t.DocumentSize()
+	targetY := cr.Min.Y - step
+	if down {
+		targetY = cr.Max.Y + step
+	}
+	targetY = math.Max(0, math.Min(docH, targetY))
+	h := math.Max(cr.H(), 4)
+	for i := 0; i <= cbLineMaxSteps; i++ {
+		for _, sign := range []float64{1, -1} {
+			if i == 0 && sign == -1 {
+				continue
+			}
+			y := targetY + sign*float64(i)*h/2
+			if y < 0 || y > docH {
+				continue
+			}
+			tn, off, ok := t.TextPositionAt(cr.Min.X, y)
+			if !ok || tn == nil || !ceOwns(root, tn) || !ds.cbRendered(tn) {
+				continue
+			}
+			ncr := t.CaretRect(tn, off)
+			if down && ncr.Min.Y > cr.Min.Y+0.5 || !down && ncr.Min.Y < cr.Min.Y-0.5 {
+				return cePos{tn, off}
+			}
+		}
+	}
+	return ds.cbEdge(root, !down)
 }
 
 // cbScrollIntoView scrolls the caret into view (nearest edge).

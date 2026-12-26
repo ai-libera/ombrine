@@ -132,6 +132,21 @@ func (tc *tileCache) paintLow(ds *docState, tree *layout.Tree, j int) {
 	tc.stats.lowPainted++
 }
 
+// invalidateLow drops low-resolution bands whose document rows overlap r
+// (e.g. after a deferred image finishes decoding).
+func (tc *tileCache) invalidateLow(r geom.Rect) {
+	if len(tc.low) == 0 || !(tc.dpr > 0) || r.Empty() {
+		return
+	}
+	for j := range tc.low {
+		top := float64(j*lowBandDev) / tc.dpr
+		bot := float64((j+1)*lowBandDev) / tc.dpr
+		if r.Max.Y > top && r.Min.Y < bot {
+			delete(tc.low, j)
+		}
+	}
+}
+
 // composeLow paints the device rows [row, row+n) of a frame at device
 // row sy from low band b (scaled up, nearest pixel) into dst. Rows from
 // the same low band row are scaled once and copied.

@@ -843,7 +843,12 @@ func (n *Node) CloneNode(deep bool) (*Node, error) {
 // Clone is CloneNode without the error result.
 func (n *Node) Clone(deep bool) *Node { return cloneNode(n, nil, deep, nil) }
 
-func cloneSingle(n *Node, doc *Document) *Node {
+// CloneSilent is Clone without firing custom element clone reactions:
+// for internal snapshots (such as editing undo history) whose detached
+// clones must not invoke page custom element constructors.
+func (n *Node) CloneSilent(deep bool) *Node { return cloneNodeMode(n, nil, deep, false) }
+
+func cloneSingle(n *Node, doc *Document, reactions bool) *Node {
 	var c *Node
 	switch n.Type {
 	case DocumentNode:
@@ -878,7 +883,7 @@ func cloneSingle(n *Node, doc *Document) *Node {
 				c.SetIsValue(is)
 			}
 		}
-		if c.CEState() != CEUncustomized && doc.CustomElements != nil {
+		if reactions && c.CEState() != CEUncustomized && doc.CustomElements != nil {
 			doc.CustomElements.Cloned(c)
 		}
 	default:
@@ -899,28 +904,32 @@ const maxCloneTemplateDepth = 512
 // cloneNode implements "clone a node". doc nil means n's node document.
 // The deep clone is iterative so that very deep trees cannot overflow the stack.
 func cloneNode(n *Node, doc *Document, deep bool, _ *Node) *Node {
+	return cloneNodeMode(n, doc, deep, true)
+}
+
+func cloneNodeMode(n *Node, doc *Document, deep, reactions bool) *Node {
 	if doc == nil {
 		doc = n.OwnerDocument
 	}
-	root := cloneSingle(n, doc)
+	root := cloneSingle(n, doc, reactions)
 	if n.Type == DocumentNode {
 		doc = root.OwnerDocument
 	}
 	if n.TemplateContent != nil && deep && root.TemplateContent != nil {
-		cloneChildrenInto(n.TemplateContent, root.TemplateContent, root.TemplateContent.OwnerDocument, 0, 1)
+		cloneChildrenInto(n.TemplateContent, root.TemplateContent, root.TemplateContent.OwnerDocument, 0, 1, reactions)
 	}
-	cloneShadowInto(n, root, doc, 0, 0)
+	cloneShadowInto(n, root, doc, 0, 0, reactions)
 	if !deep {
 		return root
 	}
-	cloneChildrenInto(n, root, doc, 0, 0)
+	cloneChildrenInto(n, root, doc, 0, 0, reactions)
 	return root
 }
 
 // cloneShadowInto clones src's shadow root into dst if it is clonable.
 // shadowDepth bounds recursion explicitly because dst is not yet linked into
 // its parent tree when called from cloneChildrenInto (so dst.ShadowDepth() is 0).
-func cloneShadowInto(src, dst *Node, doc *Document, shadowDepth, tplDepth int) {
+func cloneShadowInto(src, dst *Node, doc *Document, shadowDepth, tplDepth int, reactions bool) {
 	if shadowDepth >= MaxShadowDepth {
 		return
 	}
@@ -938,13 +947,13 @@ func cloneShadowInto(src, dst *Node, doc *Document, shadowDepth, tplDepth int) {
 		return
 	}
 	nsr.rare.shadow.Declarative = s.Declarative
-	cloneChildrenInto(sr, nsr, doc, shadowDepth+1, tplDepth)
+	cloneChildrenInto(sr, nsr, doc, shadowDepth+1, tplDepth, reactions)
 	if nsr.FirstChild != nil {
 		assignSlottablesForTree(nsr)
 	}
 }
 
-func cloneChildrenInto(src, dstRoot *Node, doc *Document, shadowDepth, tplDepth int) {
+func cloneChildrenInto(src, dstRoot *Node, doc *Document, shadowDepth, tplDepth int, reactions bool) {
 	x := src.FirstChild
 	dst := dstRoot
 	poll := NewPoller(src.OwnerDocument)
@@ -952,11 +961,11 @@ func cloneChildrenInto(src, dstRoot *Node, doc *Document, shadowDepth, tplDepth 
 		if poll.Tick() || doc.BudgetExceeded() {
 			break // interrupted or over the DOM budget: the clone so far is a well-formed partial tree
 		}
-		c := cloneSingle(x, doc)
+		c := cloneSingle(x, doc, reactions)
 		if x.TemplateContent != nil && c.TemplateContent != nil && tplDepth < maxCloneTemplateDepth {
-			cloneChildrenInto(x.TemplateContent, c.TemplateContent, c.TemplateContent.OwnerDocument, shadowDepth, tplDepth+1)
+			cloneChildrenInto(x.TemplateContent, c.TemplateContent, c.TemplateContent.OwnerDocument, shadowDepth, tplDepth+1, reactions)
 		}
-		cloneShadowInto(x, c, doc, shadowDepth, tplDepth)
+		cloneShadowInto(x, c, doc, shadowDepth, tplDepth, reactions)
 		dst.link(c, nil)
 		if dst.rare != nil && dst.rare.shadowRoot != nil && c.IsSlottable() {
 			assignASlot(c)

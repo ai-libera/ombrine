@@ -230,6 +230,20 @@ func SetBFCacheMode(ps *profile.PrefStore, m BFCacheMode) error {
 // bfEnforceAll asks every open page to apply its cache bounds again, on
 // its own loop. Safe from any goroutine.
 func bfEnforceAll() {
+	for _, p := range bfLivePages() {
+		p.post("bfcache", p.bfEnforce)
+	}
+}
+
+// bfExpireAll asks every open page to expire/evict stale entries (e.g. after
+// cookies or site data are cleared), on its own loop. Safe from any goroutine.
+func bfExpireAll() {
+	for _, p := range bfLivePages() {
+		p.post("bfcache", p.bfExpire)
+	}
+}
+
+func bfLivePages() []*Page {
 	livePages.mu.Lock() // livecount.go
 	pages := make([]*Page, 0, len(livePages.m))
 	for wp := range livePages.m {
@@ -238,7 +252,5 @@ func bfEnforceAll() {
 		}
 	}
 	livePages.mu.Unlock()
-	for _, p := range pages {
-		p.post("bfcache", p.bfEnforce)
-	}
+	return pages
 }

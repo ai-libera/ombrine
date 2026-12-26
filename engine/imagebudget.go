@@ -667,7 +667,7 @@ func (ds *docState) imageRedecoded(e *imgEntry, precise bool) {
 	ds.paintGen++
 	if !precise || ds != p.cur || e.bgUse || ds.tree == nil {
 		// may run while a band is painted: mark every band, never reset
-		p.tiles.invalidate(geom.Rect{Min: geom.Pt(-1e9, -1e9), Max: geom.Pt(1e9, 1e9)})
+		p.tiles.invalidateImage(geom.Rect{Min: geom.Pt(-1e9, -1e9), Max: geom.Pt(1e9, 1e9)})
 		p.vpc.invalidate()
 		p.vlLast.valid = false
 		return
@@ -679,7 +679,7 @@ func (ds *docState) imageRedecoded(e *imgEntry, precise bool) {
 			continue
 		}
 		if r, ok := ds.tree.BorderBox(n); ok && !r.Empty() {
-			p.tiles.invalidate(r)
+			p.tiles.invalidateImage(r)
 			if checkVP {
 				vpR = vpR.Union(r)
 			}

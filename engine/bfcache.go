@@ -45,6 +45,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"weak"
@@ -82,11 +83,207 @@ var (
 var (
 	bfProcBytes  atomic.Int64  // estimated bytes of every cached document in the process
 	bfClearEpoch atomic.Uint64 // bumped when cookies or site data are cleared
+	bfEntrySeq   atomic.Uint64 // unique IDs for process-wide eviction ordering
 )
 
+// bfRegEntry tracks a cached document in the process-wide registry so
+// byte-budget eviction can pick the globally oldest entry across tabs.
+type bfRegEntry struct {
+	id       uint64
+	page     weak.Pointer[Page]
+	at       time.Time
+	bytes    int64
+	measured bool
+	evicting bool
+}
+
+var bfProcReg struct {
+	mu      sync.Mutex
+	entries []*bfRegEntry
+}
+
+func bfRegAdd(p *Page, be *bfEntry) {
+	bfProcReg.mu.Lock()
+	bfProcReg.entries = append(bfProcReg.entries, &bfRegEntry{
+		id:       be.id,
+		page:     weak.Make(p),
+		at:       be.at,
+		bytes:    be.bytes,
+		measured: be.measured,
+	})
+	bfProcReg.mu.Unlock()
+}
+
+func bfRegUpdate(id uint64, bytes int64, measured bool) {
+	bfProcReg.mu.Lock()
+	for _, e := range bfProcReg.entries {
+		if e.id == id {
+			e.bytes = bytes
+			e.measured = measured
+			break
+		}
+	}
+	bfProcReg.mu.Unlock()
+}
+
+func bfRegRemove(id uint64) {
+	bfProcReg.mu.Lock()
+	for i, e := range bfProcReg.entries {
+		if e.id == id {
+			bfProcReg.entries = slices.Delete(bfProcReg.entries, i, i+1)
+			break
+		}
+	}
+	bfProcReg.mu.Unlock()
+}
+
+func bfRegCancelEvict(id uint64) {
+	bfProcReg.mu.Lock()
+	for _, e := range bfProcReg.entries {
+		if e.id == id {
+			e.evicting = false
+			break
+		}
+	}
+	bfProcReg.mu.Unlock()
+}
+
+// bfRegTriggerMeasure asks other pages with unmeasured cached entries to
+// measure their JS heaps before global byte-budget eviction runs.
+func bfRegTriggerMeasure(self *Page) bool {
+	var pages []*Page
+	bfProcReg.mu.Lock()
+	keep := bfProcReg.entries[:0]
+	for _, e := range bfProcReg.entries {
+		pg := e.page.Value()
+		if pg == nil {
+			continue
+		}
+		keep = append(keep, e)
+		if pg != self && !e.measured && !e.evicting && !slices.Contains(pages, pg) {
+			pages = append(pages, pg)
+		}
+	}
+	bfProcReg.entries = keep
+	bfProcReg.mu.Unlock()
+	posted := false
+	for _, pg := range pages {
+		if pg.post("bfcache", func() { pg.bfMeasure(0) }) {
+			posted = true
+		}
+	}
+	return posted
+}
+
+// bfRegEnforce plans process-wide eviction to bring bfProcBytes under limit:
+// first waiting for unmeasured entries on other pages, then evicting oversized
+// entries (> limit by themselves), then evicting globally oldest-first across
+// tabs. Remote evictions are posted to their owning pages; a local victim ID
+// is returned for synchronous eviction by self.
+func bfRegEnforce(self *Page, limit int64) (localVictim uint64, waitMeasure bool) {
+	type remoteEvict struct {
+		p  *Page
+		id uint64
+	}
+	var measurePages []*Page
+	var remotes []remoteEvict
+
+	bfProcReg.mu.Lock()
+	keep := bfProcReg.entries[:0]
+	var pendingBytes int64
+	for _, e := range bfProcReg.entries {
+		pg := e.page.Value()
+		if pg == nil {
+			continue
+		}
+		keep = append(keep, e)
+		if e.evicting {
+			pendingBytes += e.bytes
+			continue
+		}
+		if pg != self && !e.measured && !slices.Contains(measurePages, pg) {
+			measurePages = append(measurePages, pg)
+		}
+	}
+	bfProcReg.entries = keep
+
+	if len(measurePages) > 0 {
+		bfProcReg.mu.Unlock()
+		posted := false
+		for _, pg := range measurePages {
+			if pg.post("bfcache", func() { pg.bfMeasure(0) }) {
+				posted = true
+			}
+		}
+		if posted {
+			return 0, true
+		}
+		// No other page could accept a measure task; fall through on self.
+		bfProcReg.mu.Lock()
+	}
+
+	excess := bfProcBytes.Load() - pendingBytes - limit
+	// First evict any measured entry on another page that exceeds limit alone.
+	if excess > 0 {
+		for _, e := range bfProcReg.entries {
+			if excess <= 0 {
+				break
+			}
+			pg := e.page.Value()
+			if pg == nil || pg == self || e.evicting || !e.measured || e.bytes <= limit {
+				continue
+			}
+			e.evicting = true
+			excess -= e.bytes
+			remotes = append(remotes, remoteEvict{pg, e.id})
+		}
+	}
+	// Then pick the globally oldest non-evicting entry until excess <= 0 or
+	// the oldest entry belongs to self.
+	for excess > 0 {
+		var oldest *bfRegEntry
+		var oldestPage *Page
+		for _, e := range bfProcReg.entries {
+			if e.evicting {
+				continue
+			}
+			pg := e.page.Value()
+			if pg == nil {
+				continue
+			}
+			if oldest == nil || e.at.Before(oldest.at) || (e.at.Equal(oldest.at) && e.id < oldest.id) {
+				oldest, oldestPage = e, pg
+			}
+		}
+		if oldest == nil {
+			break
+		}
+		if oldestPage == self {
+			localVictim = oldest.id
+			break
+		}
+		oldest.evicting = true
+		excess -= oldest.bytes
+		remotes = append(remotes, remoteEvict{oldestPage, oldest.id})
+	}
+	bfProcReg.mu.Unlock()
+
+	for _, r := range remotes {
+		id := r.id
+		pg := r.p
+		if !pg.post("bfcache", func() { pg.bfEvictByID(id, "cache-limit") }) {
+			bfRegCancelEvict(id)
+		}
+	}
+	return localVictim, false
+}
+
 // bfSiteDataCleared records that cookies or site data were cleared: every
-// cached document of the process is evicted (lazily for other pages).
-func bfSiteDataCleared() { bfClearEpoch.Add(1) }
+// cached document of the process is evicted promptly on its page's loop.
+func bfSiteDataCleared() {
+	bfClearEpoch.Add(1)
+	bfExpireAll()
+}
 
 // bfState is the page's back/forward cache (Page.bf; loop goroutine).
 type bfState struct {
@@ -105,6 +302,7 @@ type bfState struct {
 
 // bfEntry is one cached top-level document and its frames.
 type bfEntry struct {
+	id       uint64
 	ds       *docState
 	at       time.Time
 	deferred []task // tasks posted for the frozen documents, in order
@@ -326,7 +524,7 @@ func (p *Page) bfFreeze(top *docState) {
 		})
 		d.unloading = false
 	}
-	be := &bfEntry{ds: top, at: time.Now(), vp: top.viewport(), dark: p.dark, prefersDark: p.prefersDarkScheme(), epoch: bfClearEpoch.Load()}
+	be := &bfEntry{id: bfEntrySeq.Add(1), ds: top, at: time.Now(), vp: top.viewport(), dark: p.dark, prefersDark: p.prefersDarkScheme(), epoch: bfClearEpoch.Load()}
 	for _, d := range docs {
 		if d.unloaded {
 			continue
@@ -345,6 +543,7 @@ func (p *Page) bfFreeze(top *docState) {
 	}
 	bfProcBytes.Add(be.bytes)
 	p.bf.entries = append(p.bf.entries, be)
+	bfRegAdd(p, be)
 	p.bfEnforce()
 }
 
@@ -406,9 +605,8 @@ func (a *memAcct) held() int64 {
 }
 
 // bfEnforce applies the entry count, memory budgets and memory pressure,
-// evicting the oldest entries first, and (re)arms the expiry timer. An
-// entry over the byte budget by itself gets no exception: once measured
-// it is evicted like the others (after the older ones).
+// evicting any measured entry over the byte budget by itself first, then
+// the globally oldest entries across tabs, and (re)arms the expiry timer.
 func (p *Page) bfEnforce() {
 	lim := p.bfLimits() // bfbudget.go
 	if !lim.on {
@@ -419,18 +617,39 @@ func (p *Page) bfEnforce() {
 		p.bfFlush("cache-limit")
 		return
 	}
-	for len(p.bf.entries) > 0 {
-		if len(p.bf.entries) <= lim.entries && bfProcBytes.Load() <= lim.bytes {
-			break
-		}
-		if len(p.bf.entries) <= lim.entries && slices.ContainsFunc(p.bf.entries, func(be *bfEntry) bool { return !be.measured }) {
+	for len(p.bf.entries) > lim.entries {
+		p.bfEvict(p.bf.entries[0], "cache-limit")
+	}
+	for len(p.bf.entries) > 0 && bfProcBytes.Load() > lim.bytes {
+		if slices.ContainsFunc(p.bf.entries, func(be *bfEntry) bool { return !be.measured }) {
 			// over the byte budget by the estimates: measure first
 			if !p.bf.measuring {
 				p.bfMeasureLater(0)
 			}
+			bfRegTriggerMeasure(p)
 			break
 		}
-		p.bfEvict(p.bf.entries[0], "cache-limit")
+		// Evict any single measured entry that exceeds the budget by itself
+		// before evicting older entries that fit.
+		evictedOversized := false
+		for _, be := range slices.Clone(p.bf.entries) {
+			if be.measured && be.bytes > lim.bytes {
+				p.bfEvict(be, "cache-limit")
+				evictedOversized = true
+			}
+		}
+		if evictedOversized {
+			continue
+		}
+		localVictim, waitMeasure := bfRegEnforce(p, lim.bytes)
+		if waitMeasure {
+			break
+		}
+		if localVictim != 0 {
+			p.bfEvictByID(localVictim, "cache-limit")
+			continue
+		}
+		break
 	}
 	p.bfArm()
 }
@@ -497,6 +716,7 @@ func (p *Page) bfWalked(be *bfEntry, done chan struct{}) {
 	n += bfJSBytes(be.walkJS)
 	bfProcBytes.Add(n - be.bytes)
 	be.bytes, be.measured = n, true
+	bfRegUpdate(be.id, n, true)
 	p.bfEnforce()
 }
 
@@ -524,6 +744,11 @@ func (p *Page) bfWaitWalk(be *bfEntry, abort bool) {
 		}
 	}
 }
+
+// MemoryPressure reports process memory pressure: the live Go heap near the
+// soft memory limit, or decoded images near the process budget. Safe from any
+// goroutine.
+func MemoryPressure() bool { return bfMemPressure() }
 
 // bfMemPressure reports process memory pressure: the Go heap near the soft
 // memory limit, or decoded images near the process budget.
@@ -588,12 +813,25 @@ func (p *Page) bfEvict(be *bfEntry, reason string) {
 		return
 	}
 	p.bf.entries = slices.Delete(p.bf.entries, i, i+1)
+	bfRegRemove(be.id)
 	bfProcBytes.Add(-be.bytes)
 	p.bfWaitWalk(be, true)
 	p.bfSetReasons(be.ds.gen, []string{reason})
 	be.deferred = nil
 	be.focus = nil
 	p.safely("bfcache evict", be.ds.destroy)
+}
+
+// bfEvictByID evicts the entry with id if still cached on p.
+func (p *Page) bfEvictByID(id uint64, reason string) {
+	for _, be := range p.bf.entries {
+		if be.id == id {
+			p.bfEvict(be, reason)
+			p.bfArm()
+			return
+		}
+	}
+	bfRegRemove(id)
 }
 
 // bfEntryOf returns the entry of a cached top-level document.
@@ -688,6 +926,7 @@ func (p *Page) bfRestore(idx int, pageInit bool) bool {
 	// out of the cache first: caching the current document must not evict it
 	i := slices.Index(p.bf.entries, be)
 	p.bf.entries = slices.Delete(p.bf.entries, i, i+1)
+	bfRegRemove(be.id)
 	bfProcBytes.Add(-be.bytes)
 	p.bfWaitWalk(be, false) // (its runtimes are about to run script)
 	ds := be.ds

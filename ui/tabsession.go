@@ -255,6 +255,10 @@ func sessionToEngine(st profile.SessionTab) ([]engine.SessionEntry, int) {
 // out, and the current one is loaded with a GET: a restore never sends a
 // form again (engine.Page.RestoreHistory keeps no request bodies).
 func (b *Browser) restoreSavedHistory(t *tab, es []engine.SessionEntry, cur int, u string) bool {
+	return b.restoreSavedHistoryAt(t, es, cur, u, 0, 0)
+}
+
+func (b *Browser) restoreSavedHistoryAt(t *tab, es []engine.SessionEntry, cur int, u string, scrollX, scrollY float64) bool {
 	if len(es) == 0 || cur < 0 || cur >= len(es) || es[cur].URL != u {
 		return false
 	}
@@ -269,6 +273,6 @@ func (b *Browser) restoreSavedHistory(t *tab, es []engine.SessionEntry, cur int,
 		out = append(out, e)
 	}
 	t.x.sess, t.x.sessIdx = out, idx
-	t.page.RestoreHistory(out, idx)
+	t.page.RestoreHistoryAt(out, idx, scrollX, scrollY)
 	return true
 }

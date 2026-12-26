@@ -2,7 +2,6 @@ package ui
 
 import (
 	"context"
-	"fmt"
 	htmltemplate "html/template"
 	"net/url"
 	"sort"
@@ -12,7 +11,6 @@ import (
 
 	"browser/dom"
 	"browser/engine"
-	"browser/internal/gctune"
 	"browser/internal/i18n"
 	"browser/profile"
 )
@@ -87,10 +85,10 @@ func (b *Browser) memSaverPrefs() memSaverPrefs {
 	return ms
 }
 
-// processMemoryPressure reports whether the live Go heap is above 3/4 of
-// the soft memory limit (as the engine's back/forward cache does; no
-// pressure without a limit).
-func processMemoryPressure() bool { return gctune.HeapOver(0.75) }
+// processMemoryPressure reports whether the process is under memory pressure
+// (live Go heap above 3/4 of the soft memory limit, or decoded images above
+// 3/4 of the process image budget).
+func processMemoryPressure() bool { return engine.MemoryPressure() }
 
 // discardable reports whether t may be discarded now.
 func (b *Browser) discardable(t *tab, ms memSaverPrefs) bool {
@@ -223,14 +221,13 @@ func (b *Browser) restoreDiscarded(t *tab) {
 	t.x.muteSent = 0
 	b.syncMute(t)
 	t.loading, t.loadStart = true, time.Now()
-	if !b.restoreSavedHistory(t, t.x.sess, t.x.sessIdx, d.url) { // tabsession.go: back/forward list, no new visit
-		t.page.Navigate(d.url)
+	if !b.restoreSavedHistoryAt(t, t.x.sess, t.x.sessIdx, d.url, d.scrollX, d.scrollY) { // tabsession.go: back/forward list, no new visit
+		t.page.NavigateRestore(d.url, d.scrollX, d.scrollY)
 	}
-	if d.scrollX == 0 && d.scrollY == 0 && len(d.controls) == 0 {
+	if len(d.controls) == 0 {
 		return
 	}
 	p := t.page
-	scripting := b.cfg.Scripting
 	go func() {
 		deadline := time.Now().Add(30 * time.Second)
 		for time.Now().Before(deadline) {
@@ -252,9 +249,6 @@ func (b *Browser) restoreDiscarded(t *tab) {
 				return // page closed
 			}
 			if loaded {
-				if scripting && (d.scrollX != 0 || d.scrollY != 0) {
-					p.Eval(fmt.Sprintf("window.scrollTo(%s,%s)", strconv.FormatFloat(d.scrollX, 'f', 1, 64), strconv.FormatFloat(d.scrollY, 'f', 1, 64)))
-				}
 				return
 			}
 			time.Sleep(100 * time.Millisecond)

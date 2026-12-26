@@ -928,21 +928,11 @@ amazon-settle (2026-12-23):
   (background-position) relaid out and fully repainted ~18 times/s before.
 - `imageFor`'s SVG raster keys on loadGen, not resGen (re-rasterized on
   every animation frame before).
-- Left: image arrivals lay out from scratch (layout/TODO.md amazon-settle)
-  and drop the tile cache (loadGen).
-- Left (paint, perf-incremental-2): the amazon.fr product page never
-  settles because 7 skeleton-loader elements (`._aXZlL_ske*`, CSS
-  background-position shimmer) animate forever and animated images used
-  as CSS backgrounds set `animFull` (markAnimDirty: bgUse), which drops the
-  whole tile cache on every image frame. Per frame after the restyle fixes
-  (pick-variant step, 30 s, a lab host): renderStep 6.7 s = paintTiled 2.5 s
-  (layerSplit -> buildDisplayList 1.9 s: RestylePaint's lazyDisplayList
-  rebuilds the whole display list for a paint-only change of 7 boxes) +
-  paintFrame 2.5 s (direct full-viewport paint when paintTiled declines)
-  + layoutTree/RestylePaint 1.0 s; GC 7 s. Wanted: a display-list patch for
-  RestylePaint swaps, a dirty rect (boxes using the image) instead of
-  animFull for background GIFs, and skipping repaint of animated boxes
-  outside the viewport.
+- Done (stale-done, verified 2026-12-25): image arrivals no longer lay out
+  from scratch (see "Page-load performance": images.go imgChanged/imageArrived
+  and layout.Tree.NoteImagesChanged), RestylePaint updates display lists in
+  place with bandmemo.go, and CSS-background animated GIFs damage only their
+  boxes (imgEntry.bgNodes).
 
 ## External SVG resource documents (dogfix-dev round 2, 2026-12-23)
 
@@ -951,8 +941,10 @@ amazon-settle (2026-12-23):
 image/svg+xml or XML MIME types only, at most 8 MiB and 200k nodes per document and 64 documents per page,
 parsed off the loop, never scripted, marked as an SVG image document (restricted provider: no subresources).
 The fetch delays the load event; arrival repaints (loadGen), no relayout. Left:
-- Hit testing (`layout.SVGHitTest = svg.HitTest`) runs without the provider, so external instances are not hit
-  (the `<svg>` element is). A hook variant taking the provider would fix it.
+- Done (stale-done, verified 2026-12-25): `layout.InstallSVGHooks()` sets
+  `layout.SVGHitTestWith = svg.HitTestWith`, which passes `t.res` (the engine
+  provider implementing `svg.ExternalDocuments`), so external `<use>` instances
+  are hit-tested.
 - The documents are per page (no cross-page memory cache beyond the HTTP cache).
 
 ## Small mutations on large documents (dogfix-dev round 2, 2026-12-23)
@@ -989,9 +981,9 @@ worker (webfonts.go decodeFontOffLoop; opaque responses are not decoded); syncFo
 by rule pointer, then by family+base+text for re-parsed sheets. Only parser-inserted (or XML), media-
 matching sheets block scripts; those and `blocking=render` ones block rendering (sheetBlocking;
 sheetblock_test.go).
-Left: non-matching (media=print) sheets are still fetched at normal priority (browsers fetch them
-at lowest priority, after the critical path). Inline <style> sheets are still parsed on the loop
-(they are needed synchronously).
+Left: non-matching (media=print) sheets are now fetched at prioLowest
+(done, styles.go sheetPrio; verified 2026-12-25). Inline <style> sheets
+are still parsed on the loop (they are needed synchronously).
 
 ## Ctrl+wheel / default-passive wheel listeners (dogfix ctrl-wheel-not-delivered, 2026-12-23)
 Done: `wheelzoom.go` (`Page.SendZoomWheel`: dispatch at the innermost frame, cancelable, no scroll, reports
@@ -999,9 +991,9 @@ canceled); `SendInput` Ctrl+wheel is dispatched without scrolling too (headful b
 webapi applies the DOM default-passive rule (wheel/mousewheel/touchstart/touchmove on window, document,
 root, body). Pointer events report detail 0 and got/lostpointercapture are PointerEvents. Left:
 - No legacy `mousewheel` event. Wheel events scrolled by the compositor (compositor.go: no blocking
-  listener on the target chain) are dispatched afterwards with cancelable=false, as Chromium does; those
-  that go through the loop are always cancelable (no wheel scroll latching: Chromium makes the rest of a
-  sequence non-blocking after an uncanceled first event).
+  listener on the target chain) are dispatched afterwards with cancelable=false, as Chromium does; root
+  scroller wheel scroll latching is done (compositor.ackedWheel / wheelLatch; nested scrollers still go
+  through the loop cancelable; verified 2026-12-25).
 
 ## Back/forward cache (bfcache agent, 2026-12-23)
 
@@ -1044,8 +1036,9 @@ Not done / gaps:
   their next task boundary).
 - notRestoredReasons reports the top-level document only (children is
   empty; frame reasons are merged into the top-level list).
-- Cleared cookies/site data evict other pages' caches lazily (on Back or
-  the next 30 s expiry check); there is no Clear-Site-Data header support.
+- Done (2026-12-25): cleared cookies/site data now evict all open pages'
+  caches eagerly (`bfSiteDataCleared` -> `bfExpireAll`, bfcache.go/bfbudget.go).
+  Still open: no Clear-Site-Data header support.
 - Chromium also refuses some plain no-store pages under the oracle harness
   with "response-cache-control-no-store-with-js-network-request" although
   they make no request (only in some runs, so no oracle case asserts that a
@@ -1060,16 +1053,12 @@ Not done / gaps:
   256 MB-1.5 GB (unknown memory keeps 1 GiB; phones keep the earlier
   tenth, 640 MB-1.5 GB, scaled by mobilemem.go). The user's setting
   (Automatic, Smaller, Off: settings_bfcache.go) and ten minutes after a
-  memory pressure report (TrimMemory) lower it. An entry over the budget
-  by itself is evicted once measured, after the page's older entries: a
-  523 MB Washington Post page is no longer restorable with 8 GB or less,
-  and leaving such a page also costs the tab's older entries (evicting
-  the oversized entry alone would keep them). The budget is process-wide but
-  enforced by the page that adds an entry, which evicts its own oldest
-  entries: another tab's older entries are not evicted first. A
-  process-wide list of entries (page, time) with eviction posted to the
-  owning page's loop would make it globally oldest-first. A discarded tab
-  (ui/discard.go) frees its entries with its page.
+  memory pressure report (TrimMemory) lower it. Done (2026-12-25,
+  bfcache.go): a measured entry over the budget by itself is now evicted
+  first (keeping older smaller entries that fit), and process-wide budget
+  eviction uses a global registry (`bfProcReg`) to evict globally
+  oldest-first across tabs by posting eviction to the owning page's loop.
+  A discarded tab (ui/discard.go) frees its entries with its page.
 
 ## Hit memo and scaled images (perf round, 2026-12-23)
 
@@ -1167,16 +1156,8 @@ Open:
   fetched, and the reloaded real page commits at +435 ms (loading, new
   timeOrigin, status 200). The old document is never shown as the new
   one and the new one is not exposed before commit. Two follow-ups:
-  - webapi (not engine): `location.reload()` (webapi/globals.go) calls
-    `host.Navigate(docURL, true)`, a replace navigation, instead of a
-    reload: PerformanceNavigationTiming.type reads "navigate" instead of
-    "reload" and the request is not sent with the reload cache mode
-    (engine's navRequest.reload sets netload.CacheNoCache). The engine
-    already has the hook: `host.HistoryGo(0)` (engine/host.go) calls
-    `host.Reload`, which does both (top level: reloadFrom(true), with
-    the POST resubmit prompt; frames: navigate with reload). Change
-    location.reload to call `w.host.HistoryGo(0)` (or add Reload to the
-    Host interface).
+  - Done (stale-done, verified 2026-12-25): `location.reload()` in
+    `webapi/globals.go` calls `w.host.HistoryGo(0)` (real reload).
   - Measuring: the interstitial costs every cookie-less amazon search
     load ~300-450 ms before the real page starts; the netlat timings are
     those of the reloaded document (its own timeOrigin).
@@ -1187,9 +1168,10 @@ Open:
   slot and charges its working set (imagecodec.DecodeInfo); slow
   redecodes (estimated over syncDecodeMax) run on a worker and install
   via a networking task; a redecode that fails marks the entry
-  decodeBroken and is never retried. Not yet through it: favicons
-  (favicon.go, small: 4096x4096 cap) and webapi createImageBitmap (own
-  semaphore; see webapi/TODO.md).
+  decodeBroken and is never retried. Done (2026-12-25, favicon.go):
+  raster favicon decodes now go through `acquireDecode` with `DecodeInfo`
+  working bytes and document `Stop` hook. Still not through it: webapi
+  createImageBitmap (own semaphore; see webapi/TODO.md).
 - From layout (amazon.fr results during load, 2026-12-23): layoutTree
   passes prev=nil to layout.Relayout whenever resGen moved for something
   other than images (a web font or SVG document arriving), which lays the
@@ -1314,7 +1296,11 @@ Left, in order of value:
   scrollIntoView.
 
 ## Compositor: prepaint image arrivals (from the image security fixer, 2026-12-23)
-When a prepaint-margin image finishes decoding later, imagebudget invalidates its tiles as before. If the compositor keeps its own copies of prepainted bands (engine/compositor.go), those copies must be dropped on that invalidation too, or a stale placeholder band can be shown while scrolling. Verify and add a test.
+Done (2026-12-25, tiles.go/imagebudget.go/lowres.go): `imageRedecoded` calls
+`tiles.invalidateImage`, which marks affected prepainted bands `imgDirty` (so
+idle prepaint steps refresh all of them and republish to the compositor even
+past `prepaintIdle`), resets `moreSteps`, and drops overlapping low-res bands.
+Verified with `TestCompositorPrepaintImageArrival`.
 
 ## Find in page (feat-browse, 2026-12-23)
 engine/find.go: `Page.Find(query, FindOptions)`, `Page.StopFind(selectActive)`, `Config.OnFind`; layout/find.go does the
@@ -1331,26 +1317,18 @@ old/new lists with `rectsChanged` (symmetric difference for long lists). Leftove
   accent stripping only).
 
 ## Requests from ui (tab management agent, 2026-12-23)
-- **Audio indicator / mute** (ui/tabaudio.go): add `Config.OnAudible func(audible bool)`, called
-  (from any goroutine) when the page starts or stops producing sound (any HTMLMediaElement playing
-  unmuted with volume > 0 and audio tracks, or a running AudioContext connected to its destination
-  that is not suspended); and `(*Page).SetAudioMuted(bool)`, which silences all of the page's audio
-  output (frames included) without changing `muted`/`volume` as seen by script (Chromium tab mute).
-  The ui sets OnAudible by reflection and calls SetAudioMuted through an interface assertion, so
-  both start working as soon as they exist with exactly these signatures. Please call OnAudible
-  again after a navigation (false) and keep reporting while muted (the speaker icon stays, struck
-  through).
-- **Memory pressure**: export the check `bfMemPressure` uses (e.g. `engine.MemoryPressure() bool`);
-  ui/discard.go has its own copy of the heap-vs-soft-limit part but cannot see the decoded-image
-  budget (`procImageBytes`).
-- **Discard / restore state**: a way to reload a document with a saved scroll position without
-  script, e.g. `(*Page).NavigateRestore(url string, scrollX, scrollY float64)` reusing
-  `docState.restoreScroll` (as reload/traversal do). The ui now uses `Page.Eval("scrollTo(...)")`
-  after load, which does nothing with JavaScript off. Form controls are restored by the ui through
-  `Page.Do` (dom SetChecked/SetSelected); text inputs are never discarded.
-- **Hover card memory**: a cheap per-page memory estimate (e.g. `(*Page).MemoryEstimate() int64`:
-  DOM node count × size + decoded images + layers + JS heap if tracked), for the tab hover card
-  ("Memory usage: 85 MB") and to pick the largest tab first under memory pressure.
+- **Audio indicator / mute** (done, stale-done verified 2026-12-25; media_audio.go,
+  page.go, ui/tabaudio.go): `Config.OnAudible` and `(*Page).SetAudioMuted` are
+  implemented and wired (silence hold-off 2 s reports false after navigation).
+- **Memory pressure** (done 2026-12-25; bfcache.go, ui/discard.go): exported
+  `engine.MemoryPressure() bool` (heap near soft limit or decoded images near
+  `procImageBudget`) and wired `ui/discard.go` to it.
+- **Discard / restore state** (done 2026-12-25; sessionhist.go, ui/discard.go,
+  ui/tabsession.go): added `(*Page).NavigateRestore` and `RestoreHistoryAt`
+  reusing `docState.restoreScroll`, wired into `ui/discard.go` so scroll
+  restoration works with JavaScript disabled.
+- **Hover card memory** (done, stale-done verified 2026-12-25; membudget.go):
+  `(*Page).MemoryWeight() int64` is exported and used by `ui/memgovernor.go`.
 
 ## Caret browsing and accessibility media preferences (feat-a11y, 2026-12-23)
 - caretbrowse.go: `Page.SetCaretBrowsing` (F7 in the ui). The caret is the
@@ -1360,8 +1338,9 @@ old/new lists with `rectsChanged` (symmetric difference for long lists). Leftove
   (`overlaysActive`), so the tile cache / viewport cache are bypassed and
   each blink repaints the viewport: fine for an opt-in mode, but a caret
   layer (like the text-field caret on the compositor) would avoid it.
-  `docState.caretBrowsePos()` feeds the a11y caret. Gaps: no Page
-  Up/Down caret moves, no caret in iframes entered by arrow keys (only
+  `docState.caretBrowsePos()` feeds the a11y caret. Done (2026-12-25):
+  PageUp/PageDown caret moves (`cbPageMove`) and platform bindings (`editCommand`).
+  Gaps: no caret in iframes entered by arrow keys (only
   the focused frame), bidi visual order follows DOM order.
 - mediaprefs.go: `MediaPrefs` / `Page.SetMediaPrefs` feed
   prefers-reduced-motion, prefers-reduced-transparency, prefers-contrast
@@ -1388,11 +1367,13 @@ old/new lists with `rectsChanged` (symmetric difference for long lists). Leftove
   use `Page.accel`. New: undo/redo for text controls (diffs) and editing
   hosts (snapshots), editundo.go, with historyUndo/historyRedo
   beforeinput. Tests: editkeys_test.go.
-- Open: caret browsing (caretbrowse.go) still uses the Ctrl bindings; the
-  ui's Alt+←/→ (history) runs before the page, so ⌥←/→ never reach page
-  fields on macOS (see ui/TODO.md); undo snapshots of editing hosts clone
-  custom elements, which queues upgrades for the detached clones;
-  `document.execCommand('undo'/'redo')` is not wired to the history.
+- Done (2026-12-25): caret browsing (`caretbrowse.go`) now uses `editCommand`
+  for macOS/PC platform bindings; undo snapshots (`editundo.go`) use
+  `dom.Node.CloneSilent` so detached clones do not queue custom element
+  upgrades; `document.execCommand('undo'/'redo')` was already wired
+  (`clipevents.go`/`editundo.go`, stale-done verified 2026-12-25).
+- Open: the ui's Alt+←/→ (history) runs before the page, so ⌥←/→ never reach
+  page fields on macOS (see ui/TODO.md).
 
 ## about:history / about:bookmarks (feat-browse, 2026-12-23)
 
@@ -1446,10 +1427,9 @@ old/new lists with `rectsChanged` (symmetric difference for long lists). Leftove
 
 ## Session history menu (feat-browse, 2026-12-23)
 engine/sessionhist.go: `Page.SessionHistory(fn)` (entries + current index, on the page loop) and
-`Page.GoToOffset(delta)` for the back/forward button menus. histEntry has no title of its own: the
-current entry uses the page title, others the profile history title (`History.TitleOf`); entries of
-private profiles or pages never titled show their URL. Storing the title in histEntry on title change
-would be better.
+`Page.GoToOffset(delta)` for the back/forward button menus. Done (2026-12-25): `publishHist` now
+persists the current document's title into `histEntry.title`, so private windows and untitled
+history entries retain their titles after navigating away.
 
 ## Password manager and autofill (autofill.go) — gaps
 

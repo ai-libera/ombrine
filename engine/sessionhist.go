@@ -70,10 +70,19 @@ type histSnapshot struct {
 }
 
 // publishHist republishes p.histSnap if the history changed (loop
-// goroutine).
+// goroutine), and persists the current document's title onto its history
+// entry so private windows and untitled visits keep their titles after
+// navigating away.
 func (p *Page) publishHist() {
 	sn := &p.histSnap
 	sn.dirty.Store(false)
+	if p.title != "" && p.histIdx >= 0 && p.histIdx < len(p.hist) && p.cur != nil && p.hist[p.histIdx].docGen == p.cur.gen {
+		e := p.hist[p.histIdx]
+		if t := clipUTF8(p.title, maxRestoreTitle); e.title != t {
+			e.title = t
+			e.size = histEntrySize(e)
+		}
+	}
 	n := min(len(p.hist), maxSessionMenu)
 	if sn.title == p.title && sn.cur == p.histIdx && slices.Equal(sn.src, p.hist[:n]) {
 		return
@@ -118,6 +127,13 @@ const maxRestoreTitle = 1 << 10
 // their URL (never re-POSTed). Call it on a new page, before anything
 // else navigated it.
 func (p *Page) RestoreHistory(entries []SessionEntry, current int) {
+	p.RestoreHistoryAt(entries, current, 0, 0)
+}
+
+// RestoreHistoryAt is RestoreHistory with a saved scroll position for the
+// current entry, restored natively through docState.restoreScroll without
+// requiring JavaScript (e.g. reactivating a discarded tab).
+func (p *Page) RestoreHistoryAt(entries []SessionEntry, current int, scrollX, scrollY float64) {
 	if len(entries) > maxHistEntries {
 		lo := min(max(0, current-maxHistEntries/2), len(entries)-maxHistEntries)
 		entries, current = entries[lo:lo+maxHistEntries], current-lo
@@ -142,6 +158,11 @@ func (p *Page) RestoreHistory(entries []SessionEntry, current int) {
 		if len(hist) == 0 {
 			return
 		}
+		if scrollX > 0 || scrollY > 0 {
+			hist[cur].scrollX = max(0, scrollX)
+			hist[cur].scrollY = max(0, scrollY)
+			hist[cur].scrollSaved = true
+		}
 		p.cancelNav()
 		p.hist, p.histIdx = hist, cur
 		p.trimHist()
@@ -150,6 +171,12 @@ func (p *Page) RestoreHistory(entries []SessionEntry, current int) {
 		p.navigate(navRequest{url: e.url.String(), histIdx: p.histIdx, traversal: true})
 		p.notifyURL(true)
 	})
+}
+
+// NavigateRestore loads rawURL as a restored tab (no new history visit) and
+// restores the saved scroll position natively without JavaScript.
+func (p *Page) NavigateRestore(rawURL string, scrollX, scrollY float64) {
+	p.RestoreHistoryAt([]SessionEntry{{URL: rawURL}}, 0, scrollX, scrollY)
 }
 
 // restorableURL reports whether a restored session may load a URL of
