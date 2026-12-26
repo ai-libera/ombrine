@@ -41,6 +41,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Reduce copying when displaying full-window GPU WebGL content.
 - Improve screen sharing on Linux, support copying images on more
   desktops, and reduce audio latency on Windows and macOS.
+- Return more accurate dimensions and styles to scripts, including for
+  generated content.
 
 ## [0.2.0] - 2026-12-26
 

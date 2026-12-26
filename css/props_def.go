@@ -777,6 +777,19 @@ func defineProperties() {
 		}
 		return strings.Join(parts, ", ")
 	}
+	propByName["animation-name"].format = func(v any) string {
+		names := v.([]string)
+		parts := make([]string, len(names))
+		for i, name := range names {
+			// Keywords that cannot be custom identifiers must remain strings.
+			if name == "" || isWideKeyword(name) || name != "none" && strings.EqualFold(name, "none") {
+				parts[i] = SerializeString(name)
+			} else {
+				parts[i] = SerializeIdent(name)
+			}
+		}
+		return joinList(parts, "none")
+	}
 	propByName["animation-iteration-count"].format = func(v any) string {
 		l := v.([]float64)
 		parts := make([]string, len(l))
@@ -872,16 +885,15 @@ func lower(s string) string { return asciiLower(s) }
 
 func registerEnum(v any, names []string) {}
 
-// formatFontFamilies serializes a computed font-family list: generic
-// families and names that are a single identifier stay unquoted, other
-// names are serialized as strings (as Chromium does).
+// A family name can be serialized without quotes if parsing the
+// identifier sequence recovers the same name, including whitespace.
 func formatFontFamilies(l []string) string {
 	if len(l) == 0 {
 		return ""
 	}
 	parts := make([]string, len(l))
 	for i, f := range l {
-		if genericFamilies[f] || isPlainFamilyIdent(f) {
+		if genericFamilies[f] || plainFamilyName(f) {
 			parts[i] = f
 		} else {
 			var b strings.Builder
@@ -892,13 +904,17 @@ func formatFontFamilies(l []string) string {
 	return strings.Join(parts, ", ")
 }
 
-// isPlainFamilyIdent reports whether s tokenizes as one identifier that is
-// not a CSS-wide keyword.
-func isPlainFamilyIdent(s string) bool {
-	if s == "" || isWideKeyword(s) || strings.EqualFold(s, "default") {
-		return false
+func plainFamilyName(s string) bool {
+	for word := range strings.SplitSeq(s, " ") {
+		if word == "" || isWideKeyword(word) {
+			return false
+		}
+		if !plainIdent(word) {
+			t := NewTokenizer(word)
+			if tok := t.Next(); tok.Type != IdentToken || tok.Value != word || t.Next().Type != EOFToken {
+				return false
+			}
+		}
 	}
-	t := NewTokenizer(s)
-	tok := t.Next()
-	return tok.Type == IdentToken && tok.Value == s && t.Next().Type == EOFToken
+	return true
 }

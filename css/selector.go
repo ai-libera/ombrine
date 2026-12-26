@@ -135,6 +135,7 @@ const (
 	PseudoScrollbarThumb
 	PseudoScrollbarTrack
 	PseudoScrollbarCorner
+	PseudoHighlight
 	PseudoUnsupported // e.g. ::-webkit-scrollbar-button: valid, never matches
 )
 
@@ -152,6 +153,27 @@ const (
 	vtRoot  = 1
 	vtNamed = 2
 )
+
+func highlightName(args []ComponentValue) string {
+	v := trimWS(args)
+	if len(v) != 1 {
+		return ""
+	}
+	name, _ := customIdentCV(&v[0])
+	return name
+}
+
+// ParseHighlightPseudo accepts a single ::highlight(<custom-ident>) for CSSOM.
+func ParseHighlightPseudo(s string) string {
+	if len(s) > 1024 || !strings.HasPrefix(s, "::") {
+		return ""
+	}
+	v := ParseComponentValues(s[2:])
+	if len(v) != 1 || v[0].Type != FunctionToken || asciiLower(v[0].Value) != "highlight" {
+		return ""
+	}
+	return highlightName(v[0].Children)
+}
 
 // validPTNameAndClass validates the argument of a named view-transition
 // pseudo-element: <pt-name-selector> <pt-class-selector>? |
@@ -373,11 +395,11 @@ type Selector struct {
 	// :only-child).
 	vtPseudo uint8
 
-	// shadow is set for a ::slotted() or ::part() selector (few are).
+	// Rare pseudo-element arguments stay out of the common selector.
 	shadow *shadowSel
 }
 
-// shadowSel holds the ::slotted() or ::part() of a selector.
+// shadowSel also stores the name of a custom highlight.
 type shadowSel struct {
 	// slotted is the argument of a ::slotted() pseudo-element (one
 	// compound selector per entry); the compounds then describe the slot.
@@ -388,6 +410,7 @@ type shadowSel struct {
 	// partSimples are pseudo-classes written after ::part(); they apply
 	// to the part element.
 	partSimples []simple
+	highlight   string
 }
 
 // IsShadowPseudo reports whether the selector uses ::slotted() or ::part().
@@ -959,7 +982,15 @@ func (sp *selParser) compound(sel *Selector) (compound, PseudoElement, error) {
 				if n.Type == FunctionToken {
 					name := asciiLower(n.Value)
 					switch name {
-					case "highlight", "cue":
+					case "highlight":
+						arg := highlightName(n.Children)
+						if arg == "" {
+							return c, pe, ErrInvalidSelector
+						}
+						sel.shadowPart().highlight = arg
+						pe = PseudoHighlight
+						continue
+					case "cue":
 						pe = PseudoUnsupported
 						continue
 					case "view-transition-group", "view-transition-image-pair", "view-transition-old", "view-transition-new":
@@ -1589,7 +1620,9 @@ func (s *Selector) String() string {
 	if s.parts() != nil {
 		b.WriteString("::part(" + strings.Join(s.parts(), " ") + ")")
 	}
-	if s.PseudoElement != PseudoNone {
+	if s.PseudoElement == PseudoHighlight && s.shadow != nil {
+		b.WriteString("::highlight(" + SerializeIdent(s.shadow.highlight) + ")")
+	} else if s.PseudoElement != PseudoNone {
 		b.WriteString(s.PseudoElement.String())
 	}
 	if s.relative {

@@ -6,7 +6,7 @@ package webapi
 // CSSUnparsedValue), plus the StylePropertyMap interface object.
 //
 // The map lists the longhands this engine computes (the properties of
-// getComputedStyle, in Chromium's order: unprefixed names, then -webkit-
+// getComputedStyle, with unprefixed names first, then vendor-prefixed
 // ones, each alphabetical) followed by the element's custom properties;
 // values are the getComputedStyle strings, reified as Chromium does for
 // the common cases: a property Chromium reifies (typedOMReified, measured
@@ -22,7 +22,6 @@ package webapi
 
 import (
 	"math"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -203,24 +202,6 @@ func reifyCSS(prop, text string) *cssValue {
 	return &cssValue{kind: cssvBase, str: text}
 }
 
-// typedOMProps is allComputedProps in Chromium's computedStyleMap order.
-var typedOMProps []string
-
-func computedMapProps() []string {
-	if typedOMProps == nil {
-		ps := append([]string(nil), allComputedProps()...)
-		sort.SliceStable(ps, func(i, j int) bool {
-			a, b := ps[i], ps[j]
-			if pa, pb := strings.HasPrefix(a, "-"), strings.HasPrefix(b, "-"); pa != pb {
-				return pb
-			}
-			return a < b
-		})
-		typedOMProps = ps
-	}
-	return typedOMProps
-}
-
 // Stub: partial CSS Typed OM: computedStyleMap() with CSSKeywordValue,
 // CSSUnitValue, CSSUnparsedValue and plain CSSStyleValue values. A real
 // implementation needs the other value classes (transforms, positions,
@@ -385,11 +366,9 @@ func (w *Window) installTypedOM() {
 			return nil
 		}
 		var names []string
-		names = append(names, computedMapProps()...)
+		names = append(names, allComputedProps()...)
 		if cs.Custom != nil {
-			custom := cs.Custom.Names()
-			sort.Strings(custom)
-			names = append(names, custom...)
+			names = append(names, cs.Custom.Names()...)
 		}
 		es := make([][2]js.Value, 0, len(names))
 		for _, p := range names {
@@ -404,7 +383,7 @@ func (w *Window) installTypedOM() {
 		if cs == nil {
 			return Int(0)
 		}
-		n := len(computedMapProps())
+		n := len(allComputedProps())
 		if cs.Custom != nil {
 			n += cs.Custom.Len()
 		}

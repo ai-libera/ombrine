@@ -27,8 +27,9 @@ type styleDecl struct {
 	updating bool
 	setText  bool // cssText setter: the attribute is written even when unchanged
 
-	computed bool
-	pseudo   css.PseudoElement
+	computed  bool
+	pseudo    css.PseudoElement
+	highlight string
 
 	rule *ruleHost // CSSRule.style
 }
@@ -103,18 +104,48 @@ func ruleDecls(r css.Rule) []css.Declaration {
 	return nil
 }
 
+// A live declaration follows the element across document adoption.
+func (s *styleDecl) styleWindow() *Window {
+	if o := s.w.docWindow(s.el); o != nil {
+		return o
+	}
+	return s.w
+}
+
 func (s *styleDecl) computedStyle() *css.ComputedStyle {
+	w := s.styleWindow()
+	if s.el == nil || s.el.OwnerDocument != w.doc || !s.el.InFlatTree() || s.pseudo == css.PseudoUnsupported {
+		return nil
+	}
+	// A nested document participates only while its frame generates a box.
+	for f, depth := w.fr, 0; f != nil && f.parent != nil && f.el != nil; f, depth = f.parent.fr, depth+1 {
+		if depth >= 64 || !f.el.InFlatTree() {
+			return nil
+		}
+		t := f.parent.layoutTree()
+		if t == nil || t.BoxOf(f.el) == nil {
+			return nil
+		}
+	}
 	// A live declaration can outlast changes to its frame's media queries.
-	if h, ok := s.w.host.(interface{ SyncFrameSize() }); ok {
+	if h, ok := w.host.(interface{ SyncFrameSize() }); ok {
 		h.SyncFrameSize()
 	}
-	r := s.w.host.Resolver()
-	if r == nil || s.el == nil || !s.el.IsConnected() {
+	r := w.host.Resolver()
+	if r == nil {
 		return nil
 	}
 	get := func() *css.ComputedStyle {
+		if s.pseudo == css.PseudoHighlight {
+			return r.Engine.ComputeHighlight(style.Element(s.el), r.Style(s.el), s.highlight)
+		}
 		if s.pseudo != css.PseudoNone {
-			return r.PseudoStyle(s.el, s.pseudo)
+			cs := r.PseudoStyle(s.el, s.pseudo)
+			if cs == nil && r.Engine != nil && (s.pseudo == css.PseudoBefore || s.pseudo == css.PseudoAfter) {
+				// Even without generated content these inherit from the element.
+				cs = r.Engine.Compute(style.Element(s.el), nil, r.Style(s.el), s.pseudo)
+			}
+			return cs
 		}
 		return r.Style(s.el)
 	}
@@ -123,7 +154,7 @@ func (s *styleDecl) computedStyle() *css.ComputedStyle {
 		if used, pending := r.Engine.UsesContainerQueries(); used || pending {
 			// cq units or @container met a container not laid out yet:
 			// lay out (which restyles container dependents) and read again
-			s.w.layoutTree()
+			w.layoutTree()
 			cs = get()
 		}
 	}
@@ -131,43 +162,60 @@ func (s *styleDecl) computedStyle() *css.ComputedStyle {
 		(cs.HasAnchorFunctions() || cs.RareResetStyle != nil && len(cs.PositionTryFallbacks) > 0) {
 		// anchor positioning: anchor functions and the chosen position
 		// option resolve at layout
-		if eff := s.w.layoutTree().AnchoredStyle(s.el, s.pseudo); eff != nil {
-			cs = eff
+		if t := w.layoutTree(); t != nil {
+			if eff := t.AnchoredStyle(s.el, s.pseudo); eff != nil {
+				cs = eff
+			}
 		}
 	}
 	return cs
 }
 
-var computedProps []string
+var allComputedProps = sync.OnceValue(css.ComputedLonghands)
 
-func allComputedProps() []string {
-	if computedProps == nil {
-		for _, p := range css.AllProperties() {
-			if !css.IsShorthand(p) && !strings.HasPrefix(p, "--") {
-				computedProps = append(computedProps, p)
-			}
-		}
+const maxComputedNames = 100000
+
+// The inherited set can exceed the per-element declaration limit. Avoid
+// sorting an unbounded set. Individual values remain available by name.
+func enumerableCustom(c *css.CustomProps) int {
+	if c.Len() > maxComputedNames-len(allComputedProps()) {
+		return 0
 	}
-	return computedProps
+	return c.Len()
 }
 
 func (s *styleDecl) length() int {
 	if s.computed {
-		if s.computedStyle() == nil {
+		cs := s.computedStyle()
+		if cs == nil {
 			return 0
 		}
-		return len(allComputedProps())
+		return len(allComputedProps()) + enumerableCustom(cs.Custom)
 	}
 	return s.sync().Length()
 }
 
 func (s *styleDecl) item(i int) string {
 	if s.computed {
-		ps := allComputedProps()
-		if i < 0 || i >= len(ps) || s.computedStyle() == nil {
+		cs := s.computedStyle()
+		if i < 0 || i >= maxComputedNames || cs == nil {
 			return ""
 		}
-		return ps[i]
+		ps := allComputedProps()
+		if i < len(ps) {
+			return ps[i]
+		}
+		i -= len(ps)
+		if i >= enumerableCustom(cs.Custom) {
+			return ""
+		}
+		// Share one sorted list per window, even across repeated declarations.
+		w := s.w
+		if w.customSet != cs.Custom {
+			w.customNames = cs.Custom.Names()
+			w.customSet = cs.Custom
+		}
+		return w.customNames[i]
 	}
 	return s.sync().Item(i)
 }
@@ -178,7 +226,14 @@ func (s *styleDecl) get(name string) string {
 		if cs == nil {
 			return ""
 		}
-		if v, ok := s.usedValue(name); ok {
+		if strings.HasPrefix(name, "--") {
+			return cs.GetPropertyValue(name)
+		}
+		name = css.PropertyName(css.PropertyID(name))
+		if name == "" {
+			return ""
+		}
+		if v, ok := s.usedValue(name, cs); ok {
 			return v
 		}
 		return cs.GetPropertyValue(name)
@@ -265,8 +320,8 @@ func (h *styleHooks) GetOwn(rt *js.Runtime, key js.PropertyKey) (js.Value, bool,
 		return js.Undefined, false, nil
 	}
 	if i, ok := key.Index(); ok {
-		if int(i) < h.s.length() {
-			return js.String(h.s.item(int(i))), true, nil
+		if name := h.s.item(int(i)); name != "" {
+			return js.String(name), true, nil
 		}
 		return js.Undefined, false, nil
 	}
@@ -317,8 +372,8 @@ func (h *styleHooks) Delete(rt *js.Runtime, key js.PropertyKey) (bool, error) {
 
 func (h *styleHooks) OwnKeys(rt *js.Runtime) []js.PropertyKey {
 	n := h.s.length()
-	if n > 100000 {
-		n = 100000
+	if n > maxComputedNames {
+		n = maxComputedNames
 	}
 	keys := make([]js.PropertyKey, n)
 	for i := range keys {
@@ -362,10 +417,22 @@ func (w *Window) computedDecl(el *dom.Node, pseudo css.PseudoElement) js.Value {
 }
 
 func parsePseudo(s string) (css.PseudoElement, bool) {
-	s = strings.ToLower(strings.TrimSpace(s))
-	if s == "" {
-		return css.PseudoNone, true
+	if len(s) > 1024 {
+		return css.PseudoNone, false
 	}
+	if strings.Contains(s, "\\") {
+		prefix := ":"
+		if strings.HasPrefix(s, "::") {
+			prefix = "::"
+		}
+		t := css.NewTokenizer(s[len(prefix):])
+		id := t.Next()
+		if id.Type != css.IdentToken || strings.Contains(id.Value, ":") || t.Next().Type != css.EOFToken {
+			return css.PseudoNone, false
+		}
+		s = prefix + id.Value
+	}
+	s = strings.ToLower(s)
 	switch s {
 	case "::before", ":before":
 		return css.PseudoBefore, true
@@ -479,6 +546,9 @@ func (w *Window) installCSSOM() {
 			if s := c.Str(1); strings.HasPrefix(s, ":") {
 				var ok bool
 				if p, ok = parsePseudo(s); !ok {
+					if name := css.ParseHighlightPseudo(s); name != "" {
+						return w.newStyleDecl(&styleDecl{w: w, el: el, computed: true, pseudo: css.PseudoHighlight, highlight: name}).Value()
+					}
 					p = css.PseudoUnsupported
 				}
 			}

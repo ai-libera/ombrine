@@ -45,23 +45,23 @@ var resolvedLonghands = map[string]bool{
 }
 
 // resolvedShorthands are shorthands built from resolvedLonghands.
-var resolvedShorthands = map[string]bool{"margin": true, "padding": true, "inset": true}
+var resolvedShorthands = map[string]bool{
+	"margin": true, "margin-block": true, "margin-inline": true,
+	"padding": true, "padding-block": true, "padding-inline": true,
+	"inset": true, "inset-block": true, "inset-inline": true,
+}
 
 // usedValue returns the resolved value of layout-dependent properties.
 // ok is false when the computed value is the answer.
-func (s *styleDecl) usedValue(name string) (string, bool) {
-	if s.pseudo != css.PseudoNone || s.el == nil {
+func (s *styleDecl) usedValue(name string, cs *css.ComputedStyle) (string, bool) {
+	if s.el == nil || cs.Display.IsContents() {
 		return "", false
 	}
 	if resolvedShorthands[name] {
-		cs := s.computedStyle()
-		if cs == nil {
-			return "", false
-		}
 		vals := map[string]string{}
 		any := false
 		for _, lh := range css.Longhands(name) {
-			if v, ok := s.usedValue(lh); ok {
+			if v, ok := s.usedValue(lh, cs); ok {
 				vals[lh] = v
 				any = true
 			} else {
@@ -73,17 +73,23 @@ func (s *styleDecl) usedValue(name string) (string, bool) {
 		}
 		return css.SerializeShorthand(name, vals), true
 	}
+	if physical := css.LogicalToPhysical(name, cs.WritingMode, cs.Direction); physical != "" {
+		name = physical
+	}
+	if s.pseudo != css.PseudoNone && (cs.Content.Kind != css.ContentList || (s.pseudo != css.PseudoBefore && s.pseudo != css.PseudoAfter)) {
+		return "", false
+	}
 	if name == "min-width" || name == "min-height" {
-		return s.minSizeAuto(name == "min-width")
+		return s.minSizeAuto(name == "min-width", cs)
 	}
 	if !resolvedLonghands[name] {
 		return "", false
 	}
-	cs := s.computedStyle()
-	if cs == nil || layoutIndependent(name, cs) {
+	if layoutIndependent(name, cs) {
 		return "", false
 	}
-	t := s.w.layoutTree()
+	w := s.styleWindow()
+	t := w.layoutTree()
 	if t == nil {
 		return "", false
 	}
@@ -91,11 +97,20 @@ func (s *styleDecl) usedValue(name string) (string, bool) {
 	if b == nil || b.Node != s.el {
 		return "", false
 	}
+	if s.pseudo != css.PseudoNone {
+		pb := b.PseudoBox(s.pseudo)
+		if pb == nil || cs.Display.IsInlineFlow() {
+			return "", false
+		}
+		// Tree geometry keyed by the node belongs to the originating element.
+		u := &usedBox{w: w, t: t, b: pb, cs: cs, bb: geom.RectXYWH(0, 0, pb.W, pb.H), flat: !boxTransformed(pb)}
+		return u.resolve(name)
+	}
 	bb, ok := t.BorderBox(s.el)
 	if !ok {
 		return "", false
 	}
-	u := &usedBox{w: s.w, t: t, el: s.el, b: b, cs: cs, bb: bb}
+	u := &usedBox{w: w, t: t, el: s.el, b: b, cs: cs, bb: bb}
 	if !u.isBox() {
 		// non-replaced inline boxes: only relative offsets are resolved
 		isOffset := name == "top" || name == "right" || name == "bottom" || name == "left"
@@ -114,6 +129,10 @@ func (s *styleDecl) usedValue(name string) (string, bool) {
 		// untransformed border-box size; the position stays approximate
 		u.bb = geom.RectXYWH(bb.Min.X, bb.Min.Y, b.W, b.H)
 	}
+	return u.resolve(name)
+}
+
+func (u *usedBox) resolve(name string) (string, bool) {
 	switch name {
 	case "width", "height":
 		return u.size(name == "width")
@@ -174,11 +193,7 @@ func (s *styleDecl) usedValue(name string) (string, bool) {
 // (CSS Sizing 3 §3.2, as Chromium): 0px, except that boxes with a
 // non-default aspect-ratio and flex/grid items keep auto; without a box
 // (display: none on the element or an ancestor) it is always 0px.
-func (s *styleDecl) minSizeAuto(width bool) (string, bool) {
-	cs := s.computedStyle()
-	if cs == nil {
-		return "", false
-	}
+func (s *styleDecl) minSizeAuto(width bool, cs *css.ComputedStyle) (string, bool) {
 	l := cs.MinHeight
 	if width {
 		l = cs.MinWidth
@@ -186,7 +201,7 @@ func (s *styleDecl) minSizeAuto(width bool) (string, bool) {
 	if l.Unit != css.UnitAuto || l.Calc != nil {
 		return "", false
 	}
-	r := s.w.host.Resolver()
+	r := s.styleWindow().host.Resolver()
 	if r == nil {
 		return "", false
 	}
@@ -300,7 +315,7 @@ var replacedElements = map[string]bool{
 // LayoutBox): everything but non-replaced inline boxes.
 func (u *usedBox) isBox() bool {
 	if u.cs.Display.IsInlineFlow() {
-		return replacedElements[u.el.LocalName] && (u.el.Namespace == dom.NamespaceHTML || u.el.LocalName == "svg")
+		return u.el != nil && replacedElements[u.el.LocalName] && (u.el.Namespace == dom.NamespaceHTML || u.el.LocalName == "svg")
 	}
 	return true
 }
@@ -618,7 +633,7 @@ func (u *usedBox) usedMargin(sd boxSide) float64 {
 
 func (u *usedBox) margin(sd boxSide) (string, bool) {
 	l := u.marginLength(sd)
-	if l.Unit == css.UnitPx {
+	if l.Unit == css.UnitPx || u.el == nil && l.IsAuto() {
 		return "", false
 	}
 	return pxValue(u.usedMargin(sd)), true
@@ -665,7 +680,22 @@ func (u *usedBox) offset(sd boxSide) (string, bool) {
 	case css.PositionRelative:
 		return pxValue(u.relOffset(sd)), true
 	}
-	if !cb.posOK {
+	// With one definite inset, the opposite distance follows directly
+	// from the margin box size, even across writing-mode transforms.
+	if opp := u.offsetLength(sd.opposite()); !opp.IsAuto() && !u.isGridChild() {
+		size := u.bb.H()
+		if sd.horizontal() {
+			size = u.bb.W()
+		}
+		margins := 0.0
+		for _, edge := range [...]boxSide{sd, sd.opposite()} {
+			if m := u.marginLength(edge); !m.IsAuto() {
+				margins += m.ResolvePx(cb.r.W())
+			}
+		}
+		return pxValue(base - opp.ResolvePx(base) - size - margins), true
+	}
+	if !cb.posOK || u.el == nil {
 		return "", false
 	}
 	m := u.usedMargin(sd)
@@ -736,7 +766,7 @@ func (u *usedBox) subgridLines(cols bool, n int) string {
 }
 
 func (u *usedBox) gridTracks(cols bool) (string, bool) {
-	if !u.cs.Display.IsGridContainer() {
+	if u.el == nil || !u.cs.Display.IsGridContainer() {
 		return "", false
 	}
 	list := u.cs.GridTemplateRows

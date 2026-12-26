@@ -1115,12 +1115,31 @@ func (e *Engine) ComputeReusing(el Element, inline []Declaration, parent, old *C
 // (ComputeTry), which win over author normal declarations; old, if not
 // nil, is el's previous style (ComputeReusing).
 func (e *Engine) compute(el Element, inline []Declaration, parent *ComputedStyle, pseudo PseudoElement, try []propDecl, old *ComputedStyle) *ComputedStyle {
+	return e.computeNamed(el, inline, parent, pseudo, try, old, "")
+}
+
+// ComputeHighlight cascades the rules for one named highlight. Names must
+// stay out of the element's cache keyed only by pseudo-element kind.
+func (e *Engine) ComputeHighlight(el Element, parent *ComputedStyle, name string) *ComputedStyle {
+	return e.computeNamed(el, nil, parent, PseudoHighlight, nil, nil, name)
+}
+
+func (e *Engine) computeNamed(el Element, inline []Declaration, parent *ComputedStyle, pseudo PseudoElement, try []propDecl, old *ComputedStyle, highlight string) *ComputedStyle {
 	e.ensureIndex()
 	if isNilElement(el) {
 		return InitialStyle()
 	}
 	ents := e.collect(el, pseudo)
 	defer e.putMatched(ents)
+	if pseudo == PseudoHighlight {
+		filtered := ents[:0]
+		for _, m := range ents {
+			if arg := m.ent.sel.shadow; arg != nil && arg.highlight == highlight {
+				filtered = append(filtered, m)
+			}
+		}
+		ents = filtered
+	}
 	sortEntries(ents)
 	var hints []Declaration
 	if pseudo != PseudoNone {

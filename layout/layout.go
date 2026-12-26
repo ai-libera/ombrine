@@ -630,3 +630,27 @@ func (t *Tree) BoxOf(n *dom.Node) *Box {
 	}
 	return t.boxOf[n]
 }
+
+// PseudoBox returns the generated child box for ::before or ::after.
+// Anonymous wrappers can intervene when a block mixes inline and block children.
+func (b *Box) PseudoBox(p css.PseudoElement) *Box {
+	if b == nil || (p != css.PseudoBefore && p != css.PseudoAfter) {
+		return nil
+	}
+	// Generated content is at the corresponding end of the child list.
+	n := b.Node
+	for depth := 0; depth < 64 && len(b.Kids) != 0; depth++ {
+		i := 0
+		if p == css.PseudoAfter {
+			i = len(b.Kids) - 1
+		}
+		b = b.Kids[i]
+		if b.Node != nil {
+			if b.Node == n && b.pseudo == p {
+				return b
+			}
+			break
+		}
+	}
+	return nil
+}

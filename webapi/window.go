@@ -161,6 +161,8 @@ type Window struct {
 	rmBudgetHook func()
 	callFree     []*Call // recycled Call records (binding.go wrapFn)
 
+	customSet   *css.CustomProps
+	customNames []string
 	docSheets   docSheetsCache // cssom.go documentSheets
 	inertSheets []inertSheet   // cssom.go inertStyleSheet
 
