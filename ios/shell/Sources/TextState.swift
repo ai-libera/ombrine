@@ -53,11 +53,14 @@ struct TextState: Equatable {
 
     var hasText: Bool { (flags & Self.flagHasText) != 0 }
     var shouldShow: Bool { (flags & Self.flagShow) != 0 }
+    /// The address bar: the search layout with a Go key. Typed addresses
+    /// must not be corrected.
+    var isAddress: Bool { kind == Self.kindSearch && action == Self.actionGo }
     var isMultiline: Bool { (flags & Self.flagMultiline) != 0 }
     var noLearning: Bool { (flags & Self.flagNoLearning) != 0 || kind == Self.kindPassword }
 
     var allowsCorrection: Bool {
-        !noLearning && (kind == Self.kindText || kind == Self.kindSearch)
+        !noLearning && !isAddress && (kind == Self.kindText || kind == Self.kindSearch)
     }
 
     static func decode(from d: inout WireDec) throws -> TextState {
