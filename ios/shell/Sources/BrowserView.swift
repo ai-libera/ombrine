@@ -331,9 +331,21 @@ final class BrowserView: UIView, UITextInput, UITextInputTraits {
     var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
     var smartQuotesType: UITextSmartQuotesType = .no
     var smartDashesType: UITextSmartDashesType = .no
+    /// Keeps the Passwords button of iOS AutoFill off password fields. iOS adds
+    /// it to any secure field, whatever its page, frame or origin, and lists
+    /// the user's logins for "Ombrine": no public API ties that list to a
+    /// site. Without a type, or with an unrelated one, the button stays; with
+    /// the type for one-time codes it was gone on the versions tried (iOS
+    /// 26.4.1, 27.0, 27.3). Apple does not document that, so check it again on
+    /// new versions. iOS may offer codes here instead: from text messages not
+    /// bound to a domain, and verification codes saved on the device. Neither
+    /// is tied to the site. Codes bound to a domain go only to apps associated
+    /// with that domain, which Ombrine never is.
+    var textContentType: UITextContentType!
 
     private func applyTraits(_ st: TextState) {
         isSecureTextEntry = st.kind == TextState.kindPassword
+        textContentType = st.offersNoLogins ? .oneTimeCode : nil
         autocorrectionType = st.allowsCorrection ? .yes : .no
         spellCheckingType = st.allowsCorrection ? .yes : .no
         smartInsertDeleteType = st.allowsCorrection ? .default : .no

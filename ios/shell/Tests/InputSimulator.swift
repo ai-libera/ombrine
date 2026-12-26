@@ -38,6 +38,8 @@ struct InputSimulator {
             state.kind = kind
             view.applyTextState(state)
             precondition(traits.isSecureTextEntry == (kind == TextState.kindPassword))
+            // The type for one-time codes keeps the Passwords button away.
+            precondition((traits.textContentType ?? nil) == (kind == TextState.kindPassword ? .oneTimeCode : nil))
             precondition(traits.autocorrectionType == .no && traits.spellCheckingType == .no)
             precondition(traits.smartQuotesType == .no && traits.smartDashesType == .no)
         }
@@ -73,6 +75,7 @@ struct InputSimulator {
         state.flags = TextState.flagHasText
         view.applyTextState(state)
         precondition(traits.autocorrectionType == .yes && traits.isSecureTextEntry == false)
+        precondition((traits.textContentType ?? nil) == nil)
         view.setMarkedText("にほん", selectedRange: NSRange(location: 0, length: 2))
         precondition(view.selectedTextRange.flatMap { view.text(in: $0) } == "にほ")
         view.selectedTextRange = BrowserTextRange(start: 1, end: 2)
