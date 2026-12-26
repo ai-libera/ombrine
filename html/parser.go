@@ -194,9 +194,12 @@ type Parser struct {
 	context  *dom.Node // fragment context element
 	fragment bool
 
-	nodeCount int
-	stopped   bool
-	done      bool
+	nodeCount     int
+	stopped       bool
+	done          bool
+	manualPause   bool
+	pausedScripts []func()
+	deferredCount int
 	// intrDoc is the document whose InterruptHook and DOM budget the
 	// parse honours (the fragment context's for fragment parsing);
 	// abort records why the parse gave up (ErrInterrupted,
@@ -319,7 +322,7 @@ func (p *Parser) Write(s string) {
 		}
 	}
 	p.tok.appendInput(s)
-	if p.scriptNesting == 0 {
+	if p.scriptNesting == 0 && !p.tok.paused {
 		p.pump()
 	}
 }
@@ -334,15 +337,21 @@ func (p *Parser) Close() {
 		p.partial = ""
 	}
 	p.tok.closed = true
-	p.pump()
-	p.finish()
+	if !p.tok.paused && p.scriptNesting == 0 {
+		p.pump()
+	}
 }
 
 // recoverPanics is disabled by the fuzz test to surface bugs.
 var recoverPanics = true
 
 func (p *Parser) pump() {
-	defer p.flushPendingText()
+	defer func() {
+		p.flushPendingText()
+		if p.tok.closed && !p.tok.paused {
+			p.finish()
+		}
+	}()
 	defer func() {
 		if !recoverPanics {
 			return
@@ -350,8 +359,7 @@ func (p *Parser) pump() {
 		if r := recover(); r != nil {
 			// Never let a parser bug take down the process: stop parsing and
 			// keep the tree built so far.
-			p.stopped = true
-			p.tok.stopped = true
+			p.Stop()
 		}
 	}()
 	p.tok.run()
@@ -380,6 +388,55 @@ func (p *Parser) Stop() {
 	p.flushPendingText()
 	p.stopped = true
 	p.tok.stopped = true
+	p.tok.paused = false
+	p.pausedScripts = nil
+	if p.manualPause && p.tok.closed && p.scriptNesting == 0 {
+		p.finish()
+	}
+}
+
+// ScriptNestingLevel counts active script callbacks, including nested writes.
+func (p *Parser) ScriptNestingLevel() int { return p.scriptNesting }
+
+// Pause suspends tokenization after this token. Writes still buffer input.
+func (p *Parser) Pause() {
+	if p.stopped || p.done {
+		return
+	}
+	p.flushPendingText()
+	p.manualPause = true
+	p.tok.paused = true
+}
+
+// Paused reports whether tokenization is suspended.
+func (p *Parser) Paused() bool { return p.tok.paused }
+
+// Count the whole parse, since each callback can queue its successor.
+const maxPausedScripts = 1024
+
+// PauseForScript defers fn until the outermost script returns, before
+// tokenizing trailing input. A rejected callback leaves the pause unchanged.
+func (p *Parser) PauseForScript(fn func()) bool {
+	if fn == nil || p.stopped || p.done || p.scriptNesting == 0 || p.deferredCount >= maxPausedScripts {
+		return false
+	}
+	p.deferredCount++
+	p.pausedScripts = append(p.pausedScripts, fn)
+	p.tok.paused = true
+	return true
+}
+
+// Resume continues a manual pause, including any pending Close.
+func (p *Parser) Resume() {
+	if !p.tok.paused || p.scriptNesting != 0 {
+		return
+	}
+	p.manualPause = false
+	p.tok.paused = false
+	p.drainPausedScripts()
+	if !p.tok.paused {
+		p.pump()
+	}
 }
 
 // DocumentWrite inserts s at the current insertion point (document.write)
@@ -406,8 +463,8 @@ func (p *Parser) DocumentWrite(s string) bool {
 			p.savedLimits[i] += n
 		}
 	}
-	if p.scriptNesting > 32 || p.writeNesting > 32 {
-		return true // too deeply nested: tokenize later from the outer loop
+	if p.tok.paused || p.scriptNesting > 32 || p.writeNesting > 32 {
+		return true // paused or deeply nested: tokenize later from the outer loop
 	}
 	p.writeNesting++
 	p.savedLimits = append(p.savedLimits, p.tok.limit)

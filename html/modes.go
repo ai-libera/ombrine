@@ -1211,6 +1211,13 @@ func (p *Parser) runScript(script *dom.Node) {
 		return
 	}
 	p.flushPendingText()
+	p.invokeScript(func() { p.opts.OnScript(script) })
+	if p.scriptNesting == 0 {
+		p.drainPausedScripts()
+	}
+}
+
+func (p *Parser) invokeScript(fn func()) {
 	p.savedIPs = append(p.savedIPs, p.insertionPoint)
 	p.insertionPoint = p.tok.pos
 	p.scriptNesting++
@@ -1223,11 +1230,25 @@ func (p *Parser) runScript(script *dom.Node) {
 				_ = r // a panicking callback must not corrupt the parser state
 			}
 		}()
-		p.opts.OnScript(script)
+		fn()
 	}()
 	p.scriptNesting--
 	p.insertionPoint = p.savedIPs[len(p.savedIPs)-1]
 	p.savedIPs = p.savedIPs[:len(p.savedIPs)-1]
+}
+
+func (p *Parser) drainPausedScripts() {
+	for len(p.pausedScripts) > 0 && !p.manualPause {
+		if p.pollStop() {
+			p.Stop()
+			return
+		}
+		fn := p.pausedScripts[0]
+		p.pausedScripts[0] = nil
+		p.pausedScripts = p.pausedScripts[1:]
+		p.tok.paused = false
+		p.invokeScript(fn)
+	}
 }
 
 // ---------------------------------------------------------------------------

@@ -180,7 +180,7 @@ type tokenizer struct {
 	// parse was interrupted or the DOM budget is exhausted
 	pollFn      func() bool
 	pollN       int
-	paused      bool
+	paused      bool // script pause survives nested tokenizer runs
 	lastWasCR   bool
 	tagTooLong  bool
 	dropCurrent bool
@@ -635,8 +635,7 @@ func (t *tokenizer) matchAhead(s string, ci bool) bool {
 // run tokenizes until the input is exhausted (suspending) or EOF is
 // emitted or the tokenizer is stopped.
 func (t *tokenizer) run() {
-	t.paused = false
-	for !t.stopped {
+	for !t.stopped && !t.paused {
 		if t.pos >= t.end() && !t.atEOF() {
 			break
 		}
@@ -644,7 +643,6 @@ func (t *tokenizer) run() {
 			if t.pollN++; t.pollN >= pollSteps {
 				t.pollN = 0
 				if t.pollFn() {
-					t.paused = true
 					break
 				}
 			}

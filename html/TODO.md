@@ -94,12 +94,9 @@ All of these are configurable through `ParseOptions.Limits`:
   processing of any nested invocations of the tokenizer". The written
   script then runs after the writing script returned (at the top level,
   so its microtasks see it as `document.currentScript`), and markup
-  written after it is parsed only after it ran. Today `DocumentWrite`
-  tokenizes to its end and the engine runs the script inside the write
-  call (OnScript, engine/scripts.go prepareScript). Needed: a way for
-  OnScript to pause a nested `DocumentWrite` run (stop after the end tag;
-  later writes only insert input) and to resume it, so the engine can
-  run the pending script when the outer OnScript returns. Oracle case:
+  written after it is parsed only after it ran. The parser now offers `PauseForScript` for
+  this case. The engine still needs to call it from `prepareScript`
+  for a nested parser-blocking external script. Oracle case
   testdata/oracle/js/document-write-external-script (known_failure).
 
 ## Request (docs/security-status.md top 9, from the interruptibility work)
