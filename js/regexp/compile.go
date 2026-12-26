@@ -13,12 +13,12 @@ const (
 	opSplit            // try x, on failure y
 	opJmp              // goto x
 	opSave             // slots[r] = pos
-	opClear            // slots[lo:hi] = -1
+	opClear            // slots[x:y] = -1
 	opAssert           // akind, ml, ic
 	opBackref          // refs, ic
 	opRepInit          // slots[r] = 0
 	opRepStart         // r, min, max, greedy, x = exit
-	opRepEnter         // slots[r+1] = pos; clear slots[lo:hi]
+	opRepEnter         // slots[r+1] = pos; clear slots[x:y]
 	opRepEnd           // r, min, x = RepStart
 	opStar             // sub, min, max, greedy (single-character loop)
 	opLookStart        // r, neg, x = continuation
@@ -36,23 +36,28 @@ type inst struct {
 	akind     assertKind
 	asciiFold byte // opCharSet: lowercase ASCII letter ('a'..'z'), or 0 if no ASCII variant
 	c         rune
-	cs        []rune
-	cls       *classMatcher
-	str       []uint16
-	asciiStr  string // opStr: ASCII bytes when every unit in str is < 128
-	sub       *inst
-	follow    *inst         // opStar: single-char instruction that must match next (optional)
-	guard     *classMatcher // opSplit: first code units of branch x (forward, not nullable); others skip x
-	x, y      int
-	r         int
-	min       int
-	max       int
-	lo, hi    int
-	refs      []int
+	// maxProgram bounds jumps and registers (at most two slots per
+	// repeat or capture), and maxQuant bounds repetition counts.
+	x, y     int32 // jump targets, or the slot interval for opClear and opRepEnter
+	r        int32
+	min, max int32
+
+	// Keep variable-length operands out of the instruction array.
+	cs     *[]rune
+	refs   *[]int
+	lit    *literal
+	cls    *classMatcher // opClass matcher or opSplit first-unit guard
+	sub    *inst
+	follow *inst // opStar: single-char instruction that must match next
 
 	// followSet (opStar, forward): first code units of the rest of the
 	// sequence after the loop (optional; used when follow is nil)
 	followSet *classMatcher
+}
+
+type literal struct {
+	str      []uint16
+	asciiStr string // empty if any unit is non-ASCII
 }
 
 // maxProgram bounds the compiled program size.
@@ -81,10 +86,10 @@ func (c *compiler) emit(i inst) int {
 
 func (c *compiler) pc() int { return len(c.prog) }
 
-func (c *compiler) newReg(n int) int {
+func (c *compiler) newReg(n int) int32 {
 	r := c.nslots
 	c.nslots += n
-	return r
+	return int32(r)
 }
 
 // singleInst returns the instruction for a node that matches exactly one
@@ -102,7 +107,7 @@ func (c *compiler) singleInst(n *node, back bool) *inst {
 						break
 					}
 				}
-				return &inst{op: opCharSet, cs: vs, asciiFold: fold, back: back}
+				return &inst{op: opCharSet, cs: &vs, asciiFold: fold, back: back}
 			}
 		}
 		return &inst{op: opChar, c: n.c, back: back}
@@ -190,22 +195,22 @@ func (c *compiler) comp(n *node, back bool) {
 				split := c.emit(inst{op: opSplit})
 				if !back && c.firstSteps < maxGuardSteps {
 					if set, null, ok := c.first(k, 0); ok && !null {
-						c.prog[split].guard = newClassMatcher(set, false)
+						c.prog[split].cls = newClassMatcher(set, false)
 					}
 				}
-				c.prog[split].x = c.pc()
+				c.prog[split].x = int32(c.pc())
 				c.comp(k, back)
 				jumps = append(jumps, c.emit(inst{op: opJmp}))
-				c.prog[split].y = c.pc()
+				c.prog[split].y = int32(c.pc())
 			} else {
 				c.comp(k, back)
 			}
 		}
 		for _, j := range jumps {
-			c.prog[j].x = c.pc()
+			c.prog[j].x = int32(c.pc())
 		}
 	case nGroup:
-		s, e := 2*n.idx, 2*n.idx+1
+		s, e := int32(2*n.idx), int32(2*n.idx+1)
 		if back {
 			s, e = e, s
 		}
@@ -217,11 +222,12 @@ func (c *compiler) comp(n *node, back bool) {
 		start := c.emit(inst{op: opLookStart, r: r, neg: n.neg})
 		c.comp(n.kids[0], n.behind)
 		c.emit(inst{op: opLookEnd, r: r, neg: n.neg})
-		c.prog[start].x = c.pc()
+		c.prog[start].x = int32(c.pc())
 	case nAssert:
 		c.emit(inst{op: opAssert, akind: n.akind, ml: n.ml, ic: n.ic})
 	case nBackref:
-		c.emit(inst{op: opBackref, refs: n.refs, ic: n.ic, back: back})
+		refs := n.refs
+		c.emit(inst{op: opBackref, refs: &refs, ic: n.ic, back: back})
 	case nRepeat:
 		c.compRepeat(n, back)
 	}
@@ -285,7 +291,7 @@ func (c *compiler) compSeq(kids []*node, back bool) {
 			}
 			asciiStr = string(b)
 		}
-		c.emit(inst{op: opStr, str: it.str, asciiStr: asciiStr, back: back})
+		c.emit(inst{op: opStr, lit: &literal{str: it.str, asciiStr: asciiStr}, back: back})
 	}
 	if back {
 		for i := len(items) - 1; i >= 0; i-- {
@@ -308,14 +314,14 @@ func (c *compiler) compRepeat(n *node, back bool) {
 		return
 	}
 	if si := c.singleInst(body, back); si != nil {
-		c.emit(inst{op: opStar, sub: si, min: n.min, max: n.max, greedy: n.greedy, back: back})
+		c.emit(inst{op: opStar, sub: si, min: int32(n.min), max: int32(n.max), greedy: n.greedy, back: back})
 		return
 	}
 	lo, hi := 2*n.capLo, 2*n.capHi
 	hasCaps := hi > lo
 	clear := func() {
 		if hasCaps {
-			c.emit(inst{op: opClear, lo: lo, hi: hi})
+			c.emit(inst{op: opClear, x: int32(lo), y: int32(hi)})
 		}
 	}
 	if body.minLen() > 0 {
@@ -325,7 +331,7 @@ func (c *compiler) compRepeat(n *node, back bool) {
 			bodyStart := c.pc()
 			clear()
 			c.comp(body, back)
-			c.emit(inst{op: opJmp, x: l})
+			c.emit(inst{op: opJmp, x: int32(l)})
 			c.setSplit(l, bodyStart, c.pc(), n.greedy)
 			return
 		case n.min == 0 && n.max == 1:
@@ -346,11 +352,11 @@ func (c *compiler) compRepeat(n *node, back bool) {
 	}
 	r := c.newReg(2)
 	c.emit(inst{op: opRepInit, r: r})
-	start := c.emit(inst{op: opRepStart, r: r, min: n.min, max: n.max, greedy: n.greedy})
-	c.emit(inst{op: opRepEnter, r: r, lo: lo, hi: hi})
+	start := c.emit(inst{op: opRepStart, r: r, min: int32(n.min), max: int32(n.max), greedy: n.greedy})
+	c.emit(inst{op: opRepEnter, r: r, x: int32(lo), y: int32(hi)})
 	c.comp(body, back)
-	c.emit(inst{op: opRepEnd, r: r, min: n.min, x: start})
-	c.prog[start].x = c.pc()
+	c.emit(inst{op: opRepEnd, r: r, min: int32(n.min), x: int32(start)})
+	c.prog[start].x = int32(c.pc())
 }
 
 // linkFollow records, for greedy single-character loops, the immediately
@@ -390,9 +396,9 @@ func (c *compiler) setFollowSet(pc int, rest []*node) {
 // setSplit configures a split at pc: greedy prefers body.
 func (c *compiler) setSplit(pc, body, exit int, greedy bool) {
 	if greedy {
-		c.prog[pc].x, c.prog[pc].y = body, exit
+		c.prog[pc].x, c.prog[pc].y = int32(body), int32(exit)
 	} else {
-		c.prog[pc].x, c.prog[pc].y = exit, body
+		c.prog[pc].x, c.prog[pc].y = int32(exit), int32(body)
 	}
 }
 

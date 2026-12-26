@@ -177,10 +177,10 @@ func Compile(pattern []uint16, flags Flags) (*Regexp, error) {
 func leadingStar(prog []inst) *inst {
 	in := &prog[0]
 	if in.op == opSave && len(prog) > 2 && prog[2].op == opSave && prog[2].r == in.r+1 && in.r%2 == 0 {
-		g := in.r / 2
+		g := int(in.r) / 2
 		for i := range prog {
 			if prog[i].op == opBackref {
-				for _, r := range prog[i].refs {
+				for _, r := range *prog[i].refs {
 					if r == g {
 						return nil
 					}
@@ -427,9 +427,12 @@ func (re *Regexp) search(m *machine, ctx context.Context, input []uint16, start 
 				if !ok {
 					break
 				}
+				m.steps += int64(np - e)
+				if m.steps >= m.nextCheck && !m.poll() {
+					return false, m.err
+				}
 				e = np
 			}
-			m.steps += int64(e - pos)
 			pos = e
 		}
 		if re.unicode && pos+1 < n && isHigh(rune(input[pos])) && isLow(rune(input[pos+1])) {
@@ -447,6 +450,8 @@ func (re *Regexp) search(m *machine, ctx context.Context, input []uint16, start 
 
 // MemSize returns the approximate heap footprint of the compiled program.
 func (re *Regexp) MemSize() int {
+	// Keep the existing per-op budget allowance for out-of-line operands,
+	// class matchers and loop bodies as well as the instruction itself.
 	sz := 256 + len(re.prog)*208 + len(re.prefix)*2 + len(re.prefixLPS)*4 + len(re.asciiPrefix)
 	if re.asciiFilter != nil {
 		sz += 1088
@@ -503,27 +508,23 @@ func (m *machine) indexFrom(s, lit []uint16, lps []int32, from int) int {
 		}
 		return -1
 	}
-	first := lit[0]
+	// Poll before every 4096th candidate, keeping the inner scan
+	// independent of the machine. Include the literal tail in each window.
 	last := len(s) - len(lit)
-outer:
-	for i := from; i <= last; i++ {
-		if (i-from)&4095 == 4095 {
-			m.steps += 4096
-			if m.steps >= m.nextCheck && !m.poll() {
-				return -1
-			}
+	window := checkEvery - 1
+	for last-from >= window {
+		i := from + window
+		if pos := indexFrom(s[:i+len(lit)-1], lit, from); pos >= 0 {
+			return pos
 		}
-		if s[i] != first {
-			continue
+		m.steps += checkEvery
+		if m.steps >= m.nextCheck && !m.poll() {
+			return -1
 		}
-		for k := 1; k < len(lit); k++ {
-			if s[i+k] != lit[k] {
-				continue outer
-			}
-		}
-		return i
+		from = i
+		window = checkEvery
 	}
-	return -1
+	return indexFrom(s, lit, from)
 }
 
 // indexFrom finds the first occurrence of lit in s at or after from (short/anchored).
@@ -533,6 +534,9 @@ func indexFrom(s, lit []uint16, from int) int {
 outer:
 	for i := from; i <= last; i++ {
 		if s[i] != first {
+			if i <= last-3 && s[i+1] != first && s[i+2] != first && s[i+3] != first {
+				i += 3
+			}
 			continue
 		}
 		for k := 1; k < len(lit); k++ {

@@ -85,6 +85,17 @@ func (m *machine) setSlot(i, v int) {
 	m.slots[i] = v
 }
 
+func (m *machine) clearSlots(lo, hi int) {
+	for i := lo; i < hi; i++ {
+		if m.slots[i] != -1 {
+			m.setSlot(i, -1)
+		}
+	}
+	if d := hi - lo; d > 16 {
+		m.steps += int64(d / 4)
+	}
+}
+
 // readFwd reads the character at pos (code point in unicode mode).
 func (m *machine) readFwd(pos int) (rune, int) {
 	in := m.input
@@ -128,7 +139,7 @@ func (m *machine) matchOne(in *inst, pos int) (int, bool) {
 	case opChar:
 		ok = c == in.c
 	case opCharSet:
-		for _, v := range in.cs {
+		for _, v := range *in.cs {
 			if v == c {
 				ok = true
 				break
@@ -172,7 +183,7 @@ func (m *machine) isWordIC(pos int) bool {
 // backref matches a backreference, returning the new position.
 func (m *machine) backref(in *inst, pos int) (int, bool) {
 	s, e := -1, -1
-	for _, g := range in.refs {
+	for _, g := range *in.refs {
 		if m.slots[2*g] >= 0 && m.slots[2*g+1] >= 0 {
 			s, e = m.slots[2*g], m.slots[2*g+1]
 			break
@@ -297,6 +308,44 @@ func decodeBefore(in []uint16, i, limit int) (rune, int) {
 	return c, 1
 }
 
+// classRun scans a forward greedy class without dispatching matchOne
+// for every character. Count code points for the bounds but keep both
+// backtracking positions in UTF-16 units.
+func (m *machine) classRun(cls *classMatcher, pos, minCount, maxCount int) (int, int) {
+	input := m.input
+	minPos := pos
+	count := 0
+	for pos < len(input) && count != maxCount {
+		c := rune(input[pos])
+		width := 1
+		if c < 128 {
+			if !cls.matchASCII(byte(c)) {
+				break
+			}
+		} else {
+			if isHigh(c) && m.re.unicode {
+				c, width = m.readFwd(pos)
+			}
+			if !cls.match(c) {
+				break
+			}
+		}
+		pos += width
+		count++
+		if count == minCount {
+			minPos = pos
+		}
+		m.steps++
+		if m.steps >= m.nextCheck && !m.poll() {
+			return -1, -1
+		}
+	}
+	if count < minCount {
+		return -1, -1
+	}
+	return minPos, pos
+}
+
 // run attempts a match starting exactly at start. It returns the end
 // position, or -1.
 func (m *machine) run(start int) int {
@@ -351,7 +400,7 @@ func (m *machine) run(start int) int {
 				pc++
 			}
 		case opStr:
-			l := len(in.str)
+			l := len(in.lit.str)
 			st := pos
 			if in.back {
 				st = pos - l
@@ -360,7 +409,7 @@ func (m *machine) run(start int) int {
 				ok = false
 				break
 			}
-			for k, u := range in.str {
+			for k, u := range in.lit.str {
 				cnt := k + 1
 				if cnt&255 == 0 {
 					m.steps += 256
@@ -384,27 +433,20 @@ func (m *machine) run(start int) int {
 				pc++
 			}
 		case opSplit:
-			if g := in.guard; g != nil && (pos >= n || !g.match(rune(inp[pos]))) {
+			if g := in.cls; g != nil && (pos >= n || !g.match(rune(inp[pos]))) {
 				// branch x cannot match here
-				pc = in.y
+				pc = int(in.y)
 				break
 			}
-			m.push(bt{kind: btChoice, pc: int32(in.y), a: int32(pos)})
-			pc = in.x
+			m.push(bt{kind: btChoice, pc: in.y, a: int32(pos)})
+			pc = int(in.x)
 		case opJmp:
-			pc = in.x
+			pc = int(in.x)
 		case opSave:
-			m.setSlot(in.r, pos)
+			m.setSlot(int(in.r), pos)
 			pc++
 		case opClear:
-			for i := in.lo; i < in.hi; i++ {
-				if m.slots[i] != -1 {
-					m.setSlot(i, -1)
-				}
-			}
-			if d := in.hi - in.lo; d > 16 {
-				m.steps += int64(d / 4)
-			}
+			m.clearSlots(int(in.x), int(in.y))
 			pc++
 		case opAssert:
 			switch in.akind {
@@ -433,48 +475,58 @@ func (m *machine) run(start int) int {
 				return -1
 			}
 		case opRepInit:
-			m.setSlot(in.r, 0)
+			m.setSlot(int(in.r), 0)
 			pc++
 		case opRepStart:
 			cnt := m.slots[in.r]
 			switch {
-			case in.max >= 0 && cnt >= in.max:
-				pc = in.x
-			case cnt < in.min:
+			case in.max >= 0 && cnt >= int(in.max):
+				pc = int(in.x)
+			case cnt < int(in.min):
 				pc++
 			case in.greedy:
-				m.push(bt{kind: btChoice, pc: int32(in.x), a: int32(pos)})
+				m.push(bt{kind: btChoice, pc: in.x, a: int32(pos)})
 				pc++
 			default:
 				m.push(bt{kind: btChoice, pc: int32(pc + 1), a: int32(pos)})
-				pc = in.x
+				pc = int(in.x)
 			}
 		case opRepEnter:
-			m.setSlot(in.r+1, pos)
-			for i := in.lo; i < in.hi; i++ {
-				if m.slots[i] != -1 {
-					m.setSlot(i, -1)
-				}
-			}
-			if d := in.hi - in.lo; d > 16 {
-				m.steps += int64(d / 4)
-			}
+			m.setSlot(int(in.r)+1, pos)
+			m.clearSlots(int(in.x), int(in.y))
 			pc++
 		case opRepEnd:
 			cnt := m.slots[in.r]
-			if cnt >= in.min && pos == m.slots[in.r+1] {
+			if cnt >= int(in.min) && pos == m.slots[in.r+1] {
 				ok = false
 				break
 			}
 			if cnt < maxQuant {
-				m.setSlot(in.r, cnt+1)
+				m.setSlot(int(in.r), cnt+1)
 			}
-			pc = in.x
+			pc = int(in.x)
 		case opStar:
+			minCount, maxCount := int(in.min), int(in.max)
 			sub := in.sub
+			if sub.op == opClass && !in.back && in.greedy {
+				minPos, end := m.classRun(sub.cls, pos, minCount, maxCount)
+				if m.err != nil {
+					return -1
+				}
+				if end < 0 {
+					ok = false
+					break
+				}
+				if end != minPos {
+					m.push(bt{kind: btStar, pc: int32(pc), a: int32(end), b: int32(minPos)})
+				}
+				pos = end
+				pc++
+				break
+			}
 			p := pos
 			cnt := 0
-			for cnt < in.min {
+			for cnt < minCount {
 				np, good := m.matchOne(sub, p)
 				if !good {
 					break
@@ -486,13 +538,13 @@ func (m *machine) run(start int) int {
 					return -1
 				}
 			}
-			if cnt < in.min {
+			if cnt < minCount {
 				ok = false
 				break
 			}
 			if in.greedy {
 				minPos := p
-				for in.max < 0 || cnt < in.max {
+				for maxCount < 0 || cnt < maxCount {
 					np, good := m.matchOne(sub, p)
 					if !good {
 						break
@@ -509,8 +561,8 @@ func (m *machine) run(start int) int {
 				}
 			} else {
 				rem := -1
-				if in.max >= 0 {
-					rem = in.max - cnt
+				if maxCount >= 0 {
+					rem = maxCount - cnt
 				}
 				if rem != 0 {
 					m.push(bt{kind: btStarLazy, pc: int32(pc), a: int32(p), b: int32(rem)})
@@ -520,13 +572,13 @@ func (m *machine) run(start int) int {
 			pc++
 		case opLookStart:
 			if len(m.stack) > 0 {
-				m.stack = append(m.stack, bt{kind: btRestore, a: int32(in.r), b: int32(m.slots[in.r])})
+				m.stack = append(m.stack, bt{kind: btRestore, a: in.r, b: int32(m.slots[in.r])})
 			}
 			k := btLookPos
 			if in.neg {
 				k = btLookNeg
 			}
-			m.push(bt{kind: k, pc: int32(in.x), a: int32(pos)})
+			m.push(bt{kind: k, pc: in.x, a: int32(pos)})
 			m.slots[in.r] = len(m.stack) - 1
 			pc++
 		case opLookEnd:
@@ -784,7 +836,7 @@ func (m *machine) skipStarASCII(sub *inst, start, lim int) int {
 // charging work to m.steps / m.poll() just like backref does on UTF-16.
 func (m *machine) backrefASCII(in *inst, pos int) (int, bool) {
 	s, e := -1, -1
-	for _, g := range in.refs {
+	for _, g := range *in.refs {
 		if m.slots[2*g] >= 0 && m.slots[2*g+1] >= 0 {
 			s, e = m.slots[2*g], m.slots[2*g+1]
 			break
@@ -960,11 +1012,11 @@ func (m *machine) runASCII(start int) int {
 				}
 			}
 		case opStr:
-			if in.asciiStr == "" {
+			if in.lit.asciiStr == "" {
 				ok = false
 				break
 			}
-			l := len(in.asciiStr)
+			l := len(in.lit.asciiStr)
 			st := pos
 			if in.back {
 				st = pos - l
@@ -975,7 +1027,7 @@ func (m *machine) runASCII(start int) int {
 			}
 			if l <= 256 {
 				m.steps += int64(l)
-				if inp[st:st+l] != in.asciiStr {
+				if inp[st:st+l] != in.lit.asciiStr {
 					ok = false
 					break
 				}
@@ -989,7 +1041,7 @@ func (m *machine) runASCII(start int) int {
 					if m.steps >= m.nextCheck && !m.poll() {
 						return -1
 					}
-					if inp[st+k:st+k+chunk] != in.asciiStr[k:k+chunk] {
+					if inp[st+k:st+k+chunk] != in.lit.asciiStr[k:k+chunk] {
 						ok = false
 						break
 					}
@@ -1006,26 +1058,19 @@ func (m *machine) runASCII(start int) int {
 			}
 			pc++
 		case opSplit:
-			if g := in.guard; g != nil && (pos >= n || !g.matchASCII(inp[pos])) {
-				pc = in.y
+			if g := in.cls; g != nil && (pos >= n || !g.matchASCII(inp[pos])) {
+				pc = int(in.y)
 				break
 			}
-			m.push(bt{kind: btChoice, pc: int32(in.y), a: int32(pos)})
-			pc = in.x
+			m.push(bt{kind: btChoice, pc: in.y, a: int32(pos)})
+			pc = int(in.x)
 		case opJmp:
-			pc = in.x
+			pc = int(in.x)
 		case opSave:
-			m.setSlot(in.r, pos)
+			m.setSlot(int(in.r), pos)
 			pc++
 		case opClear:
-			for i := in.lo; i < in.hi; i++ {
-				if m.slots[i] != -1 {
-					m.setSlot(i, -1)
-				}
-			}
-			if d := in.hi - in.lo; d > 16 {
-				m.steps += int64(d / 4)
-			}
+			m.clearSlots(int(in.x), int(in.y))
 			pc++
 		case opAssert:
 			switch in.akind {
@@ -1050,57 +1095,51 @@ func (m *machine) runASCII(start int) int {
 				return -1
 			}
 		case opRepInit:
-			m.setSlot(in.r, 0)
+			m.setSlot(int(in.r), 0)
 			pc++
 		case opRepStart:
 			cnt := m.slots[in.r]
 			switch {
-			case in.max >= 0 && cnt >= in.max:
-				pc = in.x
-			case cnt < in.min:
+			case in.max >= 0 && cnt >= int(in.max):
+				pc = int(in.x)
+			case cnt < int(in.min):
 				pc++
 			case in.greedy:
-				m.push(bt{kind: btChoice, pc: int32(in.x), a: int32(pos)})
+				m.push(bt{kind: btChoice, pc: in.x, a: int32(pos)})
 				pc++
 			default:
 				m.push(bt{kind: btChoice, pc: int32(pc + 1), a: int32(pos)})
-				pc = in.x
+				pc = int(in.x)
 			}
 		case opRepEnter:
-			m.setSlot(in.r+1, pos)
-			for i := in.lo; i < in.hi; i++ {
-				if m.slots[i] != -1 {
-					m.setSlot(i, -1)
-				}
-			}
-			if d := in.hi - in.lo; d > 16 {
-				m.steps += int64(d / 4)
-			}
+			m.setSlot(int(in.r)+1, pos)
+			m.clearSlots(int(in.x), int(in.y))
 			pc++
 		case opRepEnd:
 			cnt := m.slots[in.r]
-			if cnt >= in.min && pos == m.slots[in.r+1] {
+			if cnt >= int(in.min) && pos == m.slots[in.r+1] {
 				ok = false
 				break
 			}
 			if cnt < maxQuant {
-				m.setSlot(in.r, cnt+1)
+				m.setSlot(int(in.r), cnt+1)
 			}
-			pc = in.x
+			pc = int(in.x)
 		case opStar:
+			minCount, maxCount := int(in.min), int(in.max)
 			sub := in.sub
 			if !in.back {
-				if in.min > n-pos {
+				if minCount > n-pos {
 					ok = false
 					break
 				}
-				minEnd := pos + in.min
+				minEnd := pos + minCount
 				var lim int
 				if in.greedy {
-					if in.max < 0 || in.max > n-pos {
+					if maxCount < 0 || maxCount > n-pos {
 						lim = n
 					} else {
-						lim = pos + in.max
+						lim = pos + maxCount
 					}
 				} else {
 					lim = minEnd
@@ -1119,8 +1158,8 @@ func (m *machine) runASCII(start int) int {
 					}
 				} else {
 					rem := -1
-					if in.max >= 0 {
-						rem = in.max - (p - pos)
+					if maxCount >= 0 {
+						rem = maxCount - (p - pos)
 					}
 					if rem != 0 {
 						m.push(bt{kind: btStarLazy, pc: int32(pc), a: int32(p), b: int32(rem)})
@@ -1132,7 +1171,7 @@ func (m *machine) runASCII(start int) int {
 			}
 			p := pos
 			cnt := 0
-			for cnt < in.min {
+			for cnt < minCount {
 				np, good := m.matchOneASCII(sub, p)
 				if !good {
 					break
@@ -1144,13 +1183,13 @@ func (m *machine) runASCII(start int) int {
 					return -1
 				}
 			}
-			if cnt < in.min {
+			if cnt < minCount {
 				ok = false
 				break
 			}
 			if in.greedy {
 				minPos := p
-				for in.max < 0 || cnt < in.max {
+				for maxCount < 0 || cnt < maxCount {
 					np, good := m.matchOneASCII(sub, p)
 					if !good {
 						break
@@ -1167,8 +1206,8 @@ func (m *machine) runASCII(start int) int {
 				}
 			} else {
 				rem := -1
-				if in.max >= 0 {
-					rem = in.max - cnt
+				if maxCount >= 0 {
+					rem = maxCount - cnt
 				}
 				if rem != 0 {
 					m.push(bt{kind: btStarLazy, pc: int32(pc), a: int32(p), b: int32(rem)})
@@ -1178,13 +1217,13 @@ func (m *machine) runASCII(start int) int {
 			pc++
 		case opLookStart:
 			if len(m.stack) > 0 {
-				m.stack = append(m.stack, bt{kind: btRestore, a: int32(in.r), b: int32(m.slots[in.r])})
+				m.stack = append(m.stack, bt{kind: btRestore, a: in.r, b: int32(m.slots[in.r])})
 			}
 			k := btLookPos
 			if in.neg {
 				k = btLookNeg
 			}
-			m.push(bt{kind: k, pc: int32(in.x), a: int32(pos)})
+			m.push(bt{kind: k, pc: in.x, a: int32(pos)})
 			m.slots[in.r] = len(m.stack) - 1
 			pc++
 		case opLookEnd:
