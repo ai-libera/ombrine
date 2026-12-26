@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"browser/a11y"
+	"browser/engine"
 	"browser/internal/geom"
 	"browser/internal/i18n"
 	"browser/platform"
@@ -51,6 +52,23 @@ const (
 	jsBarNarrow = 560.0
 )
 
+// jsBarSnap records the bar geometry and target last painted to screen.
+// Hit-testing uses these painted rectangles and refuses action clicks
+// whenever the live bar differs from the painted snapshot, restarting
+// permInputDelay once the new layout is painted.
+type jsBarSnap struct {
+	box     geom.Rect // where it was painted
+	always  geom.Rect
+	once    geom.Rect
+	closeR  geom.Rect
+	doc     string // for which page (jsBarDoc)
+	site    string // site key
+	canSave bool
+	tab     *tab // in which tab
+	scale   float64
+	i18nGen uint64
+}
+
 // jsBarState is the bar's interaction state (UI goroutine).
 type jsBarState struct {
 	hidden map[*tab]string // tab -> page URL (no fragment) whose bar the user closed
@@ -58,9 +76,15 @@ type jsBarState struct {
 	press  string          // button pressed (activates on release over it)
 
 	shown time.Time // when the bar was painted where it is now (input delay)
-	box   geom.Rect // where it was painted
-	doc   string    // for which page (jsBarDoc)
-	tab   *tab      // in which tab
+	jsBarSnap
+}
+
+// clearJSBarPainted forgets the last painted bar snapshot so any later
+// appearance must repaint and wait a fresh permInputDelay.
+func (b *Browser) clearJSBarPainted() {
+	b.jsbar.shown = time.Time{}
+	b.jsbar.jsBarSnap = jsBarSnap{}
+	b.jsbar.press = ""
 }
 
 // jsBarDoc is the part of a page URL a closed bar is remembered for: the
@@ -72,11 +96,56 @@ func jsBarDoc(u string) string {
 	return u
 }
 
+// jsBarCurrentSnap computes the live bar snapshot for comparison against
+// the last painted bar.
+func (b *Browser) jsBarCurrentSnap(p *painter) (jsBarSnap, geom.Rect, bool) {
+	r, ok := b.jsBarRect()
+	if !ok {
+		return jsBarSnap{}, geom.Rect{}, false
+	}
+	t := b.cur()
+	if p == nil {
+		p = b.painter(nil)
+	}
+	msgR, always, once, closeR := b.jsBarParts(p, r)
+	v := b.jsViewOf(t)
+	return jsBarSnap{
+		box:     r,
+		always:  always,
+		once:    once,
+		closeR:  closeR,
+		doc:     jsBarDoc(t.url),
+		site:    v.key,
+		canSave: v.canSave,
+		tab:     t,
+		scale:   b.scale,
+		i18nGen: i18n.Generation(),
+	}, msgR, true
+}
+
+// jsBarSynced reports whether the live bar matches the last painted snapshot.
+func (b *Browser) jsBarSynced() bool {
+	if b.jsbar.shown.IsZero() {
+		return false
+	}
+	snap, _, ok := b.jsBarCurrentSnap(nil)
+	return ok && snap == b.jsbar.jsBarSnap
+}
+
+// jsBarNeedsPaint reports whether the bar's painted bookkeeping is stale.
+func (b *Browser) jsBarNeedsPaint() bool {
+	snap, _, ok := b.jsBarCurrentSnap(nil)
+	if !ok {
+		return !b.jsbar.shown.IsZero()
+	}
+	return b.jsbar.shown.IsZero() || snap != b.jsbar.jsBarSnap
+}
+
 // jsBarEarly reports whether the bar's allow buttons still ignore input:
 // it was not painted yet, or appeared, moved or changed page less than
 // permInputDelay ago.
 func (b *Browser) jsBarEarly() bool {
-	return b.jsbar.shown.IsZero() || time.Since(b.jsbar.shown) < permInputDelay
+	return !b.jsBarSynced() || time.Since(b.jsbar.shown) < permInputDelay
 }
 
 // jsBarShown reports whether the bar shows for the current tab.
@@ -181,19 +250,27 @@ func (b *Browser) jsBarParts(p *painter, r geom.Rect) (msg, always, once, closeR
 }
 
 // jsBarHit returns the bar button at pt ("always", "once", "close"; ""
-// elsewhere).
+// elsewhere). Action buttons hit-test only against the last painted
+// snapshot; while the bar is unpainted or has moved/changed, only
+// "close" can hit.
 func (b *Browser) jsBarHit(pt geom.Point) string {
 	r, ok := b.jsBarRect()
 	if !ok || !r.Contains(pt) {
 		return ""
 	}
-	_, always, once, closeR := b.jsBarParts(b.painter(nil), r)
+	if !b.jsBarSynced() {
+		if gpuBarCloseRect(r).Contains(pt) {
+			return "close"
+		}
+		return ""
+	}
+	p := b.jsbar.jsBarSnap
 	switch {
-	case always.Contains(pt):
+	case p.always.Contains(pt):
 		return "always"
-	case !once.Empty() && once.Contains(pt):
+	case !p.once.Empty() && p.once.Contains(pt):
 		return "once"
-	case closeR.Contains(pt):
+	case p.closeR.Contains(pt):
 		return "close"
 	}
 	return ""
@@ -204,10 +281,17 @@ func (b *Browser) jsBarHit(pt geom.Point) string {
 func (b *Browser) jsBarMouse(e platform.MouseEvent) bool {
 	r, ok := b.jsBarRect()
 	if !ok {
+		if !b.jsbar.shown.IsZero() {
+			b.clearJSBarPainted()
+		}
 		if b.jsbar.hover != "" || b.jsbar.press != "" {
 			b.jsbar.hover, b.jsbar.press = "", ""
 		}
 		return false
+	}
+	if !b.jsBarSynced() {
+		b.jsbar.press = ""
+		b.fxDirty()
 	}
 	pt := b.devPt(e.X, e.Y)
 	in := r.Contains(pt) && e.Kind != platform.MouseLeave
@@ -271,6 +355,7 @@ func (b *Browser) jsBarAction(name string) {
 	default:
 		return
 	}
+	b.clearJSBarPainted()
 	b.jsbar.hover, b.jsbar.press = "", ""
 	b.dirtyCh = true
 	b.fxDirty()
@@ -292,7 +377,7 @@ func (b *Browser) jsInfobarAllow(t *tab, save bool) {
 			return
 		}
 		t.js.del(v.key)
-		b.userAction(t).Reload()
+		b.userAction(t).ReloadForSetting(engine.ReloadReasonJS)
 		return
 	}
 	b.jsSetTier(t, profile.JSAllowed)
@@ -300,18 +385,19 @@ func (b *Browser) jsInfobarAllow(t *tab, save bool) {
 
 // paintJSBar draws the bar (paintBrowse).
 func (b *Browser) paintJSBar(p *painter) {
-	r, ok := b.jsBarRect()
+	snap, msgR, ok := b.jsBarCurrentSnap(p)
 	if !ok {
-		b.jsbar.shown = time.Time{} // the next showing starts the input delay
+		b.clearJSBarPainted() // the next showing starts the input delay
 		return
 	}
-	t := b.cur()
-	if doc := jsBarDoc(t.url); b.jsbar.shown.IsZero() || r != b.jsbar.box || doc != b.jsbar.doc || t != b.jsbar.tab {
-		b.jsbar.shown, b.jsbar.box, b.jsbar.doc, b.jsbar.tab = time.Now(), r, doc, t
+	if b.jsbar.shown.IsZero() || snap != b.jsbar.jsBarSnap {
+		b.jsbar.shown = time.Now()
+		b.jsbar.jsBarSnap = snap
+		b.jsbar.press = ""
 	}
+	r, always, once, closeR := snap.box, snap.always, snap.once, snap.closeR
 	p.rect(r, colToolbar)
 	p.rect(geom.RectXYWH(r.Min.X, r.Max.Y-1, r.W(), 1), colBorder)
-	msgR, always, once, closeR := b.jsBarParts(p, r)
 	// an "i" in a circle
 	cx, cy := r.Min.X+20, r.Min.Y+r.H()/2
 	p.round(geom.RectXYWH(cx-8, cy-8, 16, 16), 8, colFocus)

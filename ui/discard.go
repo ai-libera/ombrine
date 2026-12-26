@@ -186,6 +186,7 @@ func (b *Browser) discard(t *tab, st discardState) {
 	t.loading, t.status, t.hung = false, "", false
 	t.x.audible = false
 	t.x.disc = &st
+	b.clearTabReloadBars(t)
 	b.dirtyCh = true
 	b.tx.ovDirty = true
 }
@@ -218,6 +219,7 @@ func (b *Browser) restoreDiscarded(t *tab) {
 	old := t.page
 	t.page = b.newEnginePage(t)
 	b.closePage(old)
+	b.clearTabReloadBars(t)
 	t.x.muteSent = 0
 	b.syncMute(t)
 	t.loading, t.loadStart = true, time.Now()

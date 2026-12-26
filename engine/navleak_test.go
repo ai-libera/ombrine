@@ -71,9 +71,9 @@ func TestPolicyStateDoesNotKeepDestroyedDocuments(t *testing.T) {
 	}
 	tp.do(func(d *Doc) {
 		p := d.ds.p
-		if len(p.gpu.decided) != 0 || len(p.hwv.blocked) != 0 || p.gpu.webglTop.Load() != nil || p.hwv.top.Load() != nil {
-			t.Errorf("policy state after the documents were destroyed: %d GPU decisions, %d blocked videos, tops %v %v",
-				len(p.gpu.decided), len(p.hwv.blocked), p.gpu.webglTop.Load() != nil, p.hwv.top.Load() != nil)
+		if len(p.hwv.blocked) != 0 || p.gpu.webglTop.Load() != nil || p.hwv.top.Load() != nil {
+			t.Errorf("policy state after the documents were destroyed: %d blocked videos, tops %v %v",
+				len(p.hwv.blocked), p.gpu.webglTop.Load() != nil, p.hwv.top.Load() != nil)
 		}
 	})
 }

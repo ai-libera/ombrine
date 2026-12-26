@@ -46,17 +46,19 @@ import (
 type barKind int
 
 const (
-	barGPU     barKind = iota // slow 3D: use the GPU (this file)
+	barReload  barKind = iota // setting changed; reload to apply (engine/reloadpolicy.go)
+	barGPU                    // slow 3D: use the GPU (this file)
 	barHWVideo                // video needs hardware decoding (hwvinfobar.go)
 	barSpellDL                // a note without buttons but Close: a spelling dictionary downloads (spellcheck.go)
 )
 
 // gpuBarReq is one pending bar request.
 type gpuBarReq struct {
-	kind barKind
-	site string   // the site the permission would be stored for
-	top  string   // hardware video: the top-level site the request belongs to
-	msg  []string // a note's text, longest form first (barSpellDL)
+	kind   barKind
+	site   string                    // the site the permission would be stored for
+	top    string                    // hardware video: the top-level site the request belongs to
+	reason engine.ReloadNoticeReason // barReload: which setting changed
+	msg    []string                  // a note's text, longest form first (barSpellDL)
 }
 
 // barNoteKey is the key of a note bar for a tab's URL: its site, or the
@@ -72,21 +74,100 @@ func barNoteKey(raw string) string {
 // isNote reports a bar that only informs (Close is its one button).
 func (r gpuBarReq) isNote() bool { return r.kind == barSpellDL }
 
+// isReload reports a "reload to apply" bar (Reload and Close buttons).
+func (r gpuBarReq) isReload() bool { return r.kind == barReload }
+
+// gpuBarSnap records the bar geometry and request last painted to screen.
+// Hit-testing uses these painted rectangles and refuses action clicks
+// whenever the live bar differs from the painted snapshot, restarting
+// permInputDelay once the new layout is painted.
+type gpuBarSnap struct {
+	box     geom.Rect
+	allow   geom.Rect
+	never   geom.Rect
+	closeR  geom.Rect
+	tab     *tab
+	kind    barKind
+	site    string
+	top     string
+	reason  engine.ReloadNoticeReason
+	scale   float64
+	i18nGen uint64
+}
+
 // gpuBarState is the bar's state (UI goroutine).
 type gpuBarState struct {
 	pending map[*tab][]gpuBarReq // tab -> requests (at most one per kind), the first valid one shown
 	hover   string
 	press   string
 	shown   time.Time
-	box     geom.Rect
-	tab     *tab
+	gpuBarSnap
 }
 
-// gpuConfigure wires the hint of t's page.
+// clearGPUBarPainted forgets the last painted bar snapshot so any later
+// appearance must repaint and wait a fresh permInputDelay.
+func (b *Browser) clearGPUBarPainted() {
+	b.gpubar.shown = time.Time{}
+	b.gpubar.gpuBarSnap = gpuBarSnap{}
+	b.gpubar.press = ""
+}
+
+// gpuConfigure wires the hint and reload notices of t's page.
 func (b *Browser) gpuConfigure(t *tab, cfg *engine.Config) {
+	gen := t.x.pageGen.Load()
 	cfg.OnGPUHint = func(h engine.GPUHint) {
-		t.postUser(func(b *Browser) { b.gpuGotHint(t, h) })
+		t.postUser(func(b *Browser) {
+			if t.x.pageGen.Load() == gen {
+				b.gpuGotHint(t, h)
+			}
+		})
 	}
+	cfg.OnReloadNotice = func(n engine.ReloadNotice) {
+		t.postUser(func(b *Browser) {
+			if t.x.pageGen.Load() == gen {
+				b.reloadGotNotice(t, n)
+			}
+		})
+	}
+}
+
+// reloadGotNotice shows or hides a "reload to apply" bar for t.
+func (b *Browser) reloadGotNotice(t *tab, n engine.ReloadNotice) {
+	if !b.hasTab(t) {
+		return
+	}
+	if !n.Needed {
+		l := b.gpubar.pending[t]
+		if len(l) == 0 {
+			return
+		}
+		before := len(l)
+		l = slices.DeleteFunc(l, func(x gpuBarReq) bool {
+			return x.kind == barReload && (n.Reason == "" || x.reason == n.Reason)
+		})
+		if len(l) == before {
+			return
+		}
+		if len(l) == 0 {
+			delete(b.gpubar.pending, t)
+		} else {
+			b.gpubar.pending[t] = l
+		}
+		if t == b.gpubar.tab {
+			b.clearGPUBarPainted()
+		}
+		b.dirtyCh = true
+		b.fxDirty()
+		return
+	}
+	site := n.Site
+	if site == "" {
+		site = barNoteKey(t.url)
+	}
+	if site == "" {
+		site = "page"
+	}
+	b.siteBarAdd(t, gpuBarReq{kind: barReload, site: site, reason: n.Reason})
 }
 
 // gpuGotHint records the engine's hint for t.
@@ -97,7 +178,8 @@ func (b *Browser) gpuGotHint(t *tab, h engine.GPUHint) {
 	b.siteBarAdd(t, gpuBarReq{kind: barGPU, site: h.Site})
 }
 
-// siteBarAdd queues a bar request for t (replacing one of the same kind).
+// siteBarAdd queues a bar request for t (replacing one of the same kind,
+// or same reason for barReload).
 func (b *Browser) siteBarAdd(t *tab, r gpuBarReq) {
 	if b.gpubar.pending == nil {
 		b.gpubar.pending = map[*tab][]gpuBarReq{}
@@ -108,7 +190,12 @@ func (b *Browser) siteBarAdd(t *tab, r gpuBarReq) {
 		}
 	}
 	l := b.gpubar.pending[t]
-	l = slices.DeleteFunc(l, func(x gpuBarReq) bool { return x.kind == r.kind })
+	l = slices.DeleteFunc(l, func(x gpuBarReq) bool {
+		if r.kind == barReload {
+			return x.kind == barReload && x.reason == r.reason
+		}
+		return x.kind == r.kind
+	})
 	l = append(l, r)
 	slices.SortStableFunc(l, func(x, y gpuBarReq) int { return int(x.kind) - int(y.kind) })
 	b.gpubar.pending[t] = l
@@ -164,6 +251,9 @@ func (b *Browser) siteBarValid(t *tab, r gpuBarReq) bool {
 	if r.site == "" {
 		return false
 	}
+	if r.isReload() {
+		return true // cleared by OnReloadNotice{Needed: false} on commit/revert, or user action
+	}
 	if r.kind == barHWVideo {
 		return b.hwvBarValid(t, r) // hwvinfobar.go
 	}
@@ -182,6 +272,9 @@ func (b *Browser) gpuBarDone(t *tab) {
 	} else {
 		delete(b.gpubar.pending, t)
 	}
+	if t == b.gpubar.tab {
+		b.clearGPUBarPainted()
+	}
 }
 
 // gpuBarRect is the bar: the full width of the window, under the chrome.
@@ -194,6 +287,9 @@ func (b *Browser) gpuBarRect() (geom.Rect, bool) {
 
 // barMessages are the forms of r's message, longest first.
 func barMessages(r gpuBarReq) []string {
+	if r.isReload() {
+		return reloadBarMessages(r.reason)
+	}
 	if r.isNote() {
 		return r.msg
 	}
@@ -201,6 +297,26 @@ func barMessages(r gpuBarReq) []string {
 		return hwvBarMessages(asciiOnly(r.site)) // hwvinfobar.go
 	}
 	return gpuBarMessages(asciiOnly(r.site))
+}
+
+// reloadBarMessages are the forms of the "reload to apply" message,
+// longest first.
+func reloadBarMessages(reason engine.ReloadNoticeReason) []string {
+	switch reason {
+	case engine.ReloadReasonGPU:
+		return []string{
+			i18n.T("reloadbar.gpu_long", "Reload this page to apply the 3D graphics (GPU) change."),
+			i18n.T("reloadbar.gpu_short", "Reload to apply the GPU change."),
+		}
+	case engine.ReloadReasonJS:
+		return []string{
+			i18n.T("reloadbar.js_long", "Reload this page to apply the JavaScript change."),
+			i18n.T("reloadbar.js_short", "Reload to apply the JavaScript change."),
+		}
+	}
+	return []string{
+		i18n.T("reloadbar.generic", "Reload this page to apply your change."),
+	}
 }
 
 // gpuBarMessages are the forms of the message, longest first.
@@ -221,13 +337,30 @@ func gpuBarLabels(w float64) (allow, never string) {
 	return allow, i18n.T("gpuinfobar.dont_ask_site", "Don't ask again for this site")
 }
 
+// gpuBarCloseRect returns the close button rectangle inside bar r.
+func gpuBarCloseRect(r geom.Rect) geom.Rect {
+	return geom.RectXYWH(r.Max.X-8-jsBarCloseW, r.Min.Y+(r.H()-jsBarCloseW)/2, jsBarCloseW, jsBarCloseW)
+}
+
 // gpuBarParts lays out the bar like the JavaScript bar.
 func (b *Browser) gpuBarParts(p *painter, r geom.Rect) (msg, allow, never, closeR geom.Rect) {
+	req, _ := b.gpuBarCur()
+	return b.gpuBarPartsFor(p, r, req)
+}
+
+// gpuBarPartsFor lays out req inside bar r.
+func (b *Browser) gpuBarPartsFor(p *painter, r geom.Rect, req gpuBarReq) (msg, allow, never, closeR geom.Rect) {
 	cy := r.Min.Y + (r.H()-jsBarBtnH)/2
-	closeR = geom.RectXYWH(r.Max.X-8-jsBarCloseW, r.Min.Y+(r.H()-jsBarCloseW)/2, jsBarCloseW, jsBarCloseW)
-	if req, _ := b.gpuBarCur(); req.isNote() {
+	closeR = gpuBarCloseRect(r)
+	if req.isNote() {
 		// no Allow / Don't ask buttons (empty rectangles)
 		msg = geom.RectXYWH(r.Min.X+38, r.Min.Y, closeR.Min.X-10-(r.Min.X+38), r.H())
+		return
+	} else if req.isReload() {
+		lr := i18n.T("reloadbar.reload", "Reload")
+		w := p.measure(lr) + 2*sessionBtnPad
+		allow = geom.RectXYWH(closeR.Min.X-10-w, cy, w, jsBarBtnH)
+		msg = geom.RectXYWH(r.Min.X+38, r.Min.Y, allow.Min.X-10-(r.Min.X+38), r.H())
 		return
 	}
 	la, ln := gpuBarLabels(r.W())
@@ -246,34 +379,97 @@ func (b *Browser) gpuBarParts(p *painter, r geom.Rect) (msg, allow, never, close
 	return
 }
 
-// gpuBarHit returns the button at pt ("allow", "never", "close"; "").
+// gpuBarCurrentSnap computes the live bar snapshot for comparison against
+// the last painted bar.
+func (b *Browser) gpuBarCurrentSnap(p *painter) (gpuBarSnap, gpuBarReq, geom.Rect, bool) {
+	req, ok := b.gpuBarCur()
+	if !ok || req.site == "" {
+		return gpuBarSnap{}, gpuBarReq{}, geom.Rect{}, false
+	}
+	r := geom.RectXYWH(0, b.chromeUIH(), b.uiW(), jsBarH)
+	if p == nil {
+		p = b.painter(nil)
+	}
+	msgR, allow, never, closeR := b.gpuBarPartsFor(p, r, req)
+	return gpuBarSnap{
+		box:     r,
+		allow:   allow,
+		never:   never,
+		closeR:  closeR,
+		tab:     b.cur(),
+		kind:    req.kind,
+		site:    req.site,
+		top:     req.top,
+		reason:  req.reason,
+		scale:   b.scale,
+		i18nGen: i18n.Generation(),
+	}, req, msgR, true
+}
+
+// gpuBarSynced reports whether the live bar matches the last painted snapshot.
+func (b *Browser) gpuBarSynced() bool {
+	if b.gpubar.shown.IsZero() {
+		return false
+	}
+	snap, _, _, ok := b.gpuBarCurrentSnap(nil)
+	return ok && snap == b.gpubar.gpuBarSnap
+}
+
+// gpuBarNeedsPaint reports whether the bar's painted bookkeeping is stale.
+func (b *Browser) gpuBarNeedsPaint() bool {
+	snap, _, _, ok := b.gpuBarCurrentSnap(nil)
+	if !ok {
+		return !b.gpubar.shown.IsZero()
+	}
+	return b.gpubar.shown.IsZero() || snap != b.gpubar.gpuBarSnap
+}
+
+// gpuBarHit returns the button at pt ("allow", "never", "reload", "close"; "").
+// Action buttons hit-test only against the last painted snapshot; while the
+// bar is unpainted or has moved/changed, only "close" can hit.
 func (b *Browser) gpuBarHit(pt geom.Point) string {
 	r, ok := b.gpuBarRect()
 	if !ok || !r.Contains(pt) {
 		return ""
 	}
-	_, allow, never, closeR := b.gpuBarParts(b.painter(nil), r)
+	if !b.gpuBarSynced() {
+		if gpuBarCloseRect(r).Contains(pt) {
+			return "close"
+		}
+		return ""
+	}
+	p := b.gpubar.gpuBarSnap
 	switch {
-	case allow.Contains(pt):
+	case p.allow.Contains(pt):
+		if p.kind == barReload {
+			return "reload"
+		}
 		return "allow"
-	case never.Contains(pt):
+	case p.never.Contains(pt):
 		return "never"
-	case closeR.Contains(pt):
+	case p.closeR.Contains(pt):
 		return "close"
 	}
 	return ""
 }
 
 func (b *Browser) gpuBarEarly() bool {
-	return b.gpubar.shown.IsZero() || time.Since(b.gpubar.shown) < permInputDelay
+	return !b.gpuBarSynced() || time.Since(b.gpubar.shown) < permInputDelay
 }
 
 // gpuBarMouse handles the mouse over the bar (browseMouse).
 func (b *Browser) gpuBarMouse(e platform.MouseEvent) bool {
 	r, ok := b.gpuBarRect()
 	if !ok {
+		if !b.gpubar.shown.IsZero() {
+			b.clearGPUBarPainted()
+		}
 		b.gpubar.hover, b.gpubar.press = "", ""
 		return false
+	}
+	if !b.gpuBarSynced() {
+		b.gpubar.press = ""
+		b.fxDirty()
 	}
 	pt := b.devPt(e.X, e.Y)
 	in := r.Contains(pt) && e.Kind != platform.MouseLeave
@@ -318,7 +514,20 @@ func (b *Browser) gpuBarAction(name string) {
 	if t == nil || !ok {
 		return
 	}
-	if (name == "allow" || name == "never") && (b.gpuBarEarly() || r.isNote()) {
+	if name == "reload" {
+		if !r.isReload() || b.gpuBarEarly() {
+			return
+		}
+		// Keep the bar until the reload commits (Page.install ->
+		// clearReloadNotices), so canceling a beforeunload or POST
+		// prompt does not dismiss it prematurely.
+		b.gpubar.hover, b.gpubar.press = "", ""
+		b.dirtyCh = true
+		b.fxDirty()
+		b.userAction(t).Reload()
+		return
+	}
+	if (name == "allow" || name == "never") && (b.gpuBarEarly() || r.isNote() || r.isReload()) {
 		return
 	}
 	set := engine.SetGPUPermission // the engine reloads the site's WebGL tabs
@@ -331,6 +540,13 @@ func (b *Browser) gpuBarAction(name string) {
 	case "never":
 		_ = set(b.permPrefs(t), site, profile.ToggleBlock)
 	case "close":
+		if r.isReload() {
+			b.clearTabReloadBars(t)
+			b.gpubar.hover, b.gpubar.press = "", ""
+			b.dirtyCh = true
+			b.fxDirty()
+			return
+		}
 	default:
 		return
 	}
@@ -338,6 +554,24 @@ func (b *Browser) gpuBarAction(name string) {
 	b.gpubar.hover, b.gpubar.press = "", ""
 	b.dirtyCh = true
 	b.fxDirty()
+}
+
+// clearTabReloadBars removes every pending reload notice for t.
+func (b *Browser) clearTabReloadBars(t *tab) {
+	l := b.gpubar.pending[t]
+	before := len(l)
+	l = slices.DeleteFunc(l, func(x gpuBarReq) bool { return x.kind == barReload })
+	if len(l) == before {
+		return
+	}
+	if len(l) == 0 {
+		delete(b.gpubar.pending, t)
+	} else {
+		b.gpubar.pending[t] = l
+	}
+	if t == b.gpubar.tab {
+		b.clearGPUBarPainted()
+	}
 }
 
 // gpuBarFitMessage returns the longest form of r's message that fits in w.
@@ -352,19 +586,19 @@ func gpuBarFitMessage(p *painter, r gpuBarReq, w float64) string {
 
 // paintGPUBar draws the bar (paintBrowse).
 func (b *Browser) paintGPUBar(p *painter) {
-	r, ok := b.gpuBarRect()
+	snap, req, msgR, ok := b.gpuBarCurrentSnap(p)
 	if !ok {
-		b.gpubar.shown = time.Time{}
+		b.clearGPUBarPainted()
 		return
 	}
-	t := b.cur()
-	if b.gpubar.shown.IsZero() || r != b.gpubar.box || t != b.gpubar.tab {
-		b.gpubar.shown, b.gpubar.box, b.gpubar.tab = time.Now(), r, t
+	if b.gpubar.shown.IsZero() || snap != b.gpubar.gpuBarSnap {
+		b.gpubar.shown = time.Now()
+		b.gpubar.gpuBarSnap = snap
+		b.gpubar.press = ""
 	}
-	req, _ := b.gpuBarCur()
+	r, allow, never, closeR := snap.box, snap.allow, snap.never, snap.closeR
 	p.rect(r, colToolbar)
 	p.rect(geom.RectXYWH(r.Min.X, r.Max.Y-1, r.W(), 1), colBorder)
-	msgR, allow, never, closeR := b.gpuBarParts(p, r)
 	// an "i" in a circle, as the JavaScript bar
 	cx, cy := r.Min.X+20, r.Min.Y+r.H()/2
 	p.round(geom.RectXYWH(cx-8, cy-8, 16, 16), 8, colFocus)
@@ -373,7 +607,14 @@ func (b *Browser) paintGPUBar(p *painter) {
 	if msg := gpuBarFitMessage(p, req, msgR.W()); msg != "" {
 		p.text(msg, msgR.Min.X, p.baseline(msgR.Min.Y, msgR.H()), msgR.W(), colText)
 	}
-	if !req.isNote() { // a note has Close only
+	if req.isReload() {
+		lr := i18n.T("reloadbar.reload", "Reload")
+		p.round(allow, 4, colFocus)
+		if b.gpubar.hover == "reload" {
+			p.round(allow, 4, colHover)
+		}
+		p.text(lr, allow.Min.X+(allow.W()-p.measure(lr))/2, p.baseline(allow.Min.Y, allow.H()), allow.W(), colOnAccent)
+	} else if !req.isNote() { // a note has Close only
 		la, ln := gpuBarLabels(r.W())
 		p.round(allow, 4, colFocus)
 		if b.gpubar.hover == "allow" {
@@ -392,12 +633,16 @@ func (b *Browser) paintGPUBar(p *painter) {
 	}
 	p.cross(closeR.Min.X+closeR.W()/2, closeR.Min.Y+closeR.H()/2, 4, 1.4, colTextDim)
 	switch b.acc.kfocus {
+	case "gpubarreload":
+		if req.isReload() {
+			paintOuterFocusRing(p, allow)
+		}
 	case "gpubarallow":
-		if !req.isNote() {
+		if !req.isNote() && !req.isReload() {
 			paintOuterFocusRing(p, allow)
 		}
 	case "gpubarnever":
-		if !req.isNote() {
+		if !req.isNote() && !req.isReload() {
 			paintOuterFocusRing(p, never)
 		}
 	case "gpubarclose":
@@ -413,6 +658,9 @@ func (b *Browser) gpuBarItems() []string {
 	}
 	if r.isNote() {
 		return []string{"gpubarclose"}
+	}
+	if r.isReload() {
+		return []string{"gpubarreload", "gpubarclose"}
 	}
 	return []string{"gpubarallow", "gpubarnever", "gpubarclose"}
 }
@@ -447,6 +695,11 @@ func (b *Browser) gpuBarAXNodes(btn axBtnFunc, kids []a11y.NodeID, rest []a11y.N
 	}
 	if req.isNote() {
 		nodes = nodes[2:] // Close only
+	} else if req.isReload() {
+		nodes = []a11y.Node{
+			btn(axGPUBarAllow, "gpubarreload", i18n.T("reloadbar.reload", "Reload"), true, allow),
+			btn(axGPUBarClose, "gpubarclose", i18n.T("common.close", "Close"), true, closeR),
+		}
 	}
 	for i := range nodes {
 		nodes[i].Parent = axGPUBar

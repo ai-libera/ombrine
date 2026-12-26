@@ -28,8 +28,13 @@ import (
 
 // hwvConfigure wires the prompt of t's page.
 func (b *Browser) hwvConfigure(t *tab, cfg *engine.Config) {
+	gen := t.x.pageGen.Load()
 	cfg.OnHWVideoPrompt = func(h engine.HWVideoPrompt) {
-		t.postUser(func(b *Browser) { b.hwvGotPrompt(t, h) })
+		t.postUser(func(b *Browser) {
+			if t.x.pageGen.Load() == gen {
+				b.hwvGotPrompt(t, h)
+			}
+		})
 	}
 }
 

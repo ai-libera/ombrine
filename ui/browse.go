@@ -322,7 +322,7 @@ func (b *Browser) paintBrowse(dirty image.Rectangle) image.Rectangle {
 		cur = cur.Union(devs[i])
 	}
 	moved := !sameRects(devs, b.fx.shown)
-	if !b.fx.dirty && !moved && !dirty.Overlaps(cur) {
+	if !b.fx.dirty && !moved && !dirty.Overlaps(cur) && !b.infobarsChanged() {
 		return image.Rectangle{}
 	}
 	// overlays are translucent at their edges (shadows): what is under
@@ -336,6 +336,9 @@ func (b *Browser) paintBrowse(dirty image.Rectangle) image.Rectangle {
 	b.fx.dirty = false
 	b.fx.shown = devs
 	if len(rs) == 0 {
+		b.clearJSBarPainted()
+		b.clearGPUBarPainted()
+		b.clearXLBarPainted()
 		return out
 	}
 	p := b.painter(b.buf)
@@ -406,6 +409,13 @@ func (b *Browser) devPt(x, y int) geom.Point {
 // absDist is the larger of |dx| and |dy|.
 func absDist(x0, y0, x1, y1 int) float64 {
 	return math.Max(math.Abs(float64(x1-x0)), math.Abs(float64(y1-y0)))
+}
+
+// infobarsChanged reports whether any infobar's live state differs from
+// what was last painted (including a bar that disappeared or swapped at
+// the same rectangle without marking fx.dirty).
+func (b *Browser) infobarsChanged() bool {
+	return b.jsBarNeedsPaint() || b.gpuBarNeedsPaint() || b.xlBarNeedsPaint()
 }
 
 // blinkTick keeps the caret of a focused overlay field blinking (UI

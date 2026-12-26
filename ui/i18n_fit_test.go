@@ -416,6 +416,15 @@ func fitBars() fitCase {
 			if allow.Min.X < min {
 				f.out = append(f.out, fmt.Sprintf("GPU bar: buttons start at %.0f, message %.0f px", allow.Min.X, msg.W()))
 			}
+			if t := b.cur(); t != nil {
+				oldPending := b.gpubar.pending
+				b.gpubar.pending = map[*tab][]gpuBarReq{t: {{kind: barReload, site: "example.com", reason: engine.ReloadReasonGPU}}}
+				msg, reloadBtn, _, _ := b.gpuBarParts(p, r)
+				b.gpubar.pending = oldPending
+				if reloadBtn.Min.X < min {
+					f.out = append(f.out, fmt.Sprintf("reload bar: button starts at %.0f, message %.0f px", reloadBtn.Min.X, msg.W()))
+				}
+			}
 			for _, k := range []sessionBarKind{sessionBarCrash, sessionBarOffer} {
 				old := b.sbar
 				b.sbar = &sessionBar{kind: k}

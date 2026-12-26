@@ -512,6 +512,9 @@ func (ds *docState) ceEditT(host *dom.Node, inputType, data string, hasData bool
 	if !changed || !ds.current() {
 		return
 	}
+	if ds.in.execCmd == 0 {
+		ds.userEdited = true
+	}
 	ds.in.blinkStart = time.Now()
 	ds.p.dirty = true
 	ds.scrollCaretIntoView(host)

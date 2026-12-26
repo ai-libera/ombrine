@@ -272,6 +272,7 @@ func (p *Page) install(ds *docState) {
 	p.running.Store(ds)
 	p.pdfSyncTop()                          // pdfzoom.go: restore page DPR / PDF viewer state on document swap
 	p.unloadHint.Store(ds.stickyActivation) // beforeunload.go
+	p.clearReloadNotices()                  // reloadpolicy.go: old document's reload notices no longer apply
 	p.urlStr = ds.url.String()
 	p.notifyURL(true) // a new document: always correct the address bar
 	p.setStatus("")

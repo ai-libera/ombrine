@@ -334,7 +334,11 @@ func (b *Browser) setSiteToggle(field string, v, global bool) {
 		}
 	})
 	if t := b.pop.tab; t != nil && b.hasTab(t) {
-		b.userAction(t).Reload()
+		if field == "js" {
+			b.userAction(t).ReloadForSetting(engine.ReloadReasonJS)
+		} else {
+			b.userAction(t).Reload()
+		}
 	}
 	b.pop.dirty, b.dirtyCh = true, true
 }

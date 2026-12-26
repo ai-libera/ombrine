@@ -267,6 +267,11 @@ type Config struct {
 	// only in "Ask per site" mode); page goroutine, must not block. nil
 	// (headless, tools, text mode): no hint.
 	OnGPUHint func(h GPUHint)
+	// OnReloadNotice reports that a setting change (GPU WebGL or
+	// JavaScript per-site toggle) needs a reload to take effect, because
+	// the page has unsaved user state and was not reloaded automatically
+	// (reloadpolicy.go); page goroutine, must not block.
+	OnReloadNotice func(n ReloadNotice)
 	// OnHWVideoPrompt offers to allow hardware video decoding for a site
 	// whose H.264/HEVC video could not play under the hardware video
 	// policy (hwvpolicy.go: at most once per site per session); page
@@ -486,16 +491,17 @@ type Page struct {
 	status              string
 	frames              uint64
 	panics              int
-	busyUntil           time.Time  // last time a task ran (idle detection)
-	hidden              bool       // page not visible (tab in background): animations pause
-	dark                bool       // forced dark reading mode (dark.go)
-	rdr                 pageReader // reader view (reader.go)
-	gpu                 pageGPU    // GPU WebGL decisions and the slow-3D hint (gpupolicy.go, gpuhint.go)
-	hwv                 pageHWV    // hardware video policy state (hwvpolicy.go)
-	prefersDark         bool       // prefers-color-scheme: dark (colorscheme.go)
-	captureNoScrollbars bool       // hides viewport scrollbars during full-page capture (render.go)
-	caretBrowse         bool       // caret browsing (F7, caretbrowse.go)
-	mediaPrefs          MediaPrefs // accessibility media preferences (mediaprefs.go)
+	busyUntil           time.Time        // last time a task ran (idle detection)
+	hidden              bool             // page not visible (tab in background): animations pause
+	dark                bool             // forced dark reading mode (dark.go)
+	rdr                 pageReader       // reader view (reader.go)
+	gpu                 pageGPU          // GPU WebGL decisions and the slow-3D hint (gpupolicy.go, gpuhint.go)
+	rnotice             pageReloadNotice // pending "reload to apply" notices (reloadpolicy.go)
+	hwv                 pageHWV          // hardware video policy state (hwvpolicy.go)
+	prefersDark         bool             // prefers-color-scheme: dark (colorscheme.go)
+	captureNoScrollbars bool             // hides viewport scrollbars during full-page capture (render.go)
+	caretBrowse         bool             // caret browsing (F7, caretbrowse.go)
+	mediaPrefs          MediaPrefs       // accessibility media preferences (mediaprefs.go)
 
 	// timer fairness (iterate): tasks run and time of the last timer pass
 	tasksSinceTimers int

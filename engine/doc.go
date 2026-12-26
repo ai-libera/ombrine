@@ -244,6 +244,8 @@ type docState struct {
 	mediaDrag        *dom.Node               // media element whose seek bar or volume slider is dragged (media_ui.go)
 	opaque           bool                    // org.IsOpaque() (kept for tests and logging)
 	unloading        bool                    // in beforeunload, pagehide or unload: no dialogs (navui.go jsDialog)
+	userEdited       bool                    // user typed/edited text in a form field or contenteditable since load (reloadpolicy.go)
+	gpuDec           uint8                   // bitmask of GPU WebGL policy decisions made for this document (gpupolicy.go)
 	bf               docBF                   // main resource facts for the back/forward cache (bfcache.go)
 	printMedia       *css.MediaEnv           // while laying out for print: the print media environment (printjob.go)
 	printSession     int                     // open print sessions (beforeprint fired, afterprint pending; printjob.go)

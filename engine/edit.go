@@ -112,6 +112,9 @@ func (ds *docState) edit(n *dom.Node, r []rune, s string, inputType string, delS
 	nv := string(r[:delStart]) + string(ins) + string(r[delEnd:])
 	_ = n.SetValue(nv)
 	nv = n.Value()
+	if in.execCmd == 0 && nv != string(r) {
+		ds.userEdited = true
+	}
 	before := string(r)
 	if delStart == 0 && delEnd == len(r) {
 		before = "" // the whole value replaced

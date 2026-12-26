@@ -34,6 +34,10 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   live Map or Set iterators.
 - On phones, move JavaScript controls to the menu to give the address
   bar more room and keep keyboard navigation working.
+- After GPU WebGL or JavaScript permission changes, offer to reload tabs
+  with unsaved state and reload other affected tabs automatically.
+  Prevent clicks from activating a different button when a notification
+  bar changes.
 
 ## [0.2.0] - 2026-12-26
 

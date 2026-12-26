@@ -56,10 +56,9 @@ const (
 )
 
 const (
-	gpuModeKey        = "gpuWebGL"       // Profile.Prefs extra section (a setting)
-	gpuPermKey        = "gpuPermissions" // Profile.PermissionPrefs extra section (per-site state)
-	maxGPUPermSites   = 400
-	maxGPUPageDecided = 64 // documents remembered per page for the switching check
+	gpuModeKey      = "gpuWebGL"       // Profile.Prefs extra section (a setting)
+	gpuPermKey      = "gpuPermissions" // Profile.PermissionPrefs extra section (per-site state)
+	maxGPUPermSites = 400
 )
 
 // GPUHelperShutdown, if set, stops the GPU helper process now
@@ -400,10 +399,17 @@ func (h webHost) WebGLUseGPU() bool {
 	return v
 }
 
+// GPU WebGL policy decision bits stored on docState.gpuDec. Using a
+// bitmask lets a document that kept running after a deferred reload
+// track both software and GPU contexts.
+const (
+	gpuDecSW  uint8 = 1 << iota // created a context while GPU was disallowed
+	gpuDecGPU                   // created a context while GPU was allowed
+)
+
 // pageGPU is a page's GPU WebGL state (loop goroutine unless noted).
 type pageGPU struct {
-	decided map[*docState]bool // documents that created a WebGL context, and the decision
-	tracked bool               // in gpuPages
+	tracked bool // in gpuPages
 	// webglTop: the top-level document of the last WebGL context made in
 	// the page (any goroutine; Page.UsesWebGL)
 	webglTop atomic.Pointer[docState]
@@ -419,20 +425,12 @@ var gpuPages struct {
 
 // gpuNoteDecision remembers ds's decision (loop goroutine).
 func (p *Page) gpuNoteDecision(ds *docState, v bool) {
+	bit := gpuDecSW
+	if v {
+		bit = gpuDecGPU
+	}
+	ds.gpuDec |= bit
 	g := &p.gpu
-	if g.decided == nil {
-		g.decided = map[*docState]bool{}
-	}
-	if len(g.decided) >= maxGPUPageDecided {
-		for d := range g.decided {
-			if !d.current() {
-				delete(g.decided, d)
-			}
-		}
-	}
-	if _, ok := g.decided[ds]; ok || len(g.decided) < maxGPUPageDecided {
-		g.decided[ds] = v
-	}
 	g.webglTop.Store(ds.topDoc())
 	if !g.tracked {
 		g.tracked = true
@@ -445,13 +443,44 @@ func (p *Page) gpuNoteDecision(ds *docState, v bool) {
 	}
 }
 
-// gpuDocGone forgets a destroyed document (doc.go destroy). The
-// decision map and the pointer otherwise keep it reachable, with its
-// DOM, style and script heap, until 64 later documents of the page
-// created a context (or for as long as the page lives): every site
-// that probes WebGL stayed in memory after the tab left it.
+// gpuDecisionChanged reports whether ds created a WebGL context under a
+// different GPU policy than ds.gpuAllowed() now gives (loop goroutine).
+func (ds *docState) gpuDecisionChanged() bool {
+	if ds == nil || ds.gpuDec == 0 {
+		return false
+	}
+	if ds.gpuAllowed() {
+		return ds.gpuDec&gpuDecSW != 0
+	}
+	return ds.gpuDec&gpuDecGPU != 0
+}
+
+// bfGPUPolicyChanged reports whether a cached document or any of its
+// frames created a WebGL context whose GPU decision no longer matches
+// the current policy (bfcache.go).
+func (p *Page) bfGPUPolicyChanged(top *docState) bool {
+	for _, d := range bfTree(top) {
+		if d.gpuDecisionChanged() {
+			return true
+		}
+	}
+	return false
+}
+
+// gpuRestored refreshes webglTop when a document is restored from the
+// back/forward cache without a reload (bfcache.go).
+func (p *Page) gpuRestored(top *docState) {
+	for _, d := range bfTree(top) {
+		if d.gpuDec != 0 {
+			p.gpu.webglTop.Store(top)
+			return
+		}
+	}
+}
+
+// gpuDocGone forgets a destroyed document (doc.go destroy), so
+// webglTop does not keep it reachable after the tab leaves it.
 func (p *Page) gpuDocGone(ds *docState) {
-	delete(p.gpu.decided, ds)
 	p.gpu.webglTop.CompareAndSwap(ds, nil)
 }
 
@@ -480,24 +509,42 @@ func gpuPolicyChanged() {
 // gpuReload reloads the page (tests replace it).
 var gpuReload = func(p *Page) { p.reload() }
 
-// gpuRecheck reloads p when a current document's decision changed (loop
-// goroutine).
+// gpuRecheck reloads p when a current document's decision changed, or
+// notifies the UI when unsaved user state prevents an automatic reload.
+// Cached documents whose decision changed are evicted from BFCache so
+// Back/Forward reloads them under the new policy (loop goroutine).
 func (p *Page) gpuRecheck() {
-	g := &p.gpu
-	reload := false
-	for ds, v := range g.decided {
-		if !ds.current() {
-			delete(g.decided, ds)
-			continue
-		}
-		if ds.gpuAllowed() != v {
-			reload = true
+	for i := len(p.bf.entries) - 1; i >= 0; i-- {
+		if be := p.bf.entries[i]; p.bfGPUPolicyChanged(be.ds) {
+			p.bfEvict(be, "masked")
 		}
 	}
-	if reload {
-		clear(g.decided)
-		gpuReload(p)
+	changed := false
+	for _, ds := range p.allDocs() {
+		if !ds.unloaded && ds.gpuDecisionChanged() {
+			changed = true
+			break
+		}
 	}
+	if !changed {
+		p.notifyReloadNotice(ReloadReasonGPU, false)
+		return
+	}
+	if p.hasUnsavedState() {
+		p.notifyReloadNotice(ReloadReasonGPU, true)
+		return
+	}
+	p.notifyReloadNotice(ReloadReasonGPU, false)
+	// Do not clear ds.gpuDec before the reload commits: if the reload is
+	// turned into a download or canceled, ds stays alive and must remain
+	// tracked for subsequent policy changes and BFCache eviction.
+	p.mu.Lock()
+	reloading := p.nav != nil && p.nav.req.reload
+	p.mu.Unlock()
+	if reloading {
+		return
+	}
+	gpuReload(p)
 }
 
 // UsesWebGL reports whether the page's current top-level document (or

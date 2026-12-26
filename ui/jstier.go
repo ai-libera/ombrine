@@ -113,7 +113,7 @@ func (b *Browser) jsSetTier(t *tab, tier profile.JSTier) {
 		t.js.set(v.key, tier)
 	}
 	b.jsHintDone()
-	b.userAction(t).Reload()
+	b.userAction(t).ReloadForSetting(engine.ReloadReasonJS)
 }
 
 // jsOpenPopup opens the JavaScript popup, from the keyboard with the

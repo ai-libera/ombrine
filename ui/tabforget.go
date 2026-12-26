@@ -23,13 +23,13 @@ func (b *Browser) forgetTab(t *tab) {
 		delete(b.perm.tabs, t)
 	}
 	if b.gpubar.tab == t {
-		b.gpubar.tab = nil
+		b.clearGPUBarPainted()
 	}
 	if b.jsbar.tab == t {
-		b.jsbar.tab = nil
+		b.clearJSBarPainted()
 	}
 	if b.xl.tab == t { // translate_bar.go
-		b.xl.tab = nil
+		b.clearXLBarPainted()
 	}
 	if b.xl.confirm == t {
 		b.xl.confirm = nil

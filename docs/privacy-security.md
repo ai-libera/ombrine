@@ -411,7 +411,9 @@ To allow a site, use the **Use GPU for 3D graphics** switch in the site
 information popup. It shows up there when the page uses 3D graphics or the
 site has a saved choice. The same settings section lists the sites you
 allowed or refused, each with a **Reset** button. Changing the setting or a
-site's permission reloads the tabs it affects.
+site's permission reloads the tabs it affects when they have no unsaved
+state; tabs with user-typed form text, an active `beforeunload` handler, or
+a `POST` result stay open and show a bar with a **Reload** button instead.
 
 The permission belongs to the site in the address bar and covers its own
 frames. A frame from another site embedded in the page stays in software.
@@ -422,7 +424,8 @@ close.
 in software (fewer than about 20 frames per second for several seconds in
 the tab you're looking at), a bar under the toolbar asks: "This page's 3D
 graphics are slow. Use the GPU for *site*?" **Allow** turns the GPU on for
-the site. **Don't ask again for this site** remembers the refusal. The
+the site (reloading clean tabs, or showing a **Reload** bar if the page has
+unsaved state). **Don't ask again for this site** remembers the refusal. The
 close button just hides the bar. The bar never shows while a page loads,
 appears at most once per site until you restart Ombrine, and never shows
 in text mode. It also stays away when the setting is **Off** or **All

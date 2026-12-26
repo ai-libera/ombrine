@@ -34,11 +34,49 @@ type xlWin struct {
 	hover, press string
 	shown        time.Time // when the bar was painted where it is now
 	box          geom.Rect
+	btns         []xlBtn // buttons last painted (hit-testing)
+	closeR       geom.Rect
+	scale        float64
+	i18nGen      uint64
 	tab          *tab
 	sig          string // the buttons shown (a change restarts the input delay)
 	confirm      *tab   // the tab whose bar asks about "Always translate"
 
 	pop *xlPop // "Translate selection" popup (translate_pop.go)
+}
+
+// clearXLBarPainted forgets the last painted bar snapshot so any later
+// appearance must repaint and wait a fresh permInputDelay.
+func (b *Browser) clearXLBarPainted() {
+	b.xl.shown = time.Time{}
+	b.xl.box = geom.Rect{}
+	b.xl.btns = nil
+	b.xl.closeR = geom.Rect{}
+	b.xl.scale = 0
+	b.xl.i18nGen = 0
+	b.xl.tab = nil
+	b.xl.sig = ""
+	b.xl.press = ""
+}
+
+func xlBarSameBtns(a, b []xlBtn) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].id != b[i].id || a[i].label != b[i].label || a[i].r != b[i].r {
+			return false
+		}
+	}
+	return true
+}
+
+func xlBarSig(bs []xlBtn) string {
+	var sig strings.Builder
+	for _, bt := range bs {
+		sig.WriteString(bt.id + "|")
+	}
+	return sig.String()
 }
 
 // xlBtn is a bar button.
@@ -168,17 +206,53 @@ func (b *Browser) xlBarParts(p *painter, r geom.Rect, t *tab) (msg string, msgR 
 	return
 }
 
+// xlBarSynced reports whether the live bar matches the last painted snapshot.
+func (b *Browser) xlBarSynced() bool {
+	if b.xl.shown.IsZero() {
+		return false
+	}
+	r, ok := b.xlBarRect()
+	if !ok {
+		return false
+	}
+	t := b.xlBarTab()
+	_, _, bs, closeR := b.xlBarParts(b.painter(nil), r, t)
+	return r == b.xl.box && t == b.xl.tab && b.scale == b.xl.scale && i18n.Generation() == b.xl.i18nGen &&
+		closeR == b.xl.closeR && xlBarSig(bs) == b.xl.sig && xlBarSameBtns(bs, b.xl.btns)
+}
+
+// xlBarNeedsPaint reports whether the bar's painted bookkeeping is stale.
+func (b *Browser) xlBarNeedsPaint() bool {
+	r, ok := b.xlBarRect()
+	if !ok {
+		return !b.xl.shown.IsZero()
+	}
+	if b.xl.shown.IsZero() {
+		return true
+	}
+	t := b.xlBarTab()
+	_, _, bs, closeR := b.xlBarParts(b.painter(nil), r, t)
+	return r != b.xl.box || t != b.xl.tab || b.scale != b.xl.scale || i18n.Generation() != b.xl.i18nGen ||
+		closeR != b.xl.closeR || xlBarSig(bs) != b.xl.sig || !xlBarSameBtns(bs, b.xl.btns)
+}
+
 // xlBarHit returns the bar button at pt ("close", a button id, "").
+// Action buttons hit-test only against the last painted snapshot.
 func (b *Browser) xlBarHit(pt geom.Point) string {
 	r, ok := b.xlBarRect()
 	if !ok || !r.Contains(pt) {
 		return ""
 	}
-	_, _, bs, closeR := b.xlBarParts(b.painter(nil), r, b.xlBarTab())
-	if closeR.Contains(pt) {
+	if !b.xlBarSynced() {
+		if gpuBarCloseRect(r).Contains(pt) {
+			return "close"
+		}
+		return ""
+	}
+	if b.xl.closeR.Contains(pt) {
 		return "close"
 	}
-	for _, bt := range bs {
+	for _, bt := range b.xl.btns {
 		if bt.r.Contains(pt) {
 			return bt.id
 		}
@@ -187,15 +261,22 @@ func (b *Browser) xlBarHit(pt geom.Point) string {
 }
 
 func (b *Browser) xlBarEarly() bool {
-	return b.xl.shown.IsZero() || time.Since(b.xl.shown) < permInputDelay
+	return !b.xlBarSynced() || time.Since(b.xl.shown) < permInputDelay
 }
 
 // xlBarMouse handles the mouse over the bar (browseMouse).
 func (b *Browser) xlBarMouse(e platform.MouseEvent) bool {
 	r, ok := b.xlBarRect()
 	if !ok {
+		if !b.xl.shown.IsZero() {
+			b.clearXLBarPainted()
+		}
 		b.xl.hover, b.xl.press = "", ""
 		return false
+	}
+	if !b.xlBarSynced() {
+		b.xl.press = ""
+		b.fxDirty()
 	}
 	pt := b.devPt(e.X, e.Y)
 	in := r.Contains(pt) && e.Kind != platform.MouseLeave
@@ -269,7 +350,7 @@ func (b *Browser) xlBarDo(t *tab, name string) {
 			_ = writeAssistSettings(x.prof.Prefs(), s)
 		} else {
 			b.xl.confirm = t // the notice first
-			b.xl.shown = time.Time{}
+			b.clearXLBarPainted()
 		}
 	case "confirm":
 		x := b.assistApp()
@@ -281,8 +362,10 @@ func (b *Browser) xlBarDo(t *tab, name string) {
 		s.TranslateAutoOK = true
 		_ = writeAssistSettings(x.prof.Prefs(), s)
 		b.xl.confirm = nil
+		b.clearXLBarPainted()
 	case "cancel":
 		b.xl.confirm = nil
+		b.clearXLBarPainted()
 	case "never":
 		x := b.assistApp()
 		if x == nil || b.xlPrivate(t) {
@@ -292,11 +375,13 @@ func (b *Browser) xlBarDo(t *tab, name string) {
 		s.SetNeverTranslate(xlSite(t.xl.info.URL), true)
 		_ = writeAssistSettings(x.prof.Prefs(), s)
 		b.xlStop(t)
+		b.clearXLBarPainted()
 	case "close":
 		if b.xl.confirm == t {
 			b.xl.confirm = nil
 		}
 		r.hidden = true
+		b.clearXLBarPainted()
 	default:
 		return
 	}
@@ -309,17 +394,24 @@ func (b *Browser) xlBarDo(t *tab, name string) {
 func (b *Browser) paintXLBar(p *painter) {
 	r, ok := b.xlBarRect()
 	if !ok {
-		b.xl.shown = time.Time{}
+		b.clearXLBarPainted()
 		return
 	}
 	t := b.xlBarTab()
 	msg, msgR, bs, closeR := b.xlBarParts(p, r, t)
-	var sig strings.Builder
-	for _, bt := range bs {
-		sig.WriteString(bt.id + "|")
-	}
-	if b.xl.shown.IsZero() || r != b.xl.box || t != b.xl.tab || sig.String() != b.xl.sig {
-		b.xl.shown, b.xl.box, b.xl.tab, b.xl.sig = time.Now(), r, t, sig.String()
+	sig := xlBarSig(bs)
+	gen := i18n.Generation()
+	if b.xl.shown.IsZero() || r != b.xl.box || t != b.xl.tab || sig != b.xl.sig ||
+		closeR != b.xl.closeR || b.scale != b.xl.scale || gen != b.xl.i18nGen || !xlBarSameBtns(bs, b.xl.btns) {
+		b.xl.shown = time.Now()
+		b.xl.box = r
+		b.xl.tab = t
+		b.xl.sig = sig
+		b.xl.closeR = closeR
+		b.xl.scale = b.scale
+		b.xl.i18nGen = gen
+		b.xl.btns = append(b.xl.btns[:0], bs...)
+		b.xl.press = ""
 	}
 	p.rect(r, colToolbar)
 	p.rect(geom.RectXYWH(r.Min.X, r.Max.Y-1, r.W(), 1), colBorder)

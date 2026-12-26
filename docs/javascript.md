@@ -30,8 +30,11 @@ such as `about:settings` never run web scripts.
    address bar next to the padlock; tap it for the same choices).
 2. Choose **Blocked**, **First-party only** or **Allowed**.
 
-The page reloads with the new level. The choice applies only to this site in
-this tab, until you close the tab. It is never written to disk.
+The page reloads with the new level when it has no unsaved state; if you
+have typed into a form, the page has an active `beforeunload` handler, or
+it is a `POST` result, it stays open and shows a bar with a **Reload**
+button instead. The choice applies only to this site in this tab, until you
+close the tab. It is never written to disk.
 
 The popup's header reads "JavaScript on example.com", followed by the number
 of scripts that did not run (for example "3 scripts blocked").
@@ -76,10 +79,11 @@ notice), a bar appears under the toolbar: "This page needs JavaScript". It
 names the site and offers two buttons:
 
 - **Allow for this site** allows scripts on the site and remembers it, then
-  reloads. In private windows and for local files the button is **Allow in
-  this tab** instead, because nothing is saved there.
+  reloads (or shows a **Reload** bar if the page has unsaved state). In
+  private windows and for local files the button is **Allow in this tab**
+  instead, because nothing is saved there.
 - **Just this time** allows scripts on the site in this tab only, then
-  reloads.
+  reloads (or shows a **Reload** bar if the page has unsaved state).
 
 The **×** closes the bar for this page. The browser draws the bar itself, so
 the page can't hide it, restyle it or click it. Its buttons ignore clicks for

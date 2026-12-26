@@ -919,6 +919,12 @@ func (p *Page) bfRestore(idx int, pageInit bool) bool {
 		p.bfEvict(be, "masked")
 		return false
 	}
+	if p.bfGPUPolicyChanged(be.ds) {
+		// the GPU WebGL setting or site permission changed while cached:
+		// load the page again so WebGL contexts use the new policy
+		p.bfEvict(be, "masked")
+		return false
+	}
 	if p.pageNavBlocked(navRequest{traversal: true, histIdx: idx, pageInit: pageInit}, e.url) {
 		return true // a page-initiated traversal never cancels the user's navigation
 	}
@@ -949,6 +955,7 @@ func (p *Page) bfRestore(idx int, pageInit bool) bool {
 		}
 	}
 	p.install(ds)
+	p.gpuRestored(ds)
 	p.histIdx = idx
 	p.bfSetReasons(ds.gen, nil)
 	p.notifyHistory()

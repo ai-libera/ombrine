@@ -396,6 +396,9 @@ func (ds *docState) compositionReplace(im *imeState, t string, cur int, inputTyp
 	nv := string(r[:s]) + t + string(r[e:])
 	_ = f.SetValue(nv)
 	nv = f.Value()
+	if in.execCmd == 0 && nv != string(r) {
+		ds.userEdited = true
+	}
 	ds.afTyped(f, string(r), nv)                          // password manager: what the user typed (autofill.go)
 	ds.tcRecord(f, r, nv, in.anchor, in.caret, inputType) // editundo.go
 	in.editValue = nv

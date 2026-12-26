@@ -826,6 +826,12 @@ func (w *Window) FireBeforeUnload() bool {
 	return w.FireEventData(w, "beforeunload", "BeforeUnloadEvent", false, true, &EventData{})
 }
 
+// HasBeforeUnloadHandler reports whether a beforeunload listener or
+// event handler is currently registered on the window.
+func (w *Window) HasBeforeUnloadHandler() bool {
+	return w != nil && w.Listeners().HasType("beforeunload")
+}
+
 // ---------------------------------------------------------------------------
 // DOMImplementation
 
