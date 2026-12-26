@@ -965,8 +965,9 @@ of the same partition compiled (clone ~0.3-0.7 ms instead of 40-70 ms for a
 - Done (js perf round 2, 2026-12-23): `Options.CodeCachePartition`
   (window.go; the helper and clone scripts run under the fixed internal
   partition `helperCodeCachePartition`, then the page key is set) and
-  `Window.ExecutePrecompiled(el, p, url, muted)`. Workers do not pass a
-  partition yet.
+  `Window.ExecutePrecompiled(el, p, url, muted)`. Dedicated workers
+  inherit `Options.CodeCachePartition` via `workerOptions` -> `newWindowCore`
+  (checked 2026-12-25).
 
 ## DOM binding performance (dom-bindings, 2026-12-23)
 - `wrapFn` recycles `Call` records (window.go `callFree`, at most 32).
@@ -1156,21 +1157,16 @@ Wiring (done by the pipeline agent): media.go consults
 MediaHost.OpenAudio uses platform.OpenAudioOrSilent (AudioContexts reach
 the speakers through it).
 
-## Content blocking (contentblock agent, 2026-12-23)
-- Script-initiated requests (fetch, XHR, beacon, workers, media) use
-  `w.ctx` (context.Background-based), so they do not carry the document's
-  `contentblock.Page`; the blocker then falls back to the latest page of
-  the request's TopLevel URL (correct counts in the common case). A host
-  hook for a base context (e.g. `Host.BaseContext() context.Context`, the
-  engine passing `ds.ctx` without its cancel) would make the attribution
-  exact, including two tabs on the same URL.
+## Content blocking (contentblock agent, 2026-12-23) — done
+- Done (via `Options.NetContext`, window.go; checked 2026-12-25): the engine
+  passes `contentblock.WithPage` in `Options.NetContext` (see "Done for
+  engine (fs-jstiers)" below). Worker propagation is tracked under
+  "Request from contentblock (blocker review)".
 
-## PDF viewer (feat-pdfview, 2026-12-23)
-- The engine now shows PDFs in a built-in viewer (engine/pdfview.go):
-  `navigator.pdfViewerEnabled` (globals.go) should return true, and
-  `navigator.plugins` / `navigator.mimeTypes` should list the five
-  standard "PDF Viewer" plugins with application/pdf and text/pdf, as the
-  HTML spec requires when the viewer is supported (Chrome does this).
+## PDF viewer (feat-pdfview, 2026-12-23) — done
+- Done (plugins.go, plugins_test.go; checked 2026-12-25):
+  `navigator.pdfViewerEnabled` and the five standard PDF Viewer plugins /
+  mimeTypes are implemented.
 
 ## Media elements, MSE, text tracks (media pipeline agent, 2026-12-23)
 media.go / media_mse.go / media_tracks.go / media_misc.go; Chromium
@@ -1246,29 +1242,13 @@ belong to containers, see media/TODO.md) and webapi/media_test.go.
   (compositor.go scrollAnim, Chromium's curve); once the engine has a loop-side smooth scroll
   entry point (engine/TODO.md), route behavior:'smooth' (and reduced motion: instant) to it.
 
-## Capture and WebRTC host contract (PERM-UI requests, 2026-12-23)
-The engine implements `CaptureHost`, `CaptureIDHost` (`PageDeviceID`) and `RTCHost` on every
-document's host (engine/capture.go, rtc.go):
-- WEB-MEDIA (mediadevices.go `installMediaDevices`): also require the optional
-  `interface{ CaptureAvailable() bool }` to return true before installing navigator.mediaDevices.
-  It is false while the WebRTC pref is off (D5) and for opaque/insecure documents; without the
-  check the interface is visible with the pref off (requests still fail with NotAllowedError).
-- WEB-MEDIA: getDisplayMedia: the engine consumes the transient activation in
-  RequestDisplayCapture (webHost does not implement ActivationConsumer); keep the binding's
-  hasTransientActivation pre-check, do not add another consumer.
-- WEB-MEDIA: the engine's built-in capture sources (engine/tabcapture.go) are placeholders; register
-  your platform adapters (media/mstream/capturesrc) with `engine.SetCaptureSources` (interface
-  `engine.CaptureSources`: Camera, Microphone, Display). Tracks are created by the engine with
-  `mstream.NewTrack`; mstream's refcount stops the source after the last track (clones included),
-  the engine observes `Source.OnEnded` for the indicators.
-- webapi owner (clipboard.go `permissionState`): answer "camera", "microphone" and
-  "display-capture" from `CaptureHost.PermissionState(name)` when the host implements it (it
-  returns "granted", "denied" or "prompt"; today these names are always "denied"); fire `change`
-  on PermissionStatus objects when the state changes (the engine can add a notification hook if
-  needed).
-- API-INTEROP: close every RTCPeerConnection of a window in `Window.Close` (the engine calls it
-  when a document is destroyed: navigation, frame removal, tab close) and report "webrtc" from
-  `BFCacheBlockers` while a peer connection is open.
+## Capture and WebRTC host contract (PERM-UI requests, 2026-12-23) — done
+Done (checked 2026-12-25): `CaptureAvailability` (`mediadevices.go`, with
+`noCapture` fallback matching Chromium), `getDisplayMedia` activation check,
+`engine.SetCaptureSources` (`engine/tabcapture.go` defaults to `capturesrc`),
+`permissions.go`/`permissions_watch.go` (`CaptureHost.PermissionState` +
+`change` events), and `rtcClose`/`rtcBlocksBFCache` (`window.go`,
+`bfcache.go`) are all implemented and tested.
 
 ## WEB-MEDIA (seat 12) requests, 2026-12-23
 APPLIED 2026-12-23 (by seat 13 for the coordinator): installMediaCapture in installExtAPIs and all
@@ -1295,7 +1275,7 @@ media_stream_src_test.go, which skip until it lands):
 - Note (media.go owner): Chromium resolves the play() promise after `canplaythrough`; ours
   resolves between `playing` and `canplaythrough` (notifyPlaying queues the resolution before
   setReadyState fires canplaythrough). Seen with srcObject; probably the same for files.
-- canvas owner (canvas_image.go, `case h.IsHTMLElement("video")` returns an empty source):
+- (done, canvas_image.go `videoImageSource`; checked 2026-12-25) canvas owner (canvas_image.go, `case h.IsHTMLElement("video")` returns an empty source):
   drawImage/createImageBitmap/texImage of a `<video>` should use `w.VideoFrame(h)` (works for
   files and MediaStreams; origin-clean unless the media is cross-origin without CORS). Design
   b.2 needs live video drawn to canvas (background effects).
