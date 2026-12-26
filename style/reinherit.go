@@ -107,7 +107,7 @@ func (r *Resolver) reinheritOne(c *dom.Node, parent *css.ComputedStyle, oldC, ne
 		cs.KeepDeps(ncs)
 		return // equal (its set too, by value): its descendants and pseudo-elements keep inheriting from cs
 	}
-	delete(r.pseudo, c)
+	r.clearPseudo(c)
 	r.cache[c] = ncs
 	r.noteChanged(c)
 	if n2, ok := css.CustomOnlyChange(cs, ncs); ok && r.customRebaseSafe(&n2) {
@@ -149,7 +149,7 @@ func (r *Resolver) dropPseudo(c *dom.Node) {
 	if r.pseudo[c] == nil {
 		return
 	}
-	delete(r.pseudo, c)
+	r.clearPseudo(c)
 	r.noteChanged(c)
 	r.layoutChanged()
 }

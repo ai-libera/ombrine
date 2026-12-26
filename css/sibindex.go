@@ -17,13 +17,24 @@ type siblingCache struct {
 	// used: an answer was read since the engine last cleared it (the
 	// style being computed depends on the element's position: no
 	// matched-properties cache entry, matchcache.go)
-	used bool
+	used    bool
+	observe func(Element, CalcOp)
 }
 
 const (
 	maxSiblingWalk  = 1 << 20 // bound one walk on huge sibling lists (as the plain walk)
 	maxSiblingCache = 1 << 20 // entries per map; the map is dropped beyond (answers stay exact)
 )
+
+// ObserveSiblingReads installs a callback for the next style or matching
+// operation. Pass nil afterwards. Building the rule index can reset the memo,
+// so do it before installing the callback.
+func (e *Engine) ObserveSiblingReads(fn func(Element, CalcOp)) {
+	if fn != nil {
+		e.ensureIndex()
+	}
+	e.bloom.sib.observe = fn
+}
 
 func nilSibling(s Element) bool { return s == nil || isNilElement(s) }
 
@@ -32,6 +43,9 @@ func nilSibling(s Element) bool { return s == nil || isNilElement(s) }
 func treeCountCached(c *siblingCache, el Element, op CalcOp) int {
 	if c != nil {
 		c.used = true
+		if c.observe != nil {
+			c.observe(el, op)
+		}
 	}
 	if nilSibling(el) {
 		return 1

@@ -202,10 +202,6 @@ type Resolver struct {
 	prev    [2]map[*dom.Node]*css.ComputedStyle
 	prevVer uint64 // Doc.Version at the last rotatePrev
 	inline  map[string][]css.Declaration
-	// inlineSibIndex / inlineSibCount record whether any inline style
-	// attribute seen by this resolver used sibling-index() / sibling-count().
-	inlineSibIndex bool
-	inlineSibCount bool
 	// inlineMemo is this document's css.DeclMemo: element.style blocks
 	// of the document serialize into it (InlineMemo) and inlineDecls
 	// reparses from it. Never shared with another document.
@@ -214,6 +210,9 @@ type Resolver struct {
 	// hasEval flags the elements at which a :has() was evaluated since
 	// the cache was last emptied (invalidate.go noteHasEval)
 	hasEval map[*dom.Node]hasMark
+
+	siblings  siblingDeps
+	onSibling func(css.Element, css.CalcOp)
 
 	linked        map[*dom.Node]*css.Stylesheet // <link> element -> parsed sheet
 	styleCache    map[*dom.Node]styleSheetEntry
@@ -282,6 +281,7 @@ func NewResolver(doc *dom.Document) *Resolver {
 	eng.Containers = (*containerHost)(r)
 	eng.Interrupt = func() bool { return r.Doc.Interrupted() }
 	eng.OnHas = r.noteHasEval
+	r.onSibling = r.siblings.add
 	hc := &hintCache{m: map[string][]css.Declaration{}}
 	eng.PresentationalHints = func(e css.Element) []css.Declaration {
 		return hc.parse(Hints(Node(e)))
@@ -392,7 +392,7 @@ func (r *Resolver) InvalidateFontStyles() {
 	for n, set := range r.pseudo {
 		for _, cs := range set {
 			if cs.UsesFontUnits() {
-				delete(r.pseudo, n)
+				r.clearPseudo(n)
 				r.noteChanged(n)
 				r.layoutChanged()
 				break
@@ -412,6 +412,7 @@ func (r *Resolver) InvalidateStyles() {
 	r.cache = map[*dom.Node]*css.ComputedStyle{}
 	r.pseudo = map[*dom.Node]*pseudoSet{}
 	r.hasEval = nil
+	r.siblings = siblingDeps{}
 	r.restyle = nil
 	r.ruleInval = nil
 	r.Engine.ClearShareTables()
@@ -426,6 +427,7 @@ func (r *Resolver) Invalidate() {
 	r.cache = map[*dom.Node]*css.ComputedStyle{}
 	r.pseudo = map[*dom.Node]*pseudoSet{}
 	r.hasEval = nil
+	r.siblings = siblingDeps{}
 	r.restyle = nil
 	r.ruleInval = nil
 	r.Engine.ClearShareTables()
@@ -439,6 +441,7 @@ func (r *Resolver) Invalidate() {
 // Changes reported through NoteMutation were already applied to the
 // cache (invalidate.go); anything else drops every cached style.
 func (r *Resolver) sync() {
+	r.siblings.steps = 0
 	v := r.Doc.Version
 	if v != r.baseVer || r.Doc.URL != r.baseDoc {
 		r.baseVer, r.baseDoc = v, r.Doc.URL
@@ -483,6 +486,7 @@ func (r *Resolver) sync() {
 	r.cache = map[*dom.Node]*css.ComputedStyle{}
 	r.pseudo = map[*dom.Node]*pseudoSet{}
 	r.hasEval = nil
+	r.siblings = siblingDeps{}
 	r.restyle = nil
 	r.ruleInval = nil
 	r.Engine.ClearShareTables()
@@ -722,10 +726,6 @@ func (r *Resolver) inlineDecls(n *dom.Node) []css.Declaration {
 	if r.StyleAttrBlocked != nil && r.StyleAttrBlocked(n, s) {
 		return nil // Content Security Policy style-src-attr
 	}
-	if si, sc := css.TextUsesTreeCounting(s); si || sc {
-		r.inlineSibIndex = r.inlineSibIndex || si
-		r.inlineSibCount = r.inlineSibCount || sc
-	}
 	if d, ok := r.inline[s]; ok {
 		return d
 	}
@@ -892,7 +892,10 @@ func (r *Resolver) computeOne(e *dom.Node, parent, old *css.ComputedStyle) *css.
 	if r.postPass() {
 		old = nil // (the post pass decides per element at the root; keep it simple)
 	}
-	cs := r.Engine.ComputeReusing(Element(e), r.inlineDecls(e), parent, old)
+	inline := r.inlineDecls(e)
+	r.trackSiblings(e, false)
+	cs := r.Engine.ComputeReusing(Element(e), inline, parent, old)
+	r.endSiblings()
 	if r.Override != nil {
 		if o := r.Override(e, cs); o != nil {
 			cs = o
@@ -928,7 +931,9 @@ func (r *Resolver) PseudoStyle(n *dom.Node, p css.PseudoElement) *css.ComputedSt
 		return set[p]
 	}
 	base := r.style(n, 0)
+	r.trackSiblings(n, true)
 	cs := r.Engine.Compute(Element(n), nil, base, p)
+	r.endSiblings()
 	if r.ForcedColors && cs != nil && cs.ForcedColorAdjust == css.ForcedColorAdjustAuto {
 		kind := forcePlain
 		if p == css.PseudoPlaceholder {
@@ -987,6 +992,9 @@ func (r *Resolver) PseudoBox(n *dom.Node, p css.PseudoElement) *css.ComputedStyl
 			}
 			return set[p]
 		}
+		// Even a negative match can depend on a query container.
+		r.style(n, 0)
+		r.trackSiblings(n, true)
 		var has bool
 		if p == css.PseudoBefore || p == css.PseudoAfter {
 			// matched rules without a content declaration: content
@@ -995,6 +1003,7 @@ func (r *Resolver) PseudoBox(n *dom.Node, p css.PseudoElement) *css.ComputedStyl
 		} else {
 			has = r.Engine.HasMatchingRules(Element(n), p)
 		}
+		r.endSiblings()
 		if !has {
 			set := r.pseudo[n]
 			if set == nil {

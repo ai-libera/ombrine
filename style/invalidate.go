@@ -74,7 +74,7 @@ type selFeatures struct {
 	last    bool // :last-child, :only-child, :last-of-type, :only-of-type
 	ofType  bool // :last-of-type, :only-of-type
 	nthLast bool // :nth-last-child, :nth-last-of-type
-	sibling bool // + and ~ combinators (also matches inside :nth-child(2n+1) etc.)
+	sibling bool // + and ~ combinators
 	nthOf   bool // :nth-child(An+B of S)
 	forms   bool // form state that depends on other elements (:valid, :default, ...)
 	// formsCross: the form pseudo-classes whose match on an element moves
@@ -83,10 +83,6 @@ type selFeatures struct {
 	// option's selectedness depends on the other options of its select)
 	formsCross bool
 	checked    bool
-	// sibIndex / sibCount: a declaration or @container condition uses
-	// sibling-index() or sibling-count() (CSS Values 5 tree counting).
-	sibIndex bool
-	sibCount bool
 	// styleQueries: bloom of custom properties referenced by @container
 	// style() queries (both queried names and var() references in values),
 	// so unrelated custom-property changes can keep the rebase fast path.
@@ -109,13 +105,11 @@ func (f *selFeatures) or(o selFeatures) {
 	f.forms = f.forms || o.forms
 	f.formsCross = f.formsCross || o.formsCross
 	f.checked = f.checked || o.checked
-	f.sibIndex = f.sibIndex || o.sibIndex
-	f.sibCount = f.sibCount || o.sibCount
 	f.styleQueries.Or(&o.styleQueries)
 	f.nth = f.nth.Merge(o.nth)
 }
 
-func (f *selFeatures) scanSelector(sel string) {
+func (f *selFeatures) scanSelector(sel string, parsed css.SelectorList) {
 	if sel == "" {
 		return
 	}
@@ -129,13 +123,18 @@ func (f *selFeatures) scanSelector(sel string) {
 		}
 	}
 	if strings.IndexByte(sel, '+') >= 0 || strings.IndexByte(sel, '~') >= 0 {
-		f.sibling = true
+		f.sibling = f.sibling || len(parsed) == 0 || css.SelectorsUseSiblingCombinator(parsed)
 	}
 	if strings.IndexByte(sel, ':') < 0 {
 		return
 	}
 	if strings.Contains(sel, ":empty") || strings.Contains(sel, ":blank") {
 		f.empty = true
+	}
+	// Escapes can hide positional pseudo-classes from the text scan.
+	// applyPositional checks the parsed sets before walking.
+	if strings.IndexByte(sel, '\\') >= 0 {
+		f.first, f.last = true, true
 	}
 	if strings.Contains(sel, ":first-") || strings.Contains(sel, ":nth-child") || strings.Contains(sel, ":nth-of-type") || strings.Contains(sel, ":only-") {
 		f.first = true
@@ -213,11 +212,7 @@ func (sc *featScan) rules(rules []css.Rule, depth int) {
 		}
 		switch r := r.(type) {
 		case *css.StyleRule:
-			f.scanSelector(r.SelectorText)
-			if si, sc := css.RuleUsesTreeCounting(r); si || sc {
-				f.sibIndex = f.sibIndex || si
-				f.sibCount = f.sibCount || sc
-			}
+			f.scanSelector(r.SelectorText, r.Selectors)
 			if f.nth.AddSelectors(r.Selectors) {
 				f.nthOf = true
 				if len(r.Rules) > 0 {
@@ -229,11 +224,6 @@ func (sc *featScan) rules(rules []css.Rule, depth int) {
 			if len(r.Rules) > 0 {
 				sc.rules(r.Rules, depth+1)
 			}
-		case *css.NestedDeclarationsRule:
-			if si, sc := css.RuleUsesTreeCounting(r); si || sc {
-				f.sibIndex = f.sibIndex || si
-				f.sibCount = f.sibCount || sc
-			}
 		case *css.MediaRule:
 			sc.rules(r.Rules, depth+1)
 		case *css.SupportsRule:
@@ -241,15 +231,11 @@ func (sc *featScan) rules(rules []css.Rule, depth int) {
 		case *css.LayerBlockRule:
 			sc.rules(r.Rules, depth+1)
 		case *css.ContainerRule:
-			if si, sc := css.RuleUsesTreeCounting(r); si || sc {
-				f.sibIndex = f.sibIndex || si
-				f.sibCount = f.sibCount || sc
-			}
 			css.CollectStyleQueryNames(r.Condition, &f.styleQueries)
 			sc.rules(r.Rules, depth+1)
 		case *css.ScopeRule:
-			f.scanSelector(r.RootText)
-			f.scanSelector(r.LimitText)
+			f.scanSelector(r.RootText, r.Root)
+			f.scanSelector(r.LimitText, r.Limit)
 			root, limit := f.nth.AddSelectors(r.Root), f.nth.AddSelectors(r.Limit)
 			if root || limit {
 				f.nthOf = true
@@ -798,24 +784,19 @@ func (r *Resolver) childListChanged(rec *dom.MutationRecord) {
 		return
 	}
 	next, prev := rec.NextSibling, rec.PreviousSibling
-	sibCount := r.feat.sibCount || r.inlineSibCount
-	sibIndex := r.feat.sibIndex || r.inlineSibIndex
-	if r.feat.sibling || sibIndex || sibCount {
-		// sibling combinators or sibling-index()/sibling-count(): the
-		// following siblings and their subtrees
-		for s := next; s != nil && r.clean; s = s.NextSibling {
+	r.invalidateSiblingReads(t, next)
+	if !r.clean {
+		return
+	}
+	if r.feat.sibling {
+		// sibling combinators: the following siblings and their subtrees
+		for s := next; s != nil && r.siblingStep(); s = s.NextSibling {
 			r.dropSubtree(s)
 		}
 	} else if r.feat.first {
 		r.applyPositional(css.PosForward, next, rec)
 	}
-	if sibCount {
-		// sibling-count() depends on the total sibling count: preceding
-		// siblings and their subtrees too
-		for s := prev; s != nil && r.clean; s = s.PrevSibling {
-			r.dropSubtree(s)
-		}
-	} else if r.feat.last || r.feat.nthLast {
+	if r.feat.last || r.feat.nthLast {
 		r.applyPositional(css.PosBackward, prev, rec)
 	}
 }
@@ -836,18 +817,27 @@ func (r *Resolver) childListChanged(rec *dom.MutationRecord) {
 // walk stops there: emptying a list one child at a time is then not
 // quadratic.
 func (r *Resolver) applyPositional(dir int, start *dom.Node, rec *dom.MutationRecord) {
-	var sets []*css.StateInvalidation
+	if start == nil {
+		return
+	}
+	var near, far []*css.StateInvalidation
 	all, ofType := false, true
 	for _, f := range r.fs.all {
 		if st, a := f.ForPosition(dir); st != nil {
-			sets = append(sets, st)
+			// An adjacent-only sheet must not widen a different
+			// sheet's :*-of-type walk (notably the UA summary rule).
+			if a {
+				far = append(far, st)
+			} else {
+				near = append(near, st)
+			}
 			all = all || a
 			if a && !f.PosOfTypeOnly(dir) {
 				ofType = false
 			}
 		}
 	}
-	if len(sets) == 0 {
+	if len(near)+len(far) == 0 {
 		return
 	}
 	var types map[string]bool // ofType: the changed elements' types
@@ -860,20 +850,20 @@ func (r *Resolver) applyPositional(dir int, start *dom.Node, rec *dom.MutationRe
 				}
 			}
 		}
-		if !posTagsMeet(sets, types) {
+		if !posTagsMeet(far, types) {
 			all = false // the nearest element only (:first-child etc.)
 		}
 	}
-	steps := 0
 	first := true
-	for s := start; s != nil && r.clean; {
+	for s := start; s != nil && r.siblingStep(); {
 		if s.Type == dom.ElementNode {
-			if steps++; steps > maxAnchorWalk {
-				r.clean = false
-				return
+			if first {
+				for _, st := range near {
+					r.applyState(s, st)
+				}
 			}
 			if first || types == nil || types[asciiLower(s.LocalName)] {
-				for _, st := range sets {
+				for _, st := range far {
 					r.applyState(s, st)
 				}
 			}
@@ -1065,14 +1055,6 @@ func (r *Resolver) attrChanged(rec *dom.MutationRecord) {
 	default:
 		// style, presentational hints, attributes read by the UA sheet:
 		// the element itself, plus whatever attribute selectors say
-		if name == "style" {
-			if v, ok := n.GetAttribute("style"); ok {
-				if si, sc := css.TextUsesTreeCounting(v); si || sc {
-					r.inlineSibIndex = r.inlineSibIndex || si
-					r.inlineSibCount = r.inlineSibCount || sc
-				}
-			}
-		}
 		r.markRestyle(n, false)
 		lname := asciiLower(name)
 		r.applyAttrSets(n, lname)
@@ -1280,8 +1262,9 @@ func (r *Resolver) dropTreeSlots(n *dom.Node, budget *int) (gaveUp bool) {
 		if keep {
 			r.notePrev(x, cs)
 		}
+		r.siblings.forget(siblingReader{x, false})
 		delete(r.cache, x)
-		delete(r.pseudo, x)
+		r.clearPseudo(x)
 		r.noteChanged(x)
 		dropped = true
 		return true
@@ -2179,7 +2162,7 @@ func (r *Resolver) applySibs(e *dom.Node, s *css.InvalidationSet) {
 	if s.SibMax == 0 {
 		return
 	}
-	for sib, k := e.NextSibling, 0; sib != nil && r.clean; sib = sib.NextSibling {
+	for sib, k := e.NextSibling, 0; sib != nil && r.siblingStep(); sib = sib.NextSibling {
 		if sib.Type != dom.ElementNode {
 			continue
 		}
@@ -2371,7 +2354,7 @@ func (r *Resolver) flushRestyle() {
 		if it.pseudo {
 			// a rule with a pseudo-element depends on the change: its
 			// boxes may appear, disappear or change in any way
-			delete(r.pseudo, e)
+			r.clearPseudo(e)
 			r.layoutChanged()
 			r.noteChanged(e)
 		}
@@ -2380,7 +2363,7 @@ func (r *Resolver) flushRestyle() {
 			old.KeepDeps(cs) // the new matched rules' var()/attr() dependencies
 			continue
 		}
-		delete(r.pseudo, e) // they inherit from e's style
+		r.clearPseudo(e) // they inherit from e's style
 		r.cache[e] = cs
 		r.noteChanged(e)
 		if ch&css.StyleInherited != 0 || r.postPass() && parent == nil {

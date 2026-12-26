@@ -893,10 +893,9 @@ property changes keep the in-place rebase path.
   var(): `.v { --w: calc(sibling-index() * 1px) } .v > * { margin-left:
   var(--w) }`). A scan of the sheets' declaration text for those
   functions could turn on the first/last sibling restyles. — DONE
-  (2026-12-25): `RuleUsesTreeCounting`/`TextUsesTreeCounting` in
-  `css/stylesheet.go` and `sibIndex`/`sibCount` in `style/invalidate.go`
-  + `style/style.go` drop following (and for `sibling-count()`,
-  preceding) siblings on child-list mutations.
+  (2026-12-25). The initial declaration scan was superseded by
+  tracking actual reads in `style/sibindex.go`, including pseudo-elements
+  and container queries.
 - Left: a cross-element (sibling) cache for first computations would
   need copies (style pointers are unique per element); on the amazon
   results page only ~11% of elements match like their previous sibling.

@@ -13,6 +13,41 @@ func SelectorsUseNthOf(l SelectorList) bool {
 	return listUsesNthOf(l, 0, &budget)
 }
 
+// SelectorsUseSiblingCombinator distinguishes + and ~ combinators from
+// arithmetic in :nth-child() and attribute tests. Nesting parents are
+// scanned separately. Conservatively include shadow pseudo-elements.
+func SelectorsUseSiblingCombinator(l SelectorList) bool {
+	budget := 1 << 16
+	var visit func(SelectorList, int) bool
+	visit = func(list SelectorList, depth int) bool {
+		if depth > maxSelectorDepth+2 {
+			return true
+		}
+		for _, s := range list {
+			if s == nil {
+				continue
+			}
+			if len(s.compounds) > budget || s.IsShadowPseudo() || hasSiblingComb(s) {
+				return true
+			}
+			budget -= len(s.compounds)
+			for i := range s.compounds {
+				xs := s.compounds[i].simples
+				for j := range xs {
+					if budget--; budget < 0 {
+						return true
+					}
+					if xs[j].kind == skPseudoClass && xs[j].sub != nil && visit(xs[j].sub, depth+1) {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+	return visit(l, 0)
+}
+
 func listUsesNthOf(l SelectorList, depth int, budget *int) bool {
 	if depth > maxSelectorDepth+2 {
 		return true

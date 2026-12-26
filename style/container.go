@@ -89,7 +89,7 @@ func (r *Resolver) SetContainerSizes(sizes map[*dom.Node][2]float64) bool {
 // drops everything.
 func (r *Resolver) dropContainerDeps(n *dom.Node) bool {
 	if _, ok := r.pseudo[n]; ok {
-		delete(r.pseudo, n)
+		r.clearPseudo(n)
 		r.layoutChanged()
 		r.noteChanged(n)
 	}
@@ -135,8 +135,9 @@ func (r *Resolver) dropContainerDeps(n *dom.Node) bool {
 				return false
 			}
 			r.notePrev(x, cs) // an equal new style keeps this pointer (prev)
+			r.siblings.forget(siblingReader{x, false})
 			delete(r.cache, x)
-			delete(r.pseudo, x)
+			r.clearPseudo(x)
 			r.noteChanged(x)
 			dropped = true
 			if x.LocalName == "slot" && x.Namespace == dom.NamespaceHTML {

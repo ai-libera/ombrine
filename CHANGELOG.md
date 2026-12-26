@@ -13,6 +13,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   math expressions correctly.
 - Preserve print margin rules when pages edit styles and update sibling
   styles after list edits.
+- Keep generated content and container queries up to date when elements
+  move in a list.
 
 ## [0.2.0] - 2026-12-26
 
