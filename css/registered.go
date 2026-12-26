@@ -115,6 +115,11 @@ func (e *Engine) computeRegisteredTyped(cs, parent *ComputedStyle, cx *computeCt
 			if len(out) > 0 && &out[0] != &v[0] && anyTainted(v, 0) {
 				out = taintCopy(out, 0) // keep attr() taint (substfuncs.go)
 			}
+			if pv, has := parent.Custom.Get(name); has && sameTypedCV(out, pv, 0) {
+				out = pv
+			} else if r.HasInitial && sameTypedCV(out, r.InitialValue, 0) {
+				out = r.InitialValue
+			}
 			m.set(name, out)
 			return
 		}
@@ -146,6 +151,90 @@ func (e *Engine) computeRegisteredTyped(cs, parent *ComputedStyle, cx *computeCt
 		}
 	}
 	cs.Custom = m.result()
+	if sameCustomProps(cs.Custom, parent.Custom) {
+		cs.Custom = parent.Custom
+	}
+}
+
+// sameTypedCV reports whether a and b hold identical computed tokens
+// (values, units, taint, and children), so a recomputed typed property
+// can reuse the parent's or initial slice and preserve CustomProps sharing.
+func sameTypedCV(a, b []ComponentValue, depth int) bool {
+	if len(a) != len(b) || depth > 8 {
+		return false
+	}
+	for i := range a {
+		x, y := &a[i], &b[i]
+		if x.Type != y.Type || x.Value != y.Value || x.Unit != y.Unit ||
+			x.IsInt != y.IsInt || x.HashID != y.HashID || x.Tainted != y.Tainted ||
+			x.Num != y.Num || (x.Num == 0 && math.Signbit(x.Num) != math.Signbit(y.Num)) {
+			return false
+		}
+		if !sameTypedCV(x.Children, y.Children, depth+1) {
+			return false
+		}
+	}
+	return true
+}
+
+// sameCustomProps reports whether c and p are distinct sets with the exact
+// same entries (by slice identity) when their layers make that cheap to
+// verify: lets children collapse back onto parent.Custom after typed
+// registered properties recompute to the same values.
+func sameCustomProps(c, p *CustomProps) bool {
+	if c == p || c == nil || p == nil || c.n != p.n {
+		return false
+	}
+	if c.base == p {
+		for k, e := range c.own {
+			pv, has := p.Get(k)
+			if e.del {
+				if has {
+					return false
+				}
+			} else if !has || !sameCV(e.v, pv) {
+				return false
+			}
+		}
+		return true
+	}
+	if c.base != nil && c.base == p.base {
+		for k, e := range c.own {
+			pv, has := p.Get(k)
+			if e.del {
+				if has {
+					return false
+				}
+			} else if !has || !sameCV(e.v, pv) {
+				return false
+			}
+		}
+		for k := range p.own {
+			if _, seen := c.own[k]; seen {
+				continue
+			}
+			cv, cok := c.Get(k)
+			pv, pok := p.Get(k)
+			if cok != pok || (cok && !sameCV(cv, pv)) {
+				return false
+			}
+		}
+		return true
+	}
+	if c.base == nil && p.base == nil && c.n <= 16 {
+		for k, e := range c.own {
+			pv, has := p.Get(k)
+			if e.del {
+				if has {
+					return false
+				}
+			} else if !has || !sameCV(e.v, pv) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // registeredCandidates returns the own layers that hold every name whose

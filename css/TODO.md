@@ -408,10 +408,10 @@ style/neon_review_test.go, layout/neon_container_test.go, engine/neon_import_tes
   :has() of the sheets at every matching anchor (amazon search results:
   a class change under any anchor dropped whole result subtrees because
   some other :has() rule had a `*` descendant set).
-- registered.go (not done, from the custom-property fork): a registered
-  non-inheriting typed @property (`--x: 1em`, inherits: false) is
-  recomputed per element in `computeRegisteredTyped`, which stops custom
-  set sharing below that point; reuse the parent's slice when equal.
+- registered.go: DONE (2026-12-25): `computeRegisteredTyped` reuses the
+  parent's or initial token slice when equal and collapses `cs.Custom` back
+  onto `parent.Custom` when every layer entry matches, preserving custom
+  set sharing for non-inheriting typed `@property` rules.
 - Compute still walks the declarations of every matched rule with custom
   properties even when the computed-custom cache hits (~15% of the 180 x 5k
   benchmark).

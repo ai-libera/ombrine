@@ -239,4 +239,22 @@ func TestRegisteredTypedSiblingAndSharing(t *testing.T) {
 			t.Errorf("%s = %q, want %q", prop, got, want)
 		}
 	}
+
+	// 2. Non-inheriting typed @property recomputing to parent's value preserves CustomProps sharing
+	shareSheet := `
+		@property --tw { syntax: "<length>"; inherits: false; initial-value: 0px; }
+		div { --tw: 1em; font-size: 16px; }
+	`
+	eng := NewEngine(DefaultUAStylesheet())
+	eng.SetSheets([]*Stylesheet{ParseStylesheet(shareSheet, "", OriginAuthor)})
+	c := E("div", "id=c")
+	p := E("div", "id=p", c)
+	ps := eng.Compute(p, nil, nil, PseudoNone)
+	cs2 := eng.Compute(c, nil, ps, PseudoNone)
+	if got := cs2.GetPropertyValue("--tw"); got != "16px" {
+		t.Fatalf("--tw = %q, want 16px", got)
+	}
+	if cs2.Custom != ps.Custom {
+		t.Errorf("child CustomProps (%p) did not share parent CustomProps (%p) when typed @property computed equal", cs2.Custom, ps.Custom)
+	}
 }
