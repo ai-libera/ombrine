@@ -448,6 +448,76 @@ func (rt *Runtime) PromiseState(o *Object) (string, Value) {
 	return "pending", Undefined
 }
 
+// PromiseThen implements PerformPromiseThen on a native promise without
+// observable constructor / @@species lookups or JS function allocations,
+// returning the derived native promise (or nil if o is not a native
+// promise). A catchable *Exception returned by onFul or onRej rejects the
+// derived promise; an uncatchable error (such as *InterruptedError) stops
+// the job queue.
+func (rt *Runtime) PromiseThen(o *Object, onFul, onRej func(Value) (Value, error)) *Object {
+	if promiseOf(o) == nil {
+		return nil
+	}
+	cap := rt.newNativeCap()
+	rt.performThen(o, Undefined, Undefined, cap, func(v Value, rejected bool) error {
+		if !rejected {
+			if onFul == nil {
+				return rt.capResolve(cap, v)
+			}
+			res, err := onFul(v)
+			if err != nil {
+				return rt.capRejectErr(cap, err)
+			}
+			return rt.capResolve(cap, res)
+		}
+		if onRej == nil {
+			return rt.capReject(cap, v)
+		}
+		res, err := onRej(v)
+		if err != nil {
+			return rt.capRejectErr(cap, err)
+		}
+		return rt.capResolve(cap, res)
+	})
+	return cap.p
+}
+
+// PromiseReact implements result-less PerformPromiseThen on a native
+// promise: no derived promise, no observable property lookups and no JS
+// function allocations. Marks o as handled.
+func (rt *Runtime) PromiseReact(o *Object, onFul, onRej func(Value) error) {
+	if promiseOf(o) == nil {
+		return
+	}
+	rt.performThen(o, Undefined, Undefined, nil, func(v Value, rejected bool) error {
+		var err error
+		if !rejected {
+			if onFul != nil {
+				err = onFul(v)
+			}
+		} else if onRej != nil {
+			err = onRej(v)
+		}
+		if err != nil && !isCatchable(err) {
+			return err
+		}
+		return nil
+	})
+}
+
+// MarkPromiseHandled sets [[PromiseIsHandled]] on a native promise
+// without queuing a reaction job or performing observable lookups.
+func (rt *Runtime) MarkPromiseHandled(o *Object) {
+	p := promiseOf(o)
+	if p == nil {
+		return
+	}
+	if !p.handled && p.state == promiseRejected {
+		rt.removePendingRejection(o)
+	}
+	p.handled = true
+}
+
 func (rt *Runtime) thisPromise(this Value) *Object {
 	if this.kind == KindObject && promiseOf(this.obj()) != nil {
 		return this.obj()

@@ -9,11 +9,13 @@ package webapi
 // / Blob integration in streams_fetch.go.
 //
 // The algorithms follow the Streams Standard (and its reference
-// implementation) step by step: promise reactions are attached with the
-// %Promise.prototype.then% captured at install time, so a page patching
-// Promise.prototype.then cannot observe or break them, and "a promise
-// resolved with x" is new Promise(r => r(x)) as in the reference
-// implementation (this matters for the microtask order WPT checks).
+// implementation) step by step: promise reactions are attached directly
+// through Runtime.PromiseThen, Runtime.PromiseReact and
+// Runtime.MarkPromiseHandled, so a page patching Promise.prototype.then,
+// Promise.prototype.constructor or Promise[Symbol.species] cannot observe
+// or break them, and "a promise resolved with x" is new Promise(r => r(x))
+// as in the reference implementation (this matters for the microtask
+// order WPT checks).
 //
 // Hardening: every internal list (chunk queues, pending read/read-into
 // requests, write requests, pull-into descriptors) is capped at
@@ -35,9 +37,7 @@ type streamsRT struct {
 	w  *Window
 	rt *js.Runtime
 
-	thenFn      js.Value // %Promise.prototype.then%
 	promiseCtor js.Value // %Promise%
-	noop        js.Value // () => undefined, for marking promises handled
 	bin         *js.Object
 
 	rsCl, defReaderCl, byobReaderCl, defCtrlCl, byteCtrlCl, byobReqCl *Class
@@ -106,12 +106,6 @@ func (w *Window) installStreams() {
 	st.bin = v.Object()
 	pv, _ := w.global.Get(w.rt, "Promise")
 	st.promiseCtor = pv
-	if po := pv.Object(); po != nil {
-		if proto, _ := po.Get(w.rt, "prototype"); proto.IsObject() {
-			st.thenFn, _ = proto.Object().Get(w.rt, "then")
-		}
-	}
-	st.noop = w.Func("", 1, func(c *Call) js.Value { return js.Undefined }).Value()
 
 	st.installStrategies()
 	st.installReadable()
@@ -262,51 +256,72 @@ func (st *streamsRT) rejectedDeferred(v js.Value) *deferred {
 // value, or an error that rejects it.
 type reaction func(v js.Value) (js.Value, error)
 
-func (st *streamsRT) reactionFn(f reaction) js.Value {
-	if f == nil {
-		return js.Undefined
+func (st *streamsRT) runReaction(f reaction, v js.Value) (res js.Value, err error) {
+	st.w.hostPoll.calls++
+	defer st.w.hostPollExit()
+	defer func() {
+		if r := recover(); r != nil {
+			if ts, ok := r.(throwSignal); ok {
+				err = st.w.toJSError(ts.err)
+				return
+			}
+			if ie, ok := r.(*js.InterruptedError); ok {
+				err = ie
+				return
+			}
+			panic(r)
+		}
+	}()
+	res, err = f(v)
+	if e := st.w.hostPoll.intr; e != nil {
+		return js.Undefined, e
 	}
-	return st.w.Func("", 1, func(c *Call) js.Value {
-		v, err := f(c.Arg(0))
-		c.Check(err)
-		return v
-	}).Value()
+	if err != nil {
+		err = st.w.toJSError(err)
+	}
+	return res, err
 }
 
-// then is PerformPromiseThen(p, onF, onR) with the original
-// Promise.prototype.then; it returns the derived promise.
+// then is PerformPromiseThen(p, onF, onR) directly on the native promise
+// (no observable constructor / @@species lookup); it returns the derived
+// promise.
 func (st *streamsRT) then(p *js.Object, onF, onR reaction) *js.Object {
-	v, err := st.rt.Call(st.thenFn, p.Value(), st.reactionFn(onF), st.reactionFn(onR))
-	st.must(err)
-	if o := v.Object(); o != nil {
-		return o
+	var f, r func(js.Value) (js.Value, error)
+	if onF != nil {
+		f = func(v js.Value) (js.Value, error) { return st.runReaction(onF, v) }
+	}
+	if onR != nil {
+		r = func(v js.Value) (js.Value, error) { return st.runReaction(onR, v) }
+	}
+	if d := st.rt.PromiseThen(p, f, r); d != nil {
+		return d
 	}
 	return st.resolved(js.Undefined)
 }
 
-// upon attaches fulfillment/rejection steps that return nothing.
+// upon attaches fulfillment/rejection steps that return nothing
+// (result-less PerformPromiseThen: no derived promise, no observable
+// lookups).
 func (st *streamsRT) upon(p *js.Object, onF func(v js.Value), onR func(r js.Value)) {
-	var f, r reaction
+	var f, r func(js.Value) error
 	if onF != nil {
-		f = func(v js.Value) (js.Value, error) { onF(v); return js.Undefined, nil }
+		f = func(v js.Value) error {
+			_, err := st.runReaction(func(v js.Value) (js.Value, error) { onF(v); return js.Undefined, nil }, v)
+			return err
+		}
 	}
 	if onR != nil {
-		r = func(v js.Value) (js.Value, error) { onR(v); return js.Undefined, nil }
-	} else {
-		// uponFulfillment: the derived promise must not report the
-		// rejection as unhandled
-		r = func(js.Value) (js.Value, error) { return js.Undefined, nil }
+		r = func(v js.Value) error {
+			_, err := st.runReaction(func(v js.Value) (js.Value, error) { onR(v); return js.Undefined, nil }, v)
+			return err
+		}
 	}
-	st.then(p, f, r)
+	st.rt.PromiseReact(p, f, r)
 }
 
-// markHandled sets [[PromiseIsHandled]] (via a no-op rejection handler).
+// markHandled sets [[PromiseIsHandled]] on p.
 func (st *streamsRT) markHandled(p *js.Object) {
-	if p == nil {
-		return
-	}
-	_, err := st.rt.Call(st.thenFn, p.Value(), js.Undefined, st.noop)
-	st.must(err)
+	st.rt.MarkPromiseHandled(p)
 }
 
 // promiseCall invokes fn with this and args; a throw becomes a rejected

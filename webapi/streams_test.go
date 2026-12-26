@@ -407,3 +407,57 @@ func TestStreamsHostile(t *testing.T) {
 	)
 	noErrors(t, e)
 }
+
+func TestStreamsPerformPromiseThenNoSpecies(t *testing.T) {
+	e := streamsEnv(t)
+	// Streams PerformPromiseThen must not trigger observable lookups of
+	// Promise.prototype.constructor or Promise[Symbol.species].
+	// Avoid async/await while the traps are installed because ECMAScript
+	// Await itself calls PromiseResolve(%Promise%, v), which reads
+	// v.constructor.
+	e.Eval(`
+		window.__ctorHits = 0;
+		window.__speciesHits = 0;
+		window.__origCtorDesc = Object.getOwnPropertyDescriptor(Promise.prototype, 'constructor');
+		window.__origSpecDesc = Object.getOwnPropertyDescriptor(Promise, Symbol.species);
+		Object.defineProperty(Promise.prototype, 'constructor', {
+			configurable: true,
+			get() { window.__ctorHits++; return Promise; }
+		});
+		Object.defineProperty(Promise, Symbol.species, {
+			configurable: true,
+			get() { window.__speciesHits++; return Promise; }
+		});
+		const rs = new ReadableStream({
+			pull(c) { c.enqueue('a'); c.close(); }
+		});
+		const rd = rs.getReader();
+		window.__p1 = rd.read();
+		window.__p2 = rd.read();
+		window.__pPipe = new ReadableStream({start(c) { c.enqueue('b'); c.close(); }}).pipeTo(new WritableStream());
+		const [b1, b2] = new ReadableStream({start(c) { c.enqueue('c'); c.close(); }}).tee();
+		window.__p3 = b1.getReader().read();
+		window.__p4 = b2.getReader().read();
+	`)
+	for k := 0; k < 20; k++ {
+		e.Advance(time.Millisecond)
+		e.W.PerformMicrotaskCheckpoint()
+	}
+	hits := e.String(`window.__ctorHits + ',' + window.__speciesHits`)
+	e.Eval(`
+		Object.defineProperty(Promise.prototype, 'constructor', window.__origCtorDesc);
+		Object.defineProperty(Promise, Symbol.species, window.__origSpecDesc);
+	`)
+	if hits != "0,0" {
+		t.Fatalf("Streams PerformPromiseThen triggered observable lookups: ctor,species = %s, want 0,0", hits)
+	}
+	streamCheck(t, e,
+		`const r1 = await window.__p1;
+		 const r2 = await window.__p2;
+		 await window.__pPipe;
+		 const r3 = await window.__p3;
+		 const r4 = await window.__p4;
+		 return [r1.value, r2.done, r3.value, r4.value].join();`, "a,true,c,c",
+	)
+	noErrors(t, e)
+}
