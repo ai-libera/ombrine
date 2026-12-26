@@ -26,8 +26,24 @@ var update = flag.Bool("update", false, "regenerate golden images")
 
 // Dir returns the absolute golden directory (gfx/testdata/golden).
 func Dir() string {
-	_, file, _, _ := runtime.Caller(0)
-	return filepath.Join(filepath.Dir(file), "..", "..", "testdata", "golden")
+	if _, file, _, ok := runtime.Caller(0); ok && filepath.IsAbs(file) {
+		return filepath.Join(filepath.Dir(file), "..", "..", "testdata", "golden")
+	}
+	// Built with -trimpath: the source path is module-relative, so find
+	// the module root from the test's working directory (its package).
+	if d, err := os.Getwd(); err == nil {
+		for {
+			if _, err := os.Stat(filepath.Join(d, "go.mod")); err == nil {
+				return filepath.Join(d, "gfx", "testdata", "golden")
+			}
+			up := filepath.Dir(d)
+			if up == d {
+				break
+			}
+			d = up
+		}
+	}
+	return filepath.Join("testdata", "golden")
 }
 
 // Check compares img with the named reference. Pixels may differ by at

@@ -15,6 +15,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -1932,6 +1934,16 @@ func TestReauditLocalFileFromWeb(t *testing.T) {
 	_, self, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Skip("no source path")
+	}
+	if !filepath.IsAbs(self) { // built with -trimpath
+		abs, err := filepath.Abs(filepath.Base(self))
+		if err != nil {
+			t.Skip("no source path")
+		}
+		self = abs
+	}
+	if _, err := os.Stat(self); err != nil {
+		t.Fatalf("test source %s: %v", self, err)
 	}
 	fileURL := (&url.URL{Scheme: "file", Path: self}).String()
 	var s *reSites
