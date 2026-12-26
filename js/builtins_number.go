@@ -546,4 +546,179 @@ func (rt *Runtime) initMath() {
 		}
 		return Number(jsmath.Hypot(nums)), nil
 	})
+	rt.defineMethod(m, "sumPrecise", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+		items := arg(args, 0)
+		if items.kind == KindUndefined || items.kind == KindNull {
+			return Undefined, rt.typeError("Math.sumPrecise requires an iterable")
+		}
+		const (
+			sumMinusZero = iota
+			sumFinite
+			sumPosInf
+			sumNegInf
+			sumNaN
+		)
+		state := sumMinusZero
+		var acc exactSum
+		if err := rt.iterate(items, func(v Value) error {
+			if v.kind != KindNumber {
+				return rt.typeError("Iterator value %s is not a number", rt.v8Str(v))
+			}
+			x := v.num
+			switch {
+			case x != x:
+				state = sumNaN
+			case math.IsInf(x, 1):
+				if state == sumNegInf || state == sumNaN {
+					state = sumNaN
+				} else {
+					state = sumPosInf
+				}
+			case math.IsInf(x, -1):
+				if state == sumPosInf || state == sumNaN {
+					state = sumNaN
+				} else {
+					state = sumNegInf
+				}
+			case state == sumNaN || state == sumPosInf || state == sumNegInf:
+				// keep iterating to validate remaining elements
+			case x == 0:
+				if !math.Signbit(x) && state == sumMinusZero {
+					state = sumFinite
+				}
+			default:
+				state = sumFinite
+				acc.add(x)
+			}
+			return nil
+		}); err != nil {
+			return Undefined, err
+		}
+		switch state {
+		case sumNaN:
+			return valNaN, nil
+		case sumPosInf:
+			return Number(math.Inf(1)), nil
+		case sumNegInf:
+			return Number(math.Inf(-1)), nil
+		case sumMinusZero:
+			return Number(math.Copysign(0, -1)), nil
+		default:
+			return Number(acc.float64()), nil
+		}
+	})
+}
+
+// exactSum is a two's-complement fixed-point superaccumulator (Kulisch
+// accumulator) covering the entire finite IEEE 754 float64 exponent range
+// (2^-1074 at bit 0 through 2^1023 at bit 2097, plus 78 guard bits).
+// Sums of any practical number of finite float64 values are exact with no
+// intermediate overflow and round once to nearest-even.
+type exactSum struct {
+	acc [34]uint64
+}
+
+func (s *exactSum) add(x float64) {
+	b := math.Float64bits(x)
+	neg := b>>63 != 0
+	exp := int((b >> 52) & 0x7ff)
+	frac := b & ((1 << 52) - 1)
+	var sig uint64
+	var pos int
+	if exp == 0 {
+		sig = frac
+		pos = 0
+	} else {
+		sig = frac | (1 << 52)
+		pos = exp - 1
+	}
+	w := pos / 64
+	sh := uint(pos % 64)
+	lo := sig << sh
+	var hi uint64
+	if sh != 0 {
+		hi = sig >> (64 - sh)
+	}
+	if !neg {
+		var c uint64
+		s.acc[w], c = bits.Add64(s.acc[w], lo, 0)
+		s.acc[w+1], c = bits.Add64(s.acc[w+1], hi, c)
+		for i := w + 2; c != 0 && i < len(s.acc); i++ {
+			s.acc[i], c = bits.Add64(s.acc[i], 0, c)
+		}
+	} else {
+		var br uint64
+		s.acc[w], br = bits.Sub64(s.acc[w], lo, 0)
+		s.acc[w+1], br = bits.Sub64(s.acc[w+1], hi, br)
+		for i := w + 2; br != 0 && i < len(s.acc); i++ {
+			s.acc[i], br = bits.Sub64(s.acc[i], 0, br)
+		}
+	}
+}
+
+func (s *exactSum) float64() float64 {
+	a := s.acc
+	neg := a[len(a)-1]>>63 != 0
+	if neg {
+		var c uint64 = 1
+		for i := range a {
+			a[i], c = bits.Add64(^a[i], 0, c)
+		}
+	}
+	top := len(a) - 1
+	for top >= 0 && a[top] == 0 {
+		top--
+	}
+	if top < 0 {
+		return 0
+	}
+	msb := top*64 + (63 - bits.LeadingZeros64(a[top]))
+	if msb >= 2098 {
+		if neg {
+			return math.Inf(-1)
+		}
+		return math.Inf(1)
+	}
+	var signBit uint64
+	if neg {
+		signBit = 1 << 63
+	}
+	if msb < 52 {
+		return math.Float64frombits(signBit | a[0])
+	}
+	drop := msb - 52
+	w := drop / 64
+	sh := uint(drop % 64)
+	sig := a[w] >> sh
+	if sh != 0 && w+1 < len(a) {
+		sig |= a[w+1] << (64 - sh)
+	}
+	sig &= (1 << 53) - 1
+	if drop > 0 {
+		rbit := drop - 1
+		rw, rsh := rbit/64, uint(rbit%64)
+		if (a[rw]>>rsh)&1 != 0 {
+			sticky := (a[rw] & ((uint64(1) << rsh) - 1)) != 0
+			for i := 0; !sticky && i < rw; i++ {
+				if a[i] != 0 {
+					sticky = true
+				}
+			}
+			if sticky || sig&1 != 0 {
+				sig++
+				if sig == 1<<53 {
+					sig >>= 1
+					msb++
+					if msb >= 2098 {
+						if neg {
+							return math.Inf(-1)
+						}
+						return math.Inf(1)
+					}
+				}
+			}
+		}
+	}
+	biasedExp := uint64(msb - 51)
+	return math.Float64frombits(signBit | (biasedExp << 52) | (sig & ((1 << 52) - 1)))
 }
