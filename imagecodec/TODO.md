@@ -6,16 +6,12 @@ x/image/webp, x/image/bmp). Stdlib encoders/decoders appear only in
 
 ## Cross-package notes (for gfx)
 
-- `gfx.DecodeImage` (ARCHITECTURE.md) should become a thin wrapper over
-  `imagecodec.Decode` / `DecodeAll` / `DecodeConfig`. The contract text in
-  ARCHITECTURE.md still says "via stdlib/x/image"; whoever owns that file
-  should update it.
+- Done: `gfx.DecodeImage` / `DecodeImageAll` wrap `imagecodec` and
+  ARCHITECTURE.md is updated.
 - 16-bit PNGs decode to `*image.Gray16` / `*image.RGBA64` /
-  `*image.NRGBA64` (exact). If gfx wants 8-bit only, convert in the
-  wrapper (or ask for an option here).
-- `Orientation(data)` exposes EXIF orientation (JPEG APP1, WebP EXIF, PNG
-  eXIf); nothing is rotated. Layout/gfx must apply it for
-  `image-orientation: from-image` (the CSS default).
+  `*image.NRGBA64` (exact); `gfx` converts to 8-bit premultiplied RGBA.
+- Done: `Orientation(data)` and `DecodeOriented` are used by `engine` for
+  `image-orientation: from-image` (see EXIF orientation below).
 - Animation delays are reported raw. Browsers clamp tiny GIF delays
   (<= 10 ms -> 100 ms); that policy belongs to the player.
 
@@ -93,9 +89,8 @@ x/image/webp, x/image/bmp). Stdlib encoders/decoders appear only in
   sequence track (with its alpha track) or the primary item, chosen by
   the major brand as libavif/Chromium do; `DecodeAll` returns one frame.
   No partial images: any error (truncation included) yields no image.
-- TestCorpus fails on 0-byte PNGs in testdata/avif (generator leftovers
-  of the vectors agent, listed in internal/avif/TODO.md); they need
-  deleting, which agents may not do.
+- Done (stale): the 0-byte leftover files in `testdata/avif` were already
+  removed; `TestCorpus` passes.
 - irot/imir are applied by the decoder; `Orientation` reports 1.
 - No colour management (ICC, PQ/HLG transfer, wide-gamut primaries).
 
@@ -173,9 +168,12 @@ x/image/webp, x/image/bmp). Stdlib encoders/decoders appear only in
   min/max per sample; SWAR does not pay off without SIMD), coefficient +
   symbol decoding ~17%, itx ~11%, loop filter ~10%, YUV->RGBA ~10% (big
   flat images: up to 35%), self-guided LR ~7%, CDEF direction ~5%. Ideas
-  left: CDEF chroma 4x4 blocks pay 12 view setups per 4-sample row; a
-  vertical-linearity trick for 4:2:0 conversion (multiply chroma rows once,
-  not per output row); per-4-sample loop filter kernels with array views.
+  left: CDEF chroma 4x4 blocks pay 12 view setups per 4-sample row;
+  per-4-sample loop filter kernels with array views. (Note 2026-12-25: a
+  vertical-linearity 4:2:0 pre-multiply path was prototyped and
+  benchmarked on `BenchmarkToImage420` at 9.10 ms vs 8.22 ms baseline —
+  extra 3-channel int32 row traffic outweighed the saved multiplies, so
+  it was not kept.)
   Intra-image threading (the VideoDecoder pipeline) is not used for stills:
   engine already decodes up to GOMAXPROCS images at once, so it would add
   CPU without cutting total work.

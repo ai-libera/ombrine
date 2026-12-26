@@ -28,6 +28,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   discarded tabs.
 - Load cached phishing protection at startup and handle more tracking
   parameter rules.
+- Display more JPEG images from cameras and stop decoding canceled
+  images sooner.
 
 ## [0.2.0] - 2026-12-26
 

@@ -25,9 +25,10 @@
   with variants for blocks whose trailing inputs are zero. The dav1d harness that produced the golden
   hashes is a scratch dev tool, not in the repo; genCase in golden_test.go documents the inputs.
 - Speed (one Zen3 core, 8-bit): 4x4 ~190 ns, 8x8 dense ~0.7 us, 16x16 dense ~2.9 us, 32x32 dense ~12 us,
-  32x32 with a few low-frequency coefficients ~5 us, DC-only 32x32 ~0.9 us. Possible later wins: a
-  specialised 4x4/8x8 path (per-call overhead dominates small blocks), using eob plus the scan tables to
-  bound the coefficient scan, and fusing the column transform with the frame add.
+  32x32 with a few low-frequency coefficients ~5 us, DC-only 32x32 ~0.9 us. Done (styleperf3):
+  `ReconstructNZ` bounds the coefficient scan to non-zero rows/cols and fuses the column transform
+  with the frame add. Remaining possible later win: a specialised 4x4/8x8 path (per-call overhead
+  dominates small blocks).
 - Non-conformant combinations the spec leaves undefined (ADST wider than 16, identity of 64, lossless with
   a size other than TX_4X4) fall back to the DCT / the normal path; they never panic.
 
@@ -220,9 +221,7 @@
   imagecodec/testdata/fuzz/FuzzAV1 and FuzzAVIF (single []byte values) are picked up only by a FuzzAV1 or
   FuzzAVIF defined in package imagecodec. The existing fuzzers in av1/ and avif/ already add the vector
   files as seeds themselves.
-- Leftover empty (0-byte) files in imagecodec/testdata/avif are generator leftovers (stray *.raw, PNGs
-  of files Chromium could not render, and two oversize references now given as hashes); delete them with
-  `find imagecodec/testdata/avif -size 0 -delete` (the generating agent may not delete files).
+- Done (stale): the 0-byte leftover files in `imagecodec/testdata/avif` have already been removed.
 
 ## av1/post (loop filter, CDEF, superres upscaling, loop restoration)
 
