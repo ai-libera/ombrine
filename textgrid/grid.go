@@ -228,8 +228,12 @@ type Elem struct {
 
 // Bounds returns the union of the element's rectangles.
 func (e *Elem) Bounds() Rect {
+	return rectBounds(e.Rects)
+}
+
+func rectBounds(rects []Rect) Rect {
 	var u Rect
-	for i, r := range e.Rects {
+	for i, r := range rects {
 		if i == 0 {
 			u = r
 			continue

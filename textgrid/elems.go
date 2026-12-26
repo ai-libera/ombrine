@@ -3,6 +3,7 @@ package textgrid
 import (
 	"math"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -149,9 +150,12 @@ type elemCtx struct {
 	// (fixed, absolute, sticky or z-indexed: dialogs, banners, menus):
 	// only there can an element be covered (nil: nowhere); layerAll:
 	// too many such boxes to mark, every cell may be
-	layer    []bool
-	layerAll bool
-	marked   int
+	layer       []bool
+	layerAll    bool
+	marked      int
+	layers      []Rect
+	layerBounds Rect
+	layerChecks int
 }
 
 // maxLayerCells bounds the cells marked for positioned layers.
@@ -375,7 +379,7 @@ func (r *renderer) elems() {
 		r.bracketLabel(e, int32(rl.i+1), rl.row, rl.end, rl.label)
 	}
 	for _, i := range empty {
-		r.labelEmpty(&g.Elems[i], int32(i+1))
+		x.labelEmpty(&g.Elems[i], int32(i+1))
 	}
 }
 
@@ -607,17 +611,117 @@ func (x *elemCtx) covered(n *dom.Node, rr Rect) bool {
 	return false
 }
 
-// uncovered returns the rectangles of rects (element n's) that no opaque
-// overlay covers.
+// Keep the midpoint fallback for unusually complex stacks of layers.
+const maxLayerRects = 512
+
+func (b Rect) intersects(r Rect) bool {
+	return b.C0 < r.C1 && b.C1 > r.C0 && b.R0 < r.R1 && b.R1 > r.R0
+}
+
+// Partition only at opaque box edges. An element wholly inside a fixed
+// header needs just one hit test, regardless of its height.
+func (x *elemCtx) visibleParts(n *dom.Node, rr Rect, out []Rect) ([]Rect, bool) {
+	single := func() ([]Rect, bool) {
+		if x.covered(n, rr) {
+			return out, true
+		}
+		return append(out, rr), false
+	}
+	if x.layerAll || len(x.layers) > maxLayerRects || len(x.layers) > maxLayerCells-x.layerChecks {
+		return single()
+	}
+	// Layers are collected in full before the first visibility query.
+	if x.layerBounds.Empty() {
+		x.layerBounds = rectBounds(x.layers)
+	}
+	if !x.layerBounds.intersects(rr) {
+		return single()
+	}
+	x.layerChecks += len(x.layers)
+	cols, rows := []int{rr.C0, rr.C1}, []int{rr.R0, rr.R1}
+	for _, b := range x.layers {
+		if !b.intersects(rr) {
+			continue
+		}
+		if b.C0 > rr.C0 {
+			cols = append(cols, b.C0)
+		}
+		if b.C1 < rr.C1 {
+			cols = append(cols, b.C1)
+		}
+		if b.R0 > rr.R0 {
+			rows = append(rows, b.R0)
+		}
+		if b.R1 < rr.R1 {
+			rows = append(rows, b.R1)
+		}
+		if len(cols)+len(rows) > 68 {
+			return single()
+		}
+	}
+	if len(cols)+len(rows) == 4 {
+		return single()
+	}
+	slices.Sort(cols)
+	slices.Sort(rows)
+	cols, rows = slices.Compact(cols), slices.Compact(rows)
+	tiles := (len(cols) - 1) * (len(rows) - 1)
+	if tiles > 32 || x.r.hits+tiles > maxHitTests {
+		return single()
+	}
+	start := len(out)
+	for j, y := range rows[1:] {
+		left := -1
+		for i, c := range cols[1:] {
+			part := Rect{cols[i], rows[j], c, y}
+			if x.covered(n, part) {
+				if left >= 0 {
+					out = append(out, Rect{left, rows[j], cols[i], y})
+					left = -1
+				}
+			} else if left < 0 {
+				left = cols[i]
+			}
+		}
+		if left >= 0 {
+			out = append(out, Rect{left, rows[j], rr.C1, y})
+		}
+	}
+	// Join matching runs across adjacent bands before placing labels.
+	kept := out[:start]
+	for _, b := range out[start:] {
+		if b.C1-b.C0 < 3 && b.C1-b.C0 < rr.C1-rr.C0 {
+			continue // sliver at a dialog edge
+		}
+		merged := false
+		for i := start; i < len(kept); i++ {
+			if kept[i].R1 == b.R0 && kept[i].C0 == b.C0 && kept[i].C1 == b.C1 {
+				kept[i].R1 = b.R1
+				merged = true
+				break
+			}
+		}
+		if !merged {
+			kept = append(kept, b)
+		}
+	}
+	return kept, len(kept) == start
+}
+
 func (x *elemCtx) uncovered(n *dom.Node, rects []Rect) []Rect {
-	out := rects[:0]
+	if !x.layerAll && x.layer == nil {
+		return rects
+	}
+	var out []Rect
 	cov := false
 	for i, rr := range rects {
 		if i < maxRectTests {
-			cov = x.covered(n, rr)
-		}
-		if !cov {
+			out, cov = x.visibleParts(n, rr, out)
+		} else if !cov {
 			out = append(out, rr)
+		}
+		if len(out) >= 64 {
+			return out[:64]
 		}
 	}
 	return out
@@ -642,6 +746,9 @@ func (x *elemCtx) addLayer(n *dom.Node) {
 	b := g.clip(cellRect(bb))
 	if b.Empty() {
 		return
+	}
+	if len(x.layers) <= maxLayerRects {
+		x.layers = append(x.layers, b)
 	}
 	area := (b.C1 - b.C0) * (b.R1 - b.R0)
 	if x.marked += area; x.marked > maxLayerCells {
@@ -920,7 +1027,8 @@ func (r *renderer) roomCell(c, row int) bool {
 // link or button: "[label]"). The label may run on into blank cells to
 // the right of the element, which then belong to it; with no room for a
 // bracketed label a "*" marks the element.
-func (r *renderer) labelEmpty(e *Elem, idx int32) {
+func (x *elemCtx) labelEmpty(e *Elem, idx int32) {
+	r := x.r
 	g := r.g
 	rr := e.Rects[0]
 	row := rr.R0 + (rr.R1-rr.R0-1)/2
@@ -956,6 +1064,9 @@ func (r *renderer) labelEmpty(e *Elem, idx int32) {
 	end := c1
 	if !hasRightBorder {
 		for end < g.Cols && end-c0 < lw+2 && r.freeCell(end, row) {
+			if x.covered(e.Node, Rect{end, row, end + 1, row + 1}) {
+				break
+			}
 			end++
 		}
 	}
