@@ -31,9 +31,9 @@
   platform/darwin/seatbelt; SOCK_STREAM with length framing; POSIX shm sized once).
 
 ## Windows (AppContainer helper, 2026-12-24)
-- Not ours: sandbox_test.go TestLandlockRules fails when the test binary runs on Windows (it builds
-  paths with filepath and compares against slash paths). It is a portable file; skip it off Linux or
-  use path instead of filepath.
+- Done (2026-12-25): `landlock.go` now uses `path.Clean` (not
+  `filepath.Clean`) and rejects empty/relative paths, so
+  `TestLandlockRules` works on Windows too.
 - The interactive-session run (scheduled task /it, medium-integrity console user) and the SSH session
   (elevated admin, session 0) pass alike. DXVA (SpawnOptions.Desktop, on by default in the media role
   since 2026-12-24) only checked to the point of D3D11CreateDevice succeeding (the test VM has no video

@@ -2,7 +2,7 @@ package helper
 
 import (
 	"encoding/binary"
-	"path/filepath"
+	"path"
 )
 
 // Landlock access rights (include/uapi/linux/landlock.h).
@@ -138,17 +138,35 @@ func landlockRules(p *Policy, m Mode) []landlockRule {
 	}
 	if p != nil {
 		for _, n := range p.DevNodes {
-			r = append(r, landlockRule{filepath.Clean(n), llReadFile | llWriteFile | llIoctlDev})
+			if c, ok := cleanLandlockPath(n); ok {
+				r = append(r, landlockRule{c, llReadFile | llWriteFile | llIoctlDev})
+			}
 		}
 		for _, f := range p.ReadOnly {
-			r = append(r, landlockRule{filepath.Clean(f), ro})
+			if c, ok := cleanLandlockPath(f); ok {
+				r = append(r, landlockRule{c, ro})
+			}
 		}
 		for _, d := range p.ListDirs {
-			r = append(r, landlockRule{filepath.Clean(d), llReadDir})
+			if c, ok := cleanLandlockPath(d); ok {
+				r = append(r, landlockRule{c, llReadDir})
+			}
 		}
 		for _, s := range p.SysDirs {
-			r = append(r, landlockRule{filepath.Clean(s), ro})
+			if c, ok := cleanLandlockPath(s); ok {
+				r = append(r, landlockRule{c, ro})
+			}
 		}
 	}
 	return r
+}
+
+// cleanLandlockPath normalises a Linux slash path and rejects empty or
+// relative entries (using path rather than filepath so portable tests
+// behave identically on Windows).
+func cleanLandlockPath(p string) (string, bool) {
+	if p == "" || p[0] != '/' {
+		return "", false
+	}
+	return path.Clean(p), true
 }

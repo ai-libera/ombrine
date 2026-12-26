@@ -308,6 +308,23 @@ func TestLandlockRules(t *testing.T) {
 	}
 }
 
+func TestLandlockRulesSanitized(t *testing.T) {
+	p := &Policy{
+		DevNodes: []string{"", "relative/dev", "/dev/dri//renderD128/"},
+		ReadOnly: []string{"", "etc/foo", "/etc//glvnd/"},
+		ListDirs: []string{"", "dev", "/dev//dri/"},
+		SysDirs:  []string{"", "sys/class", "/sys//dev/char/"},
+	}
+	for _, r := range landlockRules(p, ModeFull) {
+		if !strings.HasPrefix(r.Path, "/") {
+			t.Errorf("non-absolute landlock path emitted: %q", r.Path)
+		}
+		if strings.Contains(r.Path, "//") {
+			t.Errorf("uncleaned landlock path emitted: %q", r.Path)
+		}
+	}
+}
+
 func TestCheckProbes(t *testing.T) {
 	good := make([]uint32, len(Probes))
 	for i, p := range Probes {
