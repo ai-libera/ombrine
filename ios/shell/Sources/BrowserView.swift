@@ -342,7 +342,7 @@ final class BrowserView: UIView, UITextInput, UITextInputTraits {
         case TextState.kindURL: keyboardType = .URL
         case TextState.kindEmail: keyboardType = .emailAddress
         case TextState.kindNumber: keyboardType = .numberPad
-        case TextState.kindDecimal: keyboardType = .decimalPad
+        case TextState.kindDecimal: keyboardType = st.isSigned ? .numbersAndPunctuation : .decimalPad
         case TextState.kindTel: keyboardType = .phonePad
         case TextState.kindSearch: keyboardType = .webSearch
         default: keyboardType = .default
