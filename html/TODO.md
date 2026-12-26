@@ -130,7 +130,7 @@ no mutation observers are registered (`dom` `insertSingle`/`queueChildAdded`).
   builder growth per run).
 - (done, 2026-12-25) `Serialize` (outerHTML) and `GetHTML` now pre-size their
   builders with size hints (`nodeSizeHint`, `childrenSizeHint`). The XML
-  serializer still grows from empty.
+  serializer uses a bounded estimate in `webapi/parser.go`.
 
 ## Script-free fix-up heuristics (html/jsoff.go)
 

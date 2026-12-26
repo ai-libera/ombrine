@@ -112,6 +112,7 @@ func inScopeNamespaceDecls(n *dom.Node) string {
 // XML documents.
 func XMLString(n *dom.Node) string {
 	var b strings.Builder
+	b.Grow(xmlSizeHint(n, true))
 	s := newXMLSerializer(&b)
 	s.node(n, "", s.root, 0)
 	return b.String()
@@ -121,10 +122,56 @@ func XMLString(n *dom.Node) string {
 // innerHTML getter of nodes in XML documents) to b. The children share one
 // serialization (one prefix index), starting with no default namespace.
 func serializeXMLChildren(b *strings.Builder, n *dom.Node) {
+	b.Grow(xmlSizeHint(n, false))
 	s := newXMLSerializer(b)
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		s.node(c, "", s.root, 0)
 	}
+}
+
+// xmlSizeHint estimates unescaped output. Bound both the extra walk and
+// the reservation, and skip subtrees omitted by xmlSerializer.node.
+func xmlSizeHint(n *dom.Node, includeSelf bool) int {
+	const maxHint = 8 << 20
+	remaining := 1 << 16
+	var size uint64
+	var visit func(*dom.Node, int)
+	visit = func(c *dom.Node, depth int) {
+		remaining--
+		switch c.Type {
+		case dom.ElementNode:
+			size += 5 + 2*uint64(len(c.LocalName))
+			for _, a := range c.Attrs {
+				size += 4 + uint64(len(a.Name)) + uint64(len(a.Value))
+				if size >= maxHint {
+					return
+				}
+			}
+			if c.Namespace == dom.NamespaceHTML && c.LocalName == "template" && c.TemplateContent != nil {
+				c = c.TemplateContent
+				depth++
+			}
+		case dom.DocumentNode, dom.DocumentFragmentNode:
+		case dom.TextNode, dom.CommentNode, dom.CDATASectionNode, dom.ProcessingInstructionNode:
+			size += uint64(len(c.Data))
+			return
+		default:
+			return
+		}
+		if depth < maxXMLSerializeDepth {
+			for child := c.FirstChild; child != nil && remaining > 0 && size < maxHint; child = child.NextSibling {
+				visit(child, depth+1)
+			}
+		}
+	}
+	if includeSelf {
+		visit(n, 0)
+	} else {
+		for c := n.FirstChild; c != nil && remaining > 0 && size < maxHint; c = c.NextSibling {
+			visit(c, 0)
+		}
+	}
+	return int(min(size, maxHint))
 }
 
 // maxXMLSerializeDepth bounds the tree depth the XML serializer descends;
