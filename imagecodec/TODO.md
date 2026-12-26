@@ -60,8 +60,9 @@ x/image/webp, x/image/bmp). Stdlib encoders/decoders appear only in
   is smaller (Chrome behaviour); later frames are clipped.
 
 ## WebP
-- Loop-filter mode/ref deltas follow libwebp but no test vector exercises
-  them (libwebp's encoder never emits them).
+- Done (2026-12-25): loop-filter mode/ref deltas are covered by
+  `TestLoopFilterDeltas` (synthetic VP8 keyframes exercising `refLfDelta`
+  and `modeLfDelta` for i16x16 and i4x4, plus [0,63] clamping).
 - Animation starts from a transparent canvas and disposes to transparent;
   the ANIM background color is ignored (as browsers do).
 - A frame outside the canvas, or a VP8X still whose bitstream size differs
