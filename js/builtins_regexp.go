@@ -106,16 +106,25 @@ func (rt *Runtime) compileRegexpUncached(pattern *jsString, flags string) (*rege
 	if err != nil {
 		return nil, rt.newError(SyntaxErrorKind, "Invalid flags supplied to RegExp constructor '%s'", flags)
 	}
+	// Reject overlong patterns before building a UTF-16 view.
+	if pattern.Len() > regexp.MaxPatternLength {
+		e := &regexp.SyntaxError{Message: "Regular expression too large", Flags: fl.String()}
+		return nil, rt.newError(SyntaxErrorKind, "%s", e.Error())
+	}
 	// A compiled pattern is far larger than its source (several hundred
 	// bytes of syntax tree and program per atom); account for big ones.
 	preCharged := 0
-	if n := pattern.Len(); n > 1<<12 && n <= regexp.MaxPatternLength {
+	if n := pattern.Len(); n > 1<<12 {
 		preCharged = n * regexpBytesPerUnit
 		if err := rt.chargeMem(preCharged); err != nil {
 			return nil, err
 		}
 	}
-	re, err := regexp.Compile(pattern.units(), fl)
+	units, err := rt.searchUnits(pattern)
+	if err != nil {
+		return nil, err
+	}
+	re, err := regexp.Compile(units, fl)
 	if err != nil {
 		return nil, rt.newError(SyntaxErrorKind, "%s", err.Error())
 	}
@@ -296,9 +305,17 @@ func (rt *Runtime) regexpMatch(o *Object, r *regexpObj, s *jsString) (*regexp.Ma
 	m := &rt.rxs().m
 	var ok bool
 	if s.ascii {
-		ok, err = r.re.ExecASCIIInto(m, s.flat(), int(li))
+		f, e := rt.searchASCII(s)
+		if e != nil {
+			return nil, 0, e
+		}
+		ok, err = r.re.ExecASCIIInto(m, f, int(li))
 	} else {
-		ok, err = r.re.ExecInto(m, s.units(), int(li))
+		u, e := rt.searchUnits(s)
+		if e != nil {
+			return nil, 0, e
+		}
+		ok, err = r.re.ExecInto(m, u, int(li))
 	}
 	if err != nil {
 		return nil, 0, rt.regexpError(err)
@@ -1562,7 +1579,10 @@ func (rt *Runtime) searchFrom(r *regexpObj, s *jsString, q int, only bool) (*reg
 	re := r.re
 	m := &rt.rxs().m
 	if s.ascii {
-		f := s.flat()
+		f, err := rt.searchASCII(s)
+		if err != nil {
+			return nil, err
+		}
 		if re.Flags().Sticky || only {
 			for i := q; i <= len(f); i++ {
 				ok, err := re.ExecASCIIInto(m, f, i)
@@ -1592,7 +1612,10 @@ func (rt *Runtime) searchFrom(r *regexpObj, s *jsString, q int, only bool) (*reg
 		}
 		return m, nil
 	}
-	u := s.units()
+	u, err := rt.searchUnits(s)
+	if err != nil {
+		return nil, err
+	}
 	if re.Flags().Sticky || only {
 		// sticky regexps match only at the start position: try each one
 		for i := q; i <= len(u); i++ {

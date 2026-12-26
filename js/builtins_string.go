@@ -548,6 +548,9 @@ func (rt *Runtime) splitString(s, sep *jsString, lim uint32) (Value, error) {
 		if err := rt.chargeMem(n * 32); err != nil {
 			return Undefined, err
 		}
+		if err := rt.prepareSearchInput(s); err != nil {
+			return Undefined, err
+		}
 		out = make([]Value, n)
 		for i := 0; i < n; i++ {
 			if err := rt.tick(int64(i)); err != nil {
@@ -560,9 +563,14 @@ func (rt *Runtime) splitString(s, sep *jsString, lim uint32) (Value, error) {
 	if s.n == 0 {
 		return rt.NewArray(strVal(s)).Value(), nil
 	}
+	var scan stringSearch
+	defer scan.release(rt)
 	p := 0
 	for {
-		q := s.IndexOf(sep, p)
+		q, err := scan.find(rt, s, sep, p, s.n, false)
+		if err != nil {
+			return Undefined, err
+		}
 		if q < 0 {
 			break
 		}
@@ -812,7 +820,7 @@ func (rt *Runtime) initString() {
 				if start < 0 {
 					return valFalse, nil
 				}
-				return Bool(s.Substring(start, pos).Equals(search)), nil
+				return rt.matchesAt(s, search, start)
 			}
 			f, err := rt.toIntegerOrInfinity(arg(args, 1))
 			if err != nil {
@@ -822,7 +830,7 @@ func (rt *Runtime) initString() {
 			if pos+search.n > s.n {
 				return valFalse, nil
 			}
-			return Bool(s.Substring(pos, pos+search.n).Equals(search)), nil
+			return rt.matchesAt(s, search, pos)
 		})
 	}
 	startsEnds("startsWith", false)
@@ -843,12 +851,16 @@ func (rt *Runtime) initString() {
 		if err != nil {
 			return Undefined, err
 		}
-		f, err := rt.toIntegerOrInfinity(arg(args, 1))
-		if err != nil {
-			return Undefined, err
+		pos := 0
+		if len(args) > 1 {
+			f, err := rt.toIntegerOrInfinity(args[1])
+			if err != nil {
+				return Undefined, err
+			}
+			pos = int(math.Max(0, math.Min(f, float64(s.n))))
 		}
-		pos := int(math.Max(0, math.Min(f, float64(s.n))))
-		return Bool(s.IndexOf(search, pos) >= 0), nil
+		i, err := rt.searchString(s, search, pos, s.n, false)
+		return Bool(i >= 0), err
 	})
 	m("indexOf", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		s, err := rt.thisStr(this, "indexOf")
@@ -859,12 +871,16 @@ func (rt *Runtime) initString() {
 		if err != nil {
 			return Undefined, err
 		}
-		f, err := rt.toIntegerOrInfinity(arg(args, 1))
-		if err != nil {
-			return Undefined, err
+		pos := 0
+		if len(args) > 1 {
+			f, err := rt.toIntegerOrInfinity(args[1])
+			if err != nil {
+				return Undefined, err
+			}
+			pos = int(math.Max(0, math.Min(f, float64(s.n))))
 		}
-		pos := int(math.Max(0, math.Min(f, float64(s.n))))
-		return Int(s.IndexOf(search, pos)), nil
+		i, err := rt.searchString(s, search, pos, s.n, false)
+		return Int(i), err
 	})
 	m("lastIndexOf", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		s, err := rt.thisStr(this, "lastIndexOf")
@@ -883,7 +899,8 @@ func (rt *Runtime) initString() {
 		if n == n {
 			pos = int(math.Max(0, math.Min(toIntegerOrInfinity(n), float64(s.n))))
 		}
-		return Int(s.LastIndexOf(search, pos)), nil
+		i, err := rt.searchString(s, search, 0, pos, true)
+		return Int(i), err
 	})
 	m("isWellFormed", 0, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		s, err := rt.thisStr(this, "isWellFormed")
@@ -1093,34 +1110,30 @@ func (rt *Runtime) initString() {
 					return Undefined, err
 				}
 			}
-			var positions []int
-			posCharged := 0
+			if all && search.n == 0 {
+				// Each gap will be sliced even though no scan is needed.
+				if err := rt.prepareSearchInput(s); err != nil {
+					return Undefined, err
+				}
+			}
+			// String matches are immutable, so consume them as we go.
+			var scan stringSearch
+			defer scan.release(rt)
 			adv := max(1, search.n)
-			p := s.IndexOf(search, 0)
-			for p >= 0 {
-				positions = append(positions, p)
-				if c := cap(positions); c-posCharged >= 1<<13 {
-					if err := rt.chargeMem((c - posCharged) * 8); err != nil {
-						return Undefined, err
-					}
-					posCharged = c
-				}
-				if !all {
-					break
-				}
-				p = s.IndexOf(search, p+adv)
-				if len(positions)&0xffff == 0 {
-					if err := rt.checkInterrupt(); err != nil {
-						return Undefined, err
-					}
-				}
-			}
-			if len(positions) == 0 {
-				return strVal(s), nil
-			}
 			b := newStringBuilder()
 			end := 0
-			for idx, p := range positions {
+			for idx, from := 0, 0; ; idx++ {
+				p, err := scan.find(rt, s, search, from, s.n, false)
+				if err != nil {
+					return Undefined, err
+				}
+				if p < 0 {
+					if idx == 0 {
+						return strVal(s), nil
+					}
+					break
+				}
+				from = p + adv
 				if idx&0xfff == 0xfff {
 					if err := rt.checkInterrupt(); err != nil {
 						return Undefined, err
@@ -1153,6 +1166,9 @@ func (rt *Runtime) initString() {
 				end = p + search.n
 				if err := rt.chargeBuilder(b); err != nil {
 					return Undefined, err
+				}
+				if !all {
+					break
 				}
 			}
 			if b.len()+(s.n-end) > MaxStringLength {

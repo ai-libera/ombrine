@@ -47,6 +47,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in web workers.
 - Support precise sums and concatenated iterators in JavaScript.
 - Use less memory for compiled JavaScript regular expressions.
+- Keep long JavaScript string searches interruptible.
 
 ## [0.2.0] - 2026-12-26
 
