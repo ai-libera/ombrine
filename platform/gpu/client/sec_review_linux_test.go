@@ -4,8 +4,7 @@ package client
 
 import (
 	"bytes"
-	"encoding/binary"
-	"syscall"
+	"net"
 	"testing"
 	"time"
 
@@ -34,14 +33,15 @@ func TestCrossSiteAsyncHangDoesNotBanInnocentSite(t *testing.T) {
 
 	// Drain peer socket without replying so the helper appears hung after
 	// receiving both Site A's flushed command and Site B's Sync.
-	go func() {
+	startTestPeer(t, peer, func(peer *net.UnixConn) {
 		buf := make([]byte, proto.MaxMessage)
 		for {
-			if _, err := syscall.Read(peer, buf); err != nil {
+			n, err := peer.Read(buf)
+			if err != nil || n == 0 {
 				return
 			}
 		}
-	}()
+	})
 
 	// Site A flushes async work (no Sync).
 	siteA.Enc().Op(proto.OpFinish)
@@ -73,11 +73,13 @@ func TestForgedReplyFloodKillsHelper(t *testing.T) {
 
 	// Send 64 unsolicited replies with bogus tokens.
 	for i := uint32(1); i <= 64; i++ {
-		_, _ = syscall.Write(peer, proto.AppendReply(nil, &proto.Reply{Token: 10000 + i}))
+		if _, err := peer.Write(proto.AppendReply(nil, &proto.Reply{Token: 10000 + i})); err != nil {
+			break // helper already closed its end after hitting maxDroppedReplies
+		}
 	}
 	select {
 	case <-lost:
-	case <-time.After(1 * time.Second):
+	case <-time.After(5 * time.Second):
 		t.Fatalf("helper survived 64 forged-token replies (dropped=%d)", h.stats().dropped)
 	}
 }
@@ -87,22 +89,7 @@ func TestForgedReplyFloodKillsHelper(t *testing.T) {
 func TestDownloadAreaZeroedBetweenSites(t *testing.T) {
 	h, peer := newTestHelper(t)
 	// Echo OpReply tokens cleanly.
-	go func() {
-		buf := make([]byte, proto.MaxMessage)
-		for {
-			n, err := syscall.Read(peer, buf)
-			if err != nil {
-				return
-			}
-			if n >= 8 {
-				op := proto.Op(binary.LittleEndian.Uint32(buf[n-8:]) >> 16)
-				if op == proto.OpReply {
-					tok := binary.LittleEndian.Uint32(buf[n-4:])
-					_, _ = syscall.Write(peer, proto.AppendReply(nil, &proto.Reply{Token: tok}))
-				}
-			}
-		}
-	}()
+	startEchoReplyPeer(t, peer)
 
 	siteA, err := h.newConn(OpenOptions{Version: 2, Site: "a.example"})
 	if err != nil {
@@ -127,7 +114,7 @@ func TestDownloadAreaZeroedBetweenSites(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Trigger Sync so Site B can read refB (and inspect underlying shm).
-	if _, err := siteB.Sync(time.Second); err != nil {
+	if _, err := siteB.Sync(5 * time.Second); err != nil {
 		t.Fatal(err)
 	}
 	got := siteB.Downloaded(refB)
@@ -135,4 +122,75 @@ func TestDownloadAreaZeroedBetweenSites(t *testing.T) {
 		t.Fatalf("download slot handed to siteB still contained stale bytes from siteA (first byte %#x)", got[0])
 	}
 	siteB.Close()
+}
+
+// TestHelperDeathCancelsIdleTimer verifies that helper death cancels any armed
+// idle shutdown timer so it cannot fire later against a dead helper.
+func TestHelperDeathCancelsIdleTimer(t *testing.T) {
+	h, _ := newTestHelper(t)
+	c, err := h.newConn(OpenOptions{Version: 2, Site: "idle.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	h.sup.mu.Lock()
+	armed := h.sup.idle != nil
+	h.sup.mu.Unlock()
+	if !armed {
+		t.Fatal("expected idle timer to be armed after last context closed")
+	}
+	h.die(lossCrash, "simulated crash", nil)
+	h.sup.mu.Lock()
+	stillArmed := h.sup.idle != nil
+	h.sup.mu.Unlock()
+	if stillArmed {
+		t.Fatal("idle timer still armed after helper died")
+	}
+}
+
+// TestNewTestHelperCleanup verifies that newTestHelper's cleanup exits the
+// peer goroutine, shuts down the helper, stops any idle timer, and unmaps
+// shared memory before returning.
+func TestNewTestHelperCleanup(t *testing.T) {
+	var h *helperProc
+	peerDone := make(chan struct{})
+	t.Run("sub", func(t *testing.T) {
+		var peer *net.UnixConn
+		h, peer = newTestHelper(t)
+		startTestPeer(t, peer, func(peer *net.UnixConn) {
+			defer close(peerDone)
+			buf := make([]byte, proto.MaxMessage)
+			for {
+				n, err := peer.Read(buf)
+				if err != nil || n == 0 {
+					return
+				}
+			}
+		})
+		c, err := h.newConn(OpenOptions{Version: 2, Site: "cleanup.example"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Close()
+	})
+	select {
+	case <-peerDone:
+	default:
+		t.Fatal("peer goroutine still running after test cleanup")
+	}
+	if !h.isDead() {
+		t.Fatal("helper still alive after test cleanup")
+	}
+	h.mu.Lock()
+	unmapped := h.unmapped
+	h.mu.Unlock()
+	if !unmapped {
+		t.Fatal("helper shm still mapped after test cleanup")
+	}
+	h.sup.mu.Lock()
+	idleArmed := h.sup.idle != nil
+	h.sup.mu.Unlock()
+	if idleArmed {
+		t.Fatal("helper idle timer still armed after test cleanup")
+	}
 }

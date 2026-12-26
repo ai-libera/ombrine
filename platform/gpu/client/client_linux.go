@@ -270,6 +270,10 @@ func (s *supervisor) helperDied(h *helperProc, k lossKind, guiltySite string) {
 	defer s.mu.Unlock()
 	if s.h == h {
 		s.h = nil
+		if s.idle != nil {
+			s.idle.Stop()
+			s.idle = nil
+		}
 	}
 	s.pol.loss(k, guiltySite)
 }
@@ -281,7 +285,7 @@ func (s *supervisor) connClosed(h *helperProc, left int) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.h != h {
+	if s.h != h || h.isDead() {
 		return
 	}
 	if s.idle != nil {

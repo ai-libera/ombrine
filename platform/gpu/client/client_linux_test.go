@@ -529,31 +529,137 @@ func TestParentDeath(t *testing.T) {
 	t.Logf("helper died %v after the browser", time.Since(t0))
 }
 
-// newTestHelper builds a helperProc over an in-process socketpair for
-// token-handling tests: peer is the "helper" end.
-func newTestHelper(t *testing.T) (*helperProc, int) {
+// newTestHelper builds a helperProc over an in-process SOCK_SEQPACKET
+// socketpair for unit tests. Both ends are wrapped in *net.UnixConn so I/O
+// goes through Go's netpoller (handling EINTR, returning io.EOF on peer
+// close, and unblocking immediately on Close without racing descriptor
+// reuse). Cleanup stops any idle timer, shuts down the helper, waits for
+// reader() to exit, and unmaps shared memory.
+func newTestHelper(t *testing.T) (*helperProc, *net.UnixConn) {
+	t.Helper()
+	return newTestHelperWithSize(t, 1<<16, 1<<16)
+}
+
+func newTestHelperWithSize(t *testing.T, upSize, downSize uint32) (*helperProc, *net.UnixConn) {
+	t.Helper()
 	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_SEQPACKET|syscall.SOCK_CLOEXEC, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := os.NewFile(uintptr(fds[0]), "test-sock")
-	nc, err := net.FileConn(f)
-	f.Close()
+	toConn := func(fd int, name string) (*net.UnixConn, error) {
+		f := os.NewFile(uintptr(fd), name)
+		nc, err := net.FileConn(f)
+		f.Close()
+		if err != nil {
+			return nil, err
+		}
+		return nc.(*net.UnixConn), nil
+	}
+	sock, err := toConn(fds[0], "test-sock")
 	if err != nil {
+		syscall.Close(fds[1])
 		t.Fatal(err)
 	}
-	shm, err := syscall.Mmap(-1, 0, 2<<16, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED|syscall.MAP_ANON)
+	peer, err := toConn(fds[1], "test-peer")
 	if err != nil {
+		sock.Close()
+		t.Fatal(err)
+	}
+	shm, err := syscall.Mmap(-1, 0, int(upSize+downSize), syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED|syscall.MAP_ANON)
+	if err != nil {
+		sock.Close()
+		peer.Close()
 		t.Fatal(err)
 	}
 	s := newSupervisor()
-	h := &helperProc{sup: s, sock: nc.(*net.UnixConn), shm: shm, up: 1 << 16, down: 1 << 16, ring: newRing(1 << 16),
-		dl: dlAlloc{size: 1 << 16}, conns: map[uint32]*ctxConn{}, pending: map[uint32]*waiter{},
-		deadCh: make(chan struct{}), doneCh: make(chan struct{}), exited: make(chan struct{}), ringCh: make(chan struct{})}
+	h := &helperProc{
+		sup:     s,
+		sock:    sock,
+		shm:     shm,
+		up:      upSize,
+		down:    downSize,
+		ring:    newRing(upSize),
+		dl:      dlAlloc{size: downSize},
+		conns:   map[uint32]*ctxConn{},
+		pending: map[uint32]*waiter{},
+		deadCh:  make(chan struct{}),
+		doneCh:  make(chan struct{}),
+		exited:  make(chan struct{}),
+		ringCh:  make(chan struct{}),
+	}
 	s.h = h
-	go h.reader()
-	t.Cleanup(func() { syscall.Close(fds[1]) })
-	return h, fds[1]
+	readerDone := make(chan struct{})
+	go func() {
+		defer close(readerDone)
+		h.reader()
+	}()
+	t.Cleanup(func() {
+		peer.Close()
+		s.mu.Lock()
+		if s.idle != nil {
+			s.idle.Stop()
+			s.idle = nil
+		}
+		if s.h == h {
+			s.h = nil
+		}
+		s.mu.Unlock()
+		h.die(lossShutdown, "test cleanup", nil)
+		<-h.doneCh
+		<-readerDone
+		h.mu.Lock()
+		clear(h.conns)
+		h.maybeUnmapLocked()
+		h.mu.Unlock()
+	})
+	return h, peer
+}
+
+// startTestPeer runs fn in a goroutine and guarantees it exits during test
+// cleanup (closing peer first so any blocked Read/Write returns immediately).
+func startTestPeer(t *testing.T, peer *net.UnixConn, fn func(*net.UnixConn)) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		fn(peer)
+	}()
+	t.Cleanup(func() {
+		peer.Close()
+		<-done
+	})
+}
+
+// startEchoReplyPeer runs a fake GPU helper peer that answers every OpReply
+// command in each received message until peer closes or hits EOF.
+func startEchoReplyPeer(t *testing.T, peer *net.UnixConn) {
+	t.Helper()
+	startTestPeer(t, peer, func(peer *net.UnixConn) {
+		buf := make([]byte, proto.MaxMessage)
+		var dec proto.Decoder
+		var out []byte
+		for {
+			n, err := peer.Read(buf)
+			if err != nil || n == 0 {
+				return
+			}
+			if dec.Reset(buf[:n]) != nil {
+				continue
+			}
+			for {
+				op, args, ok, err := dec.Next()
+				if err != nil || !ok {
+					break
+				}
+				if op == proto.OpReply {
+					out = proto.AppendReply(out[:0], &proto.Reply{Token: args[0]})
+					if _, err := peer.Write(out); err != nil {
+						return
+					}
+				}
+			}
+		}
+	})
 }
 
 func TestReplyTokens(t *testing.T) {
@@ -564,19 +670,19 @@ func TestReplyTokens(t *testing.T) {
 	}
 	// The peer answers the OpReply it receives, preceded by a reply with
 	// a forged token that must be dropped.
-	go func() {
+	startTestPeer(t, peer, func(peer *net.UnixConn) {
 		buf := make([]byte, proto.MaxMessage)
-		n, err := syscall.Read(peer, buf)
-		if err != nil {
+		n, err := peer.Read(buf)
+		if err != nil || n < 4 {
 			return
 		}
 		w := buf[:n]
 		tok := binary.LittleEndian.Uint32(w[len(w)-4:])
-		syscall.Write(peer, proto.AppendReply(nil, &proto.Reply{Token: tok + 1000, Results: []uint32{666}}))
-		syscall.Write(peer, proto.AppendReply(nil, &proto.Reply{Token: tok, Results: []uint32{42}}))
-	}()
+		_, _ = peer.Write(proto.AppendReply(nil, &proto.Reply{Token: tok + 1000, Results: []uint32{666}}))
+		_, _ = peer.Write(proto.AppendReply(nil, &proto.Reply{Token: tok, Results: []uint32{42}}))
+	})
 	c.Enc().Op(proto.OpPing)
-	rep, err := c.Sync(time.Second)
+	rep, err := c.Sync(5 * time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -590,8 +696,8 @@ func TestReplyTokens(t *testing.T) {
 	// the context lost.
 	lost := make(chan struct{})
 	c.SetOnLost(func() { close(lost) })
-	syscall.Write(peer, []byte{1, 2, 3})
-	waitLost(t, lost, time.Second)
+	_, _ = peer.Write([]byte{1, 2, 3})
+	waitLost(t, lost, 5*time.Second)
 	if d, _ := c.LossCause(); !strings.Contains(d, "protocol") {
 		t.Errorf("loss cause %q", d)
 	}
