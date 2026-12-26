@@ -22,17 +22,10 @@ import (
 // box, and frames repaint the same shadow over and over (a fixed panel around
 // a scroller is repainted on every scroll frame; tile bands paint the same
 // shadow once per band with a different clip). The mask depends only on the
-// device-space size of the rectangle, its sub-pixel offset, the device radii
-// and the device blur deviation, so it is cached per document under those
-// values and painted at any integer device offset with FillMask.
-//
-// The cached mask covers the whole shadow (not the current clip), so it is
-// the same whatever the clip: inside the clip, the uncached path reads only
-// mask pixels within the blur reach (< pad) of the clip, which it rasterizes
-// too. Masks are immutable once cached (deferred raster replays read them
-// later, possibly after eviction, which only drops the cache's reference).
-// Only axis-aligned transforms with positive scales use the cache; anything
-// else, and masks over shadowMaskMaxPx, take the uncached path.
+// device geometry after spread and scaling. For boxes with straight
+// stretches beyond the blur reach, cache just the corners and one sample
+// of each edge (ninepatch.go). Smaller outer shadows use full masks.
+// Masks are immutable: deferred raster may replay them after eviction.
 
 const (
 	defaultPaintCacheBudget     = 32 << 20
@@ -445,16 +438,19 @@ func (c *paintCacheT) put(k, v any, n int) {
 // blurredRRect fills the rounded rectangle r (user space) blurred by sigma
 // (CSS px) with col, through the shadow mask cache when it can.
 func (p *painter) blurredRRect(r geom.Rect, radii gfx.CornerRadii, sigma float64, col css.Color) {
-	if sigma > 0.01 && useShadowCache && p.cachedShadow(r, radii, sigma, col) {
+	if sigma > 0.01 && useShadowCache && p.cachedRRect(r, radii, sigma, geom.Rect{}, solid(col)) {
 		return
 	}
 	p.blurredFill(roundRectPath(r, radii), gfx.NonZero, sigma, col)
 }
 
-// cachedShadow paints blurredFill's result for a rounded rectangle from the
-// cache. It returns false when the caller must take the uncached path.
-func (p *painter) cachedShadow(r geom.Rect, radii gfx.CornerRadii, sigma float64, col css.Color) bool {
+// cachedRRect handles rounded fills (sigma zero) and blurred shadows.
+// For inset shadows r is the hole in outer.
+func (p *painter) cachedRRect(r geom.Rect, radii gfx.CornerRadii, sigma float64, outer geom.Rect, paint gfx.Paint) bool {
 	m := p.c.Transform()
+	if p.c.VectorSink() != nil || p.c.CompositeOp().Unbounded() || p.c.Shadow().Color != nil {
+		return false
+	}
 	if m.B != 0 || m.C != 0 || !(m.A > 0) || !(m.D > 0) {
 		return false
 	}
@@ -462,15 +458,25 @@ func (p *painter) cachedShadow(r geom.Rect, radii gfx.CornerRadii, sigma float64
 	if !(ds < 1e4) {
 		return false
 	}
-	pad := int(math.Ceil(ds*3)) + 2
+	pad := 0
+	if sigma > 0 {
+		pad = int(math.Ceil(ds*3)) + 2
+	}
 	dr := m.TransformRect(r)
 	if !finiteIn(dr.Min.X, 1e7) || !finiteIn(dr.Min.Y, 1e7) || !finiteIn(dr.Max.X, 1e7) || !finiteIn(dr.Max.Y, 1e7) {
 		return false
 	}
-	ox, oy := int(math.Floor(dr.Min.X))-pad, int(math.Floor(dr.Min.Y))-pad
-	full := image.Rect(ox, oy, int(math.Ceil(dr.Max.X))+pad, int(math.Ceil(dr.Max.Y))+pad)
-	area := full.Dx() * full.Dy()
-	if full.Empty() || area > shadowMaskMaxPx {
+	bounds := dr
+	if !outer.Empty() {
+		bounds = m.TransformRect(outer)
+		if !finiteRect(bounds) || bounds.Min.X < -1e7 || bounds.Min.Y < -1e7 || bounds.Max.X > 1e7 || bounds.Max.Y > 1e7 {
+			return false
+		}
+	}
+	ox, oy := int(math.Floor(bounds.Min.X))-pad, int(math.Floor(bounds.Min.Y))-pad
+	full := image.Rect(ox, oy, int(math.Ceil(bounds.Max.X))+pad, int(math.Ceil(bounds.Max.Y))+pad)
+	area := int64(full.Dx()) * int64(full.Dy())
+	if full.Empty() {
 		return false
 	}
 	cb := p.c.ClipBounds()
@@ -486,28 +492,32 @@ func (p *painter) cachedShadow(r geom.Rect, radii gfx.CornerRadii, sigma float64
 			return false
 		}
 	}
-	sc := paintCacheOf(p.t.doc)
-	mask, _ := sc.get(k).(*image.Alpha)
-	if mask == nil {
-		// Mostly clipped away: blur only the visible part unless the same
-		// shadow comes back.
-		if vis.Dx()*vis.Dy()*4 < area && !sc.seenBefore(k) {
+	if !outer.Empty() {
+		outer = bounds.Translate(-float64(ox), -float64(oy))
+	}
+	key, seam, compact := compactMask(k, outer, full.Size(), pad)
+	if !compact {
+		// Keep the existing full-mask fallback for small outer shadows.
+		if sigma == 0 || !outer.Empty() || area > int64(shadowMaskMaxPx) {
 			return false
 		}
-		mask = shadowMask(k, full.Dx(), full.Dy())
-		sc.put(k, mask, len(mask.Pix))
+		key = patchKey{shadowKey: k, size: full.Size()}
 	}
-	p.c.FillMask(mask, ox, oy, solid(col))
+	sc := paintCacheOf(p.t.doc)
+	mask, _ := sc.get(key).(*image.Alpha)
+	if mask == nil {
+		// Mostly clipped away: blur only the visible part on first use.
+		if sigma > 0 && int64(vis.Dx())*int64(vis.Dy())*4 < area && !sc.seenBefore(key.shadowKey) {
+			return false
+		}
+		mask = key.render()
+		sc.put(key, mask, len(mask.Pix))
+	}
+	if compact {
+		return p.c.FillMaskPatch(mask, seam, full, paint)
+	}
+	p.c.FillMask(mask, ox, oy, paint)
 	return true
-}
-
-// shadowMask rasterizes and blurs the mask of k (w × h device pixels, at the
-// origin).
-func shadowMask(k shadowKey, w, h int) *image.Alpha {
-	path := roundRectPath(geom.RectXYWH(k.fx, k.fy, k.w, k.h), k.radii)
-	mask := gfx.RasterizeMask(path, geom.Identity, gfx.NonZero, image.Rect(0, 0, w, h))
-	gfx.BlurAlpha(mask, k.sigma)
-	return mask
 }
 
 func finiteIn(v, lim float64) bool { return v >= -lim && v <= lim }

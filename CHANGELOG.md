@@ -18,6 +18,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Reduce styling work on pages with repeated elements.
 - Fix backward navigation through filtered document nodes and update
   media queries when embedded frames resize.
+- Reuse shadows and rounded backgrounds across boxes of different sizes
+  to speed up painting.
 
 ## [0.2.0] - 2026-12-26
 

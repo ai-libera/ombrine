@@ -539,10 +539,14 @@ func (p *painter) paintInsetShadows(cs *css.ComputedStyle, g boxGeom) {
 		in = geom.Rect{Min: geom.Pt(in.Min.X+s.Spread+s.OffsetX, in.Min.Y+s.Spread+s.OffsetY), Max: geom.Pt(in.Max.X-s.Spread+s.OffsetX, in.Max.Y-s.Spread+s.OffsetY)}
 		pad := s.Blur*2 + math.Abs(s.OffsetX) + math.Abs(s.OffsetY) + math.Abs(s.Spread) + 10
 		outer := geom.Rect{Min: geom.Pt(g.padding.Min.X-pad, g.padding.Min.Y-pad), Max: geom.Pt(g.padding.Max.X+pad, g.padding.Max.Y+pad)}
+		radii := spreadRadii(g.rPadding, -s.Spread)
+		if useShadowCache && !in.Empty() && s.Blur > 0.02 && p.cachedRRect(in, radii, s.Blur/2, outer, solid(s.Color)) {
+			continue
+		}
 		path := gfx.NewPath()
 		path.Rect(outer.Min.X, outer.Min.Y, outer.W(), outer.H())
 		if !in.Empty() {
-			path.Append(roundRectPath(in, spreadRadii(g.rPadding, -s.Spread)), geom.Identity)
+			path.Append(roundRectPath(in, radii), geom.Identity)
 		}
 		p.blurredFill(path, gfx.EvenOdd, s.Blur/2, s.Color)
 	}

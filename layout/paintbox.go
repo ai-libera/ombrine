@@ -268,7 +268,9 @@ func (p *painter) fillRound(r geom.Rect, radii gfx.CornerRadii, paint gfx.Paint)
 		p.c.FillRect(r, paint)
 		return
 	}
-	p.c.Fill(roundRectPath(r, radii), gfx.NonZero, paint)
+	if !useShadowCache || !p.cachedRRect(r, radii, 0, geom.Rect{}, paint) {
+		p.c.Fill(roundRectPath(r, radii), gfx.NonZero, paint)
+	}
 }
 
 // resolveImage returns the raster image (or nil for gradients) and the
