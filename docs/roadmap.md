@@ -82,6 +82,21 @@ Saver already unloads tabs left unused. Next:
 - Stay stable over days of use: long-running memory tests, and slowing
   timers further in background tabs.
 
+### Site controls
+
+One button in the toolbar for everything a site may do, in place of the
+separate JavaScript, pin and content-blocking buttons:
+
+- JavaScript stays one tap away, and the button still shows at a glance
+  whether scripts run on the page.
+- The settings that matter for the site come first: JavaScript, content
+  blocking and the site's data, then the permissions the site has asked
+  for (camera, microphone, location, notifications and others).
+- More per-site choices: hardware video, autoplay with sound, pop-ups,
+  access to devices on your local network, and keeping or clearing the
+  site's data when you leave.
+- The same panel on phones, held upright or sideways.
+
 ## Later
 
 - Remaining items in the packages' TODO files.
