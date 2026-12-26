@@ -1,6 +1,7 @@
 package android
 
 import (
+	"browser/internal/iosenv"
 	"browser/platform/internal/ptypes"
 )
 
@@ -31,6 +32,11 @@ func keyPair(k, code, text string) []ptypes.Event {
 func (s *imeState) commit(t imeText) []ptypes.Event {
 	var out []ptypes.Event
 	if s.composing {
+		// UIKit cancels with an empty commit. Clear the placed text before
+		// blur can confirm it during the engine's composition grace period.
+		if t.text == "" && iosenv.Active() {
+			out = append(out, ptypes.CompositionEvent{Kind: ptypes.CompositionUpdate})
+		}
 		out = append(out, ptypes.CompositionEvent{Kind: ptypes.CompositionEnd})
 		s.composing, s.preedit = false, ""
 	}

@@ -64,6 +64,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   turn on **Refresh lists on metered connections** in Privacy and
   security.
 - Reduce memory spikes and improve frame handling on iOS.
+- Save downloads to Files on iOS and improve keyboard input and tab
+  shortcuts.
 
 ## [0.2.0] - 2026-12-26
 

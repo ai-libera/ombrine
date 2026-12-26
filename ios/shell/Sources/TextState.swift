@@ -56,6 +56,10 @@ struct TextState: Equatable {
     var isMultiline: Bool { (flags & Self.flagMultiline) != 0 }
     var noLearning: Bool { (flags & Self.flagNoLearning) != 0 || kind == Self.kindPassword }
 
+    var allowsCorrection: Bool {
+        !noLearning && (kind == Self.kindText || kind == Self.kindSearch)
+    }
+
     static func decode(from d: inout WireDec) throws -> TextState {
         var s = TextState()
         s.kind = Int(try d.u32())
@@ -130,29 +134,44 @@ final class EditableMirror {
 
     var utf16Length: Int { storage.length }
     var string: String { storage as String }
-    var hasMarkedText: Bool { markedStart >= 0 && markedEnd >= markedStart }
+    var hasMarkedText: Bool { markedStart >= 0 && markedEnd > markedStart }
 
     var globalSelStart: Int { textStart + selStart }
     var globalSelEnd: Int { textStart + selEnd }
 
+    // Go reports the caret at the end of preedit, sometimes a candidate
+    // behind. UIKit owns the clause selection until commit or cancellation.
+    func isCompositionEcho(_ s: TextState) -> Bool {
+        guard let old = state, s.sameTraits(as: old) else { return false }
+        if s.compStart >= 0 { return true }
+        // CompositionStart may echo the pre-edit value before the first
+        // update. A different unmarked value is an external edit or focus.
+        return hasMarkedText && s.hasText == old.hasText && s.textStart == old.textStart
+            && s.text.utf16.elementsEqual(old.text.utf16)
+    }
+
     func applyBrowserState(_ s: TextState) {
-        if s.kind == TextState.kindNone {
-            state = nil
+        if isCompositionEcho(s) {
+            state?.x0 = s.x0
+            state?.y0 = s.y0
+            state?.x1 = s.x1
+            state?.y1 = s.y1
+            return
+        }
+        state = s.kind == TextState.kindNone ? nil : s
+        if state == nil || !s.hasText {
             storage = NSMutableString()
             textStart = 0
             selStart = 0
             selEnd = 0
             markedStart = -1
             markedEnd = -1
-            return
-        }
-        state = s
-        if s.hasText {
+        } else {
             storage = NSMutableString(string: s.text)
             textStart = s.textStart
             selStart = clamp(s.selStart - textStart)
             selEnd = max(selStart, clamp(s.selEnd - textStart))
-            if s.compStart >= 0 && s.compEnd >= s.compStart {
+            if s.compStart >= 0 && s.compEnd > s.compStart {
                 markedStart = clamp(s.compStart - textStart)
                 markedEnd = max(markedStart, clamp(s.compEnd - textStart))
             } else {
@@ -190,7 +209,7 @@ final class EditableMirror {
             let e = clamp(selEnd)
             replaceRange = NSRange(location: s, length: max(0, e - s))
         }
-        storage.replaceCharacters(in: replaceRange, with: text)
+        storage.replaceCharacters(in: replaceRange, with: committedDisplay(text))
         let caret = replaceRange.location + (text as NSString).length
         selStart = caret
         selEnd = caret
@@ -219,13 +238,22 @@ final class EditableMirror {
             markedStart = replaceRange.location
             markedEnd = replaceRange.location + len
             let relLoc = max(0, min(len, selectedRange.location))
-            let relEnd = max(relLoc, min(len, selectedRange.location + selectedRange.length))
+            let relEnd = relLoc + max(0, min(len - relLoc, selectedRange.length))
             selStart = markedStart + relLoc
             selEnd = markedStart + relEnd
         }
     }
 
+    private func committedDisplay(_ text: String) -> String {
+        state?.kind == TextState.kindPassword ? String(repeating: "•", count: text.utf16.count) : text
+    }
+
     func unmark() {
+        if hasMarkedText && state?.kind == TextState.kindPassword {
+            let count = markedEnd - markedStart
+            storage.replaceCharacters(in: NSRange(location: markedStart, length: count),
+                                      with: String(repeating: "•", count: count))
+        }
         markedStart = -1
         markedEnd = -1
     }
@@ -237,7 +265,7 @@ final class EditableMirror {
         let b = clamp(max(start, end))
         let ga = textStart + a
         let gb = textStart + b
-        storage.replaceCharacters(in: NSRange(location: a, length: b - a), with: text)
+        storage.replaceCharacters(in: NSRange(location: a, length: b - a), with: committedDisplay(text))
         let caret = a + (text as NSString).length
         selStart = caret
         selEnd = caret
@@ -261,10 +289,20 @@ final class EditableMirror {
             let ms = clamp(markedStart)
             let me = clamp(markedEnd)
             if me > ms {
-                let comp = storage.substring(with: NSRange(location: ms, length: me - ms)) as NSString
-                let lastRange = comp.rangeOfComposedCharacterSequence(at: comp.length - 1)
-                let updated = comp.substring(to: lastRange.location)
-                setMarked(updated, selectedRange: NSRange(location: (updated as NSString).length, length: 0))
+                let comp = NSMutableString(string: substring(start: ms, end: me))
+                let start = min(me, max(ms, selStart)) - ms
+                let end = min(me, max(ms, selEnd)) - ms
+                let deletion: NSRange
+                if end > start {
+                    deletion = NSRange(location: start, length: end - start)
+                } else if start > 0 {
+                    deletion = comp.rangeOfComposedCharacterSequence(at: start - 1)
+                } else {
+                    return .composeUpdate(text: comp as String)
+                }
+                comp.deleteCharacters(in: deletion)
+                let updated = comp as String
+                setMarked(updated, selectedRange: NSRange(location: deletion.location, length: 0))
                 return .composeUpdate(text: updated)
             }
         }

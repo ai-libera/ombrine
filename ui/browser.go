@@ -24,6 +24,7 @@ import (
 	"browser/internal/brand"
 	"browser/internal/geom"
 	"browser/internal/i18n"
+	"browser/internal/iosenv"
 	"browser/netload"
 	"browser/platform"
 	"browser/profile"
@@ -690,6 +691,11 @@ func (b *Browser) closeTab(i int) {
 		return
 	}
 	t := b.tabs[i]
+	// The iOS runtime starts only once. Switch while the old tab still
+	// owns its address edit and fullscreen state.
+	if len(b.tabs) == 1 && iosenv.Active() {
+		b.loadNewTabPage(b.newTab(""))
+	}
 	b.answerDialog(t, engine.DialogResult{Abort: true})
 	b.forgetPrint(t)
 	b.rememberClosed(t, i) // closedtabs.go

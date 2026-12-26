@@ -43,6 +43,18 @@ final class BrowserViewController: UIViewController, UIDocumentPickerDelegate {
         fatalError("init(coder:) not used")
     }
 
+    override var keyCommands: [UIKeyCommand]? {
+        KeyMap.browserCommands.map {
+            let command = UIKeyCommand(input: $0, modifierFlags: .command, action: #selector(browserCommand(_:)))
+            command.wantsPriorityOverSystemBehavior = true
+            return command
+        }
+    }
+
+    @objc private func browserCommand(_ sender: UIKeyCommand) {
+        if let input = sender.input { browserView.browserCommand(input) }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         applyThemeColors()

@@ -214,6 +214,56 @@ do {
 }
 
 do {
+    var state = TextState()
+    state.kind = TextState.kindText
+    state.flags = TextState.flagHasText
+    state.textStart = 50
+    state.selStart = 50
+    state.selEnd = 50
+    let m = EditableMirror()
+    m.applyBrowserState(state)
+    m.setMarked("にほん", selectedRange: NSRange(location: 0, length: 2))
+    var echo = state
+    echo.text = "にほん"
+    echo.compStart = 50
+    echo.compEnd = 53
+    echo.selStart = 53
+    echo.selEnd = 53
+    m.applyBrowserState(echo)
+    check(m.globalSelStart == 50 && m.globalSelEnd == 52, "preserve selected Japanese clause")
+    check(m.applyDeleteBackward() == .composeUpdate(text: "ん"), "delete selected clause")
+    m.setMarked("nihao", selectedRange: NSRange(location: 2, length: 0))
+    m.applyBrowserState(echo)
+    check(m.string == "nihao", "delayed preedit cannot replace newer Chinese input")
+    check(m.applyDeleteBackward() == .composeUpdate(text: "nhao") && m.selStart == 1,
+          "backspace at interior preedit caret")
+    m.insertCommitted("你好")
+    m.applyBrowserState(echo)
+    check(m.string == "你好" && !m.hasMarkedText, "commit once despite late echo")
+    m.setMarked("ㅎ", selectedRange: NSRange(location: 1, length: 0))
+    m.setMarked("한", selectedRange: NSRange(location: NSNotFound, length: 1))
+    check(m.selStart == 3 && m.string == "你好한", "replace Korean jamo with syllable")
+    m.setMarked("", selectedRange: NSRange(location: 0, length: 0))
+    check(m.string == "你好" && !m.hasMarkedText, "cancel only preedit")
+    check(state.allowsCorrection, "normal field allows correction")
+    state.flags |= TextState.flagNoLearning
+    check(!state.allowsCorrection, "private field disables correction")
+    state.flags = TextState.flagHasText
+    for kind in [TextState.kindURL, TextState.kindEmail, TextState.kindPassword] {
+        state.kind = kind
+        check(!state.allowsCorrection, "no correction for field kind \(kind)")
+    }
+    m.applyBrowserState(state)
+    m.insertCommitted("🔑")
+    m.setMarked("密", selectedRange: NSRange(location: 1, length: 0))
+    m.unmark()
+    check(m.string == "•••" && m.selStart == 3, "password commits masked by UTF-16 unit")
+    m.applyBrowserState(TextState())
+    check(m.state == nil && m.string.isEmpty, "blur clears password")
+    check(KeyMap.browserCommands == ["l", "t", "w", "r", "f"], "browser Command shortcuts")
+}
+
+do {
     let fm = FileManager.default
     let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try fm.createDirectory(at: dir, withIntermediateDirectories: false)

@@ -28,6 +28,7 @@ final class BrowserTextRange: UITextRange {
 final class BrowserView: UIView, UITextInput, UITextInputTraits {
     private let shell: Shell
     private let mirror = EditableMirror()
+    private var shortcutFocus: (kind: Int, deadline: DispatchTime)?
     private var activeTouches: [ObjectIdentifier: Int32] = [:]
     private var edgeBackGesture: UIScreenEdgePanGestureRecognizer?
 
@@ -77,6 +78,7 @@ final class BrowserView: UIView, UITextInput, UITextInputTraits {
     // MARK: - Multi-Touch -> S_TOUCH
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        commitMarkedFromView()
         let sorted = Array(touches)
         for touch in sorted {
             let key = ObjectIdentifier(touch)
@@ -226,6 +228,11 @@ final class BrowserView: UIView, UITextInput, UITextInputTraits {
     }
 
     private func sendHardwareKey(_ key: UIKey, down: Bool) -> Bool {
+        // Leave registered commands to the view controller, even in a field.
+        if key.modifierFlags.intersection([.command, .control, .alternate, .shift]) == .command,
+           KeyMap.browserCommands.contains(key.charactersIgnoringModifiers.lowercased()) {
+            return false
+        }
         let kc = KeyMap.androidKeyCode(fromHID: key.keyCode.rawValue)
         let meta = KeyMap.androidMeta(from: key.modifierFlags)
         let uni = KeyMap.unicodeScalar(for: key)
@@ -259,117 +266,98 @@ final class BrowserView: UIView, UITextInput, UITextInputTraits {
         return true
     }
 
-    private func sendKeyPress(keycode: UInt32) {
-        let seqDown = shell.nextSeq()
-        let down = WireEnc(capacity: 28)
-        down.u32(1).u32(keycode).u32(0).u32(0).u32(0).u32(0).u32(seqDown)
-        shell.send(type: Wire.sKey, payload: down.done())
+    func browserCommand(_ input: String) {
+        guard KeyMap.browserCommands.contains(input), let letter = input.unicodeScalars.first else { return }
+        commitMarkedFromView()
+        shortcutFocus = nil
+        if input == "l" || input == "t" || input == "f" {
+            shortcutFocus = (input == "f" ? TextState.kindSearch : TextState.kindURL, .now() + .seconds(1))
+        }
+        // The shared Go UI uses Control for accelerators on GOOS=ios.
+        sendKeyPress(keycode: 29 + letter.value - 97, unicode: letter.value, meta: KeyMap.metaCtrl)
+    }
 
-        let seqUp = shell.nextSeq()
-        let up = WireEnc(capacity: 28)
-        up.u32(0).u32(keycode).u32(0).u32(0).u32(0).u32(0).u32(seqUp)
-        shell.send(type: Wire.sKey, payload: up.done())
+    private func sendKeyPress(keycode: UInt32, unicode: UInt32 = 0, meta: UInt32 = 0) {
+        for down in [true, false] {
+            let enc = WireEnc(capacity: 28)
+            enc.u32(down ? 1 : 0).u32(keycode).u32(0).u32(unicode).u32(meta).u32(0).u32(shell.nextSeq())
+            shell.send(type: Wire.sKey, payload: enc.done())
+        }
     }
 
     // MARK: - Browser TEXT_INPUT Synchronization
 
     func applyTextState(_ s: TextState) {
         let old = mirror.state
-        if s.kind == TextState.kindNone {
+        let echo = mirror.isCompositionEcho(s)
+        if !echo {
             inputDelegate?.selectionWillChange(self)
             inputDelegate?.textWillChange(self)
-            mirror.applyBrowserState(s)
+        }
+        mirror.applyBrowserState(s)
+        applyTraits(s)
+        if !echo {
             inputDelegate?.textDidChange(self)
             inputDelegate?.selectionDidChange(self)
-            if isFirstResponder {
-                resignFirstResponder()
-            }
-            return
         }
 
-        let traitsChanged = !s.sameTraits(as: old)
-        inputDelegate?.selectionWillChange(self)
-        inputDelegate?.textWillChange(self)
-        mirror.applyBrowserState(s)
-        inputDelegate?.textDidChange(self)
-        inputDelegate?.selectionDidChange(self)
-
-        if s.shouldShow {
-            if !isFirstResponder {
-                becomeFirstResponder()
-            } else if traitsChanged {
-                reloadInputViews()
-            }
-        } else if isFirstResponder && traitsChanged {
+        if s.kind == TextState.kindNone {
+            if isFirstResponder { resignFirstResponder() }
+            return
+        }
+        let requested = shortcutFocus.map { $0.kind == s.kind && DispatchTime.now() < $0.deadline } ?? false
+        if requested { shortcutFocus = nil }
+        if !isFirstResponder && (s.shouldShow || requested) {
+            becomeFirstResponder()
+        } else if isFirstResponder && !s.sameTraits(as: old) {
             reloadInputViews()
         }
     }
 
     // MARK: - UITextInputTraits
 
-    var keyboardType: UIKeyboardType {
-        switch mirror.state?.kind ?? TextState.kindText {
-        case TextState.kindURL: return .URL
-        case TextState.kindEmail: return .emailAddress
-        case TextState.kindNumber: return .numberPad
-        case TextState.kindDecimal: return .decimalPad
-        case TextState.kindTel: return .phonePad
-        case TextState.kindSearch: return .webSearch
-        default: return .default
-        }
-    }
+    // UIKit queries these through the optional read/write Objective-C
+    // protocol. Getter-only Swift properties do not satisfy it.
+    var keyboardType: UIKeyboardType = .default
+    var returnKeyType: UIReturnKeyType = .default
+    var isSecureTextEntry = false
+    var autocorrectionType: UITextAutocorrectionType = .no
+    var spellCheckingType: UITextSpellCheckingType = .no
+    var autocapitalizationType: UITextAutocapitalizationType = .none
+    var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
+    var smartQuotesType: UITextSmartQuotesType = .no
+    var smartDashesType: UITextSmartDashesType = .no
 
-    var returnKeyType: UIReturnKeyType {
-        guard let st = mirror.state else { return .default }
+    private func applyTraits(_ st: TextState) {
+        isSecureTextEntry = st.kind == TextState.kindPassword
+        autocorrectionType = st.allowsCorrection ? .yes : .no
+        spellCheckingType = st.allowsCorrection ? .yes : .no
+        smartInsertDeleteType = st.allowsCorrection ? .default : .no
+        smartQuotesType = st.allowsCorrection ? .default : .no
+        smartDashesType = st.allowsCorrection ? .default : .no
+        autocapitalizationType = st.kind == TextState.kindText && st.isMultiline ? .sentences : .none
+
+        switch st.kind {
+        case TextState.kindURL: keyboardType = .URL
+        case TextState.kindEmail: keyboardType = .emailAddress
+        case TextState.kindNumber: keyboardType = .numberPad
+        case TextState.kindDecimal: keyboardType = .decimalPad
+        case TextState.kindTel: keyboardType = .phonePad
+        case TextState.kindSearch: keyboardType = .webSearch
+        default: keyboardType = .default
+        }
         switch st.action {
-        case TextState.actionGo: return .go
-        case TextState.actionSearch: return .search
-        case TextState.actionSend: return .send
-        case TextState.actionNext: return .next
-        case TextState.actionDone: return .done
+        case TextState.actionGo: returnKeyType = .go
+        case TextState.actionSearch: returnKeyType = .search
+        case TextState.actionSend: returnKeyType = .send
+        case TextState.actionNext: returnKeyType = .next
+        case TextState.actionDone: returnKeyType = .done
         default:
-            if st.isMultiline { return .default }
-            if st.kind == TextState.kindURL { return .go }
-            if st.kind == TextState.kindSearch { return .search }
-            return .done
+            if st.isMultiline || st.kind == TextState.kindNone { returnKeyType = .default }
+            else if st.kind == TextState.kindURL { returnKeyType = .go }
+            else if st.kind == TextState.kindSearch { returnKeyType = .search }
+            else { returnKeyType = .done }
         }
-    }
-
-    var isSecureTextEntry: Bool {
-        return mirror.state?.kind == TextState.kindPassword
-    }
-
-    var autocorrectionType: UITextAutocorrectionType {
-        guard let st = mirror.state else { return .no }
-        if st.noLearning { return .no }
-        switch st.kind {
-        case TextState.kindText, TextState.kindSearch:
-            return .yes
-        default:
-            return .no
-        }
-    }
-
-    var spellCheckingType: UITextSpellCheckingType {
-        return autocorrectionType == .yes ? .yes : .no
-    }
-
-    var autocapitalizationType: UITextAutocapitalizationType {
-        guard let st = mirror.state else { return .none }
-        switch st.kind {
-        case TextState.kindText:
-            return st.isMultiline ? .sentences : .none
-        default:
-            return .none
-        }
-    }
-
-    var smartQuotesType: UITextSmartQuotesType {
-        return autocorrectionType == .yes ? .default : .no
-    }
-
-    var smartDashesType: UITextSmartDashesType {
-        return autocorrectionType == .yes ? .default : .no
     }
 
     // MARK: - UIKeyInput
@@ -378,8 +366,16 @@ final class BrowserView: UIView, UITextInput, UITextInputTraits {
         return mirror.utf16Length > 0 || (mirror.state?.hasText == false)
     }
 
+    // Bound optimistic edits while the browser is catching up. COMMIT is
+    // limited to 64 KiB on the wire and the engine caps preedit at 4 KiB.
+    private func accepts(_ text: String, limit: Int = 64 << 10) -> Bool {
+        text.utf8.count <= limit && mirror.utf16Length + text.utf16.count <= 128 << 10
+    }
+
     func insertText(_ text: String) {
+        guard accepts(text) else { return }
         if let st = mirror.state, !st.isMultiline && (text == "\n" || text == "\r") {
+            unmarkText()
             let act = st.wireEditorAction
             let enc = WireEnc(capacity: 4)
             enc.u32(act)
@@ -398,9 +394,7 @@ final class BrowserView: UIView, UITextInput, UITextInputTraits {
     func deleteBackward() {
         switch mirror.applyDeleteBackward() {
         case .composeUpdate(let updated):
-            let enc = WireEnc(capacity: 8 + updated.utf8.count)
-            enc.i32(1).str(updated)
-            shell.send(type: Wire.sCompose, payload: enc.done())
+            sendPreedit(updated)
         case .deleteSelection, .fallbackBackspace:
             sendKeyPress(keycode: KeyMap.keycodeBackspace)
         case .deleteBefore(let count):
@@ -421,10 +415,17 @@ final class BrowserView: UIView, UITextInput, UITextInputTraits {
         }
         set {
             guard let r = newValue as? BrowserTextRange else { return }
+            if mirror.hasMarkedText {
+                // SELECT implicitly commits on the wire. Clause selections
+                // inside marked text belong only to the input method.
+                if r.startOffset >= mirror.markedStart && r.endOffset <= mirror.markedEnd {
+                    mirror.setSelection(start: r.startOffset, end: r.endOffset)
+                    return
+                }
+                finishPreedit()
+            }
             mirror.setSelection(start: r.startOffset, end: r.endOffset)
-            let enc = WireEnc(capacity: 8)
-            enc.i32(mirror.globalSelStart).i32(mirror.globalSelEnd)
-            shell.send(type: Wire.sSelect, payload: enc.done())
+            sendSelection()
         }
     }
 
@@ -440,9 +441,8 @@ final class BrowserView: UIView, UITextInput, UITextInputTraits {
 
     func replace(_ range: UITextRange, withText text: String) {
         guard let r = range as? BrowserTextRange else { return }
-        if mirror.hasMarkedText {
-            shell.send(type: Wire.sFinish)
-        }
+        guard accepts(text) else { return }
+        if mirror.hasMarkedText { finishPreedit() }
         let (gStart, gEnd) = mirror.replaceLocal(start: r.startOffset, end: r.endOffset, with: text)
         if text.isEmpty {
             // Collapse caret to end of range and delete backwards so exact range is removed.
@@ -467,16 +467,40 @@ final class BrowserView: UIView, UITextInput, UITextInputTraits {
 
     func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
         let text = markedText ?? ""
+        guard (!text.isEmpty || mirror.hasMarkedText), accepts(text, limit: 4096) else { return }
         mirror.setMarked(text, selectedRange: selectedRange)
+        sendPreedit(text)
+    }
+
+    private func sendPreedit(_ text: String) {
         let enc = WireEnc(capacity: 8 + text.utf8.count)
         enc.i32(1).str(text)
-        shell.send(type: Wire.sCompose, payload: enc.done())
+        shell.send(type: text.isEmpty ? Wire.sCommit : Wire.sCompose, payload: enc.done())
+    }
+
+    private func commitMarkedFromView() {
+        guard mirror.hasMarkedText else { return }
+        inputDelegate?.textWillChange(self)
+        unmarkText()
+        inputDelegate?.textDidChange(self)
     }
 
     func unmarkText() {
         guard mirror.hasMarkedText else { return }
+        let restore = mirror.selStart != mirror.markedEnd || mirror.selEnd != mirror.markedEnd
+        finishPreedit()
+        if restore { sendSelection() }
+    }
+
+    private func finishPreedit() {
         mirror.unmark()
         shell.send(type: Wire.sFinish)
+    }
+
+    private func sendSelection() {
+        let enc = WireEnc(capacity: 8)
+        enc.i32(mirror.globalSelStart).i32(mirror.globalSelEnd)
+        shell.send(type: Wire.sSelect, payload: enc.done())
     }
 
     func textRange(from fromPosition: UITextPosition, to toPosition: UITextPosition) -> UITextRange? {
@@ -487,7 +511,8 @@ final class BrowserView: UIView, UITextInput, UITextInputTraits {
 
     func position(from position: UITextPosition, offset: Int) -> UITextPosition? {
         guard let p = position as? BrowserTextPosition else { return nil }
-        let next = p.offset + offset
+        let (next, overflow) = p.offset.addingReportingOverflow(offset)
+        guard !overflow else { return nil }
         guard next >= 0, next <= mirror.utf16Length else { return nil }
         return BrowserTextPosition(next)
     }
@@ -495,6 +520,7 @@ final class BrowserView: UIView, UITextInput, UITextInputTraits {
     func position(from position: UITextPosition, in direction: UITextLayoutDirection, offset: Int) -> UITextPosition? {
         switch direction {
         case .left, .up:
+            guard offset != Int.min else { return nil }
             return self.position(from: position, offset: -offset)
         case .right, .down:
             return self.position(from: position, offset: offset)

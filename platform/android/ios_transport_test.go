@@ -12,6 +12,7 @@ import (
 	"time"
 	"unsafe"
 
+	"browser/internal/iosenv"
 	"browser/platform/internal/hostsvc"
 	"browser/platform/internal/ptypes"
 )
@@ -796,5 +797,19 @@ func TestDialFDOwnershipOnError(t *testing.T) {
 	if err := syscall.Fstat(tcpFD2, &st); err == nil {
 		syscall.Close(tcpFD2)
 		t.Fatalf("OpenFD leaked fd %d on dialFD error", tcpFD2)
+	}
+}
+
+func TestIOSEmptyCommitClearsPreedit(t *testing.T) {
+	defer iosenv.SetActiveForTest(true)()
+	var s imeState
+	s.compose(imeText{text: "に"})
+	got := s.commit(imeText{})
+	if len(got) != 2 || got[0] != (ptypes.CompositionEvent{Kind: ptypes.CompositionUpdate}) ||
+		got[1] != (ptypes.CompositionEvent{Kind: ptypes.CompositionEnd}) {
+		t.Fatalf("cancel must clear placed text before ending composition, got %#v", got)
+	}
+	if len(s.commit(imeText{})) != 0 {
+		t.Error("duplicate cancel generated events")
 	}
 }

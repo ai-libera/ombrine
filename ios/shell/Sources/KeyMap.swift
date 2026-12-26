@@ -6,6 +6,8 @@ import UIKit
 /// Maps USB HID keyboard usages (UIKeyboardHIDUsage) and modifier flags to the
 /// Android KeyEvent keycodes and meta masks expected by platform/android/keys.go.
 enum KeyMap {
+    static let browserCommands = ["l", "t", "w", "r", "f"]
+
     // Android KeyEvent meta bits (platform/android/keys.go)
     static let metaShift: UInt32 = 0x1
     static let metaAlt: UInt32 = 0x2

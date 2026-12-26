@@ -43,7 +43,8 @@ For installing and self-signing the unsigned `.ipa` on an iPhone or iPad
   multi-touch mapped to `TOUCH`, left-edge screen swipe mapped to `BACK`,
   hardware keyboard HID usages mapped to `KEY`, and soft keyboard via
   `UITextInput`/`UIKeyInput`/`UITextInputTraits` with a local UTF-16 mirror
-  for autocorrect, IME composition, and emoji.
+  for autocorrect, IME composition, and emoji. Command-L, T, W, R and F
+  focus the address bar, open a tab, close a tab, reload and find in page.
 - **Downloads:** completed downloads (including private-tab downloads) are
   copied to Files under On My iPhone or On My iPad → Ombrine. Removing or
   editing this copy leaves the browser’s original unchanged. Open in the
@@ -102,6 +103,22 @@ swiftc -parse-as-library -o ios/out/shell_tests \
   ios/shell/Sources/Presenter.swift \
   ios/shell/Tests/ShellTests.swift
 ./ios/out/shell_tests
+```
+
+### UIKit input checks (booted simulator)
+
+With `SIM_UDID` set to the booted device, run from the repository root in Bash.
+
+```sh
+mkdir -p ios/out
+sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+target="$(uname -m)-apple-ios15.0-simulator"
+xcrun clang -target "$target" -isysroot "$sdk" -c ios/stub/ombrine_stub.c -o ios/out/input_stub.o
+xcrun swiftc -parse-as-library -target "$target" -sdk "$sdk" -I ios/stub \
+  -import-objc-header ios/shell/Ombrine-Bridging-Header.h \
+  ios/shell/Sources/{BrowserView,BrowserViewController,DownloadFile,KeyMap,KeychainVault,Presenter,Shell,TextState,Wire}.swift \
+  ios/shell/Tests/InputSimulator.swift ios/out/input_stub.o -o ios/out/input_sim
+xcrun simctl spawn "$SIM_UDID" "$PWD/ios/out/input_sim"
 ```
 
 ### iOS Simulator end-to-end test
