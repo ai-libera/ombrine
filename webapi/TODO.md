@@ -1519,7 +1519,8 @@ fix belongs in `secureContext()` (it gates other [SecureContext] APIs too).
 - ImageBitmapRenderingContext ("bitmaprenderer") is missing: WPT
   imagebitmap-renderingcontext 1/52, image-orientation-none-cross-origin-
   canvas-bitmaprenderer times out.
-- webgl_unpackcs.go: TexImageSource uploads convert to
+- (done 2026-12-25: `webgl_unpackcs.go` now detects display-p3 on 2D and WebGL
+  HTMLCanvasElement/OffscreenCanvas sources) webgl_unpackcs.go: TexImageSource uploads convert to
   gl.unpackColorSpace (sRGB <-> Display P3, 8-bit fast path for RGBA/NRGBA,
   16-bit otherwise). A canvas whose 2D context was created with colorSpace
   "display-p3" is still treated as sRGB (the context stores the colour

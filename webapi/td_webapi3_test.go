@@ -171,3 +171,51 @@ func TestStorageEventDroppedWhenQueuedBeforeFreeze(t *testing.T) {
 	e.RunTasks()
 	e.Expect("seen.join(',')", "after=2")
 }
+
+// TestWebGLUnpackColorSpaceDisplayP3Canvas verifies that uploading a 2D
+// HTMLCanvasElement, 2D OffscreenCanvas, or WebGL canvas configured with
+// display-p3 converts from Display P3 to the destination unpackColorSpace.
+func TestWebGLUnpackColorSpaceDisplayP3Canvas(t *testing.T) {
+	e := webapitest.New(t, `<canvas id=dst width=1 height=1></canvas><canvas id=src2d width=1 height=1></canvas><canvas id=srcgl width=1 height=1></canvas>`)
+	e.Run(`
+	  var gl = document.getElementById('dst').getContext('webgl');
+	  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+	  var fb = gl.createFramebuffer();
+	  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+	  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gl.getParameter(gl.TEXTURE_BINDING_2D), 0);
+	  function uploadAndRead(src) {
+	    gl.unpackColorSpace = 'srgb';
+	    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+	    var out = new Uint8Array(4);
+	    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+	    return Array.from(out);
+	  }
+
+	  // 2D HTMLCanvasElement in display-p3 with sRGB-green encoded in P3 (117, 251, 76)
+	  var c2d = document.getElementById('src2d');
+	  var ctx2d = c2d.getContext('2d', {colorSpace: 'display-p3'});
+	  ctx2d.fillStyle = 'rgb(117, 251, 76)';
+	  ctx2d.fillRect(0, 0, 1, 1);
+	  var p2d = uploadAndRead(c2d);
+
+	  // 2D OffscreenCanvas in display-p3
+	  var oc = new OffscreenCanvas(1, 1);
+	  var octx = oc.getContext('2d', {colorSpace: 'display-p3'});
+	  octx.fillStyle = 'rgb(117, 251, 76)';
+	  octx.fillRect(0, 0, 1, 1);
+	  var poc = uploadAndRead(oc);
+
+	  // WebGL source canvas with drawingBufferColorSpace = 'display-p3'
+	  var cgl = document.getElementById('srcgl');
+	  var sgl = cgl.getContext('webgl', {preserveDrawingBuffer: true});
+	  sgl.drawingBufferColorSpace = 'display-p3';
+	  sgl.clearColor(117/255, 251/255, 76/255, 1);
+	  sgl.clear(sgl.COLOR_BUFFER_BIT);
+	  var pgl = uploadAndRead(cgl);
+	`)
+	// Converting P3(117, 251, 76) -> sRGB yields approximately (0, 255, 0, 255).
+	// Without the fix, it stays (117, 251, 76, 255).
+	e.Expect(`p2d[0] < 4 && p2d[1] > 251 && p2d[2] < 4 && p2d[3] === 255`, "true")
+	e.Expect(`poc[0] < 4 && poc[1] > 251 && poc[2] < 4 && poc[3] === 255`, "true")
+	e.Expect(`pgl[0] < 4 && pgl[1] > 251 && pgl[2] < 4 && pgl[3] === 255`, "true")
+}

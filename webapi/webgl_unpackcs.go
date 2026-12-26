@@ -6,14 +6,16 @@ import (
 	"math"
 	"sync"
 
+	"browser/dom"
+	"browser/js"
 	"browser/webgl"
 )
 
 // WebGL unpackColorSpace: TexImageSource uploads (images, video frames,
 // canvases, ImageBitmaps, ImageData) are converted from their colour
 // space to the context's unpackColorSpace ("srgb" or "display-p3").
-// Every source is sRGB except an ImageData created with colorSpace
-// "display-p3". ArrayBufferView uploads are never converted.
+// Sources are sRGB except ImageData, 2D canvases, and WebGL canvases
+// configured with "display-p3". ArrayBufferView uploads are never converted.
 
 // glSource resolves a TexImageSource argument (glSourceSRGB) and converts
 // it to the context's unpackColorSpace.
@@ -23,12 +25,7 @@ func (w *Window) glSource(c *Call, i int) *webgl.Source {
 	if !ok || src == nil || src.Img == nil || src.Img.Bounds().Empty() {
 		return src
 	}
-	from := "srgb"
-	if o := c.Arg(i).Object(); o != nil {
-		if id, ok := o.Host().(*imageDataHost); ok && id.cs == "display-p3" {
-			from = "display-p3"
-		}
-	}
+	from := w.glSourceColorSpace(c.Arg(i).Object())
 	if from == h.unpackCS {
 		return src
 	}
@@ -36,6 +33,40 @@ func (w *Window) glSource(c *Call, i int) *webgl.Source {
 		src.Img = img
 	}
 	return src
+}
+
+func (w *Window) glSourceColorSpace(o *js.Object) string {
+	if o == nil {
+		return "srgb"
+	}
+	switch x := o.Host().(type) {
+	case *imageDataHost:
+		if x.cs == "display-p3" {
+			return "display-p3"
+		}
+	case *dom.Node:
+		if x.Type == dom.ElementNode && x.IsHTMLElement("canvas") {
+			return surfaceColorSpace(w.surfaceOf(x, false))
+		}
+	case *offscreenHost:
+		if w.classes["OffscreenCanvas"].Is(o) {
+			return surfaceColorSpace(x.s)
+		}
+	}
+	return "srgb"
+}
+
+func surfaceColorSpace(s *surface) string {
+	if s == nil {
+		return "srgb"
+	}
+	if s.ctx != nil && s.ctx.ContextAttributes().ColorSpace == "display-p3" {
+		return "display-p3"
+	}
+	if s.gl != nil && s.gl.colorSpace == "display-p3" {
+		return "display-p3"
+	}
+	return "srgb"
 }
 
 // sRGB <-> Display P3 (both D65, sRGB transfer function), linear matrices.
