@@ -18,13 +18,14 @@ import (
 // Window is an X11 top-level window implementing platform.Window and
 // platform.Clipboard.
 type Window struct {
-	c      *conn
-	id     uint32
-	gc     uint32
-	depth  byte
-	visual uint32
-	cmap   uint32 // colormap we created (0 if CopyFromParent)
-	pf     *pixfmt
+	c       *conn
+	display string
+	id      uint32
+	gc      uint32
+	depth   byte
+	visual  uint32
+	cmap    uint32 // colormap we created (0 if CopyFromParent)
+	pf      *pixfmt
 
 	atoms atomSet
 
@@ -123,7 +124,11 @@ func OpenDisplayWith(display, title string, w, h int, o ptypes.OpenOptions) (*Wi
 	if w <= 0 || h <= 0 || w > 32767 || h > 32767 {
 		return nil, fmt.Errorf("x11: bad window size %dx%d", w, h)
 	}
-	c, err := dial(display)
+	disp := display
+	if disp == "" {
+		disp = os.Getenv("DISPLAY")
+	}
+	c, err := dial(disp)
 	if err != nil {
 		return nil, err
 	}
@@ -132,8 +137,13 @@ func OpenDisplayWith(display, title string, w, h int, o ptypes.OpenOptions) (*Wi
 		c.close()
 		return nil, err
 	}
+	win.display = disp
 	return win, nil
 }
+
+// DisplayName returns the X display string the window was opened on
+// (empty for synthetic connections).
+func (w *Window) DisplayName() string { return w.display }
 
 // chooseVisual picks a TrueColor visual: the root visual if suitable,
 // else any 24-bit (then 32-bit) TrueColor visual.

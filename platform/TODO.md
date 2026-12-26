@@ -588,10 +588,10 @@ Status per backend is kept in the subsections below.
   ErrDeviceLost).
 - Measured under Xvfb (Zen3 lab host, 1920x1080x24): 1280x720 0.6 ms/frame
   with SHM, 1.9 ms with GetImage; 1920x1080 2.0 ms SHM, 4.4 ms GetImage.
-- Request for the x11 owner: keep the display name a Window was opened
-  with (e.g. `func (w *Window) DisplayName() string`). capture.go now
-  rebuilds it from the socket's peer address (`/tmp/.X11-unix/X<n>`,
-  launchd paths, TCP port - 6000) and falls back to $DISPLAY.
+- Request for the x11 owner — Done (2026-12-25): `*x11.Window` now keeps
+  the display name it was opened with and exposes `DisplayName() string`,
+  which `capture.go` uses first (socket peer reconstruction kept as
+  fallback).
 - Gaps: no XDamage (every tick grabs a frame, unchanged or not); one
   segment per capture (the grab and the conversion are serial); windows of
   a non-EWMH reparenting WM are only found through WM_STATE on root

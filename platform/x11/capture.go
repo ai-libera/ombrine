@@ -94,10 +94,13 @@ func NewScreenCapturer(win ptypes.Window) (ptypes.ScreenCapturer, error) {
 	return s, nil
 }
 
-// windowDisplay reconstructs the display name of w's connection from the
-// socket's peer address (the Window does not keep the name it was opened
-// with), falling back to $DISPLAY.
+// windowDisplay returns the display name of w when known, else
+// reconstructs it from the socket's peer address, falling back to
+// $DISPLAY.
 func windowDisplay(w *Window) string {
+	if d := w.DisplayName(); d != "" {
+		return d
+	}
 	screen := strconv.Itoa(w.c.screenNum)
 	switch a := w.c.nc.RemoteAddr().(type) {
 	case *net.UnixAddr:

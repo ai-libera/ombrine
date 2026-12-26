@@ -275,6 +275,17 @@ func TestStaleSelectionClearIgnored(t *testing.T) {
 	t.Fatalf("fresh SelectionClear (seq %d) did not clear ownership", gotSecondSeq)
 }
 
+func TestWindowDisplayName(t *testing.T) {
+	_, win := startClipFakeServer(t)
+	win.display = ":42.0"
+	if got := win.DisplayName(); got != ":42.0" {
+		t.Fatalf("DisplayName() = %q, want %q", got, ":42.0")
+	}
+	if got := windowDisplay(win); got != ":42.0" {
+		t.Fatalf("windowDisplay(win) = %q, want %q", got, ":42.0")
+	}
+}
+
 func TestWidenSeq(t *testing.T) {
 	for _, tc := range []struct {
 		sent  uint64
