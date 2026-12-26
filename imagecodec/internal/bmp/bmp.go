@@ -42,7 +42,10 @@ type dib struct {
 	ico         bool // a BMP inside an ICO/CUR file
 	palette     []color.NRGBA
 	pixStart    int // offset of pixel data within data
+	stop        func() bool
 }
+
+func (d *dib) stopped() bool { return d.stop != nil && d.stop() }
 
 func le16(b []byte) int    { return int(binary.LittleEndian.Uint16(b)) }
 func le32(b []byte) uint32 { return binary.LittleEndian.Uint32(b) }
@@ -245,6 +248,9 @@ func (d *dib) rgbAlphaMask() uint32 {
 // decode decodes the pixel data. It returns the image, whether it was
 // complete, and an error.
 func (d *dib) decode(data []byte) (image.Image, error) {
+	if d.stopped() {
+		return nil, common.ErrStopped
+	}
 	if d.compression == biRLE8 || d.compression == biRLE4 {
 		return d.decodeRLE(data)
 	}
@@ -280,6 +286,9 @@ func (d *dib) decode(data []byte) (image.Image, error) {
 		maxIdx := 0
 		mask := byte(1<<uint(d.bpp) - 1)
 		for r := 0; r < rowsAvail; r++ {
+			if r&63 == 0 && d.stopped() {
+				return nil, common.ErrStopped
+			}
 			src := pix[r*rb : r*rb+rb]
 			y := dstY(r)
 			dst := m.Pix[y*m.Stride : y*m.Stride+d.w]
@@ -305,6 +314,9 @@ func (d *dib) decode(data []byte) (image.Image, error) {
 	case 24:
 		m := image.NewRGBA(rect)
 		for r := 0; r < rowsAvail; r++ {
+			if r&63 == 0 && d.stopped() {
+				return nil, common.ErrStopped
+			}
 			src := pix[r*rb : r*rb+3*d.w]
 			y := dstY(r)
 			dst := m.Pix[y*m.Stride : y*m.Stride+4*d.w]
@@ -333,6 +345,9 @@ func (d *dib) decode(data []byte) (image.Image, error) {
 		anyAlpha := false
 		bpp := d.bpp / 8
 		for r := 0; r < rowsAvail; r++ {
+			if r&63 == 0 && d.stopped() {
+				return nil, common.ErrStopped
+			}
 			src := pix[r*rb : r*rb+bpp*d.w]
 			y := dstY(r)
 			dst := m.Pix[y*m.Stride : y*m.Stride+4*d.w]
@@ -449,7 +464,12 @@ func (d *dib) decodeRLE(data []byte) (image.Image, error) {
 	x, row := 0, 0
 	p := 0
 	rle4 := d.compression == biRLE4
+	ops := 0
 	for {
+		if ops&255 == 0 && d.stopped() {
+			return nil, common.ErrStopped
+		}
+		ops++
 		if row >= d.h {
 			return m, nil
 		}
@@ -589,10 +609,14 @@ func parseFile(data []byte, l common.Limits) (*dib, error) {
 // Decode decodes a BMP file.
 func Decode(data []byte, o common.Options) (image.Image, error) {
 	o = o.Norm()
+	if o.Stopped() {
+		return nil, common.ErrStopped
+	}
 	d, err := parseFile(data, o.Limits)
 	if err != nil {
 		return nil, err
 	}
+	d.stop = o.Stop
 	return d.decode(data)
 }
 

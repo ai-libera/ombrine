@@ -95,11 +95,10 @@ type Options struct {
 	// NoFancyUpsampling disables smooth (triangle filter) chroma upsampling
 	// in JPEG and lossy WebP, using pixel replication instead.
 	NoFancyUpsampling bool
-	// Stop, if set, is polled by long-running decoders (AVIF: between
-	// items and tiles, per superblock row and between post-filter
-	// stages); when it returns true the decode fails with an error
-	// wrapping ErrLimit. It must be safe to call from the decoding
-	// goroutine.
+	// Stop, if set, is polled periodically during decode (AVIF/AV1,
+	// PNG/APNG, JPEG and BMP); when it returns true the decode fails with
+	// an error wrapping ErrLimit. It must be safe to call from the
+	// decoding goroutine.
 	Stop func() bool
 }
 

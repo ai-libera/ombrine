@@ -30,6 +30,8 @@ var (
 	ErrChecksum = errors.New("inflate: checksum mismatch")
 	// ErrDictionary reports a zlib stream that needs a preset dictionary.
 	ErrDictionary = errors.New("inflate: preset dictionary not supported")
+	// ErrStopped reports that the caller's stop callback aborted decompression.
+	ErrStopped = errors.New("inflate: stopped")
 )
 
 const (
@@ -283,6 +285,7 @@ type decoder struct {
 	out    []byte
 	n      int // bytes of out produced
 	maxOut int
+	stop   func() bool
 	lit    huffTable
 	dist   huffTable
 	clen   huffTable
@@ -318,14 +321,17 @@ func (d *decoder) grow(k int) {
 // ErrTruncated or ErrTooLarge. On error the output decoded so far is
 // returned.
 func Inflate(src []byte, maxOut int) ([]byte, int, error) {
-	return inflateHint(src, maxOut, 0)
+	return inflateHint(src, maxOut, 0, nil)
 }
 
-func inflateHint(src []byte, maxOut, hint int) ([]byte, int, error) {
+func inflateHint(src []byte, maxOut, hint int, stop func() bool) ([]byte, int, error) {
 	if maxOut < 0 {
 		maxOut = 0
 	}
-	d := &decoder{br: bitReader{src: src}, maxOut: maxOut}
+	if stop != nil && stop() {
+		return nil, 0, ErrStopped
+	}
+	d := &decoder{br: bitReader{src: src}, maxOut: maxOut, stop: stop}
 	if hint > 0 {
 		if hint > maxOut {
 			hint = maxOut
@@ -346,6 +352,9 @@ func inflateHint(src []byte, maxOut, hint int) ([]byte, int, error) {
 
 func (d *decoder) run() error {
 	for {
+		if d.stop != nil && d.stop() {
+			return ErrStopped
+		}
 		final := d.br.need(1)
 		typ := d.br.need(2)
 		if d.br.overrun() {
@@ -484,7 +493,12 @@ func (d *decoder) dynamicTables() error {
 
 func (d *decoder) huffBlock(lit, dist *huffTable) error {
 	br := &d.br
+	ops := 0
 	for {
+		if d.stop != nil && ops&4095 == 0 && d.stop() {
+			return ErrStopped
+		}
+		ops++
 		sym, ok := br.decode(lit)
 		if br.overrun() {
 			return ErrTruncated
@@ -559,6 +573,15 @@ func (d *decoder) huffBlock(lit, dist *huffTable) error {
 // output is complete and returned). sizeHint, if positive, preallocates the
 // output buffer (it is clamped to maxOut).
 func Zlib(src []byte, maxOut int, checkAdler bool, sizeHint int) ([]byte, error) {
+	return ZlibStop(src, maxOut, checkAdler, sizeHint, nil)
+}
+
+// ZlibStop is Zlib that polls stop periodically and aborts with ErrStopped
+// when it returns true.
+func ZlibStop(src []byte, maxOut int, checkAdler bool, sizeHint int, stop func() bool) ([]byte, error) {
+	if stop != nil && stop() {
+		return nil, ErrStopped
+	}
 	if len(src) < 2 {
 		return nil, ErrTruncated
 	}
@@ -569,7 +592,7 @@ func Zlib(src []byte, maxOut int, checkAdler bool, sizeHint int) ([]byte, error)
 	if flg&0x20 != 0 {
 		return nil, ErrDictionary
 	}
-	out, n, err := inflateHint(src[2:], maxOut, sizeHint)
+	out, n, err := inflateHint(src[2:], maxOut, sizeHint, stop)
 	if err != nil || !checkAdler {
 		return out, err
 	}

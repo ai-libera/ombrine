@@ -127,8 +127,8 @@ func TestReviewEmptyScansDoNotWalkImage(t *testing.T) {
 		if max := markers * 3 * 64 * 4; d.visits > max {
 			t.Errorf("%s: %d coefficient visits for %d bytes of input, want <= %d", c.name, d.visits, len(c.data), max)
 		}
-		if img := d.finish(); img == nil || img.Bounds() != image.Rect(0, 0, w, h) {
-			t.Errorf("%s: bad image", c.name)
+		if img, err := d.finish(); err != nil || img == nil || img.Bounds() != image.Rect(0, 0, w, h) {
+			t.Errorf("%s: bad image (%v)", c.name, err)
 		}
 	}
 }

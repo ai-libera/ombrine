@@ -117,8 +117,8 @@ x/image/webp, x/image/bmp). Stdlib encoders/decoders appear only in
   alpha canvases, conversions; other formats: a plain 2x-output
   estimate). Only AVIF is modelled precisely; JPEG progressive
   coefficient buffers and WebP lossless transforms use the generic
-  estimate. `Options.Stop` is polled by AVIF/AV1 only (per superblock row
-  and between post-filter stages); other decoders run to the end.
+  estimate. `Options.Stop` is now polled by AVIF/AV1, PNG/APNG, JPEG and
+  BMP (2026-12-25); GIF, WebP and ICO BMP entries still run to the end.
 
 ## Requests from media/codec/video (camera MJPEG capture)
 

@@ -7,6 +7,7 @@
 package jpeg
 
 import (
+	"errors"
 	"image"
 	"image/color"
 	"sync"
@@ -312,6 +313,9 @@ func (d *decoder) colorSpace() colorSpace {
 
 // run parses the stream. With configOnly it stops after the SOF.
 func (d *decoder) run(configOnly bool) error {
+	if !configOnly && d.opts.Stopped() {
+		return common.ErrStopped
+	}
 	data := d.data
 	if len(data) < 2 {
 		return d.errTrunc("missing SOI")
@@ -565,6 +569,9 @@ func (d *decoder) scan(seg []byte, pos int) (int, error) {
 	expectRST := 0
 	total := mcusX * mcusY
 	for mcu := 0; mcu < total; mcu++ {
+		if mcu&63 == 0 && d.opts.Stopped() {
+			return br.resumePos(), common.ErrStopped
+		}
 		if d.ri > 0 && mcu > 0 && mcu%d.ri == 0 {
 			st, err := d.restart(&expectRST, comps)
 			if err != nil {
@@ -848,7 +855,7 @@ func (d *decoder) block(c *component, bx, by, ss, se int, ah, al uint) error {
 
 // finish runs the IDCT for progressive images and produces the output
 // image.
-func (d *decoder) finish() image.Image {
+func (d *decoder) finish() (image.Image, error) {
 	if d.progressive {
 		for i := range d.comps {
 			c := &d.comps[i]
@@ -856,6 +863,9 @@ func (d *decoder) finish() image.Image {
 			c.plane = make([]byte, len(c.coef))
 			blk := &d.blk
 			for by := 0; by < c.bpc; by++ {
+				if d.opts.Stopped() {
+					return nil, common.ErrStopped
+				}
 				for bx := 0; bx < c.bpl; bx++ {
 					idx := (by*c.bpl + bx) * 64
 					co := c.coef[idx : idx+64 : idx+64]
@@ -1027,6 +1037,9 @@ func (d *decoder) finishYCbCr() (*image.YCbCr, error) {
 		c := &d.comps[i]
 		blk := &d.blk
 		for by := 0; by < c.bpc; by++ {
+			if d.opts.Stopped() {
+				return nil, common.ErrStopped
+			}
 			for bx := 0; bx < c.bpl; bx++ {
 				idx := (by*c.bpl + bx) * 64
 				co := c.coef[idx : idx+64 : idx+64]
@@ -1053,6 +1066,10 @@ func DecodeYCbCrInto(dst *image.YCbCr, data []byte, o common.Options) (*image.YC
 	d.wantYCbCr = true
 	d.ycbcrDst = dst
 	err := d.run(false)
+	if errors.Is(err, common.ErrStopped) {
+		putDecoder(d)
+		return nil, err
+	}
 	if !d.allocated {
 		if err == nil {
 			err = common.Errorf(common.ErrFormat, "jpeg: no image data")
@@ -1086,13 +1103,19 @@ func DecodeConfig(data []byte, o common.Options) (image.Config, error) {
 func Decode(data []byte, o common.Options) (image.Image, error) {
 	d := newDecoder(data, o)
 	err := d.run(false)
+	if errors.Is(err, common.ErrStopped) {
+		return nil, err
+	}
 	if !d.allocated {
 		if err == nil {
 			err = common.Errorf(common.ErrFormat, "jpeg: no image data")
 		}
 		return nil, err
 	}
-	img := d.finish()
+	img, ferr := d.finish()
+	if ferr != nil {
+		return nil, ferr
+	}
 	return img, err
 }
 

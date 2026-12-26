@@ -2,7 +2,11 @@
 
 package jpeg
 
-import "image"
+import (
+	"image"
+
+	"browser/imagecodec/internal/common"
+)
 
 // YCbCr -> RGB fixed-point tables (libjpeg jdcolor.c, SCALEBITS=16).
 var (
@@ -186,11 +190,11 @@ func h2v2(this, nb, out []byte) {
 
 // convert upsamples and color-converts the component planes into the
 // output image.
-func (d *decoder) convert() image.Image {
+func (d *decoder) convert() (image.Image, error) {
 	w, h := d.w, d.h
 	if len(d.comps) == 1 {
 		c := &d.comps[0]
-		return &image.Gray{Pix: c.plane, Stride: c.stride, Rect: image.Rect(0, 0, w, h)}
+		return &image.Gray{Pix: c.plane, Stride: c.stride, Rect: image.Rect(0, 0, w, h)}, nil
 	}
 	ups := make([]*upsampler, len(d.comps))
 	for i := range d.comps {
@@ -199,6 +203,9 @@ func (d *decoder) convert() image.Image {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	cs := d.colorSpace()
 	for y := 0; y < h; y++ {
+		if y&63 == 0 && d.opts.Stopped() {
+			return nil, common.ErrStopped
+		}
 		out := img.Pix[y*img.Stride : y*img.Stride+4*w]
 		r0 := ups[0].row(y)[:w]
 		r1 := ups[1].row(y)[:w]
@@ -233,7 +240,7 @@ func (d *decoder) convert() image.Image {
 			}
 		}
 	}
-	return img
+	return img, nil
 }
 
 func ycc2rgb(out, yr, cb, cr []byte) {

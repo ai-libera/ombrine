@@ -56,6 +56,9 @@ func passes(hd *header, w, h int) ([]pass, int64) {
 // given by hd. On truncated or corrupt data it returns the partial image
 // with an error (ErrTruncated or ErrFormat).
 func decodeImage(hd *header, f *file, zdata []byte, w, h int, truncated bool, o *common.Options) (image.Image, error) {
+	if o.Stopped() {
+		return nil, common.ErrStopped
+	}
 	if err := common.CheckDims(w, h, o.Limits); err != nil {
 		return nil, err
 	}
@@ -68,7 +71,10 @@ func decodeImage(hd *header, f *file, zdata []byte, w, h int, truncated bool, o 
 	if lim := 8*len(zdata) + 65536; hint > lim {
 		hint = lim
 	}
-	raw, zerr := inflate.Zlib(zdata, want, true, hint)
+	raw, zerr := inflate.ZlibStop(zdata, want, true, hint, o.Stop)
+	if errors.Is(zerr, inflate.ErrStopped) {
+		return nil, common.ErrStopped
+	}
 	var retErr error
 	switch {
 	case zerr == nil, errors.Is(zerr, inflate.ErrTooLarge):
@@ -111,7 +117,10 @@ func decodeImage(hd *header, f *file, zdata []byte, w, h int, truncated bool, o 
 	pos := 0
 	lastComplete := -1 // adam7 index of the last fully decoded pass
 	for _, p := range ps {
-		rows, np, ok := decodePass(p, raw, pos, p.h, cur, prev, bppBytes, out)
+		rows, np, ok, stopped := decodePass(p, raw, pos, p.h, cur, prev, bppBytes, out, o.Stop)
+		if stopped {
+			return nil, common.ErrStopped
+		}
 		if !ok {
 			if retErr == nil || errors.Is(retErr, common.ErrTruncated) {
 				retErr = common.Errorf(common.ErrFormat, "png: invalid filter type")
@@ -122,7 +131,7 @@ func decodeImage(hd *header, f *file, zdata []byte, w, h int, truncated bool, o 
 				// Progressive display: replicate the decoded passes into
 				// the missing pixels, then redraw the partial pass rows.
 				replicate(out.image(), adam7Grid[lastComplete])
-				decodePass(p, raw, pos, rows, cur, prev, bppBytes, out)
+				decodePass(p, raw, pos, rows, cur, prev, bppBytes, out, nil)
 			}
 			break
 		}
@@ -137,28 +146,31 @@ func decodeImage(hd *header, f *file, zdata []byte, w, h int, truncated bool, o 
 var adam7Grid = [7][2]int{{8, 8}, {4, 8}, {4, 4}, {2, 4}, {2, 2}, {1, 2}, {1, 1}}
 
 // decodePass unfilters up to maxRows rows of pass p starting at raw[pos].
-// It returns the rows decoded, the new position, and false on an invalid
-// filter type.
-func decodePass(p pass, raw []byte, pos, maxRows int, cur, prev []byte, bpp int, out *sink) (int, int, bool) {
+// It returns the rows decoded, the new position, false on an invalid
+// filter type, and stopped=true if stop returned true.
+func decodePass(p pass, raw []byte, pos, maxRows int, cur, prev []byte, bpp int, out *sink, stop func() bool) (int, int, bool, bool) {
 	c := cur[:p.rowBytes]
 	pr := prev[:p.rowBytes]
 	for i := range pr {
 		pr[i] = 0
 	}
 	for r := 0; r < maxRows && r < p.h; r++ {
+		if stop != nil && r&63 == 0 && stop() {
+			return r, pos, true, true
+		}
 		if len(raw)-pos < p.rowBytes+1 {
-			return r, pos, true
+			return r, pos, true, false
 		}
 		ft := raw[pos]
 		copy(c, raw[pos+1:pos+1+p.rowBytes])
 		pos += p.rowBytes + 1
 		if !unfilter(ft, c, pr, bpp) {
-			return r, pos, false
+			return r, pos, false, false
 		}
 		out.row(c, p.y0+r*p.dy, p.x0, p.dx, p.w)
 		c, pr = pr, c
 	}
-	return maxRows, pos, true
+	return maxRows, pos, true, false
 }
 
 // replicate fills every pixel from the top-left pixel of its grid cell
