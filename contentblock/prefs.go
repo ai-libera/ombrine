@@ -11,6 +11,7 @@ import (
 
 	"browser/internal/appdirs"
 	"browser/netload"
+	"browser/platform/netcost"
 	"browser/profile"
 )
 
@@ -35,7 +36,8 @@ func PolicyFromPrefs(ps *profile.PrefStore) Policy {
 		}
 	}
 	return Policy{Enabled: p.ContentBlocking, Lists: p.BlockLists, SomeSite: some,
-		EnabledFor: func(u *url.URL) bool { return ps.For(u).ContentBlocking }}
+		RefreshMetered: p.RefreshMetered,
+		EnabledFor:     func(u *url.URL) bool { return ps.For(u).ContentBlocking }}
 }
 
 // NewForProfile returns the content blocker of a profile: lists in the
@@ -44,7 +46,7 @@ func PolicyFromPrefs(ps *profile.PrefStore) Policy {
 // (nil: no downloads; see HTTPFetcher). The policy follows the profile's
 // settings until the returned cancel is called.
 func NewForProfile(prof *profile.Profile, fetch FetchFunc) (*Service, func()) {
-	opts := Options{Fetch: fetch}
+	opts := Options{Fetch: fetch, metered: netcost.Metered}
 	if d := prof.Dir(); d != "" {
 		opts.Dir = filepath.Join(d, DirName)
 	} else if d := defaultReadOnlyDir(); d != "" {

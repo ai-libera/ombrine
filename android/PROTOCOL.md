@@ -50,6 +50,7 @@ The shell connects by retrying every 20 ms for up to 10 s.
 | `TZ` | `TimeZone.getDefault().getID()` |
 | `OMBRINE_LOCALES` | system `LocaleList`, comma-separated BCP 47 tags |
 | `OMBRINE_DNS` | the active network's DNS servers (comma-separated IPs) |
+| `OMBRINE_METERED` | Active network is metered (1 or 0) |
 | `OMBRINE_PRIVATE_DNS` | `off`, `opportunistic` or `hostname:<name>` |
 | `OMBRINE_MEMCLASS`, `OMBRINE_TOTAL_RAM`, `OMBRINE_LOW_RAM` | `getMemoryClass()` (MB), total RAM (MB), `isLowRamDevice()` (1/0) |
 | `SSL_CERT_DIR` | `/apex/com.android.conscrypt/cacerts` when it exists, else `/system/etc/security/cacerts` (for other TLS clients; netload reads the same store itself) |

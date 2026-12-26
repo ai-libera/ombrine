@@ -82,7 +82,15 @@ unticked.
 Lists are not bundled with the browser. Ombrine downloads a list from its
 publisher when you turn it on, then refreshes it as often as the list asks
 (between every 6 hours and every 14 days; every 4 days if the list doesn't
-say). Press **Update now** to refresh them at once.
+say).
+
+On a metered connection, automatic refreshes of saved filter, phishing and
+malware lists wait until the connection is unmetered. Ombrine checks again
+about once a minute. Missing lists still download as usual. Press **Update now**
+for a one-time refresh, or turn on **Refresh lists on metered connections**
+in **Settings › Privacy and security › Content blocking** to keep the
+usual schedule. See [Privacy](privacy.md#content-blocker-filter-lists)
+for platform support.
 
 - Downloads use HTTPS only.
 - An update that looks broken is refused and the stored copy is kept. This

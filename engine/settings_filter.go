@@ -166,6 +166,7 @@ func (ds *docState) settingsLiveSignature(rev uint64) uint64 {
 		h.Write([]byte(l.Error))
 		flag(l.Enabled)
 		flag(l.Downloading)
+		flag(l.Deferred)
 		flag(l.Stored)
 		num(l.Updated.Unix())
 		num(l.NextUpdate.Unix() / 60)

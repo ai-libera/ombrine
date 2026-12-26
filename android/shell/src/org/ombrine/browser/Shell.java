@@ -204,6 +204,7 @@ final class Shell {
         env.put("OMBRINE_LOCALES", locales());
         String[] dns = networkInfo();
         env.put("OMBRINE_DNS", dns[0]);
+        env.put("OMBRINE_METERED", isMetered() ? "1" : "0");
         env.put("OMBRINE_PRIVATE_DNS", dns[1]);
         ActivityManager am = (ActivityManager) app.getSystemService(Context.ACTIVITY_SERVICE);
         ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
@@ -1203,13 +1204,16 @@ final class Shell {
 
     private String lastNetwork = "";
 
-    private void sendNetwork() {
-        String[] n = networkInfo();
-        boolean metered = false;
+    private boolean isMetered() {
         try {
             ConnectivityManager cm = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
-            metered = cm.isActiveNetworkMetered();
-        } catch (Exception ignored) { }
+            return cm.isActiveNetworkMetered();
+        } catch (Exception ignored) { return false; }
+    }
+
+    private void sendNetwork() {
+        String[] n = networkInfo();
+        boolean metered = isMetered();
         String key = n[0] + "|" + n[1] + "|" + metered;
         synchronized (this) {
             if (key.equals(lastNetwork)) return;

@@ -83,3 +83,22 @@ func FuzzParseNetwork(f *testing.F) {
 		}
 	})
 }
+
+func TestMeteredNetwork(t *testing.T) {
+	// Active has already cached shell presence during timezone setup.
+	wasActive, initialized, network := Active(), netInit, curNet
+	t.Cleanup(func() {
+		active, netInit, curNet = wasActive, initialized, network
+	})
+	active, netInit, curNet = true, false, nil
+	t.Setenv(EnvMetered, "1")
+	if !CurrentNetwork().Metered {
+		t.Fatal("missed metered connection before first network message")
+	}
+	for _, metered := range []bool{false, true} {
+		SetNetwork(Network{Metered: metered})
+		if CurrentNetwork().Metered != metered {
+			t.Fatalf("ignored network change to metered=%v", metered)
+		}
+	}
+}

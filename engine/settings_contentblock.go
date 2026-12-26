@@ -21,6 +21,7 @@ import (
 var cbSettingsTemplates = htmltemplate.Must(htmltemplate.Must(settingsTemplates.Clone()).Funcs(i18n.Funcs()).Parse(`
 {{define "s-contentblock"}}<form action="about:settings" method="get" data-apply="change">{{.C.Hidden}}
 <div class="opt" data-keywords="ads adblock trackers tracking"><span class="lab">{{T "settings.content_blocking.on" "Block ads and trackers"}}<div class="desc">{{T "settings.content_blocking.on_desc" "Requests to ad and tracking servers are not made and ad placeholders are hidden. Turn it off for one site with the shield button in the toolbar or in Site settings."}}</div></span><input type="checkbox" name="on"{{if .P.ContentBlocking}} checked{{end}}></div>
+<div class="opt" data-keywords="metered cellular mobile data filter lists"><span class="lab">{{T "settings.privacy.metered" "Refresh lists on metered connections"}}<div class="desc">{{T "settings.privacy.metered_desc" "Missing lists and lists you refresh with Update now still download."}}</div></span><input type="checkbox" name="metered"{{if .P.RefreshMetered}} checked{{end}}></div>
 <h3 class="sub" id="cb-lists-h">{{T "settings.content_blocking.lists" "Filter lists"}}</h3>
 {{with .Progress}}<div class="cbprog" id="cb-progress" role="status"><div class="desc">{{.Text}}</div>{{if .Total}}<div class="bar" role="progressbar" aria-labelledby="cb-lists-h" aria-valuemin="0" aria-valuemax="{{.Total}}" aria-valuenow="{{.Done}}" aria-valuetext="{{T "settings.content_blocking.progress_value" "{done} of {total} lists ready" "done" .Done "total" .Total}}"><div style="width:{{.Pct}}%"></div></div>{{end}}</div>{{end}}
 <div class="lists" role="group" aria-labelledby="cb-lists-h">
@@ -130,12 +131,14 @@ func cbListStateHeld(st contentblock.Status, l contentblock.ListStatus, now time
 	if !l.Updated.IsZero() {
 		parts = append(parts, i18n.T("settings.content_blocking.updated_at", "updated {when} ({date})", "when", ago(now, l.Updated), "date", i18n.DateTime(l.Updated.Local())))
 	}
-	if l.Enabled && l.Stored && !l.NextUpdate.IsZero() && l.Error == "" && !l.Downloading {
+	if l.Deferred {
+		parts = append(parts, listMetered())
+	} else if l.Enabled && l.Stored && !l.NextUpdate.IsZero() && l.Error == "" && !l.Downloading {
 		parts = append(parts, i18n.T("settings.content_blocking.next_update", "next update {when}", "when", until(now, l.NextUpdate)))
 	}
 	if l.Error != "" && l.Enabled {
 		errText = listFailedText(l)
-		if !l.NextUpdate.IsZero() {
+		if !l.Deferred && !l.NextUpdate.IsZero() {
 			errText += " " + i18n.T("settings.content_blocking.next_attempt", "Next attempt {when}.", "when", until(now, l.NextUpdate))
 		}
 	}
@@ -146,6 +149,8 @@ func cbListStateHeld(st contentblock.Status, l contentblock.ListStatus, now time
 		status = listStatusDownloading()
 	case l.Error != "":
 		status = listStatusFailed()
+	case l.Deferred:
+		status, ok = i18n.T("common.on", "On"), true
 	case l.Stored:
 		status, ok = i18n.T("settings.content_blocking.up_to_date", "Up to date"), true
 	case !st.Enabled:
@@ -176,6 +181,9 @@ func listStatusFailed() string      { return i18n.T("settings.lists.failed", "Up
 func listStatusQueued() string      { return i18n.T("settings.lists.queued", "Queued") }
 func listStatusNotDownloaded() string {
 	return i18n.T("settings.lists.not_downloaded", "Not downloaded")
+}
+func listMetered() string {
+	return i18n.T("settings.lists.metered", "Waiting for an unmetered connection")
 }
 func listRegularWindows() string {
 	return i18n.T("settings.lists.regular_windows", "lists are downloaded by your regular windows")
@@ -249,6 +257,7 @@ func contentBlockingAction(c *SettingsContext, f url.Values) string {
 		lists = []string{contentblock.BuiltinID} // no subscription: the starter list only
 	}
 	return savedMsg(c.Prefs.Update(func(p *profile.Prefs) {
+		p.RefreshMetered = f.Get("metered") == "on"
 		p.ContentBlocking = f.Get("on") == "on"
 		// the threat lists are set in their own section: keep them
 		p.BlockLists = contentblock.WithThreatLists(lists, contentblock.EnabledThreatLists(p.BlockLists))

@@ -132,6 +132,7 @@ type Prefs struct {
 	PrivacyDefaults int      `json:"privacyDefaults"`
 	ContentBlocking bool     `json:"contentBlocking"`
 	BlockLists      []string `json:"blockLists"` // enabled filter list IDs
+	RefreshMetered  bool     `json:"refreshMetered,omitempty"`
 
 	// Search and startup
 	SearchEngine    string `json:"searchEngine"`    // SearchEngines[i].ID or "custom"

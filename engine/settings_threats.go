@@ -103,6 +103,9 @@ func threatListStateHeld(storage string, l contentblock.ListStatus, ts contentbl
 	if !l.Updated.IsZero() {
 		parts = append(parts, i18n.T("settings.threat_protection.updated", "updated {when}", "when", ago(now, l.Updated)))
 	}
+	if l.Deferred {
+		parts = append(parts, listMetered())
+	}
 	if l.Error != "" && l.Enabled {
 		errText = listFailedText(l)
 	}

@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -34,7 +35,8 @@ type Options struct {
 	// profile's copies), never written.
 	ReadOnlyDir string
 	// Fetch downloads lists; nil disables downloads (tests, headless).
-	Fetch FetchFunc
+	Fetch   FetchFunc
+	metered func(context.Context) bool
 	// Policy is the initial policy (default: enabled, default lists).
 	Policy *Policy
 	// Now is the clock (tests); default time.Now.
@@ -56,11 +58,14 @@ type Policy struct {
 	EnabledFor func(top *url.URL) bool
 	// SomeSite: blocking is off globally but a site override turns it on
 	// (lists are still kept up to date then).
-	SomeSite bool
+	SomeSite       bool
+	RefreshMetered bool // allow automatic list updates on metered networks
 }
 
 // listMeta is the stored state of one list.
 type listMeta struct {
+	manual     bool      // one explicit UpdateNow request, never persisted
+	deferred   bool      // last automatic refresh found a metered network
 	Updated    time.Time `json:"updated,omitzero"`
 	Attempt    time.Time `json:"attempt,omitzero"`
 	Failures   int       `json:"failures,omitempty"`
@@ -203,7 +208,19 @@ func (s *Service) Policy() Policy { return *s.pol.Load() }
 // (in the background) and downloads newly enabled lists.
 func (s *Service) SetPolicy(p Policy) {
 	p.Lists = effectiveLists(p.Lists)
+	s.mu.Lock()
 	old := s.pol.Swap(&p)
+	for id, m := range s.meta {
+		if !m.manual && !m.deferred {
+			continue
+		}
+		if !slices.Contains(p.Lists, id) || !p.canUpdate(id) {
+			m.manual, m.deferred = false, false
+		} else if p.RefreshMetered {
+			m.deferred = false
+		}
+	}
+	s.mu.Unlock()
 	s.polGen.Add(1)
 	s.gen.Add(1)
 	if strings.Join(old.Lists, ",") != strings.Join(p.Lists, ",") {
@@ -1123,14 +1140,18 @@ func (s *Service) Start(ctx context.Context) {
 	go s.run(ctx)
 }
 
+// Threat protection works independently of ad blocking.
+func (p *Policy) canUpdate(id string) bool {
+	return p.Enabled || p.SomeSite || IsThreatList(id)
+}
+
 // UpdateNow downloads every enabled list again (settings page).
 func (s *Service) UpdateNow() {
 	s.mu.Lock()
-	for _, id := range s.pol.Load().Lists {
-		if m := s.meta[id]; m != nil {
-			m.Updated = time.Time{}
-			m.Attempt = time.Time{}
-			m.Failures = 0
+	p := s.pol.Load()
+	for _, id := range p.Lists {
+		if m := s.meta[id]; m != nil && s.loading[id] == nil && p.canUpdate(id) {
+			m.manual, m.deferred = true, false
 		}
 	}
 	s.mu.Unlock()
@@ -1169,7 +1190,7 @@ func (s *Service) run(ctx context.Context) {
 // dueAt returns when list id should be downloaded next.
 func (s *Service) dueAtLocked(id string) time.Time {
 	m := s.meta[id]
-	if m == nil {
+	if m == nil || m.manual {
 		return time.Time{}
 	}
 	var due time.Time
@@ -1195,18 +1216,20 @@ func (s *Service) updateDue(ctx context.Context) time.Time {
 	now := s.now()
 	next := now.Add(24 * time.Hour)
 	p := s.pol.Load()
-	off := !p.Enabled && !p.SomeSite
-	if off && len(enabledThreatLists(p)) == 0 {
-		return next // blocking is off: no downloads
-	}
-	changed := false
+	changed, deferred := false, false
 	for _, id := range p.Lists {
 		info, ok := LookupList(id)
-		if !ok || off && info.Threat == ThreatNone {
+		if !ok || !p.canUpdate(id) {
 			continue // (threat lists apply while blocking is off)
 		}
 		s.mu.Lock()
+		if s.pol.Load() != p {
+			s.mu.Unlock()
+			break // SetPolicy woke the updater for a fresh pass
+		}
 		due := s.dueAtLocked(id)
+		m := s.meta[id]
+		automatic := m != nil && m.SHA != "" && !m.manual
 		s.mu.Unlock()
 		if due.After(now) {
 			if due.Before(next) {
@@ -1214,7 +1237,28 @@ func (s *Service) updateDue(ctx context.Context) time.Time {
 			}
 			continue
 		}
-		if s.download(ctx, info) {
+		// A deferral is not an attempt. Leave expiry and retry state
+		// intact and wake only while a stored list is waiting.
+		if automatic && !p.RefreshMetered && s.opts.metered != nil {
+			if !deferred {
+				deferred = s.opts.metered(ctx)
+			}
+			if deferred {
+				s.mu.Lock()
+				if s.pol.Load() == p && !m.manual {
+					m.deferred = true
+				}
+				s.mu.Unlock()
+				if retry := now.Add(time.Minute); retry.Before(next) {
+					next = retry
+				}
+				continue
+			}
+		}
+		if ctx.Err() != nil {
+			return next
+		}
+		if s.downloadForPolicy(ctx, info, p) {
 			changed = true
 		}
 		if ctx.Err() != nil {
@@ -1234,8 +1278,12 @@ func (s *Service) updateDue(ctx context.Context) time.Time {
 
 // download fetches one list; it reports whether the stored text changed.
 func (s *Service) download(ctx context.Context, info ListInfo) bool {
+	return s.downloadForPolicy(ctx, info, s.pol.Load())
+}
+
+func (s *Service) downloadForPolicy(ctx context.Context, info ListInfo, p *Policy) bool {
 	s.mu.Lock()
-	if s.loading[info.ID] != nil {
+	if s.pol.Load() != p || s.loading[info.ID] != nil {
 		s.mu.Unlock()
 		return false
 	}
@@ -1246,6 +1294,11 @@ func (s *Service) download(ctx context.Context, info ListInfo) bool {
 		m = &listMeta{}
 		s.meta[info.ID] = m
 	}
+	if m.manual {
+		m.Updated = time.Time{}
+		m.Failures = 0
+	}
+	m.manual, m.deferred = false, false
 	m.Attempt = s.now()
 	s.mu.Unlock()
 	fetchCtx := withProgress(ctx, func(received, expected int64) {
@@ -1390,6 +1443,7 @@ type ListStatus struct {
 	Error       string
 	Failures    int // consecutive failed download attempts
 	Downloading bool
+	Deferred    bool  // waiting for an unmetered network
 	Received    int64 // bytes received so far while Downloading
 	Expected    int64 // expected total bytes while Downloading (0 if unknown)
 	Stored      bool  // the list has been downloaded
@@ -1435,6 +1489,7 @@ func (s *Service) Status() Status {
 			ls.Network, ls.Cosmetic, ls.Scriptlets, ls.Updated, ls.Error = m.Network, m.Cosmetic, m.Scriptlets, m.Updated, m.Error
 			ls.Failures = m.Failures
 			ls.Stored = m.SHA != ""
+			ls.Deferred = m.deferred
 			if ls.Enabled {
 				ls.NextUpdate = s.dueAtLocked(info.ID)
 			}

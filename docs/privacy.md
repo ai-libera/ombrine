@@ -78,6 +78,14 @@ list as often as the list asks, between every 6 hours and every 14 days
 (every 4 days if the list doesn't say). After a failure it retries after an
 hour, then less often, up to once a day.
 
+On a metered connection, Ombrine keeps using its saved filter and threat
+lists and waits to refresh them. It checks about once a minute while a
+refresh is due. This works on Android, Windows and Linux with NetworkManager.
+If the network cost is unknown, the usual schedule applies. To allow
+automatic refreshes on metered networks, turn on **Refresh lists on metered
+connections** in **Settings › Privacy and security › Content blocking**.
+The first download of a missing list and **Update now** still work as usual.
+
 The Strict and Balanced starting points (the welcome page; a new profile
 starts in Strict) also turn on two uBlock Origin lists, which hold most of
 the rules for sites that fight content blockers, such as YouTube's

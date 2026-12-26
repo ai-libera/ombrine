@@ -26,6 +26,7 @@ const (
 	EnvSock       = "OMBRINE_ANDROID_SOCK" // shell socket path: its presence means "running under the shell"
 	EnvSDK        = "OMBRINE_ANDROID_SDK"  // Build.VERSION.SDK_INT
 	EnvDNS        = "OMBRINE_DNS"          // comma-separated DNS server IPs of the active network
+	EnvMetered    = "OMBRINE_METERED"      // active network is metered: 1 or 0
 	EnvPrivateDNS = "OMBRINE_PRIVATE_DNS"  // "off", "opportunistic" or "hostname:<name>"
 	EnvMemClass   = "OMBRINE_MEMCLASS"     // ActivityManager.getMemoryClass(), MB
 	EnvTotalRAM   = "OMBRINE_TOTAL_RAM"    // MemoryInfo.totalMem, MB
@@ -120,6 +121,7 @@ func CurrentNetwork() Network {
 		netInit = true
 		if Active() {
 			n := ParseNetwork(os.Getenv(EnvDNS), os.Getenv(EnvPrivateDNS))
+			n.Metered = os.Getenv(EnvMetered) == "1"
 			curNet = &n
 		}
 	}
