@@ -205,8 +205,6 @@ func lookupAudio(id uintptr) *AudioStream {
 	return audioReg[id]
 }
 
-const audioNumBuffers = 3
-
 type aqBuf struct {
 	ref      uintptr // AudioQueueBufferRef
 	enqueued bool
@@ -259,14 +257,13 @@ func OpenAudio(c ptypes.AudioConfig) (*AudioStream, error) {
 	if c.Name == "" {
 		c.Name = brand.Name
 	}
-	bufDur := min(max(c.TargetLatency/5, 10*time.Millisecond), 50*time.Millisecond)
+	bufDur, silDur, ringDur := audioQueueBufferPlan(c.TargetLatency)
 	s := &AudioStream{
 		cfg:       c,
 		bufFrames: audiobuf.Frames(bufDur, c.SampleRate),
 		at:        time.Now(),
 	}
-	s.silFrames = min(s.bufFrames, audiobuf.Frames(10*time.Millisecond, c.SampleRate))
-	ringDur := max(c.TargetLatency-audioNumBuffers*bufDur, 2*bufDur)
+	s.silFrames = min(s.bufFrames, audiobuf.Frames(silDur, c.SampleRate))
 	s.ring = audiobuf.NewRing(c.Channels, audiobuf.Frames(ringDur, c.SampleRate))
 
 	audioRegMu.Lock()

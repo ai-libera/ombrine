@@ -784,10 +784,11 @@ Status per backend is kept in the subsections below.
   hasPreciseScrollingDeltas, Windows WM_MOUSEWHEEL multiples of WHEEL_DELTA vs touchpad drivers).
 
 ## From RX (rtc/audiodevice), 2026-12-23
-- Low-latency output for calls: rtc/audiodevice opens 48 kHz stereo with TargetLatency 20 ms and
-  paces its render loop on the blocking Write. pulse honours TargetLatency; please confirm or add
-  it in the WASAPI and CoreAudio backends (shared-mode event-driven buffer of about 20 ms), and keep
-  Latency() current, since it feeds the echo canceller's delay estimate.
+- Low-latency output for calls — Done (2026-12-25): WASAPI (`audio_plan.go`)
+  and AudioQueue (`clipboard.go` `audioQueueBufferPlan`) now size endpoint
+  buffers and rings down to ~20 ms total when `TargetLatency` is 20 ms
+  (previously clamped to 50 ms on both OSes) and keep `Latency()` current.
+  Needs hardware check on real Windows/macOS.
 - Echo reference for other browser audio: while a call is active, the media-element and Web Audio
   output should also be handed to `audiodevice.Engine.AddRenderReference(pcm, rate, channels)`
   (a tap where those streams are written; any rate and channel count, 10-20 ms chunks).
