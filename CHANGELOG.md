@@ -59,6 +59,10 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   wrapping, adjustable tabs, and a line jump.
 - Support smooth scrolling requested by pages and respect reduced motion
   preferences.
+- Defer automatic filter and threat list updates on metered networks by
+  default on Android, Windows, and Linux with NetworkManager. To opt in,
+  turn on **Refresh lists on metered connections** in Privacy and
+  security.
 
 ## [0.2.0] - 2026-12-26
 

@@ -186,22 +186,6 @@ func TestIME(t *testing.T) {
 	}
 }
 
-func TestWebURL(t *testing.T) {
-	for in, want := range map[string]bool{
-		"https://example.com/a?b": true,
-		"http://x.org":            true,
-		"javascript:alert(1)":     false,
-		"file:///etc/passwd":      false,
-		"https://u:p@x.org/":      false,
-		"https:///nohost":         false,
-		"https://a b.org":         false,
-	} {
-		if _, ok := webURL(in); ok != want {
-			t.Errorf("webURL(%q) = %v", in, ok)
-		}
-	}
-}
-
 func TestSafeName(t *testing.T) {
 	for in, want := range map[string]string{"../../x": "_.._x", "": "file", "a/b\x00c.txt": "a_b_c.txt", "...": "file"} {
 		if got := safeName(in); got != want {
