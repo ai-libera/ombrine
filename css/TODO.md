@@ -649,10 +649,15 @@ Remaining: remove `interpolate-size` from `unimplementedProps` in
     equals the current one (shorthands resetting rare longhands copy the
     3 KB rare group in the cascade, shareRare drops it afterwards);
   - the sharing tables are cleared on index rebuilds only, not on a
-    document-level restyle (needs a hook from style);
+    document-level restyle (needs a hook from style) — DONE (2026-12-25):
+    `Engine.ClearShareTables` called from `style.Resolver` on full style
+    drops (`Invalidate`, `InvalidateStyles`, full flush in `sync`);
   - Clone always copies the six sub-groups (~1.4 KB): forced dark and
     forced colors clone every style; a clone API that shares groups
-    until a field is written (setters only) would avoid it;
+    until a field is written (setters only) would avoid it — DONE
+    (2026-12-25): `OwnInherited`/`OwnBackground`/`OwnRare` on
+    `ComputedStyle`; `style/dark.go` and `style/forced.go` use
+    `CloneSharedRare` + copy-on-write on modified groups only;
   - an optional debug "frozen group" check in the setters (test-only
     variable) was not done;
   - layout's style hash walks the sub-groups field by field
@@ -664,7 +669,8 @@ Remaining: remove `interpolate-size` from `unimplementedProps` in
   perf-harness amazon-search baseline (a lab host), plus boxing allocations
   (reflect.packEface 1.9 s). A generated comparator (go generate from the
   same field tables) or a pointer-equality fast path on shared sub-structs
-  would remove it.
+  would remove it. — DONE (stale; `styldiff_gen.go` + pointer fast paths
+  already landed).
 - Allocation: collect() now reuses a scratch result buffer, collectSet's
   candidate buffer is kept up to 64k entries, and sortEntries uses
   slices.SortStableFunc (sort.SliceStable allocated a reflect swapper per
@@ -697,7 +703,9 @@ Open, in order of size on the amazon pages:
   could also be made lazy (only needed for CSSOM and the rule feature set).
 - style.addSheetFeatures (RuleFeatureSet.AddSheet, invalidation features)
   is ~20% of collectSheets on a cold load; it could be built lazily on the
-  first mutation after the load.
+  first mutation after the load. — DONE (2026-12-25): `collectSheets`
+  defers feature building (`featsDirty`) until the first mutation, state
+  change, CSSOM rule edit or cross-element `:has()` evaluation.
 - Done (discordcss 2026-12-24): InheritedStyle and most of ResetStyle
   are shared copy on write (see "Memory: ComputedStyle size").
 
@@ -727,6 +735,9 @@ amazon-settle (2026-12-23): restyle storms on the amazon.fr search workflow
   (their own pseudo-classes are matched when they are styled).
   TestFormInsertRandom compares both sheet kinds against a fresh resolver.
   Left: attribute changes behind form states still flush (stateAttr).
+  (Stale: form-control attributes are targeted via `formRelated` in
+  styleperf3, see below; non-form state attributes such as `lang`/`dir`/
+  `href` still drop the subtree.)
 - DiffStyles: the generated comparison (styldiff_gen.go) is what the
   amazon profiles of HEAD 166f588 lacked (reflect.Value.Equal 12% of CPU);
   with the fixes above most diffs also short-circuit on pointer-equal
@@ -762,7 +773,10 @@ when a container style() query was ever evaluated by the engine, when a
 changed name is @property-registered, and for animating/transitioning
 styles. Left: env()/attr() references are covered by attrDep/the diff
 only; a per-container style() dependency would let style queries keep
-the fast path.
+the fast path — DONE (2026-12-25): `CollectStyleQueryNames` records the
+custom properties queried by `@container style()` rules (including `var()`
+in query values) in `selFeatures.styleQueries`, so unrelated custom
+property changes keep the in-place rebase path.
 
 ## Security review fixes (secfix-css, 2026-12-23)
 
@@ -807,7 +821,9 @@ the fast path.
   it behind a pointer (customdep.go) gets it back; moving BorderImage*
   (288 bytes) to the rare struct reaches 3072 but changes the field
   layout that layout's generated style hash (layout/stylehash_gen.go)
-  depends on: coordinate with layout.
+  depends on: coordinate with layout. — DONE (stale; BorderImage* moved
+  in style2, and ComputedStyle is now 392 B after InheritedStyle and
+  ResetStyle sub-group sharing).
 - Done: style keeps the old ComputedStyle pointer of elements whose
   cached style was dropped (descendants of a restyled element, container
   query drops, full flushes) when the recomputed style is equal
@@ -819,7 +835,8 @@ the fast path.
   Other pointer-compared computed values (images, grid templates, ...)
   may still differ on recompute; a full flush of the amazon page now
   keeps all 11k pointers.
-- Left: a matched-properties cache (skip the computation itself). In the tracked
+- Left: a matched-properties cache (skip the computation itself). — DONE
+  (stale; `matchcache.go` / `ComputeReusing` landed in style2 below). In the tracked
   amazon benchmarks 99.9% (hover) and 95% (html class toggle) of
   flushRestyle recomputations produce a style equal to the old one.
   Storing an exact key of the matched inputs (matched declaration blocks,
@@ -831,7 +848,8 @@ the fast path.
   so the cache must not share one pointer between elements.
 - For style (invalidation owner): FeatureFilter.HasClass/HasAttr map
   lookups in matchesFilter are ~25% of the hover benchmark; a bloom
-  fast-reject in front of the maps would cut most of it.
+  fast-reject in front of the maps would cut most of it. — DONE (stale;
+  `FeatureFilter.MayHave` bloom landed in style2 below).
 
 ## Matched-properties cache, ComputedStyle size, filter fast reject (style2, 2026-12-23)
 
@@ -874,7 +892,11 @@ the fast path.
   leaves the other siblings' values stale until a full flush (also via
   var(): `.v { --w: calc(sibling-index() * 1px) } .v > * { margin-left:
   var(--w) }`). A scan of the sheets' declaration text for those
-  functions could turn on the first/last sibling restyles.
+  functions could turn on the first/last sibling restyles. — DONE
+  (2026-12-25): `RuleUsesTreeCounting`/`TextUsesTreeCounting` in
+  `css/stylesheet.go` and `sibIndex`/`sibCount` in `style/invalidate.go`
+  + `style/style.go` drop following (and for `sibling-count()`,
+  preceding) siblings on child-list mutations.
 - Left: a cross-element (sibling) cache for first computations would
   need copies (style pointers are unique per element); on the amazon
   results page only ~11% of elements match like their previous sibling.
@@ -941,7 +963,8 @@ the fast path.
   matched against every element (or every `<a>`). contentblock now keys
   most of them itself and injects only those whose attribute appears, but
   bucketing rules by attribute name (as Blink does) would make the ~100
-  remaining always-injected selectors nearly free. Also,
+  remaining always-injected selectors nearly free. (Stale: `ruleSet.byAttr`
+  attribute buckets already landed in `ruleindex.go`.) Also,
   `Engine.SetUserSheets` rebuilds the whole index; an append path for
   user sheets would make adding hiding rules mid-load cheaper.
 
@@ -1019,7 +1042,8 @@ the fast path.
 - @page page-margin boxes (from printing): the parser drops the nested at-rules of @page
   (@top-left ... @right-bottom, css-page-3 section 4.2); keep them on PageRule (e.g.
   `Margins map[string][]Declaration`) so engine/printjob.go can lay them out (engine/TODO.md).
-  Also the `page` property for named pages.
+  — DONE (2026-12-25): `PageRule.Margins` populated by `parsePageRule` for all 16 margin boxes,
+  bounded and serialized in `CSSText()`. Left: the `page` property for named pages.
 - Memory (from the Android port, heap profile on a phone, 2026-12-24): with 4
   Wikipedia articles open, `(*Engine).buildCustom` holds 138 MB in use (about
   35 MB per page), almost all of it flat at `cs := &ComputedStyle{}`
@@ -1095,7 +1119,9 @@ the rule index and the invalidation sets.
   only: FeatureFilter with its four maps and the bloom words behind one
   pointer makes it 48, but FeatureFilter values are copied in a dozen
   places of invalidation.go, which then share the maps: every copy needs
-  an explicit clone); rule entries 8 (`ruleEntry` 176 bytes per selector,
+  an explicit clone — DONE 2026-12-25: `FeatureFilter` is 8 B behind
+  `*featureFilterData`, `InvalidationSet` is 40 B, with explicit
+  `clone()`/`merge()` isolation); rule entries 8 (`ruleEntry` 176 bytes per selector,
   cascade.go: pack the flags, `containers`/`hashes` slices); selectors 12
   (`compound` is 32 bytes for a slice and a combinator); StyleRule 5
   (176 bytes: SelectorText could be made from Selectors on demand).
