@@ -813,41 +813,86 @@ func (p *Parser) parseStatement() Stmt {
 	return &ExprStmt{Span: p.span(start), X: x}
 }
 
-func (p *Parser) parseLabeled() Stmt {
-	start := p.tok.Pos
-	t := p.tok
-	if t.Kw != KwArguments { // a label named arguments is not a reference to it
-		p.checkIdentName(t, false)
+func (p *Parser) isLabelStart() bool {
+	if p.tok.Type != TName {
+		return false
 	}
-	name := t.Value
-	p.next()
-	p.expectP(PColon)
-	for _, l := range p.fn.labels {
-		if l.name == name {
-			p.errorf(start, "Label '%s' has already been declared", name)
+	if !p.tok.Escaped {
+		if !p.isIdentToken(p.tok) && p.tok.Kw != KwYield && p.tok.Kw != KwAwait {
+			return false
 		}
 	}
-	isLoop := p.isKw(KwFor) || p.isKw(KwWhile) || p.isKw(KwDo)
-	// a label on a labeled loop is also a loop label
-	if !isLoop && p.tok.Type == TName {
-		// check chain of labels: a: b: while(...)
-		savePos, saveNL := p.lex.pos, p.lex.afterNewline
-		saveTok := p.tok
-		for p.tok.Type == TName && !p.tok.Kw.IsReserved() {
-			nt := p.peek()
-			if nt.Type == TPunct && nt.P == PColon {
-				p.next()
-				p.next()
-				continue
+	nt := p.peek()
+	return nt.Type == TPunct && nt.P == PColon
+}
+
+func (p *Parser) parseLabeled() Stmt {
+	// Parse a consecutive label chain (a: b: c: stmt) iteratively so
+	// thousands of labels on one statement are O(N) and hit MaxDepth
+	// immediately instead of O(N^2) lookahead per label.
+	type chainItem struct {
+		pos, end int
+		name     string
+	}
+	var chain []chainItem
+	var seen map[string]struct{}
+	if len(p.fn.labels) >= 16 {
+		seen = make(map[string]struct{}, len(p.fn.labels)+8)
+		for _, l := range p.fn.labels {
+			seen[l.name] = struct{}{}
+		}
+	}
+	for {
+		if len(chain) > 0 {
+			p.enter()
+		}
+		start := p.tok.Pos
+		t := p.tok
+		if t.Kw != KwArguments { // a label named arguments is not a reference to it
+			p.checkIdentName(t, false)
+		}
+		name := t.Value
+		p.next()
+		p.expectP(PColon)
+		if seen != nil {
+			if _, dup := seen[name]; dup {
+				p.errorf(start, "Label '%s' has already been declared", name)
 			}
+			seen[name] = struct{}{}
+		} else {
+			for _, l := range p.fn.labels {
+				if l.name == name {
+					p.errorf(start, "Label '%s' has already been declared", name)
+				}
+			}
+			for _, c := range chain {
+				if c.name == name {
+					p.errorf(start, "Label '%s' has already been declared", name)
+				}
+			}
+			if len(p.fn.labels)+len(chain)+1 >= 16 {
+				seen = make(map[string]struct{}, len(p.fn.labels)+len(chain)+8)
+				for _, l := range p.fn.labels {
+					seen[l.name] = struct{}{}
+				}
+				for _, c := range chain {
+					seen[c.name] = struct{}{}
+				}
+				seen[name] = struct{}{}
+			}
+		}
+		chain = append(chain, chainItem{pos: start, end: t.End, name: name})
+		if !p.isLabelStart() {
 			break
 		}
-		isLoop = p.isKw(KwFor) || p.isKw(KwWhile) || p.isKw(KwDo)
-		p.lex.pos, p.lex.afterNewline = savePos, saveNL
-		p.tok = saveTok
 	}
-	p.fn.labels = append(p.fn.labels, label{name: name, isLoop: isLoop})
-	p.fn.breakDepth++
+
+	isLoop := p.isKw(KwFor) || p.isKw(KwWhile) || p.isKw(KwDo)
+	baseLabels := len(p.fn.labels)
+	for _, c := range chain {
+		p.fn.labels = append(p.fn.labels, label{name: c.name, isLoop: isLoop})
+	}
+	p.fn.breakDepth += len(chain)
 	var body Stmt
 	if p.isKw(KwFunction) {
 		if p.strict {
@@ -860,9 +905,15 @@ func (p *Parser) parseLabeled() Stmt {
 	} else {
 		body = p.parseStatement()
 	}
-	p.fn.breakDepth--
-	p.fn.labels = p.fn.labels[:len(p.fn.labels)-1]
-	return &LabeledStmt{Span: p.span(start), Label: p.newIdent(t.Pos, t.End, name), Body: body}
+	p.fn.breakDepth -= len(chain)
+	p.fn.labels = p.fn.labels[:baseLabels]
+	p.depth -= len(chain) - 1
+
+	for i := len(chain) - 1; i >= 0; i-- {
+		c := chain[i]
+		body = &LabeledStmt{Span: p.span(c.pos), Label: p.newIdent(c.pos, c.end, c.name), Body: body}
+	}
+	return body
 }
 
 func (p *Parser) parseLoopBody() Stmt {
