@@ -2,26 +2,9 @@
 
 ## Bugs found in other packages (worked around here)
 
-- **gfx/canvas.go:537-560 (`paintWithShadow`)**: the shadow padding is computed from the
-  unclamped deviation (`pad := int(math.Ceil(sigma*3)) + 1`) and used to size
-  `image.NewAlpha`/`image.NewRGBA` buffers. Repro:
-  `g := gfx.NewCanvas(image.NewRGBA(image.Rect(0,0,20,20)));
-  g.SetShadow(gfx.Shadow{Blur: 1e7, OffsetX: 1, Color: color.NRGBA{A: 255}});
-  g.FillRect(geom.RectXYWH(2,2,5,5), color.NRGBA{R: 255, A: 255})` panics with
-  "makeslice: len out of range" (Blur 1e12: "NewAlpha Rectangle has huge or negative
-  dimensions"). Workaround: canvas clamps the blur handed to gfx to 400 (σ = 200).
-- **gfx/image.go:199 (`ToRGBA`)**: allocates `image.NewRGBA(src.Bounds())` without a size
-  check, so `gfx.ToRGBA(image.NewUniform(color.White))` panics (and any huge image.Image
-  allocates unbounded memory). Workaround: canvas rejects sources over `MaxPixels` before
-  converting (drawImage draws nothing; createPattern raises InvalidStateError).
-- **gfx/canvas.go:696 (`Canvas.Stroke`) + gfx/stroke.go:342 (`arcSteps`)**: the stroke
-  tolerance is `DefaultTolerance/maxScale(ctm)` with no lower bound relative to the line
-  width. Under a strongly non-uniform transform every curve is flattened into 4096 segments
-  and every flattened vertex gets a round join of up to 1024 points. Repro:
-  `g.SetTransform(geom.Scale(1e12, 1)); p := &gfx.Path{}; p.Circle(0, 20, 10);
-  g.Stroke(p, gfx.StrokeStyle{Width: 1}, color.NRGBA{A: 255})` on a 64×48 canvas takes
-  ~1.4 s (a stroked text run took >20 s in the fuzzer). Workaround: canvas strokes via
-  `gfx.StrokeToPath` with a tolerance floored at 1e-4 × the half width, then fills.
+- (Done in `gfx`: `SetShadow` clamps blur to `MaxShadowBlur` and `shadowblur.go` blurs in bands/downsampled.) **gfx/canvas.go (`paintWithShadow`)**: canvas still clamps blur to 400.
+- (Done in `gfx`: `gfx.ToRGBA` checks `MaxImageDimension`/`MaxImagePixels` before allocating.) **gfx/image.go (`ToRGBA`)**: canvas still rejects sources over `MaxPixels`.
+- (Done in `gfx`: `Canvas.Stroke` floors user-space tolerance relative to path bounds + stroke width.) **gfx/canvas.go (`Canvas.Stroke`)**: canvas still strokes via `gfx.StrokeToPath` with a tolerance floor.
 - css (not a bug, a missing API): there is no standalone "parse and compute the `font`
   shorthand / `filter` value" function. canvas runs a declaration block through
   `css.Engine.Compute` with a dummy element (cssglue.go). Patching `InitialStyle().FontSize`
@@ -32,9 +15,10 @@
 
 ## Gaps
 
-- Text: no small-caps/all-small-caps synthesis (`fontVariantCaps` is stored and serialized;
-  gfx/text has no GSUB); `textRendering` and `lang` are stored only; `fontStretch` is used
-  for font matching only when the font database has stretch variants.
+- Text: (Done 2026-12-25: `fontVariantCaps` passes OpenType GSUB features and synthesizes
+  small-caps/all-small-caps/petite-caps/unicase when the font lacks GSUB, and `lang` is
+  passed to OpenType shaping.) `textRendering` is stored only; `fontStretch` is used for
+  font matching only when the font database has stretch variants.
 - TextMetrics: `hangingBaseline` is 80% of the ascent and `ideographicBaseline` is the
   descent line (Chromium's approximations); BASE tables are not read. Ink bounds ignore
   synthetic bold/oblique.
@@ -44,8 +28,8 @@
 - `drawImage`/patterns: the source image's natural size is its pixel size (no density-
   corrected sizes or SVG images; webapi rasterizes those first). `imageSmoothingQuality`
   "low"/"medium" are bilinear (with mipmaps for downscales), "high" bicubic.
-- `globalCompositeOperation` "normal" is accepted as an alias of "source-over"; "plus-lighter"
-  and "plus-darker" are rejected.
+- `globalCompositeOperation`: (Done 2026-12-25: `"normal"` is now rejected, matching Chrome
+  and the HTML Canvas 2D spec.) `"plus-lighter"` and `"plus-darker"` are rejected (matching Chrome).
 - `colorSpace: "display-p3"` and `desynchronized`/`willReadFrequently` are stored only;
   all pixels are sRGB.
 - The save() stack stores at most 4096 states; deeper saves are counted and the matching
@@ -65,8 +49,7 @@
 
 ## Requests from css (color serialization)
 
-- `css.Color` now keeps its color space (lab/oklch/color()/...). Chromium
-  returns non-legacy colors from `fillStyle`/`strokeStyle`/`shadowColor`
-  getters in their own space even when opaque (`lab(50 40 30)`), while the
-  canvas getters print opaque colors as `#rrggbb`. Fix: in the getter's
-  serializer, `if !c.IsLegacy() { return c.String() }` before the hex path.
+- (Done 2026-12-25: `canvas.SerializeColor` returns `c.String()` for non-legacy `css.Color`
+  values before the `#rrggbb` path.) `css.Color` now keeps its color space (lab/oklch/color()/...).
+  Chromium returns non-legacy colors from `fillStyle`/`strokeStyle`/`shadowColor` getters in
+  their own space even when opaque (`lab(50 40 30)`).

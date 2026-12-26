@@ -2,8 +2,11 @@ package canvas
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"browser/css"
 	"browser/gfx"
@@ -207,8 +210,8 @@ func (c *Context2D) SetFontStretch(s string) {
 
 func (c *Context2D) FontVariantCaps() string { return fontVariantNames[c.st.fontVariant] }
 
-// SetFontVariantCaps accepts the CSS font-variant-caps keywords (stored;
-// small-caps is reflected in the font shorthand).
+// SetFontVariantCaps selects OpenType capital variants for drawing and
+// measurement. Missing small capitals are synthesized at reduced size.
 func (c *Context2D) SetFontVariantCaps(s string) {
 	if i := indexOf(fontVariantNames, s); i >= 0 {
 		c.st.fontVariant = i
@@ -219,8 +222,8 @@ func (c *Context2D) SetFontVariantCaps(s string) {
 // Lang returns the lang attribute ("inherit" by default).
 func (c *Context2D) Lang() string { return c.st.lang }
 
-// SetLang stores a BCP 47 language tag or "inherit" (used for font
-// selection by browsers; stored only here).
+// SetLang stores a BCP 47 language tag or "inherit" (passed to OpenType
+// shaping when non-inherit).
 func (c *Context2D) SetLang(s string) {
 	if len(s) <= 256 {
 		c.st.lang = s
@@ -307,6 +310,7 @@ func (c *Context2D) face() text.Face {
 	gen := c.fonts.Generation()
 	if c.faceGen != gen {
 		clear(c.faceCache)
+		clear(c.featCache)
 		c.faceGen = gen
 	}
 	if fc, ok := c.faceCache[k]; ok {
@@ -385,10 +389,15 @@ func (c *Context2D) layoutText(s string) layout {
 	face := c.face()
 	size := c.st.font.Size
 	rtl := c.rtl()
+	feats, caps := c.capsPlan(face)
 	opts := text.ShapeOptions{
 		LetterSpacing: c.st.letterSpacing.px(size),
 		WordSpacing:   c.st.wordSpacing.px(size),
 		NoKerning:     c.st.fontKerning == 2,
+		Features:      feats,
+	}
+	if c.st.lang != "" && c.st.lang != "inherit" {
+		opts.Language = c.st.lang
 	}
 	var glyphs text.Glyphs
 	if size > 0 && s != "" {
@@ -403,7 +412,7 @@ func (c *Context2D) layoutText(s string) layout {
 			r := runs[i]
 			o := opts
 			o.RTL = r.Level%2 == 1
-			gs := text.Shape(face, size, s[r.Start:r.End], o)
+			gs := shapeCaps(face, size, s[r.Start:r.End], o, caps)
 			for _, g := range gs {
 				g.X += pen
 				g.Cluster += r.Start
@@ -559,4 +568,147 @@ func (c *Context2D) StrokeText(s string, x, y float64, maxWidth ...float64) {
 	inv, _ := m.Invert()
 	paint := c.paintFor(c.st.stroke, inv.Mul(c.st.ctm))
 	c.strokeUnder(l.glyphs.Path(origin), m, paint)
+}
+
+type capsFeatKey struct {
+	face text.Face
+	tag  string
+}
+
+type synthCaps uint8
+
+const (
+	capsNone  synthCaps = 0
+	capsLower synthCaps = 1
+	capsUpper synthCaps = 2
+)
+
+// smallCapsScale matches Blink's multiplier for synthesized small capitals.
+const smallCapsScale = 0.7
+
+func (c *Context2D) faceHasCapsFeature(face text.Face, tag, sample string) bool {
+	if face == nil {
+		return false
+	}
+	k := capsFeatKey{face: face, tag: tag}
+	if v, ok := c.featCache[k]; ok {
+		return v
+	}
+	a := text.Shape(face, 16, sample, text.ShapeOptions{})
+	b := text.Shape(face, 16, sample, text.ShapeOptions{Features: []text.Feature{{Tag: tag, Value: 1}}})
+	has := len(a) == 1 && len(b) == 1 && a[0].ID != b[0].ID
+	if c.featCache == nil || len(c.featCache) >= 128 {
+		c.featCache = map[capsFeatKey]bool{}
+	}
+	c.featCache[k] = has
+	return has
+}
+
+// capsPlan selects OpenType GSUB features and fallback synthesis flags for the
+// active fontVariantCaps setting (CSS Fonts 4 §6.5).
+func (c *Context2D) capsPlan(face text.Face) ([]text.Feature, synthCaps) {
+	switch c.st.fontVariant {
+	case 1, 2, 3, 4: // small-caps and petite-caps, including all-* variants
+		all := c.st.fontVariant == 2 || c.st.fontVariant == 4
+		petite := c.st.fontVariant == 3 || c.st.fontVariant == 4
+		var feats []text.Feature
+		var synth synthCaps
+		selectFeature := func(sample, smallTag, petiteTag string, fallback synthCaps) {
+			tag := smallTag
+			if petite && c.faceHasCapsFeature(face, petiteTag, sample) {
+				tag = petiteTag
+			} else if !c.faceHasCapsFeature(face, smallTag, sample) {
+				synth |= fallback
+				return
+			}
+			feats = append(feats, text.Feature{Tag: tag, Value: 1})
+		}
+		selectFeature("a", "smcp", "pcap", capsLower)
+		if all {
+			selectFeature("A", "c2sc", "c2pc", capsUpper)
+		}
+		return feats, synth
+	case 5: // unicase
+		if c.faceHasCapsFeature(face, "unic", "A") {
+			return []text.Feature{{Tag: "unic", Value: 1}}, capsNone
+		}
+		return nil, capsUpper
+	case 6: // titling-caps
+		return []text.Feature{{Tag: "titl", Value: 1}}, capsNone
+	}
+	return nil, capsNone
+}
+
+// shapeCaps shapes s, synthesizing uppercase at smallCapsScale for characters
+// selected by caps when the font lacks native GSUB substitution.
+func shapeCaps(face text.Face, size float64, s string, o text.ShapeOptions, caps synthCaps) text.Glyphs {
+	if caps == capsNone {
+		return text.Shape(face, size, s, o)
+	}
+	isSmall := func(r rune) bool {
+		if caps&capsLower != 0 && ((unicode.IsLower(r) && unicode.ToUpper(r) != r) || r == 'ß') {
+			return true
+		}
+		if caps&capsUpper != 0 && unicode.IsUpper(r) {
+			return true
+		}
+		return false
+	}
+	type seg struct {
+		start, end int
+		small      bool
+	}
+	var segs []seg
+	for i := 0; i < len(s); {
+		r, w := utf8.DecodeRuneInString(s[i:])
+		sm := isSmall(r)
+		if n := len(segs); n > 0 && (segs[n-1].small == sm || unicode.IsMark(r)) {
+			segs[n-1].end = i + w
+		} else {
+			segs = append(segs, seg{i, i + w, sm})
+		}
+		i += w
+	}
+	if len(segs) == 1 && !segs[0].small {
+		return text.Shape(face, size, s, o)
+	}
+	if o.RTL {
+		slices.Reverse(segs)
+	}
+	var out text.Glyphs
+	pen := 0.0
+	for _, sg := range segs {
+		sub := s[sg.start:sg.end]
+		opts, px := o, size
+		var from []int
+		if sg.small {
+			// Do not apply c2sc or c2pc to already scaled uppercase glyphs.
+			opts.Features = nil
+			px *= smallCapsScale
+			// Map byte clusters back across expansions and changes in UTF-8 width.
+			var ub strings.Builder
+			for i, r := range sub {
+				if r == 'ß' {
+					ub.WriteString("SS")
+				} else {
+					ub.WriteRune(unicode.ToUpper(r))
+				}
+				for len(from) < ub.Len() {
+					from = append(from, i)
+				}
+			}
+			sub = ub.String()
+		}
+		gs := text.Shape(face, px, sub, opts)
+		for _, g := range gs {
+			if g.Cluster >= 0 && g.Cluster < len(from) {
+				g.Cluster = from[g.Cluster]
+			}
+			g.Cluster += sg.start
+			g.X += pen
+			out = append(out, g)
+		}
+		pen += gs.Width()
+	}
+	return out
 }

@@ -174,6 +174,7 @@ type Context2D struct {
 	tainted    bool
 	faceCache  map[faceKey]text.Face
 	faceGen    uint64
+	featCache  map[capsFeatKey]bool
 	intr       func() bool                                  // SetInterrupt
 	tempBudget func(pixels int64) (release func(), ok bool) // SetTempBudget
 }
@@ -428,12 +429,8 @@ var compositeOps = map[string]gfx.CompositeOp{
 func (c *Context2D) GlobalCompositeOperation() string { return c.st.opName }
 
 // SetGlobalCompositeOperation accepts the canvas composite and blend mode
-// names (case-sensitive); anything else is ignored. "normal" is an alias of
-// "source-over".
+// names (case-sensitive); anything else is ignored.
 func (c *Context2D) SetGlobalCompositeOperation(s string) {
-	if s == "normal" {
-		s = "source-over"
-	}
 	op, ok := compositeOps[s]
 	if !ok {
 		return
