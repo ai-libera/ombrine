@@ -300,7 +300,7 @@ func interpolableLonghand(d *propDef, a, b *ComputedStyle) bool {
 		va, vb := a.Visibility, b.Visibility
 		return va == VisibilityVisible || vb == VisibilityVisible
 	}
-	cx := &interpCtx{from: a, to: b, out: a}
+	cx := &interpCtx{from: a, to: b, out: b}
 	_, ok := interpLonghandValue(d, p, d.fieldOf(a).Interface(), d.fieldOf(b).Interface(), 0.5, cx)
 	return ok
 }
@@ -536,6 +536,13 @@ func interpLonghandValue(d *propDef, p *animProp, a, b any, t float64, cx *inter
 	case "transform":
 		v, ok := interpTransformList(a.(TransformList), b.(TransformList), t)
 		return v, ok
+	}
+	if isSizingProp(d.name) {
+		la, lb := a.(Length), b.(Length)
+		allow := cx != nil && cx.out != nil && cx.out.InterpolateSize == InterpolateSizeAllowKeywords
+		if la.IsCalcSize() || lb.IsCalcSize() || (allow && la.IsKeyword() != lb.IsKeyword()) {
+			return combineCalcSize(la, lb, 1-t, t, allow)
+		}
 	}
 	v, ok := interpAny(a, b, t, cx, 0)
 	if !ok {
@@ -824,6 +831,9 @@ func resolveCurrent(a, b Color, cx *interpCtx) (Color, Color) {
 // interpLength interpolates two computed lengths; keywords (auto, none,
 // min-content, ...) do not interpolate. Mixed units produce calc().
 func interpLength(a, b Length, t float64) (Length, bool) {
+	if a.IsCalcSize() || b.IsCalcSize() {
+		return combineCalcSize(a, b, 1-t, t, false)
+	}
 	if a.IsKeyword() || b.IsKeyword() {
 		if a.Unit == b.Unit && a.Calc == nil && b.Calc == nil && a.Value == b.Value {
 			return a, true
@@ -929,6 +939,9 @@ func scaledCalcTerms(terms []*CalcNode, n *CalcNode, w float64, depth int) []*Ca
 				}
 			}
 		}
+	}
+	if w == 1 {
+		return append(terms, n)
 	}
 	return append(terms, &CalcNode{Op: CalcProduct, Args: []*CalcNode{n, {Op: CalcValue, Value: w, Unit: UnitNumber}}})
 }

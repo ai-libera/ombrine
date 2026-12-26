@@ -536,11 +536,11 @@ style/neon_review_test.go, layout/neon_container_test.go, engine/neon_import_tes
 
 ## wpt-calcsize -> wpt-anim
 
-calc-size() and interpolate-size parse and compute (calc_size.go); their
-interpolation is not implemented (css/css-values/calc-size/animation/*,
-~3000 subtests; about 110 of them passed only by accident before calc-size()
-parsed, because the invalid expected value fell back to the same underlying
-value). Contract:
+calc-size() and interpolate-size parse, compute, interpolate and composite
+(DONE 2026-12-25: `combineCalcSize` in `calc_size.go`, wired into `interp.go`
+and `interp_values.go`; `Interpolable` checks after-change `interpolate-size`).
+Remaining: remove `interpolate-size` from `unimplementedProps` in
+`properties.go` so `CSS.supports()` answers true. Contract:
 - A computed calc-size() value is a `Length` with `IsCalcSize()`; `Calc` is
   a `CalcSize` node, `Args[0]` the basis (a `CalcKeyword` leaf named as the
   keyword, `Name == "any"` for any, a <length-percentage> tree, or a nested

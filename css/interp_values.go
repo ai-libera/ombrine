@@ -305,6 +305,13 @@ func compositeValue(d *propDef, p *animProp, under, val any, op CompositeOperati
 		}
 		return LineHeight{Kind: a.Kind, Value: math.Max(0, a.Value+b.Value)}, true
 	}
+	if isSizingProp(d.name) {
+		la, lb := under.(Length), val.(Length)
+		allow := cx != nil && cx.out != nil && cx.out.InterpolateSize == InterpolateSizeAllowKeywords
+		if la.IsCalcSize() || lb.IsCalcSize() || (allow && (la.IsKeyword() || lb.IsKeyword())) {
+			return combineCalcSize(la, lb, 1, 1, allow)
+		}
+	}
 	v, ok := addAny(under, val, op, cx, 0)
 	if !ok {
 		return nil, false
@@ -343,7 +350,13 @@ func addAny(a, b any, op CompositeOperation, cx *interpCtx, depth int) (any, boo
 		return x + y, ok
 	case Length:
 		y, ok := b.(Length)
-		if !ok || x.IsKeyword() || y.IsKeyword() {
+		if !ok {
+			return nil, false
+		}
+		if x.IsCalcSize() || y.IsCalcSize() {
+			return combineCalcSize(x, y, 1, 1, false)
+		}
+		if x.IsKeyword() || y.IsKeyword() {
 			return nil, false
 		}
 		return addLengths(x, y), true

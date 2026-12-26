@@ -406,3 +406,115 @@ func hasCalcSize(v []ComponentValue) bool {
 	}
 	return false
 }
+
+// isSizingProp reports whether name is a sizing longhand that accepts
+// calc-size() and honors interpolate-size: allow-keywords.
+func isSizingProp(name string) bool {
+	switch name {
+	case "width", "height", "min-width", "min-height", "max-width", "max-height", "flex-basis":
+		return true
+	}
+	return false
+}
+
+// calcSizeKeywordName returns the calc-size() basis keyword name for a
+// bare intrinsic sizing keyword Length ("none" and fit-content(<arg>) are
+// not valid calc-size() bases and return ok=false).
+func calcSizeKeywordName(l Length) (string, bool) {
+	if l.Calc != nil {
+		return "", false
+	}
+	switch l.Unit {
+	case UnitAuto:
+		return "auto", true
+	case UnitMinContent:
+		return "min-content", true
+	case UnitMaxContent:
+		return "max-content", true
+	case UnitFitContent:
+		return "fit-content", true
+	case UnitStretch:
+		return "stretch", true
+	case UnitContent:
+		return "content", true
+	}
+	return "", false
+}
+
+// toCalcSizeNode converts a Length (calc-size(), <length-percentage>, or a
+// bare sizing keyword) to a CalcSize node for interpolation/composition.
+func toCalcSizeNode(l Length) (*CalcNode, bool) {
+	if l.IsCalcSize() {
+		return l.Calc, true
+	}
+	if !l.IsKeyword() {
+		return &CalcNode{Op: CalcSize, Args: []*CalcNode{
+			{Op: CalcKeyword, Name: "any"},
+			lengthToCalc(l),
+		}}, true
+	}
+	kw, ok := calcSizeKeywordName(l)
+	if !ok {
+		return nil, false
+	}
+	return &CalcNode{Op: CalcSize, Args: []*CalcNode{
+		{Op: CalcKeyword, Name: kw, Unit: l.Unit},
+		{Op: CalcKeyword, Name: "size"},
+	}}, true
+}
+
+// combineCalcSize interpolates (wa=1-t, wb=t) or adds (wa=1, wb=1) two
+// sizing lengths when at least one is calc-size(), or when allowKeywords is
+// true (interpolate-size: allow-keywords) and a sizing keyword combines
+// with a <length-percentage> (or with itself during composition).
+func combineCalcSize(a, b Length, wa, wb float64, allowKeywords bool) (Length, bool) {
+	if !a.IsCalcSize() && !b.IsCalcSize() {
+		if !allowKeywords {
+			return Length{}, false
+		}
+		// Never interpolate two different bare keywords (auto -> fit-content).
+		if a.IsKeyword() && b.IsKeyword() {
+			if a.Unit != b.Unit || a.Calc != nil || b.Calc != nil {
+				return Length{}, false
+			}
+		}
+	}
+	na, ok1 := toCalcSizeNode(a)
+	nb, ok2 := toCalcSizeNode(b)
+	if !ok1 || !ok2 {
+		return Length{}, false
+	}
+	pa, ok1 := prepareCalcSize(na)
+	pb, ok2 := prepareCalcSize(nb)
+	if !ok1 || !ok2 {
+		return Length{}, false
+	}
+	ba, bb := pa.Args[0], pb.Args[0]
+	aAny := ba.Op == CalcKeyword && ba.Name == "any"
+	bAny := bb.Op == CalcKeyword && bb.Name == "any"
+	var basis *CalcNode
+	switch {
+	case aAny:
+		basis = bb
+	case bAny:
+		basis = ba
+	case ba.Op == CalcKeyword && bb.Op == CalcKeyword && ba.Unit == bb.Unit:
+		basis = ba
+	case ba.Op == CalcValue && bb.Op == CalcValue && ba.Unit == UnitPercent && bb.Unit == UnitPercent:
+		basis = ba
+	default:
+		return Length{}, false
+	}
+	var terms []*CalcNode
+	terms = scaledCalcTerms(terms, pa.Args[1], wa, 0)
+	terms = scaledCalcTerms(terms, pb.Args[1], wb, 0)
+	calc := simplifyCalc(&CalcNode{Op: CalcSum, Args: terms}, calcEnv{}, 0)
+	if calc == nil {
+		return Length{}, false
+	}
+	u := UnitCalc
+	if basis.Op == CalcKeyword && basis.Name != "any" {
+		u = basis.Unit
+	}
+	return Length{Unit: u, Calc: &CalcNode{Op: CalcSize, Args: []*CalcNode{basis, calc}}}, true
+}
