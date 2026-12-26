@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"browser/css"
 	"browser/dom"
 	"browser/layout"
 	"browser/textgrid"
@@ -135,4 +136,79 @@ func TestTextSetValueNonTextInputs(t *testing.T) {
 	if gotIn != "2026-12-25" || gotCh != "2026-12-25" {
 		t.Errorf("date events: input=%q change=%q, want 2026-12-25", gotIn, gotCh)
 	}
+}
+
+func TestTextGridFlexSearch(t *testing.T) {
+	tp := newTestPage(t, false, func(c *Config) {
+		c.Fonts = TextFonts()
+		c.TextMode = true
+	})
+	tp.load(`data:text/html,<!doctype html><style>
+		div{display:flex;width:320px}
+		input{width:300px;border:1px solid}
+		button{position:relative;z-index:2;margin-left:-48px;width:48px;border:1px solid}
+		</style><div><input id=i type=search placeholder="Search the site"><button id=b type=submit aria-label="Search"></button></div>`)
+	tp.do(func(d *Doc) {
+		tr := d.Layout()
+		i, inputOK := tr.BorderBox(d.Document().GetElementByID("i"))
+		b, buttonOK := tr.BorderBox(d.Document().GetElementByID("b"))
+		if !inputOK || !buttonOK {
+			t.Errorf("missing border box (input present=%t, button present=%t)", inputOK, buttonOK)
+			return
+		}
+		if i.Min.X != 8 || i.W() != 300 || b.Min.X != 260 || b.W() != 48 {
+			t.Errorf("input and button (left, width) = (%g, %g), (%g, %g), want (8, 300), (260, 48)",
+				i.Min.X, i.W(), b.Min.X, b.W())
+		}
+	})
+}
+
+func TestTextGridFlexImageInput(t *testing.T) {
+	tp := newTestPage(t, false, func(c *Config) {
+		c.Fonts = TextFonts()
+		c.TextMode = true
+		c.TextImages = false
+	})
+	tp.load(`data:text/html,<!doctype html><style>
+		div{display:flex}
+		input{box-sizing:border-box;width:16px;height:16px;min-width:9px;max-width:20px}
+		</style><div><input id=i type=image alt="Submit search"></div>`)
+	tp.do(func(d *Doc) {
+		tr := d.Layout()
+		n := d.Document().GetElementByID("i")
+		cs := d.ds.res.Style(n)
+		if cs.Width != css.LengthAuto || cs.MinWidth != css.Px(0) || cs.MaxWidth != css.Pct(100) {
+			t.Errorf("image width/min/max = %v/%v/%v, want auto/0/100%%", cs.Width, cs.MinWidth, cs.MaxWidth)
+		}
+		if r, ok := tr.BorderBox(n); !ok || r.W() < 13*textgrid.CellW {
+			t.Errorf("image input box = %v (present=%t), want room for Submit search", r, ok)
+		}
+	})
+}
+
+func TestTextGridControlWidths(t *testing.T) {
+	tp := newTestPage(t, false, func(c *Config) {
+		c.Fonts = TextFonts()
+		c.TextMode = true
+	})
+	tp.load(`data:text/html,<!doctype html><style>
+		div{display:flex}
+		button{display:inline-block;box-sizing:border-box;width:43px;min-width:21px;max-width:59px}
+		</style><div><button id=block>Save</button><button id=content style="box-sizing:content-box">Edit</button></div>
+		<button id=inline>Next</button>`)
+	tp.do(func(d *Doc) {
+		for _, id := range []string{"block", "content", "inline"} {
+			cs := d.ds.res.Style(d.Document().GetElementByID(id))
+			sizing := css.BoxSizingContentBox
+			w, minW, maxW := css.Px(40), css.Px(24), css.Px(56)
+			if id == "block" {
+				sizing = css.BoxSizingBorderBox
+				w, minW, maxW = css.Px(43), css.Px(21), css.Px(59)
+			}
+			if cs.BoxSizing != sizing || cs.Width != w || cs.MinWidth != minW || cs.MaxWidth != maxW {
+				t.Errorf("%s sizing and width/min/max = %v %v/%v/%v, want %v %v/%v/%v",
+					id, cs.BoxSizing, cs.Width, cs.MinWidth, cs.MaxWidth, sizing, w, minW, maxW)
+			}
+		}
+	})
 }

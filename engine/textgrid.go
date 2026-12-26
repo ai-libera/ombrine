@@ -199,7 +199,8 @@ func textStyle(n *dom.Node, cs *css.ComputedStyle, images bool) *css.ComputedSty
 	if cs.VerticalAlign.Keyword == css.VerticalAlignKeywordBaseline && cs.VerticalAlign.Length.Value != 0 && cs.Display.IsInlineLevel() {
 		mod().VerticalAlign = css.VerticalAlign{}
 	}
-	if !images && html && (n.LocalName == "img" || n.LocalName == "input" && n.InputType() == "image") {
+	altImage := !images && html && (n.LocalName == "img" || n.LocalName == "input" && n.InputType() == "image")
+	if altImage {
 		icon := n.LocalName == "img" && cs.Width.Unit == css.UnitPx && cs.Width.Value <= textIconPx &&
 			(cs.Height.Unit == css.UnitPx && cs.Height.Value <= textIconPx || cs.Height.Unit == css.UnitAuto)
 		c := mod()
@@ -361,6 +362,14 @@ func textStyle(n *dom.Node, cs *css.ComputedStyle, images bool) *css.ComputedSty
 				f.get(mod()).Value = v
 			}
 		}
+	}
+	// Block-level controls (including flex items) need their exact outer
+	// widths for layout. Adding bracket cells outside a border-box width
+	// can turn spare space into a deficit and trigger flex shrinking.
+	if ctl && !box && !altImage && cs.Display.IsBlockLevel() && cs.BoxSizing == css.BoxSizingBorderBox {
+		c := mod()
+		c.BoxSizing = cs.BoxSizing
+		c.Width, c.MinWidth, c.MaxWidth = cs.Width, cs.MinWidth, cs.MaxWidth
 	}
 	// any horizontal border spacing keeps a blank column between cells
 	if s := cs.BorderSpacing; s.H > 0 || s.V > 0 {

@@ -52,6 +52,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ellipses after truncated text.
 - Keep more links readable in text mode and preserve SVG illustrations
   in figures.
+- Keep search fields wide enough for their submit buttons in text mode.
 
 ## [0.2.0] - 2026-12-26
 
