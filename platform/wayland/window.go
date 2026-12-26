@@ -41,6 +41,7 @@ type Window struct {
 	ddm            *object
 	primaryMgr     *object
 	iconMgr        *object // xdg_toplevel_icon_manager_v1 (icon.go)
+	exporter       *object // zxdg_exporter_v2 (foreign.go)
 
 	surface    *object
 	xdgSurface *object
@@ -48,6 +49,7 @@ type Window struct {
 	deco       *object
 	viewport   *object
 	frac       *object
+	foreign    foreignState // xdg-foreign handle (foreign.go)
 
 	mu         sync.Mutex
 	title      string
@@ -375,6 +377,10 @@ func (w *Window) bindGlobals() error {
 		case "xdg_toplevel_icon_manager_v1":
 			if w.iconMgr == nil {
 				w.iconMgr, err = w.bind(name, ifToplevelIconMgr, 1, nil)
+			}
+		case "zxdg_exporter_v2":
+			if w.exporter == nil {
+				w.exporter, err = w.bind(name, ifXdgExporterV2, 1, nil)
 			}
 		case "zwp_primary_selection_device_manager_v1":
 			if w.primaryMgr == nil {
@@ -997,6 +1003,7 @@ func (w *Window) Close() error {
 	}
 	if !c.isClosed() {
 		w.clip.destroy()
+		w.destroyForeign()
 		c.destroy(w.deco, opDecoDestroy)
 		c.destroy(w.toplevel, opToplevelDestroy)
 		c.destroy(w.xdgSurface, opXdgSurfaceDestroy)

@@ -66,6 +66,8 @@ var requestSigs = map[string][]reqSig{
 	"zwp_primary_selection_device_v1": {{"set_selection", "?ou", ""}, {"destroy", "", ""}},
 	"zwp_primary_selection_offer_v1":  {{"receive", "sh", ""}, {"destroy", "", ""}},
 	"zwp_primary_selection_source_v1": {{"offer", "s", ""}, {"destroy", "", ""}},
+	"zxdg_exporter_v2":                {{"destroy", "", ""}, {"export_toplevel", "no", "zxdg_exported_v2"}},
+	"zxdg_exported_v2":                {{"destroy", "", ""}},
 }
 
 // destructor requests (the server answers with delete_id).

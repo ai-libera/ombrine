@@ -629,11 +629,9 @@ Status per backend is kept in the subsections below.
   field). `xdgportal/pipewirefd.go` currently wraps the connection's
   net.Conn, renames the UNIX_FDS field so the decoder accepts the message
   and keeps reply fds by reply serial; it can go once dbus does this.
-- Request for the wayland owner: export the toplevel with
-  zxdg_exporter_v2 (xdg-foreign) and expose the handle (e.g.
-  `func (w *Window) ExportHandle() (string, error)`), so portal dialogs are
-  parented to the browser window. Without it the parent is "" (the dialog
-  is not modal to the browser window).
+- Request for the wayland owner — Done (2026-12-25): `*wayland.Window`
+  binds `zxdg_exporter_v2` (`foreign.go`), exposes `ExportHandle()
+  (string, error)` and implements `PortalParenter` (`"wayland:<handle>"`).
 - Camera portal (`xdgportal/camera.go`): out of scope (project stops at
   M4); only the three thin calls exist (`IsCameraPresent`, `AccessCamera`,
   `OpenCameraPipeWireRemote`), unit-tested against a fake bus, not wired
@@ -859,8 +857,9 @@ Status per backend is kept in the subsections below.
   from v4, modal) and SaveFile (current_name, current_folder). Response 1 = cancelled (no paths,
   nil error); no bus/portal/interface, response 2, malformed answers = ErrNoFileDialog, so ui shows
   its own dialog. Chosen URIs go through platform/internal/urilist (file: only, localhost or
-  this host, at most MaxDragFiles). The x11 window implements `PortalParenter` ("x11:<xid>"); the
-  Wayland window does not (no zxdg_exporter_v2 yet), so portal dialogs are not parented there.
+  this host, at most MaxDragFiles). Both `*x11.Window` ("x11:<xid>") and
+  `*wayland.Window` ("wayland:<handle>" via `zxdg_exporter_v2`, done
+  2026-12-25) implement `PortalParenter`.
   Not yet run against a real portal (fake-bus tests only).
 - Drops from other clients: X11 XDND v5 (platform/x11/xdnd.go: XdndAware, Enter with
   XdndTypeList, Position -> TranslateCoordinates + XdndStatus accepting XdndActionCopy, Leave,
