@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -150,6 +151,7 @@ type conn struct {
 
 	wmu          sync.Mutex
 	seq          uint64 // sequence number of the last request written
+	sentSeq      atomic.Uint64
 	lastReplySeq uint64 // last request that expects a reply
 
 	mu       sync.Mutex
@@ -561,12 +563,24 @@ func (c *conn) maxRequestBytes() int {
 // without copying (used for image data); len(r.b)+len(tail) must be a
 // multiple of 4.
 func (c *conn) send(r *req, tail []byte, wantReply bool) (*cookie, error) {
-	return c.sendOOB(r, tail, nil, wantReply)
+	return c.sendOOBHook(r, tail, nil, wantReply, nil)
 }
 
 // sendOOB is send with ancillary data (SCM_RIGHTS file descriptors)
 // written together with the request; oob needs a unix socket.
 func (c *conn) sendOOB(r *req, tail, oob []byte, wantReply bool) (*cookie, error) {
+	return c.sendOOBHook(r, tail, oob, wantReply, nil)
+}
+
+// sendVoidHook sends a request without a reply, invoking onSeq with the
+// assigned 64-bit sequence number before writing to the socket. onSeq
+// must be fast and must not send requests.
+func (c *conn) sendVoidHook(r *req, onSeq func(uint64)) error {
+	_, err := c.sendOOBHook(r, nil, nil, false, onSeq)
+	return err
+}
+
+func (c *conn) sendOOBHook(r *req, tail, oob []byte, wantReply bool, onSeq func(uint64)) (*cookie, error) {
 	var uc *net.UnixConn
 	if len(oob) > 0 {
 		var ok bool
@@ -611,6 +625,7 @@ func (c *conn) sendOOB(r *req, tail, oob []byte, wantReply bool) (*cookie, error
 		sync := newReq(opGetInputFocus, 0, 0)
 		le.PutUint16(sync.b[2:], 1)
 		c.seq++
+		c.sentSeq.Store(c.seq)
 		c.lastReplySeq = c.seq
 		c.addPending(&cookie{seq: c.seq, discard: true})
 		if err := c.write(sync.b, nil); err != nil {
@@ -618,6 +633,10 @@ func (c *conn) sendOOB(r *req, tail, oob []byte, wantReply bool) (*cookie, error
 		}
 	}
 	c.seq++
+	c.sentSeq.Store(c.seq)
+	if onSeq != nil {
+		onSeq(c.seq)
+	}
 	var ck *cookie
 	if wantReply {
 		ck = &cookie{seq: c.seq, ch: make(chan replyResult, 1)}
@@ -830,9 +849,27 @@ func (c *conn) readLoop() {
 					continue
 				}
 			}
+			if hdr[0]&0x7f == evSelectionClear {
+				// Store the widened 64-bit sequence in the unused tail
+				// bytes (16..31) so handleSelectionClear can ignore
+				// stale clears from before a newer SetSelectionOwner.
+				le.PutUint64(hdr[24:], widenSeq(c.sentSeq.Load(), le.Uint16(hdr[2:])))
+			}
 			c.pushEvent(hdr)
 		}
 	}
+}
+
+// widenSeq expands a 16-bit X11 event sequence number to 64 bits given
+// sent (the latest request sequence written to the server). Because
+// send keeps gaps below 2^16, the unique value <= sent with low 16 bits
+// equal to seq16 is exact across wraparound.
+func widenSeq(sent uint64, seq16 uint16) uint64 {
+	delta := uint16(uint16(sent) - seq16)
+	if uint64(delta) > sent {
+		return uint64(seq16)
+	}
+	return sent - uint64(delta)
 }
 
 // readReply reads the extra bytes of a reply after its 32-byte header.

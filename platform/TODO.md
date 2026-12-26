@@ -139,8 +139,9 @@ Set `BROWSER_X11_QUIET=1` / `BROWSER_WAYLAND_QUIET=1` to silence logging,
 - Clipboard: CLIPBOARD and PRIMARY with UTF8_STRING/STRING/TEXT/TARGETS and
   INCR both ways. Reads capped at 4 MiB for a single property and 64 MiB
   over INCR; served text up to 64 MiB; at most 8 concurrent INCR sends, idle
-  ones dropped after 10 s. Drops via XDND (xdnd.go); no drag source. A stale SelectionClear
-  arriving after we re-take a selection still clears ownership.
+  ones dropped after 10 s. Drops via XDND (xdnd.go); no drag source.
+  Done (2026-12-25): stale SelectionClear events (sequence <
+  SetSelectionOwner's sequence) no longer clear ownership.
 - Cursors are themed ARGB cursors like libXcursor's (xcursor.go,
   platform/internal/xcursor): theme from $XCURSOR_THEME, the Xcursor.theme
   resource, else "default"; size from $XCURSOR_SIZE, Xcursor.size,

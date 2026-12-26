@@ -15,10 +15,12 @@ type clipState struct {
 	mu        sync.Mutex
 	owned     bool   // CLIPBOARD
 	text      string // CLIPBOARD
+	clipSeq   uint64 // sequence of the latest SetSelectionOwner for CLIPBOARD
 	png       []byte // CLIPBOARD holds an image (WriteClipboardImage) instead of text
 	pngAtom   uint32 // "image/png" (interned on first use)
 	primOwned bool
 	primText  string
+	primSeq   uint64 // sequence of the latest SetSelectionOwner for PRIMARY
 
 	notify     chan [32]byte // SelectionNotify events routed by the reader
 	propNotify chan [32]byte // PropertyNotify(NewValue) of clipProp on our window (INCR reads)
@@ -62,11 +64,11 @@ var (
 // not convert it to text.
 var ErrClipboardEmpty = errors.New("x11: clipboard empty or not convertible to text")
 
-func (w *Window) selState(sel uint32) (owned *bool, text *string) {
+func (w *Window) selState(sel uint32) (owned *bool, text *string, seq *uint64) {
 	if sel == atomPrimary {
-		return &w.clip.primOwned, &w.clip.primText
+		return &w.clip.primOwned, &w.clip.primText, &w.clip.primSeq
 	}
-	return &w.clip.owned, &w.clip.text
+	return &w.clip.owned, &w.clip.text, &w.clip.clipSeq
 }
 
 // WriteClipboard takes ownership of the CLIPBOARD selection with text.
@@ -117,15 +119,19 @@ func (w *Window) writeSelection(sel uint32, text string) error {
 // takeSelection stores the content of sel (text, or for CLIPBOARD a PNG
 // image) and acquires the selection.
 func (w *Window) takeSelection(sel uint32, text string, png []byte) error {
-	w.clip.mu.Lock()
-	owned, t := w.selState(sel)
-	*t, *owned = text, true
-	if sel == w.atoms.clipboard {
-		w.clip.png = png
-	}
-	w.clip.mu.Unlock()
 	c := w.c
-	if err := c.sendVoid(newReq(opSetSelectionOwner, 0, 12).u32(w.id).u32(sel).u32(w.lastEventTime())); err != nil {
+	var takeSeq uint64
+	err := c.sendVoidHook(newReq(opSetSelectionOwner, 0, 12).u32(w.id).u32(sel).u32(w.lastEventTime()), func(seq uint64) {
+		takeSeq = seq
+		w.clip.mu.Lock()
+		owned, t, sseq := w.selState(sel)
+		*t, *owned, *sseq = text, true, seq
+		if sel == w.atoms.clipboard {
+			w.clip.png = png
+		}
+		w.clip.mu.Unlock()
+	})
+	if err != nil {
 		return err
 	}
 	data, err := c.roundTrip(newReq(opGetSelectionOwner, 0, 4).u32(sel))
@@ -134,7 +140,10 @@ func (w *Window) takeSelection(sel uint32, text string, png []byte) error {
 	}
 	if len(data) < 12 || le.Uint32(data[8:]) != w.id {
 		w.clip.mu.Lock()
-		*owned = false
+		owned, _, sseq := w.selState(sel)
+		if *sseq == takeSeq {
+			*owned = false
+		}
 		w.clip.mu.Unlock()
 		return errors.New("x11: could not acquire selection ownership")
 	}
@@ -148,7 +157,7 @@ func (w *Window) lastEventTime() uint32 {
 
 func (w *Window) readSelection(sel uint32) (string, error) {
 	w.clip.mu.Lock()
-	owned, text := w.selState(sel)
+	owned, text, _ := w.selState(sel)
 	if *owned {
 		t := *text
 		w.clip.mu.Unlock()
@@ -359,11 +368,14 @@ func (w *Window) handleSelectionClear(ev [32]byte) {
 	if le.Uint32(ev[8:]) != w.id || (sel != w.atoms.clipboard && sel != atomPrimary) {
 		return
 	}
+	evSeq := le.Uint64(ev[24:])
 	w.clip.mu.Lock()
-	owned, text := w.selState(sel)
-	*owned, *text = false, ""
-	if sel == w.atoms.clipboard {
-		w.clip.png = nil
+	owned, text, sseq := w.selState(sel)
+	if evSeq == 0 || evSeq >= *sseq {
+		*owned, *text = false, ""
+		if sel == w.atoms.clipboard {
+			w.clip.png = nil
+		}
 	}
 	w.clip.mu.Unlock()
 }
@@ -397,7 +409,7 @@ func (w *Window) handleSelectionRequest(ev [32]byte) {
 	var pngAtom uint32
 	if selection == a.clipboard || selection == atomPrimary {
 		w.clip.mu.Lock()
-		o, tx := w.selState(selection)
+		o, tx, _ := w.selState(selection)
 		owned, text = *o, *tx
 		if selection == a.clipboard {
 			png, pngAtom = w.clip.png, w.clip.pngAtom
