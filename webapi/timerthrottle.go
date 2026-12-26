@@ -76,9 +76,10 @@ type ThrottleHost interface {
 // throttleState is a window's timer throttling state; the page-level
 // parts (CPU budget, last intensive wake-up) live on the top window.
 type throttleState struct {
-	hiddenAt      time.Time // when the window was hidden (zero: visible)
-	loadingAtHide bool      // its document was still loading then
-	exempt        bool      // never throttled (Options.TimerThrottleExempt)
+	hiddenAt          time.Time // when the window was hidden (zero: visible)
+	loadingAtHide     bool      // its document was still loading then
+	loadedWhileHidden time.Time // when load finished while hidden (zero: not yet)
+	exempt            bool      // never throttled (Options.TimerThrottleExempt)
 
 	// page level (top window)
 	lastIntensive time.Time     // last wake-up that ran intensively throttled timers
@@ -122,12 +123,23 @@ func (w *Window) initThrottle(opts Options) {
 // noteHidden records a visibility change of the window.
 func (w *Window) noteHidden(hidden bool) {
 	ts := &w.timers.thr
+	ts.loadedWhileHidden = time.Time{}
 	if !hidden {
 		ts.hiddenAt = time.Time{}
 		return
 	}
 	ts.hiddenAt = w.host.Now()
 	ts.loadingAtHide = w.doc != nil && w.doc.ReadyState != "complete"
+}
+
+// noteLoaded records that the document finished loading; when it was
+// hidden while loading, intensive throttling switches to the loaded
+// grace period from now (capped at the loading grace from hide).
+func (w *Window) noteLoaded() {
+	ts := &w.timers.thr
+	if !ts.hiddenAt.IsZero() && ts.loadingAtHide && ts.loadedWhileHidden.IsZero() {
+		ts.loadedWhileHidden = w.host.Now()
+	}
 }
 
 // throttleTop is the top window of w's frame tree (the page).
@@ -169,11 +181,16 @@ func (w *Window) throttleModeAt(now time.Time) throttleMode {
 	if th := top.timers.thr.hiddenAt; !th.IsZero() && th.Before(hid) {
 		hid = th // the page's hide time (a frame created later)
 	}
-	grace := throttleGraceLoaded
+	intensiveAt := hid.Add(throttleGraceLoaded)
 	if top.timers.thr.loadingAtHide {
-		grace = throttleGraceLoading
+		intensiveAt = hid.Add(throttleGraceLoading)
+		if ld := top.timers.thr.loadedWhileHidden; !ld.IsZero() {
+			if afterLoad := ld.Add(throttleGraceLoaded); afterLoad.Before(intensiveAt) {
+				intensiveAt = afterLoad
+			}
+		}
 	}
-	m.intensive = !now.Before(hid.Add(grace))
+	m.intensive = !now.Before(intensiveAt)
 	begin := hid.Add(throttleBudgetDelay)
 	if !audible.IsZero() {
 		if a := audible.Add(throttleRecentAudio); a.After(begin) {

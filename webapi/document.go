@@ -786,6 +786,7 @@ func (w *Window) FireLifecycle(name string) {
 			d.ReadyState = "complete"
 			w.FireEvent(d, "readystatechange", false, false)
 		}
+		w.noteLoaded() // timer throttling (timerthrottle.go)
 		if w.scr != nil {
 			w.onScriptletLifecycle(name)
 		}

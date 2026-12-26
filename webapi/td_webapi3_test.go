@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"sync"
 	"testing"
+	"time"
 
 	"browser/netload"
 	"browser/webapi"
@@ -246,4 +247,38 @@ func TestWebGLGetContextNonObjectOptions(t *testing.T) {
 	    return err.name;
 	  }
 	})()`, "InvalidStateError")
+}
+
+// TestTimerThrottleGraceRevisedOnLoadWhileHidden verifies that when a page is
+// hidden while still loading (5 min grace) and finishes loading while hidden,
+// intensive throttling starts 1 minute after load (capped at 5 minutes from hide).
+func TestTimerThrottleGraceRevisedOnLoadWhileHidden(t *testing.T) {
+	// Case 1: load finishes 10 s after hiding -> intensive at 10 s + 60 s = 70 s (well before 5 min).
+	e := throttleEnv(t)
+	e.Doc.ReadyState = "loading"
+	e.W.SetHidden(true)
+	e.Advance(10 * time.Second)
+	e.W.FireLifecycle("load")
+	if m := e.W.TimerThrottling(); m == "intensive" {
+		t.Fatalf("intensive too early right after load: %q", m)
+	}
+	e.Advance(59 * time.Second)
+	if m := e.W.TimerThrottling(); m == "intensive" {
+		t.Fatalf("intensive too early at 59 s after load: %q", m)
+	}
+	e.Advance(2 * time.Second)
+	if m := e.W.TimerThrottling(); m != "intensive" {
+		t.Fatalf("after 61 s post-load while hidden: got %q, want intensive", m)
+	}
+
+	// Case 2: load finishes 4m30s after hiding -> intensive still capped at 5m00s from hide (not 5m30s).
+	e2 := throttleEnv(t)
+	e2.Doc.ReadyState = "loading"
+	e2.W.SetHidden(true)
+	e2.Advance(4*time.Minute + 30*time.Second)
+	e2.W.FireLifecycle("load")
+	e2.Advance(31 * time.Second)
+	if m := e2.W.TimerThrottling(); m != "intensive" {
+		t.Fatalf("at 5m01s after hide (31s after load): got %q, want intensive", m)
+	}
 }

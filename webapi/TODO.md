@@ -1576,13 +1576,14 @@ RTCRtpScriptTransform, RTCRtpScriptTransformer, RTCTransformEvent and RTCEncoded
   (kTimeToInhibitIntensiveThrottlingOnTitleOrFaviconUpdate); (2) the
   CPU budget and the last intensive wake-up live on the top window, so
   a navigation of the top document starts them afresh (Chromium keeps
-  them per page); (3) the intensive grace (1 min loaded, 5 min loading)
-  is chosen when the page is hidden and not revised when it finishes
-  loading while hidden; (4) WebTransport and WebUSB, once implemented,
-  must count in Window.ThrottleOptOut (Chromium's
-  DisableAggressiveThrottling features). Web Locks, IndexedDB and
-  WebSockets do not opt out (Chromium removed the WebSocket opt-out;
-  locks and IndexedDB only affect freezing).
+  them per page); (3) (done 2026-12-25: document.go FireLifecycle("load")
+  calls noteLoaded(), revising intensive grace to min(hide+5m, load+1m)) the
+  intensive grace (1 min loaded, 5 min loading) is chosen when the page is
+  hidden and not revised when it finishes loading while hidden; (4)
+  WebTransport and WebUSB, once implemented, must count in
+  Window.ThrottleOptOut (Chromium's DisableAggressiveThrottling features).
+  Web Locks, IndexedDB and WebSockets do not opt out (Chromium removed the
+  WebSocket opt-out; locks and IndexedDB only affect freezing).
 
 ## From css (memcss, 2026-12-24): read rule declarations through the accessor
 - (Done 2026-12-24 by memcss on memlead's decision, and css now keeps the

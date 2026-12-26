@@ -125,6 +125,7 @@ type Options struct {
 	Loader  *netload.Loader
 	Window  webapi.Options
 	NoParse bool // the HTML is set as innerHTML of body instead of parsed as a document
+	NoLoad  bool // leave the document loading (skip DOMContentLoaded and load)
 	// Scripts: when true, scripts in the HTML are executed during parsing.
 	Scripts bool
 	// WrapHost, if set, returns the host given to the window in place of
@@ -208,10 +209,12 @@ func New(t testing.TB, src string, opts ...Options) *Env {
 	p.Write(src)
 	p.Close()
 	env.W.SetParser(nil)
-	doc.SetReadyState("interactive")
-	env.W.FireLifecycle("DOMContentLoaded")
-	doc.SetReadyState("complete")
-	env.W.FireLifecycle("load")
+	if !o.NoLoad {
+		doc.SetReadyState("interactive")
+		env.W.FireLifecycle("DOMContentLoaded")
+		doc.SetReadyState("complete")
+		env.W.FireLifecycle("load")
+	}
 	env.W.PerformMicrotaskCheckpoint()
 	return env
 }

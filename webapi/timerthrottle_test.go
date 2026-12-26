@@ -164,7 +164,7 @@ func intsEqual(a, b []int) bool {
 // A document created hidden (a background tab) is hidden without an
 // event, and gets the 5 minute grace of a page still loading.
 func TestTimerThrottleInitiallyHidden(t *testing.T) {
-	e := throttleEnv(t, webapitest.Options{Window: webapi.Options{Hidden: true}})
+	e := throttleEnv(t, webapitest.Options{NoLoad: true, Window: webapi.Options{Hidden: true}})
 	e.Expect(`document.visibilityState`, "hidden")
 	e.Expect(`document.hidden`, "true")
 	e.Run(`function f(){ rec(); setTimeout(f, 1000) } setTimeout(f, 1000)`)
