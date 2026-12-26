@@ -39,8 +39,10 @@ x/image/webp, x/image/bmp). Stdlib encoders/decoders appear only in
 - No ICC handling (CMYK conversion is the naive formula).
 - Progressive decoding keeps the full coefficient buffer in memory.
 
-- Sequential JPEGs with one component per scan (non-interleaved color) are
-  covered only through shared code paths; no dedicated vector.
+- Done (2026-12-25): sequential JPEGs with one component per scan
+  (non-interleaved color, 4:4:4/4:2:2/4:2:0/4:4:0/4:1:1/4:1:0 at aligned
+  and odd sizes) are now covered by `TestNonInterleavedSequential` against
+  stdlib `image/jpeg`.
 - Decoding work is capped at 16 full-image passes for progressive files and
   2 for sequential ones (each block is charged at least 8 coefficient
   visits); files that exceed it stop with ErrLimit and a partial image.
