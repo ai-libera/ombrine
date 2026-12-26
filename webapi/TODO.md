@@ -1377,7 +1377,7 @@ without hitting waWindowBudget. Suggested: waFits/waCharge 4 x (ceil(maxDelayTim
 - `navigator.sendBeacon` (globals.go, DestEmpty) and `<a ping>` should send
   their requests with a ping destination once netload has one (netload/
   TODO.md: DestPing), so `$ping` / `$beacon` filter rules apply to them.
-- Worker fetch/XHR contexts do not carry Options.NetContext (the HTTP
+- (done 2026-12-25: workerOptions already carries Options.NetContext via newWindowCore; netRequest.loadReq now uses r.topURL with r.docURL fallback) Worker fetch/XHR contexts do not carry Options.NetContext (the HTTP
   authentication prompter), so a worker's same-origin 401 fails without
   a prompt (stored credentials still apply). netRequest.loadReq passes
   TopLevel: docURL instead of topURL (netload's auth prompt policy and

@@ -155,6 +155,10 @@ func cacheMode(s string) netload.CacheMode {
 }
 
 func (r *netRequest) loadReq() netload.Request {
+	top := r.topURL
+	if top == nil {
+		top = r.docURL
+	}
 	lr := netload.Request{
 		URL:                   r.url,
 		Method:                r.method,
@@ -162,7 +166,7 @@ func (r *netRequest) loadReq() netload.Request {
 		Body:                  r.body,
 		Dest:                  netload.DestEmpty,
 		Initiator:             r.docURL,
-		TopLevel:              r.docURL,
+		TopLevel:              top,
 		InitiatorAddressSpace: r.space,
 		ReferrerPolicy:        r.refPolicy,
 		Cache:                 cacheMode(r.cache),
