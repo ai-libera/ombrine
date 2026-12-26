@@ -30,7 +30,10 @@ x/image/webp, x/image/bmp). Stdlib encoders/decoders appear only in
 ## JPEG
 - Arithmetic coding, 12-bit precision, lossless and hierarchical modes:
   `ErrUnsupported`.
-- Missing Huffman tables are an error (no default MJPEG tables).
+- Done (2026-12-25): missing Huffman tables 0/1 in baseline/sequential
+  scans now fall back to the ITU-T T.81 Annex K.3 luminance/chrominance
+  tables (UVC MJPEG frames without DHT decode natively). Progressive scans
+  and selectors 2..3 still reject missing tables.
 - No DNL marker support (height 0 in SOF is rejected).
 - CMYK without an Adobe APP14 marker is assumed inverted (Skia behaviour).
 - No ICC handling (CMYK conversion is the naive formula).
@@ -122,16 +125,10 @@ x/image/webp, x/image/bmp). Stdlib encoders/decoders appear only in
 `video.ConvertToI420` decodes `PixMJPEG` webcam frames with
 `imagecodec.DecodeBytes` (limits = the declared frame size). Two gaps:
 
-- **Default Huffman tables.** UVC webcams send MJPEG frames without DHT
-  segments (the AVI1 convention: decoders assume the standard tables of
-  ITU-T T.81 Annex K.3). Our decoder rejects them ("jpeg: missing DC
-  Huffman table 0"). media/codec/video works around this today by
-  inserting the Annex K tables before SOS (`withDefaultDHT` in convert.go);
-  native support would remove that copy.
-  Request: when a scan references a table that was never defined, install
-  the Annex K luminance/chrominance DC/AC tables (as libjpeg's
-  jpeg_std_huff_tables / FFmpeg's mjpeg decoder do), at least for baseline
-  frames.
+- **Default Huffman tables.** Done (2026-12-25): baseline/sequential scans
+  referencing an undefined table 0 or 1 now install the ITU-T T.81 Annex
+  K.3 tables (`internal/jpeg/huffman.go`, `jpeg.go`). `media/codec/video`
+  can drop `withDefaultDHT`.
 - **Decode into YCbCr.** The decoder always converts to RGBA (fancy
   upsampling + YCbCr->RGB), and the video path converts straight back to
   limited-range I420: ~10 ms per 720p frame on a lab Zen3 core, about

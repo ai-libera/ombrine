@@ -497,10 +497,18 @@ func (d *decoder) scan(seg []byte, pos int) (int, error) {
 		needDC := ss == 0 && ah == 0
 		needAC := se > 0
 		if needDC && !d.dc[c.td].defined {
-			return pos, common.Errorf(common.ErrFormat, "jpeg: missing DC Huffman table %d", c.td)
+			if !d.progressive && c.td < len(stdDC) {
+				d.dc[c.td] = stdDC[c.td]
+			} else {
+				return pos, common.Errorf(common.ErrFormat, "jpeg: missing DC Huffman table %d", c.td)
+			}
 		}
 		if needAC && !d.ac[c.ta].defined {
-			return pos, common.Errorf(common.ErrFormat, "jpeg: missing AC Huffman table %d", c.ta)
+			if !d.progressive && c.ta < len(stdAC) {
+				d.ac[c.ta] = stdAC[c.ta]
+			} else {
+				return pos, common.Errorf(common.ErrFormat, "jpeg: missing AC Huffman table %d", c.ta)
+			}
 		}
 	}
 
