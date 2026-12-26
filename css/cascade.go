@@ -132,6 +132,10 @@ type Engine struct {
 	// always computes; tests compare against it).
 	NoMatchCache bool
 
+	// ShareStyles allows reuse across elements with the same cascade
+	// inputs. As with the matched-properties cache, styles are immutable.
+	ShareStyles bool
+
 	// elemDeps collects the element-dependent inputs (depSiblingIndex,
 	// ...) read while a style is built (matchcache.go)
 	elemDeps uint8
@@ -642,6 +646,8 @@ func ancestorHashes(sel *Selector) []uint32 {
 // immutable once stored. ResetAncestorCache must be called when the tree
 // or the attributes of elements change (style.Resolver does).
 type bloomCache struct {
+	candidates map[styleSubject]styleCandidate
+
 	cur, old map[Element]*bloomFilter
 	scopes   scopeMemo       // @scope roots per element (scopememo.go)
 	has      hasMemo         // negative :has() results (hasmemo.go)
@@ -1131,6 +1137,18 @@ func (e *Engine) compute(el Element, inline []Declaration, parent *ComputedStyle
 		e.mpcMisses++
 	}
 
+	var share bool
+	var subject styleSubject
+	if keyed && e.ShareStyles && !e.NoMatchCache && parent != nil &&
+		len(inline) == 0 && len(hints) == 0 && len(ents) <= maxKeyEntries {
+		subject, share = sharingSubject(el, parent)
+		if share {
+			if hit := e.bloom.candidates[subject].reuse(e, parent, ents); hit != nil {
+				return hit
+			}
+		}
+	}
+
 	n := len(propTable)
 	if len(e.winners) != n {
 		e.winners = make([]winner, n)
@@ -1258,6 +1276,9 @@ func (e *Engine) compute(el Element, inline []Declaration, parent *ComputedStyle
 		cs.mpc = e.newMatchKey(cs, parent, inline, hints, ents)
 	}
 	e.shareGroups(cs, ents, inline, hints) // raresharing.go
+	if share && cs.mpc != nil && !e.cc.degraded {
+		e.rememberStyle(subject, cs)
+	}
 	return cs
 }
 

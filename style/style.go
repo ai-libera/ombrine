@@ -270,6 +270,7 @@ type styleSheetEntry struct {
 // NewResolver creates a resolver for doc with the default HTML UA sheet.
 func NewResolver(doc *dom.Document) *Resolver {
 	eng := css.NewEngine(css.DefaultUAStylesheet())
+	eng.ShareStyles = true
 	r := &Resolver{
 		Doc:        doc,
 		Engine:     eng,
