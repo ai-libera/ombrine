@@ -100,6 +100,7 @@ func TestBudgetAppendAmplification(t *testing.T) {
 	b := NewBudget()
 	sb := newSB(t)
 	sb.SetBudget(b)
+	defer sb.Release()
 	if err := appendSeg(sb, fakemedia.Header(spec)); err != nil {
 		t.Fatal(err)
 	}

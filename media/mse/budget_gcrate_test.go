@@ -1,7 +1,6 @@
 package mse
 
 import (
-	"runtime"
 	"runtime/metrics"
 	"testing"
 	"time"
@@ -34,13 +33,12 @@ func TestMSEBudgetForceGCRateLimited(t *testing.T) {
 	hdr := fakemedia.Header(spec)
 	seg := fakemedia.EncodeSamples(spec.Samples(0, time.Second))
 
-	var keep []*SourceBuffer
 	_, skipped0 := gctune.ForceGCStats()
 	c0 := forcedGCCycles()
 	for page := 0; page < 5; page++ {
 		b := NewBudget()
 		sb1 := newSB(t)
-		keep = append(keep, sb1)
+		t.Cleanup(sb1.Release)
 		sb1.SetBudget(b)
 		if err := appendSeg(sb1, hdr); err != nil {
 			t.Fatal(err)
@@ -50,6 +48,7 @@ func TestMSEBudgetForceGCRateLimited(t *testing.T) {
 		}
 		b.SetLimit(b.Used() + int64(len(seg))/2)
 		sb2 := newSB(t)
+		t.Cleanup(sb2.Release)
 		sb2.SetBudget(b)
 		if err := appendSeg(sb2, hdr); err != nil {
 			t.Fatal(err)
@@ -58,7 +57,6 @@ func TestMSEBudgetForceGCRateLimited(t *testing.T) {
 			t.Fatalf("page %d: over-budget append = %v, want ErrQuota", page, err)
 		}
 	}
-	runtime.KeepAlive(keep)
 	c1 := forcedGCCycles()
 	if delta := c1 - c0; delta > 1 {
 		t.Fatalf("5 MSE page budgets forced %d GCs within cooldown, want <= 1", delta)
