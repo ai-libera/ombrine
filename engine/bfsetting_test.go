@@ -140,7 +140,7 @@ func TestBFCacheSettingSmaller(t *testing.T) {
 		s := newBFServer(t, bfPages(""))
 		tp := newWebPage(t, withProfile(prof))
 		left := bfProcBytes.Load() // what other tests' pages still hold
-		bfProcBudget = 1 << 40
+		bfProcBudget.Store(1 << 40)
 		for _, p := range []string{"/b", "/c", "/d"} {
 			tp.load(s.URL + p)
 		}
@@ -150,17 +150,17 @@ func TestBFCacheSettingSmaller(t *testing.T) {
 		}
 		// a quarter of the automatic budget holds the newer document
 		// and half of the older one
-		bfProcBudget = 4 * (left + sizes[1] + sizes[0]/2)
+		bfProcBudget.Store(4 * (left + sizes[1] + sizes[0]/2))
 		bfEnforceNow(tp)
 		if got := bfCachedPaths(tp); got != "/b /c" {
-			t.Fatalf("Automatic: cached %q, want /b /c (budget %d, sizes %v)", got, bfProcBudget, sizes)
+			t.Fatalf("Automatic: cached %q, want /b /c (budget %d, sizes %v)", got, bfProcBudget.Load(), sizes)
 		}
 		if err := SetBFCacheMode(prof.Prefs(), BFCacheSmaller); err != nil {
 			t.Fatal(err)
 		}
 		tp.waitFor("one entry", func(d *Doc) bool { return d.BFCacheLen() == 1 })
 		if got := bfCachedPaths(tp); got != "/c" {
-			t.Errorf("Smaller: cached %q, want /c (budget %d, sizes %v)", got, bfProcBudget/4, sizes)
+			t.Errorf("Smaller: cached %q, want /c (budget %d, sizes %v)", got, bfProcBudget.Load()/4, sizes)
 		}
 		tp.goBackTo("/c")
 		if got := s.hit("/c"); got != 1 {
@@ -181,7 +181,7 @@ func TestBFCachePressureLowersBudget(t *testing.T) {
 	s := newBFServer(t, bfPages(""))
 	tp := newWebPage(t)
 	left := bfProcBytes.Load()
-	bfProcBudget = 1 << 40
+	bfProcBudget.Store(1 << 40)
 	for _, p := range []string{"/b", "/c", "/d"} {
 		tp.load(s.URL + p)
 	}
@@ -190,26 +190,26 @@ func TestBFCachePressureLowersBudget(t *testing.T) {
 		t.Fatalf("cached sizes %v, want two documents", sizes)
 	}
 	// half of the budget holds the newer document and half of the older
-	bfProcBudget = 2 * (left + sizes[1] + sizes[0]/2)
+	bfProcBudget.Store(2 * (left + sizes[1] + sizes[0]/2))
 	bfEnforceNow(tp)
 	if got := bfCachedPaths(tp); got != "/b /c" {
 		t.Fatalf("no pressure: cached %q, want /b /c", got)
 	}
 	bfNotePressure()
-	if got := tp.bfLimitsNow(); got.bytes != bfProcBudget/2 || got.entries != bfMaxEntries || !got.on {
-		t.Fatalf("under pressure: limits %+v, want half of %d", got, bfProcBudget)
+	if got := tp.bfLimitsNow(); got.bytes != bfProcBudget.Load()/2 || got.entries != int(bfMaxEntries.Load()) || !got.on {
+		t.Fatalf("under pressure: limits %+v, want half of %d", got, bfProcBudget.Load())
 	}
 	bfEnforceNow(tp)
 	if got := bfCachedPaths(tp); got != "/c" {
 		t.Fatalf("under pressure: cached %q, want /c (the oldest evicted)", got)
 	}
 	advance(10*time.Minute - time.Second)
-	if got := tp.bfLimitsNow(); got.bytes != bfProcBudget/2 {
-		t.Fatalf("9:59 after the report: budget %d, want half of %d", got.bytes, bfProcBudget)
+	if got := tp.bfLimitsNow(); got.bytes != bfProcBudget.Load()/2 {
+		t.Fatalf("9:59 after the report: budget %d, want half of %d", got.bytes, bfProcBudget.Load())
 	}
 	advance(time.Second)
-	if got := tp.bfLimitsNow(); got.bytes != bfProcBudget {
-		t.Fatalf("ten minutes after the report: budget %d, want %d again", got.bytes, bfProcBudget)
+	if got := tp.bfLimitsNow(); got.bytes != bfProcBudget.Load() {
+		t.Fatalf("ten minutes after the report: budget %d, want %d again", got.bytes, bfProcBudget.Load())
 	}
 	// the full budget holds two such documents again
 	tp.load(s.URL + "/a")
@@ -222,13 +222,13 @@ func TestBFCachePressureLowersBudget(t *testing.T) {
 	// and empties the page's cache
 	tp.TrimMemory(false)
 	tp.waitFor("the cache to empty", func(d *Doc) bool { return d.BFCacheLen() == 0 })
-	if got := tp.bfLimitsNow(); got.bytes != bfProcBudget/2 {
-		t.Errorf("after TrimMemory: budget %d, want half of %d", got.bytes, bfProcBudget)
+	if got := tp.bfLimitsNow(); got.bytes != bfProcBudget.Load()/2 {
+		t.Errorf("after TrimMemory: budget %d, want half of %d", got.bytes, bfProcBudget.Load())
 	}
 	// phones keep their policy: no halving
-	bfPressureLowers = false
-	if got := tp.bfLimitsNow(); got.bytes != bfProcBudget {
-		t.Errorf("phone, after TrimMemory: budget %d, want %d", got.bytes, bfProcBudget)
+	bfPressureLowers.Store(false)
+	if got := tp.bfLimitsNow(); got.bytes != bfProcBudget.Load() {
+		t.Errorf("phone, after TrimMemory: budget %d, want %d", got.bytes, bfProcBudget.Load())
 	}
 }
 

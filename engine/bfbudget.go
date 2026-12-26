@@ -68,17 +68,21 @@ var (
 	bfNow = time.Now
 	// bfPressureLowers: memory pressure halves the budget (false on
 	// phones, scaleBudgets: they keep the policy tuned for them)
-	bfPressureLowers = true
+	bfPressureLowers atomic.Bool
 	// bfMobileBase is the budget scaleBudgets starts from on phones: the
 	// rule desktops had when the phone policy was tuned (a tenth of
 	// memory, 640 MiB to bfBudgetMax)
-	bfMobileBase int64
+	bfMobileBase atomic.Int64
 )
 
 func init() {
+	bfMaxEntries.Store(bfDefaultEntries)
+	bfTimeout.Store(int64(bfDefaultTimeout))
+	bfPressureLowers.Store(true)
 	total := gctune.PhysicalMemory()
-	bfMobileBase = bfBudgetRule(total, bfProcBudget, 10, 640<<20)
-	bfProcBudget = bfBudgetFor(total, bfProcBudget)
+	def := pick64(1<<30, 192<<20)
+	bfMobileBase.Store(bfBudgetRule(total, def, 10, 640<<20))
+	bfProcBudget.Store(bfBudgetFor(total, def))
 }
 
 // bfBudgetFor returns the automatic process budget for total bytes of
@@ -123,7 +127,7 @@ func bfLimitsFor(m BFCacheMode, auto int64, entries int, pressure bool) bfLimits
 
 // bfLimits returns the bounds of p's cache now (loop goroutine).
 func (p *Page) bfLimits() bfLimits {
-	return bfLimitsFor(BFCacheModeOf(p.gpuGlobalPrefs()), bfProcBudget, bfMaxEntries, bfPressured())
+	return bfLimitsFor(BFCacheModeOf(p.gpuGlobalPrefs()), bfProcBudget.Load(), int(bfMaxEntries.Load()), bfPressured())
 }
 
 // bfPressureAt is when memory pressure was last reported (nil: never).
@@ -140,7 +144,7 @@ func bfNotePressure() {
 // pressure report.
 func bfPressured() bool {
 	at := bfPressureAt.Load()
-	if at == nil || !bfPressureLowers {
+	if at == nil || !bfPressureLowers.Load() {
 		return false
 	}
 	d := bfNow().Sub(*at)

@@ -54,12 +54,14 @@ var (
 )
 
 // installLimit records soft as the policy's limit and gives it to the
-// runtime (Start).
+// runtime (Start, SetMemLimit). debug.SetMemoryLimit runs under mu so a
+// concurrent adoptLocked cannot observe the previous runtime limit against
+// the new curLimit and zero hardMax.
 func installLimit(soft int64, ratio float64, max int64) {
 	mu.Lock()
 	limitOurs, softLimit, hardRatio, hardMax, curLimit = true, soft, ratio, max, soft
-	mu.Unlock()
 	debug.SetMemoryLimit(soft)
+	mu.Unlock()
 }
 
 // hardLimitLocked returns the hard limit (mu held).

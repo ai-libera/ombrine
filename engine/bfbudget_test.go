@@ -12,22 +12,27 @@ import (
 // memory pressure, on a desktop.
 func bfSaveState(t *testing.T) {
 	t.Helper()
-	budget, entries, timeout, wait := bfProcBudget, bfMaxEntries, bfTimeout, bfMeasureWait
-	floor, hold, now, lowers, base := bfBudgetFloor, bfPressureHold, bfNow, bfPressureLowers, bfMobileBase
+	budget, entries, timeout, wait := bfProcBudget.Load(), bfMaxEntries.Load(), bfTimeout.Load(), bfMeasureWait
+	floor, hold, now, lowers, base := bfBudgetFloor, bfPressureHold, bfNow, bfPressureLowers.Load(), bfMobileBase.Load()
 	at := bfPressureAt.Load()
 	bfMem.mu.Lock()
 	mode := bfMem.mode
 	bfMem.mu.Unlock()
 	t.Cleanup(func() {
-		bfProcBudget, bfMaxEntries, bfTimeout, bfMeasureWait = budget, entries, timeout, wait
-		bfBudgetFloor, bfPressureHold, bfNow, bfPressureLowers, bfMobileBase = floor, hold, now, lowers, base
+		bfProcBudget.Store(budget)
+		bfMaxEntries.Store(entries)
+		bfTimeout.Store(timeout)
+		bfMeasureWait = wait
+		bfBudgetFloor, bfPressureHold, bfNow = floor, hold, now
+		bfPressureLowers.Store(lowers)
+		bfMobileBase.Store(base)
 		bfPressureAt.Store(at)
 		bfMem.mu.Lock()
 		bfMem.mode = mode
 		bfMem.mu.Unlock()
 	})
 	bfPressureAt.Store(nil)
-	bfPressureLowers = true
+	bfPressureLowers.Store(true)
 }
 
 // bfFakeClock makes the pressure period's clock a test clock and returns
@@ -198,7 +203,7 @@ func TestBFPressurePeriod(t *testing.T) {
 	}
 	advance(time.Hour)
 	// phones keep their own policy
-	bfPressureLowers = false
+	bfPressureLowers.Store(false)
 	if bfPressured() {
 		t.Fatal("pressure lowers the budget on a phone")
 	}

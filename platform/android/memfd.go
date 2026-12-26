@@ -76,15 +76,16 @@ func (p *memfdPool) alloc(c *conn, bw, bh, stride int, gen uint32) error {
 		syscall.Close(fd)
 		return err
 	}
+	ok := c.send(gBuffers, new(enc).i32(bw).i32(bh).i32(stride).u32(gen).u32(numBuffers).i32(size).b, fd)
+	syscall.Close(fd) // the shell has its own copy now
+	if !ok {
+		_ = syscall.Munmap(mem)
+		return errClosed
+	}
 	if p.shm != nil {
 		_ = syscall.Munmap(p.shm)
 	}
 	p.shm, p.bh, p.stride = mem, bh, stride
-	ok := c.send(gBuffers, new(enc).i32(bw).i32(bh).i32(stride).u32(gen).u32(numBuffers).i32(size).b, fd)
-	syscall.Close(fd) // the shell has its own copy now
-	if !ok {
-		return errClosed
-	}
 	return nil
 }
 

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"image"
+	"sync/atomic"
 
 	"browser/gfx"
 	"browser/internal/geom"
@@ -28,9 +29,11 @@ const (
 	lowBandDev = lowScale * tileBandDev // device rows of the document a low band covers
 )
 
-// lowBudget bounds the low band pixels of a page (bytes; a variable for
-// tests).
-var lowBudget = 16 << 20
+const defaultLowBudget = 16 << 20
+
+// lowBudget bounds the low band pixels of a page (bytes; atomic,
+// initialized in mobilemem.go).
+var lowBudget atomic.Int64
 
 // lowFill enables low bands (a variable for tests).
 var lowFill = true
@@ -47,7 +50,7 @@ func (tc *tileCache) lowWidth() int { return (tc.w + lowScale - 1) / lowScale }
 // syDev to syDev+h) for a document of lastDev device rows: as many as
 // lowBudget allows, mostly ahead in the scroll direction.
 func (tc *tileCache) lowWindow(syDev, h, lastDev int) (lo, hi int) {
-	n := lowBudget / max(1, 4*tc.lowWidth()*tileBandDev)
+	n := int(lowBudget.Load()) / max(1, 4*tc.lowWidth()*tileBandDev)
 	if n <= 0 {
 		return 0, -1
 	}

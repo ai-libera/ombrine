@@ -509,3 +509,292 @@ func TestMmapPoolReconnectBound(t *testing.T) {
 		t.Fatal("alloc beyond maxRetiredBytes across reconnects succeeded, want error")
 	}
 }
+
+// TestWindowIgnoresOutOfRangeAck reproduces Finding 4c: an ACK with
+// gen > w.gen or out-of-range buffer index must not prematurely unmap
+// retired generations.
+func TestWindowIgnoresOutOfRangeAck(t *testing.T) {
+	resetRetainedMmapForTest(t)
+	goFD, sh := newSocketpairShell(t)
+	winCh := make(chan *Window, 1)
+	errCh := make(chan error, 1)
+	go func() {
+		w, err := OpenFD(goFD, OpenOptions{InProcess: true, CacheDir: t.TempDir()})
+		if err != nil {
+			errCh <- err
+			return
+		}
+		winCh <- w
+	}()
+	sh.send(sHello, new(enc).u32(ProtocolVersion).u32(26).str("").b)
+	sh.recv(gHello)
+	sh.send(sConfig, configMsg(32, 16))
+	var w *Window
+	select {
+	case err := <-errCh:
+		t.Fatal(err)
+	case w = <-winCh:
+	case <-time.After(5 * time.Second):
+		t.Fatal("OpenFD timed out")
+	}
+	defer func() {
+		sh.c.Close()
+		<-w.runDone
+	}()
+	sh.recv(gBuffers) // gen 1
+
+	// Resize to gen 2 so gen 1 is retired.
+	sh.send(sConfig, configMsg(48, 24))
+	sh.recv(gBuffers) // gen 2
+	nextEvent(t, w, func(e ptypes.Event) bool {
+		re, ok := e.(ptypes.ResizeEvent)
+		return ok && re.W == 48 && re.H == 24
+	})
+
+	// Send out-of-range ACKs: future gen 99, negative buf, buf >= numBuffers.
+	sh.send(sAck, new(enc).u32(99).u32(0).b)
+	sh.send(sAck, new(enc).u32(2).i32(-1).b)
+	sh.send(sAck, new(enc).u32(2).u32(numBuffers).b)
+	// Synchronize with readLoop using a benign LOCALES message? Wait briefly.
+	time.Sleep(50 * time.Millisecond)
+
+	mp := w.bufs.(*mmapPool)
+	w.mu.Lock()
+	retired := len(mp.retired)
+	w.mu.Unlock()
+	if retired != 1 {
+		t.Fatalf("retired gens after bogus ACKs = %d, want 1 (bogus ACK unmapped gen 1)", retired)
+	}
+
+	// Valid ACK for gen 2 must unmap gen 1.
+	sh.send(sAck, new(enc).u32(2).u32(0).b)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		w.mu.Lock()
+		n := len(mp.retired)
+		w.mu.Unlock()
+		if n == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("gen 1 not unmapped after valid gen 2 ACK (retired=%d)", n)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// TestWindowRapidResizeRecoversOnAck reproduces Finding 4b: rapid resizes
+// exceeding maxRetiredGens must not corrupt w.cfg or permanently wedge the
+// window size; once an ACK frees retired buffers, the latest size is applied.
+func TestWindowRapidResizeRecoversOnAck(t *testing.T) {
+	resetRetainedMmapForTest(t)
+	goFD, sh := newSocketpairShell(t)
+	winCh := make(chan *Window, 1)
+	errCh := make(chan error, 1)
+	go func() {
+		w, err := OpenFD(goFD, OpenOptions{InProcess: true, CacheDir: t.TempDir()})
+		if err != nil {
+			errCh <- err
+			return
+		}
+		winCh <- w
+	}()
+	sh.send(sHello, new(enc).u32(ProtocolVersion).u32(26).str("").b)
+	sh.recv(gHello)
+	sh.send(sConfig, configMsg(32, 16))
+	var w *Window
+	select {
+	case err := <-errCh:
+		t.Fatal(err)
+	case w = <-winCh:
+	case <-time.After(5 * time.Second):
+		t.Fatal("OpenFD timed out")
+	}
+	defer func() {
+		sh.c.Close()
+		<-w.runDone
+	}()
+	sh.recv(gBuffers) // gen 1
+
+	// Fire maxRetiredGens + 3 rapid resizes without ACKing any frame.
+	// The first maxRetiredGens succeed (retiring gens 1..maxRetiredGens),
+	// and the remaining 3 hit the retired cap.
+	finalW, finalH := 0, 0
+	for i := 1; i <= maxRetiredGens+3; i++ {
+		finalW, finalH = 32+i*4, 16+i*2
+		sh.send(sConfig, configMsg(finalW, finalH))
+	}
+	// Receive the maxRetiredGens BUFFERS messages that succeeded.
+	var lastGen uint32
+	for i := 0; i < maxRetiredGens; i++ {
+		b := parseIOSBuffers(t, sh.recv(gBuffers))
+		lastGen = b.gen
+	}
+	// Wait briefly for the capped CONFIGs to be processed.
+	time.Sleep(50 * time.Millisecond)
+
+	// Size() must still match the allocated buffer dimensions (not wedged
+	// ahead of w.bw/w.bh).
+	sw, shH := w.Size()
+	w.mu.Lock()
+	bw, bh := w.bw, w.bh
+	w.mu.Unlock()
+	if sw != bw || shH != bh {
+		t.Fatalf("Size() = %dx%d disagrees with allocated buffer %dx%d", sw, shH, bw, bh)
+	}
+
+	// Send an ACK for lastGen -> retired gens unmap and pending finalW x finalH
+	// resize must be applied automatically.
+	sh.send(sAck, new(enc).u32(lastGen).u32(0).b)
+	bFinal := parseIOSBuffers(t, sh.recv(gBuffers))
+	if bFinal.w != finalW || bFinal.h != finalH {
+		t.Fatalf("recovered BUFFERS size = %dx%d, want %dx%d", bFinal.w, bFinal.h, finalW, finalH)
+	}
+	nextEvent(t, w, func(e ptypes.Event) bool {
+		re, ok := e.(ptypes.ResizeEvent)
+		return ok && re.W == finalW && re.H == finalH
+	})
+	if sw, shH := w.Size(); sw != finalW || shH != finalH {
+		t.Fatalf("recovered Size() = %dx%d, want %dx%d", sw, shH, finalW, finalH)
+	}
+}
+
+// TestInProcessSendSurvivesStall reproduces Finding 4d: on an in-process
+// (iOS) connection, a brief stall longer than writeTimeout (e.g. app
+// suspension) must not close the socketpair.
+func TestInProcessSendSurvivesStall(t *testing.T) {
+	resetRetainedMmapForTest(t)
+	oldTimeout := writeTimeout
+	writeTimeout = 40 * time.Millisecond
+	t.Cleanup(func() { writeTimeout = oldTimeout })
+
+	goFD, sh := newSocketpairShell(t)
+	winCh := make(chan *Window, 1)
+	errCh := make(chan error, 1)
+	go func() {
+		w, err := OpenFD(goFD, OpenOptions{InProcess: true, CacheDir: t.TempDir()})
+		if err != nil {
+			errCh <- err
+			return
+		}
+		winCh <- w
+	}()
+	sh.send(sHello, new(enc).u32(ProtocolVersion).u32(26).str("").b)
+	sh.recv(gHello)
+	sh.send(sConfig, configMsg(32, 16))
+	var w *Window
+	select {
+	case err := <-errCh:
+		t.Fatal(err)
+	case w = <-winCh:
+	case <-time.After(5 * time.Second):
+		t.Fatal("OpenFD timed out")
+	}
+	defer func() {
+		sh.c.Close()
+		<-w.runDone
+	}()
+	sh.recv(gBuffers)
+
+	// Fill the socket send buffer by sending large LOG payloads while the
+	// shell pauses reading for 120ms (> 40ms writeTimeout).
+	payload := make([]byte, 32<<10)
+	for i := range payload {
+		payload[i] = 'a'
+	}
+	doneRead := make(chan struct{})
+	go func() {
+		time.Sleep(120 * time.Millisecond)
+		buf := make([]byte, 64<<10)
+		for {
+			if _, err := sh.c.Read(buf); err != nil {
+				close(doneRead)
+				return
+			}
+		}
+	}()
+	for i := 0; i < 40; i++ {
+		if !w.c.send(gLog, new(enc).str(string(payload)).b) {
+			t.Fatalf("in-process send %d failed during 120ms stall (writeTimeout closed socketpair)", i)
+		}
+	}
+	sh.c.Close()
+	<-doneRead
+}
+
+// TestDialFDOwnershipOnError reproduces Finding 6: dialFD must NOT close
+// the caller's fd on ANY error path (including non-AF_UNIX stream sockets
+// such as AF_INET TCP sockets).
+func TestDialFDOwnershipOnError(t *testing.T) {
+	assertOpen := func(t *testing.T, fd int, label string) {
+		t.Helper()
+		var st syscall.Stat_t
+		if err := syscall.Fstat(fd, &st); err != nil {
+			t.Fatalf("%s: fd %d was closed by dialFD on error (fstat: %v)", label, fd, err)
+		}
+	}
+
+	// 1. AF_INET SOCK_STREAM socket (passes Fstat S_IFSOCK and SO_TYPE==SOCK_STREAM,
+	//    must be rejected as non-AF_UNIX without closing fd).
+	tcpFD, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Skipf("cannot create AF_INET socket: %v", err)
+	}
+	defer syscall.Close(tcpFD)
+	if _, err := dialFD(tcpFD); err == nil {
+		t.Fatal("dialFD accepted AF_INET TCP socket, want error")
+	}
+	assertOpen(t, tcpFD, "AF_INET TCP socket")
+
+	// 2. Pipe fd (not a socket).
+	var pfd [2]int
+	if err := syscall.Pipe(pfd[:]); err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(pfd[0])
+	defer syscall.Close(pfd[1])
+	if _, err := dialFD(pfd[0]); err == nil {
+		t.Fatal("dialFD accepted pipe fd, want error")
+	}
+	assertOpen(t, pfd[0], "pipe fd")
+
+	// 3. AF_UNIX SOCK_DGRAM socket (not SOCK_STREAM).
+	dgramFDs, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_DGRAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(dgramFDs[0])
+	defer syscall.Close(dgramFDs[1])
+	if _, err := dialFD(dgramFDs[0]); err == nil {
+		t.Fatal("dialFD accepted SOCK_DGRAM socket, want error")
+	}
+	assertOpen(t, dgramFDs[0], "AF_UNIX SOCK_DGRAM")
+
+	// 4. Valid AF_UNIX SOCK_STREAM socketpair: dialFD succeeds and takes ownership.
+	okFDs, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(okFDs[0])
+	c, err := dialFD(okFDs[1])
+	if err != nil {
+		syscall.Close(okFDs[1])
+		t.Fatalf("dialFD valid socketpair failed: %v", err)
+	}
+	c.shutdown()
+
+	// 5. OpenFD takes ownership of fd uniformly, closing it on dialFD error
+	//    so platform/open_ios.go neither leaks nor double-closes.
+	tcpFD2, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Skipf("cannot create AF_INET socket: %v", err)
+	}
+	if _, err := OpenFD(tcpFD2, OpenOptions{InProcess: true}); err == nil {
+		t.Fatal("OpenFD accepted AF_INET TCP socket, want error")
+	}
+	var st syscall.Stat_t
+	if err := syscall.Fstat(tcpFD2, &st); err == nil {
+		syscall.Close(tcpFD2)
+		t.Fatalf("OpenFD leaked fd %d on dialFD error", tcpFD2)
+	}
+}

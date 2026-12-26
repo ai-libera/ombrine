@@ -42,39 +42,45 @@ func TestTrimMemoryFlushesBFCache(t *testing.T) {
 // TestMobileBFCacheBounds: phones keep fewer documents and for less time.
 func TestMobileBFCacheBounds(t *testing.T) {
 	bfSaveState(t) // bfbudget_test.go
-	tb, lb, pc, bf, sq := tileBudget, lowBudget, paintCacheMax, bfProcBudget, scratchQuiet
+	tb, lb, pc, bf, sq := tileBudget.Load(), lowBudget.Load(), paintCacheMax.Load(), bfProcBudget.Load(), scratchQuiet.Load()
 	pi, pr, pf, prf := pageImageBudget.Load(), procImageBudget.Load(), pageFontBudget.Load(), procFontBudget.Load()
-	me, mt := bfMaxEntries, bfTimeout
+	me, mt := bfMaxEntries.Load(), bfTimeout.Load()
 	lpcDoc, lpcProc := layout.PaintCacheBudgets()
 	t.Cleanup(func() {
-		tileBudget, lowBudget, paintCacheMax, bfProcBudget, scratchQuiet = tb, lb, pc, bf, sq
+		tileBudget.Store(tb)
+		lowBudget.Store(lb)
+		paintCacheMax.Store(pc)
+		bfProcBudget.Store(bf)
+		scratchQuiet.Store(sq)
 		pageImageBudget.Store(pi)
 		procImageBudget.Store(pr)
 		pageFontBudget.Store(pf)
 		procFontBudget.Store(prf)
-		bfMaxEntries, bfTimeout = me, mt
+		bfMaxEntries.Store(me)
+		bfTimeout.Store(mt)
 		layout.SetPaintCacheBudgets(lpcDoc, lpcProc)
 	})
-	bfMaxEntries, bfTimeout = 6, 10*time.Minute
+	bfMaxEntries.Store(6)
+	bfTimeout.Store(int64(10 * time.Minute))
 	scaleBudgets(1) // desktops: unchanged
-	if bfMaxEntries != 6 || bfTimeout != 10*time.Minute {
-		t.Fatalf("scale 1: %d entries, %v", bfMaxEntries, bfTimeout)
+	if bfMaxEntries.Load() != 6 || time.Duration(bfTimeout.Load()) != 10*time.Minute {
+		t.Fatalf("scale 1: %d entries, %v", bfMaxEntries.Load(), time.Duration(bfTimeout.Load()))
 	}
-	if !bfPressureLowers || bfProcBudget != bf {
-		t.Fatalf("scale 1: budget %d (was %d), halved under pressure %v", bfProcBudget, bf, bfPressureLowers)
+	if !bfPressureLowers.Load() || bfProcBudget.Load() != bf {
+		t.Fatalf("scale 1: budget %d (was %d), halved under pressure %v", bfProcBudget.Load(), bf, bfPressureLowers.Load())
 	}
-	base := bfMobileBase // the rule phones were tuned with, not the desktop budget
+	base := bfMobileBase.Load() // the rule phones were tuned with, not the desktop budget
 	scaleBudgets(1.0 / 6)
-	if bfMaxEntries != 3 || bfTimeout != 3*time.Minute {
-		t.Errorf("phone: %d entries for %v, want 3 for 3m0s", bfMaxEntries, bfTimeout)
+	if bfMaxEntries.Load() != 3 || time.Duration(bfTimeout.Load()) != 3*time.Minute {
+		t.Errorf("phone: %d entries for %v, want 3 for 3m0s", bfMaxEntries.Load(), time.Duration(bfTimeout.Load()))
 	}
-	if want := max(int64(float64(base)*(1.0/6)), min(base, 96<<20)); bfProcBudget != want || bfPressureLowers {
+	if want := max(int64(float64(base)*(1.0/6)), min(base, 96<<20)); bfProcBudget.Load() != want || bfPressureLowers.Load() {
 		t.Errorf("phone: budget %d, want %d (a sixth of %d, at least 96 MiB); halved under pressure %v, want false",
-			bfProcBudget, want, base, bfPressureLowers)
+			bfProcBudget.Load(), want, base, bfPressureLowers.Load())
 	}
 	bfNotePressure()
-	if l := bfLimitsFor(BFCacheAuto, bfProcBudget, bfMaxEntries, bfPressured()); l.bytes != bfProcBudget || l.entries != 3 {
-		t.Errorf("phone under memory pressure: limits %+v, want %d bytes and 3 entries", l, bfProcBudget)
+	if l := bfLimitsFor(BFCacheAuto, bfProcBudget.Load(), int(bfMaxEntries.Load()), bfPressured()); l.bytes != bfProcBudget.Load() || l.entries != 3 {
+		t.Errorf("phone under memory pressure: limits %+v, want %d bytes and 3 entries", l, bfProcBudget.Load())
 	}
 	s := newBFServer(t, bfPages(""))
 	tp := newWebPage(t)
@@ -95,9 +101,9 @@ func TestBFCacheChargeCoversStyleAndLayout(t *testing.T) {
 	if raceSlowdown > 1 {
 		t.Skip("heap sizes differ under the race detector")
 	}
-	old := bfProcBudget
-	bfProcBudget = 1 << 40 // (the cache must keep the document whatever it is charged)
-	t.Cleanup(func() { bfProcBudget = old })
+	old := bfProcBudget.Load()
+	bfProcBudget.Store(1 << 40) // (the cache must keep the document whatever it is charged)
+	t.Cleanup(func() { bfProcBudget.Store(old) })
 	var b strings.Builder
 	b.WriteString(`<!doctype html><title>cards</title><style>
 body { font: 14px/1.4 sans-serif; margin: 0 } .card { border: 1px solid #ccc; margin: 4px; padding: 6px 8px; border-radius: 4px }

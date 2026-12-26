@@ -36,6 +36,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 	"unicode/utf16"
 
@@ -86,35 +87,37 @@ type Window struct {
 	gest *gestures
 	ime  imeState // connection goroutine only
 
-	mu       sync.Mutex
-	cfg      config
-	haveCfg  chan struct{}
-	cfgOnce  sync.Once
-	gen      uint32
-	bufs     frameBufferPool
-	bw, bh   int // buffer size
-	stride   int
-	free     chan int
-	damage   [numBuffers]image.Rectangle
-	lastSeq  uint32
-	visible  bool
-	fullscr  bool
-	secure   bool
-	touchRaw bool
-	schemeFn func(ptypes.ColorScheme)
-	imeShown bool       // an editable is described to the shell
-	tiMu     sync.Mutex // guards tiLast
-	tiLast   []byte     // the last TEXT_INPUT payload (sendTextInput)
-	vlMu     sync.Mutex // guards vlLast
-	vlLast   []byte     // the last VIDEO_LAYERS payload (SetVideoLayers)
-	lastTap  time.Time  // last finger lift (keyboardWanted)
-	lastMove time.Time  // last IME Next/Previous action (editorLocked)
-	edKind   ptypes.TextInputKind
-	edAction ptypes.TextInputAction
-	edState  ptypes.TextInputState // the last description sent (tapAgain)
-	edText   bool
-	edAt     time.Time
-	oomAdj   int
+	mu            sync.Mutex
+	cfg           config
+	pendingCfg    config
+	hasPendingCfg bool
+	haveCfg       chan struct{}
+	cfgOnce       sync.Once
+	gen           uint32
+	bufs          frameBufferPool
+	bw, bh        int // buffer size
+	stride        int
+	free          chan int
+	damage        [numBuffers]image.Rectangle
+	lastSeq       uint32
+	visible       bool
+	fullscr       bool
+	secure        bool
+	touchRaw      bool
+	schemeFn      func(ptypes.ColorScheme)
+	imeShown      bool       // an editable is described to the shell
+	tiMu          sync.Mutex // guards tiLast
+	tiLast        []byte     // the last TEXT_INPUT payload (sendTextInput)
+	vlMu          sync.Mutex // guards vlLast
+	vlLast        []byte     // the last VIDEO_LAYERS payload (SetVideoLayers)
+	lastTap       time.Time  // last finger lift (keyboardWanted)
+	lastMove      time.Time  // last IME Next/Previous action (editorLocked)
+	edKind        ptypes.TextInputKind
+	edAction      ptypes.TextInputAction
+	edState       ptypes.TextInputState // the last description sent (tapAgain)
+	edText        bool
+	edAt          time.Time
+	oomAdj        int
 
 	oomWarned bool // connection goroutine only
 
@@ -153,11 +156,16 @@ func (w *Window) MemoryWarning() {
 // OpenFD attaches to an already-connected Unix stream socketpair fd
 // (used by the iOS Swift shell and unit tests) and waits for the first
 // CONFIG from the shell so Size is known when it returns.
+// OpenFD always takes ownership of fd (closing it on shutdown or error).
 func OpenFD(fd int, opts OpenOptions) (*Window, error) {
 	c, err := dialFD(fd)
 	if err != nil {
+		if fd >= 0 && !errors.Is(err, syscall.EBADF) {
+			syscall.Close(fd)
+		}
 		return nil, err
 	}
+	c.inProcess = opts.InProcess
 	w := &Window{
 		c:          c,
 		inProcess:  opts.InProcess,
@@ -336,17 +344,28 @@ func (w *Window) handle(m msg) {
 		if !ok {
 			return
 		}
+		var retry config
+		doRetry := false
 		w.mu.Lock()
-		if w.bufs != nil && g > 0 {
-			w.bufs.onAck(uint32(g))
-		}
-		if uint32(g) == w.gen && b >= 0 && b < numBuffers && w.free != nil {
-			select {
-			case w.free <- b:
-			default:
+		if g > 0 && uint32(g) <= w.gen && b >= 0 && b < numBuffers {
+			if w.bufs != nil {
+				w.bufs.onAck(uint32(g))
+			}
+			if uint32(g) == w.gen && w.free != nil {
+				select {
+				case w.free <- b:
+				default:
+				}
+			}
+			if w.hasPendingCfg {
+				retry = w.pendingCfg
+				doRetry = true
 			}
 		}
 		w.mu.Unlock()
+		if doRetry {
+			w.config(retry)
+		}
 	case sBack:
 		w.emit(ptypes.CommandEvent{Name: ptypes.CommandBack})
 	case sLifecycle:
@@ -396,15 +415,20 @@ func (w *Window) config(c config) {
 	w.mu.Lock()
 	old := w.cfg
 	first := old.w == 0
-	w.cfg = c
 	resized := c.w != w.bw || c.h != w.bh
 	if resized {
 		if err := w.allocLocked(c.w, c.h); err != nil {
+			if !errors.Is(err, errClosed) {
+				w.pendingCfg = c
+				w.hasPendingCfg = true
+			}
 			w.mu.Unlock()
 			w.logf("android: frame buffers %dx%d: %v", c.w, c.h, err)
 			return
 		}
 	}
+	w.cfg = c
+	w.hasPendingCfg = false
 	scheme := w.schemeFn
 	w.mu.Unlock()
 	scale := c.dpi / 160
@@ -610,7 +634,7 @@ func (w *Window) Present(img *image.RGBA, dirty image.Rectangle) error {
 		return nil
 	}
 	dst := w.bufs.pixelBuf(bi)
-	if dst == nil {
+	if dst == nil || len(dst) < w.bh*w.stride {
 		w.mu.Unlock()
 		return nil
 	}

@@ -94,6 +94,7 @@ func TestIOSDepsClean(t *testing.T) {
 		t.Skip("repository root not found")
 	}
 	forbiddenPrefixes := []string{
+		"os/exec",
 		"github.com/ebitengine/purego",
 		"browser/platform/darwin",
 		"browser/media/codec/video/hw/vt",
@@ -108,53 +109,57 @@ func TestIOSDepsClean(t *testing.T) {
 		}
 		return false
 	}
+	tagSets := [][]string{nil, {"nogpu"}}
 	for _, goarch := range []string{"arm64", "amd64"} {
-		ctx := build.Default
-		ctx.GOOS = "ios"
-		ctx.GOARCH = goarch
-		ctx.CgoEnabled = true
-		seen := map[string]bool{}
-		var walk func(path, from string)
-		walk = func(path, from string) {
-			if seen[path] {
-				return
-			}
-			if isForbidden(path) {
-				t.Errorf("ios/%s: cmd/browser imports forbidden package %s (via %s)", goarch, path, from)
+		for _, tags := range tagSets {
+			ctx := build.Default
+			ctx.GOOS = "ios"
+			ctx.GOARCH = goarch
+			ctx.CgoEnabled = true
+			ctx.BuildTags = tags
+			seen := map[string]bool{}
+			var walk func(path, from string)
+			walk = func(path, from string) {
+				if seen[path] {
+					return
+				}
+				if isForbidden(path) {
+					t.Errorf("ios/%s (tags=%v): cmd/browser imports forbidden package %s (via %s)", goarch, tags, path, from)
+					seen[path] = true
+					return
+				}
+				if path != "browser" && !strings.HasPrefix(path, "browser/") {
+					return
+				}
 				seen[path] = true
-				return
-			}
-			if path != "browser" && !strings.HasPrefix(path, "browser/") {
-				return
-			}
-			seen[path] = true
-			relDir := strings.TrimPrefix(strings.TrimPrefix(path, "browser"), "/")
-			dir := filepath.Join(root, filepath.FromSlash(relDir))
-			pkg, err := ctx.ImportDir(dir, 0)
-			if err != nil {
-				t.Errorf("ios/%s: %s: %v", goarch, path, err)
-				return
-			}
-			// Check every compiled Go and cgo file for os.StartProcess.
-			allFiles := append(append([]string(nil), pkg.GoFiles...), pkg.CgoFiles...)
-			for _, f := range allFiles {
-				if usesStartProcess(t, filepath.Join(dir, f)) {
-					t.Errorf("ios/%s: %s/%s calls os.StartProcess (no helper processes on iOS)", goarch, relDir, f)
+				relDir := strings.TrimPrefix(strings.TrimPrefix(path, "browser"), "/")
+				dir := filepath.Join(root, filepath.FromSlash(relDir))
+				pkg, err := ctx.ImportDir(dir, 0)
+				if err != nil {
+					t.Errorf("ios/%s (tags=%v): %s: %v", goarch, tags, path, err)
+					return
+				}
+				// Check every compiled Go and cgo file for process spawning.
+				allFiles := append(append([]string(nil), pkg.GoFiles...), pkg.CgoFiles...)
+				for _, f := range allFiles {
+					if usesStartProcess(t, filepath.Join(dir, f)) {
+						t.Errorf("ios/%s (tags=%v): %s/%s spawns a process (no helper processes on iOS)", goarch, tags, relDir, f)
+					}
+				}
+				for _, imp := range pkg.Imports {
+					walk(imp, path)
 				}
 			}
-			for _, imp := range pkg.Imports {
-				walk(imp, path)
+			walk("browser/cmd/browser", "")
+			if len(seen) < 50 {
+				t.Fatalf("ios/%s (tags=%v): only %d packages walked", goarch, tags, len(seen))
 			}
-		}
-		walk("browser/cmd/browser", "")
-		if len(seen) < 50 {
-			t.Fatalf("ios/%s: only %d packages walked", goarch, len(seen))
-		}
-		if !seen["browser/platform/android"] {
-			t.Errorf("ios/%s: cmd/browser did not import browser/platform/android", goarch)
-		}
-		if !seen["browser/internal/iosenv"] {
-			t.Errorf("ios/%s: cmd/browser did not import browser/internal/iosenv", goarch)
+			if !seen["browser/platform/android"] {
+				t.Errorf("ios/%s (tags=%v): cmd/browser did not import browser/platform/android", goarch, tags)
+			}
+			if !seen["browser/internal/iosenv"] {
+				t.Errorf("ios/%s (tags=%v): cmd/browser did not import browser/internal/iosenv", goarch, tags)
+			}
 		}
 	}
 }
@@ -165,15 +170,139 @@ func usesStartProcess(t *testing.T, path string) bool {
 	if err != nil {
 		t.Fatal(err)
 	}
+	osNames := map[string]bool{}
+	syscallNames := map[string]bool{}
+	for _, imp := range f.Imports {
+		p, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			continue
+		}
+		name := ""
+		if imp.Name != nil {
+			name = imp.Name.Name
+		}
+		switch p {
+		case "os":
+			if name == "" {
+				name = "os"
+			}
+			if name != "_" {
+				osNames[name] = true
+			}
+		case "syscall":
+			if name == "" {
+				name = "syscall"
+			}
+			if name != "_" {
+				syscallNames[name] = true
+			}
+		}
+	}
 	found := false
 	ast.Inspect(f, func(n ast.Node) bool {
 		if sel, ok := n.(*ast.SelectorExpr); ok {
-			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "os" && sel.Sel.Name == "StartProcess" {
-				found = true
-				return false
+			if id, ok := sel.X.(*ast.Ident); ok {
+				if osNames[id.Name] && sel.Sel.Name == "StartProcess" {
+					found = true
+					return false
+				}
+				if syscallNames[id.Name] && sel.Sel.Name == "ForkExec" {
+					found = true
+					return false
+				}
 			}
 		}
 		return true
 	})
 	return found
+}
+
+// TestIOSExportsHardened reproduces Finding 3: every cgo //export function
+// in cmd/browser/ios.go must recover panics before crossing the C/Swift
+// boundary, and C string reads must be length-bounded (C.strnlen +
+// C.GoStringN, never unbounded C.GoString).
+func TestIOSExportsHardened(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "cmd", "browser", "ios.go")
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, path, nil, parser.ParseComments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exports := 0
+	for _, decl := range f.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Doc == nil {
+			continue
+		}
+		isExport := false
+		for _, c := range fn.Doc.List {
+			if strings.HasPrefix(c.Text, "//export ") {
+				isExport = true
+				break
+			}
+		}
+		if !isExport {
+			continue
+		}
+		exports++
+		hasDeferRecover := false
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			ds, ok := n.(*ast.DeferStmt)
+			if !ok {
+				return true
+			}
+			ast.Inspect(ds, func(m ast.Node) bool {
+				call, ok := m.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "recover" {
+					hasDeferRecover = true
+					return false
+				}
+				return true
+			})
+			return !hasDeferRecover
+		})
+		if !hasDeferRecover {
+			t.Errorf("cmd/browser/ios.go: exported function %s lacks defer recover()", fn.Name.Name)
+		}
+	}
+	if exports != 3 {
+		t.Errorf("cmd/browser/ios.go: found %d //export functions, want 3", exports)
+	}
+
+	// Verify no unbounded C.GoString calls and that strnlen + GoStringN are used.
+	hasUnbounded := false
+	hasStrnlen := false
+	hasGoStringN := false
+	ast.Inspect(f, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		id, ok := sel.X.(*ast.Ident)
+		if !ok || id.Name != "C" {
+			return true
+		}
+		switch sel.Sel.Name {
+		case "GoString":
+			hasUnbounded = true
+		case "strnlen":
+			hasStrnlen = true
+		case "GoStringN":
+			hasGoStringN = true
+		}
+		return true
+	})
+	if hasUnbounded {
+		t.Errorf("cmd/browser/ios.go calls unbounded C.GoString")
+	}
+	if !hasStrnlen || !hasGoStringN {
+		t.Errorf("cmd/browser/ios.go must bound C string reads with C.strnlen and C.GoStringN (strnlen=%v, GoStringN=%v)", hasStrnlen, hasGoStringN)
+	}
 }

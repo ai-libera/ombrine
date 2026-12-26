@@ -11,9 +11,9 @@ import (
 // idle trim frees it, and the next compositor scroll shows the right
 // frame again.
 func TestIdleCompositorBufferDropped(t *testing.T) {
-	sq := scratchQuiet
-	t.Cleanup(func() { scratchQuiet = sq })
-	scratchQuiet = time.Hour
+	sq := scratchQuiet.Load()
+	t.Cleanup(func() { scratchQuiet.Store(sq) })
+	scratchQuiet.Store(int64(time.Hour))
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", ""), fl)
 	scroll := func(stripe int) {
@@ -69,7 +69,7 @@ func TestIdleCompositorBufferDropped(t *testing.T) {
 // Desktops keep the buffer: the scratch trim that frees it is only
 // scheduled where scratchQuiet is set (mobilemem.go).
 func TestIdleCompositorBufferDesktop(t *testing.T) {
-	if scratchQuiet != 0 {
+	if scratchQuiet.Load() != 0 {
 		t.Skip("phone budgets")
 	}
 	tp := newCompPage(t, stripesPage("", ""), &frameLog{})

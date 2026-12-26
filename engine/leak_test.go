@@ -224,8 +224,8 @@ func TestNavigatedAwayDocumentsAreFreed(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
 	p.Do(ctx, func(d *Doc) { cached = d.BFCacheLen() })
-	if cached != min(bfMaxEntries, n-1) {
-		t.Errorf("%d documents in the back/forward cache, want %d", cached, min(bfMaxEntries, n-1))
+	if cached != min(int(bfMaxEntries.Load()), n-1) {
+		t.Errorf("%d documents in the back/forward cache, want %d", cached, min(int(bfMaxEntries.Load()), n-1))
 	}
 	keep := int64(3 + 3*cached)
 	if lost := w.wait(keep); lost > keep {

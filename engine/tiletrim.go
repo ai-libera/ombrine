@@ -2,6 +2,7 @@ package engine
 
 import (
 	"image"
+	"sync/atomic"
 	"time"
 	"weak"
 )
@@ -37,12 +38,13 @@ type tileTrim struct {
 }
 
 // scratchQuiet is how long a page paints no tiled frame before the
-// multi-band paint scratch is freed: it is as large as the bands painted
-// at once (the viewport and the prepainted bands: 10-20 MB at phone
-// DPRs), used for a frame and otherwise idle (framemem.go). 0: only with
-// the band trim (tileTrimQuiet); phones set it (mobilemem.go), where
-// the memory matters more than allocating it again at the next paint.
-var scratchQuiet time.Duration
+// multi-band paint scratch is freed (time.Duration stored atomically): it
+// is as large as the bands painted at once (the viewport and the
+// prepainted bands: 10-20 MB at phone DPRs), used for a frame and
+// otherwise idle (framemem.go). 0: only with the band trim
+// (tileTrimQuiet); phones set it (mobilemem.go), where the memory matters
+// more than allocating it again at the next paint.
+var scratchQuiet atomic.Int64
 
 // noteTiledFrame records a tiled frame and schedules a trim check (loop
 // goroutine).
@@ -53,9 +55,9 @@ func (p *Page) noteTiledFrame() {
 		tt.timer = true
 		p.scheduleTrim(tileTrimQuiet)
 	}
-	if !tt.scratchTimer && scratchQuiet > 0 {
+	if sq := time.Duration(scratchQuiet.Load()); !tt.scratchTimer && sq > 0 {
 		tt.scratchTimer = true
-		p.scheduleScratchTrim(scratchQuiet)
+		p.scheduleScratchTrim(sq)
 	}
 }
 
@@ -72,9 +74,11 @@ func (p *Page) scheduleScratchTrim(d time.Duration) {
 // painted for scratchQuiet (loop goroutine).
 func (p *Page) trimScratch() {
 	tt := &p.tiles.trim
-	if since := time.Since(tt.last); since < scratchQuiet {
-		p.scheduleScratchTrim(scratchQuiet - since)
-		return
+	if sq := time.Duration(scratchQuiet.Load()); sq > 0 {
+		if since := time.Since(tt.last); since < sq {
+			p.scheduleScratchTrim(sq - since)
+			return
+		}
 	}
 	tt.scratchTimer = false
 	p.tiles.scratch = nil

@@ -374,11 +374,19 @@ and calls:
     void OmbrineMemoryWarning(void);
     void OmbrineSetMemLimit(int64_t memLimitBytes);
 
-- `OmbrineStart` validates `fd` (must be a connected stream socket),
-  copies the C strings, configures the iOS environment and memory
-  budget, starts the browser in goroutines, and returns `0` immediately
-  (non-zero on bad arguments or duplicate start). Go takes ownership of
-  `fd`.
+- `OmbrineStart` validates `fd` (must be an open `AF_UNIX`, `SOCK_STREAM`
+  socket), copies the length-bounded C strings (`dataDir`/`cacheDir` ≤
+  4096 bytes, `lang` ≤ 1024 bytes), configures the iOS environment and
+  memory budget, starts the browser in goroutines, and returns `0`
+  immediately. Return codes and `fd` ownership:
+  - `0`: started; Go takes ownership of `fd` (the shell must not close
+    it).
+  - `-1`: invalid `fd` (not an open `AF_UNIX` stream socket); Go does
+    not close `fd` and the caller retains ownership.
+  - `-2`: already started; Go does not close `fd` and the caller retains
+    ownership.
+  - `-3`: internal panic recovered at the cgo boundary; Go does not
+    close `fd` and the caller retains ownership.
 - There is no socket path, stdin token, or `SO_PEERCRED` check. The
   shell sends `HELLO` (`version=1`, iOS major version or `0` in `sdk`,
   empty token), to which Go replies with `HELLO(ProtocolVersion, pid)`,

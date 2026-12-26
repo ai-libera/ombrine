@@ -7,6 +7,7 @@ import (
 	"math"
 	"runtime"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"browser/dom"
@@ -68,8 +69,11 @@ const (
 	selInk      = 8.0 // CSS px of glyph overhang around selection rects
 )
 
-// tileBudget bounds the band pixels of a page (bytes; a variable for tests).
-var tileBudget = 128 << 20
+const defaultTileBudget = 128 << 20
+
+// tileBudget bounds the band pixels of a page (bytes; atomic, initialized
+// in mobilemem.go).
+var tileBudget atomic.Int64
 
 type tileBand struct {
 	img   *image.RGBA // (0,0)-(w,tileBandDev)
@@ -424,7 +428,7 @@ func (p *Page) paintTiled(ds *docState, tree *layout.Tree, content bool, animRec
 		why = "empty viewport"
 	case sxf != math.Trunc(sxf) || syf != math.Trunc(syf) || sxf < 0 || syf < 0 || sxf > 1<<28 || syf > 1<<28:
 		why = "fractional scroll offset"
-	case int64(w)*tileBandDev*4 > int64(tileBudget)/4:
+	case int64(w)*tileBandDev*4 > tileBudget.Load()/4:
 		why = "viewport too wide"
 	default:
 		// layers in paint order valid at every scroll offset: the plan
@@ -1274,7 +1278,7 @@ func finiteRectE(r geom.Rect) bool {
 // evict drops least recently used bands outside [first, last] until the
 // cache fits its budget.
 func (tc *tileCache) evict(first, last int) {
-	for tc.bytes > tileBudget {
+	for int64(tc.bytes) > tileBudget.Load() {
 		victim, oldest := 0, uint64(math.MaxUint64)
 		found := false
 		for key, b := range tc.bands {

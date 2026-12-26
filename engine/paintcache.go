@@ -3,6 +3,7 @@ package engine
 import (
 	"image"
 	"strconv"
+	"sync/atomic"
 	"weak"
 
 	"browser/dom"
@@ -45,7 +46,7 @@ import (
 // every raster stripe.
 
 var (
-	paintCacheMax     = pick64(96<<20, 24<<20) // bytes per document
+	paintCacheMax     atomic.Int64 // bytes per document (initialized in mobilemem.go)
 	paintCacheEntries = 4096
 )
 
@@ -255,11 +256,12 @@ func (pc *paintCache) touch(ds *docState, ent *paintCacheEnt) {
 // it fits next to the entries used in this paint pass, and in the page
 // and process image budgets once older entries are dropped.
 func (pc *paintCache) canStore(ds *docState, cost int64) bool {
-	if cost <= 0 || cost > paintCacheMax/4 || ds.unloaded {
+	maxBytes := paintCacheMax.Load()
+	if cost <= 0 || cost > maxBytes/4 || ds.unloaded {
 		return false
 	}
 	pc.syncTick(ds)
-	if pc.curBytes+cost > paintCacheMax {
+	if pc.curBytes+cost > maxBytes {
 		return false
 	}
 	old := pc.bytes - pc.curBytes // evictable for this entry
@@ -274,7 +276,8 @@ func (pc *paintCache) add(ds *docState, ent *paintCacheEnt, cost int64) bool {
 	if !pc.canStore(ds, cost) {
 		return false
 	}
-	for pc.bytes+cost > paintCacheMax || len(pc.mips)+len(pc.scaled)+len(pc.svgs) >= paintCacheEntries {
+	maxBytes := paintCacheMax.Load()
+	for pc.bytes+cost > maxBytes || len(pc.mips)+len(pc.scaled)+len(pc.svgs) >= paintCacheEntries {
 		if !pc.evictLRU(ds, pc.curTick) {
 			return false
 		}

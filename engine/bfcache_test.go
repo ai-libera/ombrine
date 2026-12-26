@@ -332,9 +332,9 @@ func TestBFCacheBlockers(t *testing.T) {
 
 func TestBFCacheEviction(t *testing.T) {
 	t.Run("limit", func(t *testing.T) {
-		old := bfMaxEntries
-		bfMaxEntries = 2
-		t.Cleanup(func() { bfMaxEntries = old })
+		old := bfMaxEntries.Load()
+		bfMaxEntries.Store(2)
+		t.Cleanup(func() { bfMaxEntries.Store(old) })
 		s := newBFServer(t, bfPages(""))
 		tp := newWebPage(t)
 		for _, p := range []string{"/a", "/b", "/c", "/d"} {
@@ -351,9 +351,9 @@ func TestBFCacheEviction(t *testing.T) {
 		}
 	})
 	t.Run("timeout", func(t *testing.T) {
-		old := bfTimeout
-		bfTimeout = 100 * time.Millisecond
-		t.Cleanup(func() { bfTimeout = old })
+		old := bfTimeout.Load()
+		bfTimeout.Store(int64(100 * time.Millisecond))
+		t.Cleanup(func() { bfTimeout.Store(old) })
 		s := newBFServer(t, bfPages(""))
 		tp := newWebPage(t)
 		tp.load(s.URL + "/a")

@@ -180,10 +180,10 @@ func TestTileCachePixelEquality(t *testing.T) {
 // local mutation repaints only the bands it touches.
 func TestTileCacheReuse(t *testing.T) {
 	s := newServer(t, tilePages)
-	old, oldPre := tileBudget, prepaintOn
-	tileBudget = 12 * 800 * tileBandDev * 4 // 12 bands
-	prepaintOn = false                      // (counts band paints)
-	t.Cleanup(func() { tileBudget, prepaintOn = old, oldPre })
+	old, oldPre := tileBudget.Load(), prepaintOn
+	tileBudget.Store(12 * 800 * tileBandDev * 4) // 12 bands
+	prepaintOn = false                           // (counts band paints)
+	t.Cleanup(func() { tileBudget.Store(old); prepaintOn = oldPre })
 	tp := newTestPage(t, false)
 	tp.load(s.URL + "/plain")
 	tp.do(func(d *Doc) {
@@ -201,7 +201,7 @@ func TestTileCacheReuse(t *testing.T) {
 		for y := 0.0; y < 9000; y += 700 {
 			ds.scrollTo(0, y)
 			tileStep(t, d, "long scroll", true)
-			if p.tiles.bytes > tileBudget {
+			if int64(p.tiles.bytes) > tileBudget.Load() {
 				t.Fatalf("tile cache uses %d bytes", p.tiles.bytes)
 			}
 		}

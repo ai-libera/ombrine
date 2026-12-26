@@ -63,14 +63,19 @@ import (
 // 160-520 MB of live JS heap (the Washington Post 523 MB, measured), and
 // Chromium keeps them; the process budget and memory pressure bound the
 // total.
+const (
+	bfDefaultEntries = 6
+	bfDefaultTimeout = 10 * time.Minute
+)
+
 var (
 	bfEnabled     = true
-	bfMaxEntries  = 6
-	bfTimeout     = 10 * time.Minute
-	bfMaxDeferred = 4096 // tasks queued for a frozen document before it is evicted
+	bfMaxEntries  atomic.Int64 // documents per page (initialized in bfbudget.go)
+	bfTimeout     atomic.Int64 // time.Duration (initialized in bfbudget.go)
+	bfMaxDeferred = 4096       // tasks queued for a frozen document before it is evicted
 	// bfProcBudget is scaled to physical memory at init; what is enforced
 	// is bfLimits (bfbudget.go: the user's setting, memory pressure)
-	bfProcBudget = pick64(1<<30, 192<<20)
+	bfProcBudget atomic.Int64 // bytes (initialized in bfbudget.go)
 	// an entry over the byte budget is measured (JS heap reachability walk,
 	// off the event loop) bfMeasureWait after that is found, before it is
 	// evicted
@@ -768,7 +773,7 @@ func (p *Page) bfArm() {
 	if len(p.bf.entries) == 0 {
 		return
 	}
-	d := time.Until(p.bf.entries[0].at.Add(bfTimeout))
+	d := time.Until(p.bf.entries[0].at.Add(time.Duration(bfTimeout.Load())))
 	// also re-check memory pressure and cleared site data while cached
 	d = max(min(d, 30*time.Second), 10*time.Millisecond)
 	// (a weak reference: a stopped timer stays in the runtime's timer
@@ -790,7 +795,7 @@ func (p *Page) bfExpire() {
 		switch {
 		case be.epoch != bfClearEpoch.Load():
 			p.bfEvict(be, "cache-flushed")
-		case !now.Before(be.at.Add(bfTimeout)):
+		case !now.Before(be.at.Add(time.Duration(bfTimeout.Load()))):
 			p.bfEvict(be, "timeout")
 		}
 	}

@@ -2,7 +2,6 @@ package gctune
 
 import (
 	"os"
-	"runtime/debug"
 
 	"browser/internal/iosenv"
 )
@@ -70,7 +69,5 @@ func SetMemLimit(memLimitBytes int64) {
 	installLimit(soft, float64(hard)/float64(soft), hard)
 	if started.Load() {
 		retune()
-	} else {
-		debug.SetMemoryLimit(soft)
 	}
 }

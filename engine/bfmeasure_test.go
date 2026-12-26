@@ -14,9 +14,9 @@ import (
 // charged, 90 MB reachable, evicted by a 384 MB budget once the product
 // page was opened); one that does not fit is still evicted.
 func TestBFCacheMeasuresBeforeBudgetEviction(t *testing.T) {
-	oldBudget, oldWait := bfProcBudget, bfMeasureWait
+	oldBudget, oldWait := bfProcBudget.Load(), bfMeasureWait
 	bfMeasureWait = 10 * time.Millisecond
-	t.Cleanup(func() { bfProcBudget, bfMeasureWait = oldBudget, oldWait })
+	t.Cleanup(func() { bfProcBudget.Store(oldBudget); bfMeasureWait = oldWait })
 	// garbage: about 20 MB of short-lived arrays and objects charged
 	garbage := `<script>for (var i = 0; i < 60000; i++) { var o = {a: i, b: [i, i, i, i, i, i, i, i]}; }</script>`
 	for _, fits := range []bool{true, false} {
@@ -39,9 +39,9 @@ func TestBFCacheMeasuresBeforeBudgetEviction(t *testing.T) {
 			}
 			// over the budget by the estimate (with DOM and images), not
 			// by the reachable heap (bfProcBytes: what other tests left)
-			bfProcBudget = bfProcBytes.Load() + est/2
+			bfProcBudget.Store(bfProcBytes.Load() + est/2)
 			if !fits {
-				bfProcBudget = bfProcBytes.Load() + 64<<10
+				bfProcBudget.Store(bfProcBytes.Load() + 64<<10)
 			}
 			tp.load(s.URL + "/b")
 			tp.waitFor("measured", func(d *Doc) bool {
@@ -49,7 +49,7 @@ func TestBFCacheMeasuresBeforeBudgetEviction(t *testing.T) {
 			})
 			n := bfLen(tp)
 			if fits && n != 1 || !fits && n != 0 {
-				t.Fatalf("entries after measuring = %d (budget %d, estimate %d)", n, bfProcBudget, est)
+				t.Fatalf("entries after measuring = %d (budget %d, estimate %d)", n, bfProcBudget.Load(), est)
 			}
 			tp.goBackTo("/a")
 			if fits {
@@ -68,7 +68,7 @@ func TestBFCacheMeasuresBeforeBudgetEviction(t *testing.T) {
 // waits for a walk in progress before the runtime runs script again, and
 // an eviction during a walk waits for it too.
 func TestBFCacheMeasureOffLoop(t *testing.T) {
-	oldBudget, oldWait, oldHook := bfProcBudget, bfMeasureWait, bfWalkHook
+	oldBudget, oldWait, oldHook := bfProcBudget.Load(), bfMeasureWait, bfWalkHook
 	bfMeasureWait = 10 * time.Millisecond
 	release := make(chan struct{})
 	walking := make(chan struct{}, 4)
@@ -76,7 +76,7 @@ func TestBFCacheMeasureOffLoop(t *testing.T) {
 		walking <- struct{}{}
 		<-release
 	}
-	t.Cleanup(func() { bfProcBudget, bfMeasureWait, bfWalkHook = oldBudget, oldWait, oldHook })
+	t.Cleanup(func() { bfProcBudget.Store(oldBudget); bfMeasureWait, bfWalkHook = oldWait, oldHook })
 	garbage := `<script>for (var i = 0; i < 60000; i++) { var o = {a: i, b: [i, i, i, i, i, i, i, i]}; }</script>`
 	s := newBFServer(t, bfPages(garbage))
 	tp := newWebPage(t)
@@ -87,7 +87,7 @@ func TestBFCacheMeasureOffLoop(t *testing.T) {
 			est = r.Runtime().MemoryUsage()
 		}
 	})
-	bfProcBudget = bfProcBytes.Load() + est/2
+	bfProcBudget.Store(bfProcBytes.Load() + est/2)
 	tp.load(s.URL + "/b")
 	select {
 	case <-walking:

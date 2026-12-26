@@ -106,9 +106,9 @@ func TestPaintCacheReuse(t *testing.T) {
 // TestPaintCacheBounded: the cache never holds more than paintCacheMax
 // bytes.
 func TestPaintCacheBounded(t *testing.T) {
-	old := paintCacheMax
-	paintCacheMax = 200 << 10
-	t.Cleanup(func() { paintCacheMax = old })
+	old := paintCacheMax.Load()
+	paintCacheMax.Store(200 << 10)
+	t.Cleanup(func() { paintCacheMax.Store(old) })
 	svgURL := "data:image/svg+xml," + url.PathEscape(paintCacheSVG)
 	html := `<!doctype html><style>body{margin:0}img{display:block}</style>`
 	for i := 0; i < 30; i++ {
@@ -120,8 +120,8 @@ func TestPaintCacheBounded(t *testing.T) {
 	tp.pixel(0, 0)
 	tp.do(func(d *Doc) {
 		pc := &d.ds.pcache
-		if pc.bytes > paintCacheMax || pc.bytes <= 0 {
-			t.Errorf("cache bytes %d, max %d (%s)", pc.bytes, paintCacheMax, d.ds.paintCacheStats())
+		if pc.bytes > paintCacheMax.Load() || pc.bytes <= 0 {
+			t.Errorf("cache bytes %d, max %d (%s)", pc.bytes, paintCacheMax.Load(), d.ds.paintCacheStats())
 		}
 		var sum int64
 		for _, e := range pc.svgs {

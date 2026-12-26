@@ -24,9 +24,10 @@ var iosStarted atomic.Bool
 //
 // Return codes:
 //
-//	 0  started
-//	-1  invalid socket fd (not an open stream socket)
-//	-2  already started
+//	 0  started (Go takes ownership of fd)
+//	-1  invalid socket fd (not an open AF_UNIX stream socket; caller retains fd)
+//	-2  already started (caller retains fd)
+//	-3  internal panic recovered at cgo boundary (caller retains fd)
 func startIOS(fd int, dataDir, cacheDir, lang string, memLimitBytes int64, scale float64) int32 {
 	if fd < 0 {
 		return -1
@@ -39,12 +40,20 @@ func startIOS(fd int, dataDir, cacheDir, lang string, memLimitBytes int64, scale
 	if err != nil || typ != syscall.SOCK_STREAM {
 		return -1
 	}
+	sa, err := syscall.Getsockname(fd)
+	if err != nil {
+		return -1
+	}
+	if _, ok := sa.(*syscall.SockaddrUnix); !ok {
+		return -1
+	}
 	if !iosStarted.CompareAndSwap(false, true) {
 		return -2
 	}
 	iosenv.Configure(dataDir, cacheDir, lang, memLimitBytes, scale)
 	iosenv.SetStartFD(fd)
 	gctune.Start(gctune.Config{})
+	engine.ScaleProcessBudgets(gctune.PhysicalMemory())
 	engine.ApplyMobileBudgets(gctune.BudgetScale())
 	go runIOSBrowser()
 	return 0
@@ -59,13 +68,14 @@ func iosMemoryWarning() {
 	android.NotifyMemoryWarning()
 }
 
-// iosSetMemLimit updates GOMEMLIMIT and mobile budgets when
-// os_proc_available_memory changes.
+// iosSetMemLimit updates GOMEMLIMIT, process-wide DOM/JS/MSE ceilings,
+// and mobile cache budgets when os_proc_available_memory changes.
 func iosSetMemLimit(memLimitBytes int64) {
 	if memLimitBytes <= 0 {
 		return
 	}
 	gctune.SetMemLimit(memLimitBytes)
+	engine.ScaleProcessBudgets(gctune.PhysicalMemory())
 	engine.ApplyMobileBudgets(gctune.BudgetScale())
 }
 

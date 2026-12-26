@@ -1,10 +1,10 @@
 package engine
 
 import (
+	"sync/atomic"
 	"time"
 	"weak"
 
-	"browser/internal/gctune"
 	"browser/layout"
 )
 
@@ -47,19 +47,20 @@ import (
 // Other policies for background tabs (timer throttling) read these
 // rather than keeping their own copy.
 
+const defaultHiddenTrimAfter = 30 * time.Second
+
 var (
 	// hiddenFrameInterval is the least time between two rendering steps
 	// of a hidden page (a variable for tests).
 	hiddenFrameInterval = time.Second
 	// hiddenTrimAfter is how long a page stays hidden before trimHidden
-	// (a variable for tests; <= 0: never). Phones trim sooner.
-	hiddenTrimAfter = 30 * time.Second
+	// (a time.Duration stored atomically; <= 0: never). Phones trim sooner
+	// (mobilemem.go).
+	hiddenTrimAfter atomic.Int64
 )
 
 func init() {
-	if gctune.BudgetScale() < 1 { // a phone (mobilemem.go)
-		hiddenTrimAfter = 10 * time.Second
-	}
+	hiddenTrimAfter.Store(int64(defaultHiddenTrimAfter))
 }
 
 // noteVisibility is called by SetVisible after p.hidden changed (loop
@@ -73,13 +74,14 @@ func (p *Page) noteVisibility() {
 	if p.hidden {
 		p.hidAt = time.Now()
 	}
-	if !p.hidden || hiddenTrimAfter <= 0 {
+	trimAfter := time.Duration(hiddenTrimAfter.Load())
+	if !p.hidden || trimAfter <= 0 {
 		return
 	}
 	gen := p.hideGen
 	// (weak: a pending timer must not keep a closed page alive)
 	wp := weak.Make(p)
-	time.AfterFunc(hiddenTrimAfter, func() {
+	time.AfterFunc(trimAfter, func() {
 		p := wp.Value()
 		if p == nil {
 			return

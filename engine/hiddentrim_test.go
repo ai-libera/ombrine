@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -16,10 +17,16 @@ func setDur(t *testing.T, v *time.Duration, d time.Duration) {
 	t.Cleanup(func() { *v = old })
 }
 
+func setAtomicDur(t *testing.T, v *atomic.Int64, d time.Duration) {
+	t.Helper()
+	old := v.Swap(int64(d))
+	t.Cleanup(func() { v.Store(old) })
+}
+
 // A hidden page runs no animation frame callbacks; they run when it is
 // shown again.
 func TestHiddenPageNoAnimationFrames(t *testing.T) {
-	setDur(t, &hiddenTrimAfter, 0)
+	setAtomicDur(t, &hiddenTrimAfter, 0)
 	u := imgServer(t, `<!doctype html><body><script>
 var n = 0;
 function tick() { n++; requestAnimationFrame(tick); }
@@ -69,7 +76,7 @@ requestAnimationFrame(tick);
 // A hidden page whose document keeps changing is laid out at most once
 // per hiddenFrameInterval, and catches up when shown.
 func TestHiddenPageRenderRate(t *testing.T) {
-	setDur(t, &hiddenTrimAfter, 0)
+	setAtomicDur(t, &hiddenTrimAfter, 0)
 	setDur(t, &hiddenFrameInterval, 200*time.Millisecond)
 	u := imgServer(t, `<!doctype html><body><div id=a>0</div>`, nil)
 	tp := newTestPage(t, false)
@@ -105,7 +112,7 @@ func TestHiddenPageRenderRate(t *testing.T) {
 // decodes them again when shown; images that arrive meanwhile stay
 // undecoded.
 func TestHiddenPageTrim(t *testing.T) {
-	setDur(t, &hiddenTrimAfter, 50*time.Millisecond)
+	setAtomicDur(t, &hiddenTrimAfter, 50*time.Millisecond)
 	c := budgetColors[1]
 	u := imgServer(t, `<!doctype html><style>body{margin:0}img{display:block}</style><img id=a src="/i/a.png">`,
 		map[string][]byte{
@@ -159,7 +166,7 @@ func TestHiddenPageTrim(t *testing.T) {
 // A pending trim timer does not keep a closed page alive and a stale one
 // (the page was shown and hidden again) does nothing.
 func TestHiddenTrimStaleTimer(t *testing.T) {
-	setDur(t, &hiddenTrimAfter, 150*time.Millisecond)
+	setAtomicDur(t, &hiddenTrimAfter, 150*time.Millisecond)
 	c := budgetColors[1]
 	u := imgServer(t, `<!doctype html><style>body{margin:0}img{display:block}</style><img id=a src="/i/a.png">`,
 		map[string][]byte{"/i/a.png": solidPNG(t, budgetImgSide, budgetImgSide, c)})

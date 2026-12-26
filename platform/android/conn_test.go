@@ -307,3 +307,45 @@ func TestLifecycleStoppedThenResumedAndSecure(t *testing.T) {
 		t.Fatalf("expected gSecure=0, got %v %v", v, ok)
 	}
 }
+
+// TestMemfdPoolShrinkSendFailureNoPanic reproduces Finding 4a on Android:
+// if c.send(gBuffers) fails on a shrink resize, memfdPool must NOT overwrite
+// p.shm with the smaller buffer before c.send succeeds (otherwise a concurrent
+// Present with the old w.bh/w.stride panics with slice bounds out of range).
+func TestMemfdPoolShrinkSendFailureNoPanic(t *testing.T) {
+	goFD, sh := newSocketpairShell(t)
+	c, err := dialFD(goFD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.shutdown()
+
+	// Drain initial BUFFERS message from shell end.
+	doneDrain := make(chan struct{})
+	go func() {
+		defer close(doneDrain)
+		bm := sh.recv(gBuffers)
+		closeFDs(bm.fds)
+	}()
+
+	p := newMemfdPool()
+	defer p.close()
+	const bigW, bigH = 64, 64
+	if err := p.alloc(c, bigW, bigH, bigW*4, 1); err != nil {
+		t.Fatalf("initial memfdPool.alloc failed: %v", err)
+	}
+	<-doneDrain
+	wantSize := bigH * bigW * 4
+	if got := len(p.pixelBuf(0)); got != wantSize {
+		t.Fatalf("initial pixelBuf(0) len = %d, want %d", got, wantSize)
+	}
+
+	// Close shell end so the next c.send(gBuffers) fails.
+	sh.c.Close()
+	if err := p.alloc(c, 8, 8, 8*4, 2); err == nil {
+		t.Fatal("shrink alloc on closed socket succeeded, want errClosed")
+	}
+	if got := len(p.pixelBuf(0)); got != wantSize {
+		t.Fatalf("pixelBuf(0) shrunk to %d on failed c.send (want unchanged %d; would panic in Present)", got, wantSize)
+	}
+}

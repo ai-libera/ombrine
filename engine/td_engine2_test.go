@@ -132,7 +132,7 @@ func TestBFCacheOversizedEntryKeepsOlderEntries(t *testing.T) {
 		t.Fatalf("bigLive (%d) not much larger than abMeas (%d)", bigLive, abMeas)
 	}
 	otherBytes := bfProcBytes.Load() - abEst
-	bfProcBudget = otherBytes + abMeas + (bigLive-abMeas)/2
+	bfProcBudget.Store(otherBytes + abMeas + (bigLive-abMeas)/2)
 
 	tp.load(s.URL + "/d")
 	deadline := time.Now().Add(3 * time.Second)
@@ -216,7 +216,7 @@ func TestBFCacheGlobalOldestEvictedAcrossTabs(t *testing.T) {
 		})
 	}
 	otherBytes := bfProcBytes.Load() - estSum
-	bfProcBudget = otherBytes + measSum + oneMeas/2
+	bfProcBudget.Store(otherBytes + measSum + oneMeas/2)
 
 	tp2.load(s.URL + "/b3")
 	deadline := time.Now().Add(3 * time.Second)

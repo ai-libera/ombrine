@@ -63,6 +63,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   default on Android, Windows, and Linux with NetworkManager. To opt in,
   turn on **Refresh lists on metered connections** in Privacy and
   security.
+- Reduce memory spikes and improve frame handling on iOS.
 
 ## [0.2.0] - 2026-12-26
 

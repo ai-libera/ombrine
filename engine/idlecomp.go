@@ -23,7 +23,7 @@ var idleCompDrop = true
 func (cp *compositor) dropIdleBuf() {
 	cp.mu.Lock()
 	defer cp.mu.Unlock()
-	if !idleCompDrop || cp.buf == nil || cp.using != nil || cp.want || time.Since(cp.stats.shownAt) < scratchQuiet {
+	if !idleCompDrop || cp.buf == nil || cp.using != nil || cp.want || time.Since(cp.stats.shownAt) < time.Duration(scratchQuiet.Load()) {
 		return
 	}
 	cp.buf = nil

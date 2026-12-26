@@ -16,8 +16,9 @@ import (
 // conn is the Unix stream socket to the native shell (Android Java shell
 // or iOS Swift shell).
 type conn struct {
-	c   *net.UnixConn
-	wmu sync.Mutex
+	c         *net.UnixConn
+	inProcess bool // true on iOS: never kill socketpair on writeTimeout during app suspension
+	wmu       sync.Mutex
 
 	mu      sync.Mutex
 	nextReq uint32
@@ -61,10 +62,28 @@ func dialFD(fd int) (*conn, error) {
 	if err != nil || typ != syscall.SOCK_STREAM {
 		return nil, errors.New("android: shell fd is not a stream socket")
 	}
-	syscall.CloseOnExec(fd)
-	f := os.NewFile(uintptr(fd), "shell-sock")
+	sa, err := syscall.Getsockname(fd)
+	if err != nil {
+		return nil, fmt.Errorf("android: getsockname shell socket: %w", err)
+	}
+	if _, ok := sa.(*syscall.SockaddrUnix); !ok {
+		return nil, errors.New("android: shell socket is not AF_UNIX")
+	}
+	// Dup fd before wrapping with os.NewFile so that if net.FileConn fails
+	// or returns a non-UnixConn, the caller's fd remains open (matching
+	// "on error fd is not closed by dialFD").
+	syscall.ForkLock.RLock()
+	dupFD, err := syscall.Dup(fd)
+	if err == nil {
+		syscall.CloseOnExec(dupFD)
+	}
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		return nil, fmt.Errorf("android: dup shell socket: %w", err)
+	}
+	f := os.NewFile(uintptr(dupFD), "shell-sock")
 	fc, err := net.FileConn(f)
-	f.Close() // net.FileConn dups fd; close our wrapper
+	f.Close() // closes dupFD only; net.FileConn created its own dup
 	if err != nil {
 		return nil, fmt.Errorf("android: wrapping shell socket: %w", err)
 	}
@@ -73,6 +92,8 @@ func dialFD(fd int) (*conn, error) {
 		fc.Close()
 		return nil, errors.New("android: shell socket is not AF_UNIX")
 	}
+	// Success: consume the caller's original fd now that uc holds its own.
+	syscall.Close(fd)
 	return &conn{
 		c:       uc,
 		pending: map[uint32]chan replyFDs{},
@@ -89,7 +110,9 @@ func (c *conn) send(typ uint32, p []byte, fds ...int) bool {
 	b := encode(typ, len(fds), p)
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
-	c.c.SetWriteDeadline(time.Now().Add(writeTimeout))
+	if !c.inProcess {
+		c.c.SetWriteDeadline(time.Now().Add(writeTimeout))
+	}
 	var err error
 	if len(fds) > 0 {
 		var n int

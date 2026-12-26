@@ -10,6 +10,7 @@ import (
 
 	"browser/dom"
 	"browser/internal/gctune"
+	"browser/internal/iosenv"
 	"browser/js"
 	"browser/media/mse"
 )
@@ -51,6 +52,14 @@ func ScaleProcessBudgets(phys int64) {
 // second player) and 1 GiB, and an eighth for the process, between
 // 384 MiB and 4 GiB (256 MiB and 384 MiB on 32-bit).
 func mseBudgets(phys int64) (page, process int64) {
+	if iosenv.Active() && phys > 0 {
+		proc := min(max(32<<20, phys/6), 512<<20)
+		if cap := phys / 4; proc > cap {
+			proc = max(cap, 1<<20)
+		}
+		page := max(proc*2/3, 1<<20)
+		return page, proc
+	}
 	if strconv.IntSize == 32 {
 		return 256 << 20, 384 << 20
 	}
@@ -69,6 +78,9 @@ func mseBudgets(phys int64) (page, process int64) {
 // any machine with more than about 6 GB, and a heap over it made the
 // collector run back to back (soak harness, 2026-12-24).
 func jsProcessCeiling(phys int64) int64 {
+	if iosenv.Active() && phys > 0 {
+		return max(phys/100*85, 1<<20)
+	}
 	if strconv.IntSize == 32 {
 		return 1536 << 20
 	}
@@ -88,6 +100,9 @@ func jsProcessCeiling(phys int64) int64 {
 // engine/SECURITY.md "Resource budgets"), so even the floor holds
 // several of them.
 func domProcessBudget(phys int64) int64 {
+	if iosenv.Active() && phys > 0 {
+		return min(max(64<<20, phys/3), max(phys/2, 1<<20))
+	}
 	if strconv.IntSize == 32 {
 		return 768 << 20
 	}

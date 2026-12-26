@@ -23,7 +23,7 @@ import (
 // 20 ms, images are not trimmed.
 func hlDelays(t *testing.T, d time.Duration) {
 	t.Helper()
-	setDur(t, &hiddenTrimAfter, 0)
+	setAtomicDur(t, &hiddenTrimAfter, 0)
 	setDur(t, &hiddenLayoutAfter, d)
 	setDur(t, &hiddenFrameInterval, 20*time.Millisecond)
 }

@@ -2,6 +2,7 @@ package gctune
 
 import (
 	"runtime/debug"
+	"sync"
 	"testing"
 
 	"browser/internal/iosenv"
@@ -84,5 +85,91 @@ func TestIOSSetMemLimit(t *testing.T) {
 	}
 	if got := HardLimit(); got != 320*M {
 		t.Errorf("updated HardLimit = %dM, want 320M", got>>20)
+	}
+}
+
+// TestIOSPhysicalMemoryUsesMemLimit reproduces Finding 2 at the gctune
+// boundary: on iOS, PhysicalMemory() must return the clamped memLimitBytes
+// (or iosDefaultLimit when unset), never host RAM.
+func TestIOSPhysicalMemoryUsesMemLimit(t *testing.T) {
+	defer iosenv.SetActiveForTest(true)()
+	const M = int64(1) << 20
+
+	iosenv.Configure("", "", "", 0, 0)
+	if got := PhysicalMemory(); got != iosDefaultLimit {
+		t.Fatalf("PhysicalMemory(unset) = %d MiB, want %d MiB", got>>20, iosDefaultLimit>>20)
+	}
+	iosenv.SetMemLimitBytes(384 * M)
+	if got := PhysicalMemory(); got != 384*M {
+		t.Fatalf("PhysicalMemory(384 MiB) = %d MiB, want 384 MiB", got>>20)
+	}
+}
+
+// TestIOSSetMemLimitConcurrentWithRetune reproduces Finding 5: calling
+// SetMemLimit concurrently with SoftLimit/HardLimit/retune must never
+// trigger adoptLocked into zeroing hardMax or returning a mismatched
+// (soft, hard) pair.
+func TestIOSSetMemLimitConcurrentWithRetune(t *testing.T) {
+	t.Setenv("GOMEMLIMIT", "")
+	defer iosenv.SetActiveForTest(true)()
+
+	prevRT := debug.SetMemoryLimit(-1)
+	mu.Lock()
+	prevOurs, prevSoft, prevRatio, prevMax, prevCur := limitOurs, softLimit, hardRatio, hardMax, curLimit
+	mu.Unlock()
+	t.Cleanup(func() {
+		mu.Lock()
+		limitOurs, softLimit, hardRatio, hardMax, curLimit = prevOurs, prevSoft, prevRatio, prevMax, prevCur
+		mu.Unlock()
+		debug.SetMemoryLimit(prevRT)
+	})
+
+	const M = int64(1) << 20
+	SetMemLimit(600 * M)
+
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	errCh := make(chan string, 4)
+
+	for g := 0; g < 2; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				mu.Lock()
+				adoptLocked()
+				hm := hardMax
+				mu.Unlock()
+				if hm == 0 {
+					select {
+					case errCh <- "adoptLocked zeroed hardMax during concurrent SetMemLimit":
+					default:
+					}
+					return
+				}
+				_ = SoftLimit()
+				_ = HardLimit()
+			}
+		}()
+	}
+
+	for i := 0; i < 3000; i++ {
+		if i%2 == 0 {
+			SetMemLimit(400 * M)
+		} else {
+			SetMemLimit(600 * M)
+		}
+	}
+	close(stop)
+	wg.Wait()
+	select {
+	case msg := <-errCh:
+		t.Fatal(msg)
+	default:
 	}
 }
