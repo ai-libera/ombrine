@@ -11,9 +11,8 @@ See README.md for status, the unverified list and known gaps.
   `queue.go` and Wayland `input.go`.
 - platform — Done (2026-12-25): `ErrNoDisplay` now uses the neutral
   message `"platform: no display available"`.
-- platform/cmd/windemo: calls `platform.Open` from `main` without
-  `platform.RunMain`, so on macOS it fails with ErrNoMainLoop; wrap its body
-  in `platform.RunMain` (see platform/darwin/cmd/macdemo).
+- platform/cmd/windemo — Done (2026-12-25): wrapped in `platform.RunMain`
+  with `runtime.LockOSThread()` in `init()`.
 - internal/oracle (cdp.go) uses Linux-only `syscall.SysProcAttr.Pdeathsig`,
   which breaks `GOOS=darwin go build ./...`; it needs a build tag or a
   per-OS file.

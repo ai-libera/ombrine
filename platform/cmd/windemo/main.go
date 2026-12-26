@@ -15,11 +15,14 @@ import (
 	"image"
 	"image/color"
 	"os"
+	"runtime"
 	"time"
 
 	"browser/platform"
 	"browser/platform/x11"
 )
+
+func init() { runtime.LockOSThread() }
 
 func gradient(img *image.RGBA, phase int) {
 	b := img.Bounds()
@@ -40,18 +43,30 @@ func main() {
 	height := flag.Int("h", 400, "height")
 	flag.Parse()
 
-	var win platform.Window
-	var err error
-	if *display != "" {
-		win, err = x11.OpenDisplay(*display, "windemo ✓", *width, *height)
-	} else {
-		win, err = platform.Open("windemo ✓", *width, *height)
+	exitCode := 0
+	platform.RunMain(func() {
+		var win platform.Window
+		var err error
+		if *display != "" {
+			win, err = x11.OpenDisplay(*display, "windemo ✓", *width, *height)
+		} else {
+			win, err = platform.Open("windemo ✓", *width, *height)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "windemo:", err)
+			exitCode = 1
+			return
+		}
+		defer win.Close()
+
+		runDemo(win)
+	})
+	if exitCode != 0 {
+		os.Exit(exitCode)
 	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "windemo:", err)
-		os.Exit(1)
-	}
-	defer win.Close()
+}
+
+func runDemo(win platform.Window) {
 
 	w, h := win.Size()
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
