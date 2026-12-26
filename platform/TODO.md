@@ -15,7 +15,7 @@ is device pixels, on Wayland logical pixels.
 | `PrimarySelection` (Read/WritePrimary) | PRIMARY | zwp_primary_selection_v1 (if offered) | no |
 | `Scaler` (ScaleFactor) + `ScaleEvent` | Xft.dpi/96, `$BROWSER_SCALE` | output scale / preferred_buffer_scale / fractional-scale-v1 | no |
 | `Fullscreener` (SetFullscreen, IsFullscreen) | _NET_WM_STATE (or resize to screen without a WM) | xdg_toplevel.set_fullscreen | no |
-| `Iconer` (SetIcon) | _NET_WM_ICON (default globe) | no (app_id "org.ombrine.Ombrine" instead) | no |
+| `Iconer` (SetIcon) | _NET_WM_ICON (default globe) | xdg-toplevel-icon-v1 (plus app_id "org.ombrine.Ombrine") | no |
 | `ColorSchemer` (ColorScheme, SetColorSchemeHandler) | no: use `platform.SystemColorScheme(win)` (XDG portal over D-Bus) | same | yes (`SetColorScheme` triggers it in tests) |
 | `TitleBarThemer` (SetTitleBarDark) | `_GTK_THEME_VARIANT` dark/light | no (client-side decorations follow the compositor) | records it (`TitleBarDark`) |
 
@@ -37,13 +37,12 @@ pixels; `ScaleFactor()` is device px per CSS px. See ui/TODO.md
 "Requests from platform" for how the ui should use these.
 
 ## Requests from ui (session restore, 2026-12-23)
-- ui/sessionrestore.go saves each window's size and, via
-  `ScreenPositioner`, its screen position, and reopens windows at the
-  saved size. Wanted: a way to open a window at a position (e.g. an
-  optional `Positioner` with `SetPosition(x, y)` or an Open option), and a
-  maximized-state query/setter, so the position and maximized state can
-  be restored too. Also: the units of `Open(w, h)` differ by backend (X11
-  device px, Wayland logical px); ui guesses from the first `Size()`.
+- Done (stale-done, verified 2026-12-25): `OpenWith` (`OpenOptions{X, Y,
+  HasPos, Maximized}`) and `Placer` (`Placement()`) in
+  `platform/placement.go` are implemented across X11, Wayland, Windows
+  and macOS (and wired in `ui/winstate.go`). Still open: `Open(w, h)`
+  units still differ by backend (X11/Windows device px, Wayland/macOS
+  logical px).
 
 ## Requests from netload (preferred languages)
 - Done: `platform.PreferredLanguages()` (locale_darwin.go: `[NSLocale
@@ -171,10 +170,12 @@ Set `BROWSER_X11_QUIET=1` / `BROWSER_WAYLAND_QUIET=1` to silence logging,
   CompositionEvent/TextInput. Compose works via the Compose file.
 - Key repeat is client-side (repeat_info); wl_keyboard v10 compositor-side
   repeat is not bound (seat is bound at v8).
-- No client-side decorations: with xdg-decoration we request server-side;
-  without it (weston, GNOME) the window has no title bar/borders.
+- Client-side decorations (stale-done, verified 2026-12-25): with
+  xdg-decoration we request server-side; without it (weston, GNOME)
+  `WindowFramer` (`csd.go`) drives client-side window controls.
 - No touch, tablet, pointer constraints, relative pointer, drag source
-  (drops are handled, dnd.go) or xdg-activation; no window icon protocol (xdg-toplevel-icon).
+  (drops are handled, dnd.go) or xdg-activation. Window icons via
+  xdg-toplevel-icon-v1 are done (`icon.go`, stale-done verified 2026-12-25).
 - Cursors: cursor-shape-v1 when offered (the compositor draws its theme at
   the right size). Otherwise the Xcursor theme ($XCURSOR_THEME, else
   "default") at $XCURSOR_SIZE (else 24) × buffer scale, first frame only (no
@@ -258,9 +259,10 @@ tests skip when the window cannot be brought to the foreground).
 - No DPI-aware non-client metrics for the initial window before it is
   created on its final monitor (the frame is re-adjusted right after
   creation using the window's actual DPI).
-- No application manifest/resources (.syso): DPI awareness is set at
-  runtime with SetProcessDpiAwarenessContext; the executable has no embedded
-  icon (the window icon is set at runtime) and no version info.
+- Application resources (.syso): exe icon is done (`cmd/mkicons` writes
+  `cmd/browser/rsrc_windows_*.syso`, stale-done verified 2026-12-25);
+  DPI awareness is set at runtime with SetProcessDpiAwarenessContext; no
+  embedded manifest or version info yet.
 - IME verification: the IMM32 path (WM_IME_* handling, result/preedit
   strings, KeyEvent commit) was verified on Windows 11 and wine by driving
   the input context with ImmSetCompositionStringW. Typing through the
@@ -618,10 +620,11 @@ Status per backend is kept in the subsections below.
   `ptypes.ScreenCapturer`: SystemPicker true, no Sources, `Open("", fps,
   cursor)` runs the ScreenCast portal (dialog, up to 5 min) and consumes
   the first stream; the portal session closes when the capture ends.
-  Request for the seat owner: return it from `capture_unix.go` when the
-  window is a Wayland window (or `WAYLAND_DISPLAY` is set and there is no
-  X11 window), with `parentWindow` = `"wayland:" + <xdg-foreign handle>`,
-  or `"x11:" + hex xid` for an X11 window under XWayland/X11 portals.
+  Request for the seat owner: stale-done (verified 2026-12-25) for
+  dispatching in `platform/capture_unix.go` (including `"x11:<xid>"`
+  under XWayland); `waylandScreenCapture` in `platform/capture_unix.go`
+  still passes `""` and can now call `PortalParenter.PortalParent()`
+  (file currently reserved).
 - `platform/internal/xdgportal`: `DialPortal` / `PortalConn` (session bus
   with NEGOTIATE_UNIX_FD), `StartScreenCast`, `ScreenCastSession`,
   `IsCameraPresent`, `AccessCamera`, `OpenCameraPipeWireRemote`. Cancel ->
@@ -769,8 +772,10 @@ Status per backend is kept in the subsections below.
   VM's duplication loses access on every frame, so the GDI fallback was what
   ran), pointer compositing, monitor rotation (the RawFrame.Rotation mapping
   follows the DXGI docs, unverified), multi-monitor, arm64.
-- Gaps: no Windows.Graphics.Capture (occluded/minimised windows capture as
-  whatever PrintWindow draws; minimised windows are skipped); cameras have no
+- Gaps: monitors use Windows.Graphics.Capture (`capture_wgc*.go`,
+  stale-done verified 2026-12-25), but windows still use PrintWindow only
+  (occluded/minimised windows capture as whatever PrintWindow draws;
+  minimised windows are skipped); cameras have no
   GroupID or Facing; a `""` audio stream does not follow default changes;
   DPI: capture threads switch to per-monitor awareness themselves, but
   Sources' window bounds are physical pixels too (the picker must not mix
@@ -896,7 +901,8 @@ Status per backend is kept in the subsections below.
   _NET_WM_STATE_HIDDEN, Wayland xdg_toplevel "suspended" (v6),
   Windows WM_SIZE SIZE_MINIMIZED, macOS isMiniaturized + occlusionState
   (platform/darwin/hidden_darwin.go).
-- (timer throttling, 2026-12-24) Report a window's minimised state to
+- DONE (stale-done, verified 2026-12-25; covered by `WindowStateEvent{Hidden}`
+  directly above). (timer throttling, 2026-12-24) Report a window's minimised state to
   the ui (e.g. a WindowStateEvent{Minimized bool}): X11
   _NET_WM_STATE_HIDDEN / WM_STATE IconicState, Windows WM_SIZE
   SIZE_MINIMIZED, macOS windowDidMiniaturize/Deminiaturize. The ui then

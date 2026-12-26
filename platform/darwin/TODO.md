@@ -13,9 +13,8 @@ See README.md for status, the unverified list and known gaps.
   message `"platform: no display available"`.
 - platform/cmd/windemo — Done (2026-12-25): wrapped in `platform.RunMain`
   with `runtime.LockOSThread()` in `init()`.
-- internal/oracle (cdp.go) uses Linux-only `syscall.SysProcAttr.Pdeathsig`,
-  which breaks `GOOS=darwin go build ./...`; it needs a build tag or a
-  per-OS file.
+- internal/oracle (cdp.go) — Done (stale-done, verified 2026-12-25):
+  `cdp.go` has `//go:build linux` and `GOOS=darwin go build ./...` passes.
 
 ## Accessibility (NSAccessibility bridge, a11y_darwin.go)
 - NOT VERIFIED ON macOS: builds and vets for darwin/amd64 and darwin/arm64,

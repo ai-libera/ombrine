@@ -59,8 +59,10 @@ Owner: the Android port (android-lead).
   a pause the system imposes (focus lost for good, headphones unplugged)
   is not reported to the page, which keeps showing "playing" until the
   user pauses and plays again (needs an event the media pipeline turns
-  into the element's pause). Microphone capture still tries PulseAudio
-  under the shell (capture_unix.go); an AudioRecord path is not written.
+  into the element's pause). Microphone/camera capture via AudioRecord
+  and Camera2 is done (`platform/android/capture.go`, dispatched through
+  `hostsvc.Host.Capture` in `platform/capture_unix.go`, stale-done
+  verified 2026-12-25).
   The two new shell strings (channel_playback, playback_title) are in
   English only.
 - Downloads keep the browser's own copy in filesDir/Downloads besides the
@@ -85,8 +87,9 @@ Owner: the Android port (android-lead).
 - Accessibility (TalkBack) over the a11y Hub: after M1.
 - Media service open items (mediahelper): no MediaCodec encoder yet (no
   H.264 encode on Android); 8-bit 4:2:0 only;
-  frames are copied out of MediaCodec's Image into packed I420 (no
-  Surface/HardwareBuffer path); on the emulator the goldfish c2 decoders
+  Surface video layers (`videolayer.go`, `VIDEO_LAYERS` 117, `remote`
+  Surface-mode decoders) are done (stale-done, verified 2026-12-25);
+  on the emulator the goldfish c2 decoders
   fail (SELinux denies the vendor codec domain the app's memfd buffer
   pool) and the system software decoder takes over.
 - (profile safety, 2026-12-24; dogfood RE5572 Critical 2) Relaunch

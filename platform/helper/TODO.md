@@ -7,9 +7,9 @@
   LockDown (kernel Landlock has no such right below ABI 6), so a driver can reach e.g. the
   D-Bus system socket during its initialisation (seen: NVIDIA's libEGL). After LockDown
   socket() is denied. ModeFull has no /run at all.
-- ARCHITECTURE.md (not ours): list platform/helper and the roles ("gpu": platform/gpu/helper;
-  "media": the media helper) with the dispatcher rule (cmd/browser calls
-  platform/gpu/helper.Main, i.e. RunIfHelper, first thing in main).
+- ARCHITECTURE.md (not ours) — Done (stale-done, verified 2026-12-25):
+  platform/helper and its roles ("gpu", "media") are listed in
+  ARCHITECTURE.md.
 
 ## macOS (Seatbelt helper, 2026-12-24)
 
@@ -25,10 +25,11 @@
 - On macOS a role runs from main only (dispatch_darwin.go); Spawn refuses until main has
   called IsInvocation. Binaries other than cmd/browser that link the media stack
   (cmd/rtcinterop, tools) therefore get no hardware codecs on macOS unless their main calls
-  platform/helper.RunIfHelper first. mediahelper.go's package doc (not ours) still says the
-  role is dispatched from init everywhere.
-- ARCHITECTURE.md (not ours): the platform/helper row should mention macOS (Seatbelt via
-  platform/darwin/seatbelt; SOCK_STREAM with length framing; POSIX shm sized once).
+  platform/helper.RunIfHelper first. (`mediahelper.go`'s package doc
+  already documents macOS main-thread dispatch, stale-done verified
+  2026-12-25.)
+- ARCHITECTURE.md (not ours) — Done (stale-done, verified 2026-12-25):
+  macOS Seatbelt / SOCK_STREAM / POSIX shm are documented there.
 
 ## Windows (AppContainer helper, 2026-12-24)
 - Done (2026-12-25): `landlock.go` now uses `path.Clean` (not
@@ -45,5 +46,6 @@
 - LPAC (less privileged AppContainer) needs the ALL_APPLICATION_PACKAGES_POLICY process attribute,
   which os.StartProcess cannot pass; would need our own CreateProcess with a STARTUPINFOEX. The helper
   gets no capabilities, so plain AppContainer already denies network and most objects.
-- ARCHITECTURE.md (not ours): the platform/helper row should mention Windows (restricted token,
-  AppContainer, job object; anonymous pipes with length framing; pagefile-backed section).
+- ARCHITECTURE.md (not ours) — Done (stale-done, verified 2026-12-25):
+  Windows restricted token / AppContainer / job / pipes / section are
+  documented there.
