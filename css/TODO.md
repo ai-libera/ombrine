@@ -142,8 +142,9 @@
   `Compute` (`Engine.PageRules()` exposes @page).
 - `@scope` supports `(root) to (limit)` and implicit scopes; scope
   proximity is not part of the cascade order.
-- Logical properties/shorthands map to physical ones assuming
-  `horizontal-tb` + `ltr` (no writing-mode-dependent mapping).
+- Logical properties/shorthands: DONE (stale: `css/logical.go` and
+  `Engine.mapLogical` map logical longhands by the element's computed
+  `writing-mode` and `direction`).
 - Specified-value serialization (`DeclarationBlock`) re-serializes tokens
   with light normalization (math functions simplified, numbers canonical,
   `url("…")` quoted, comma spacing, unitless 0 → `0px` for lone lengths and
@@ -199,8 +200,8 @@
   Discretely animated properties flip at 50%.
 - Media queries: `update`, `overflow-*`, `environment-blending`,
   `video-*` features use fixed screen values; `(grid)` is false.
-- `@supports font-format(woff2)` is false (no brotli in the allowed deps);
-  `font-tech()` is always false.
+- `@supports font-format(woff2)` is DONE (stale: `supports.go` accepts
+  `woff2`); `font-tech()` is always false.
 - The ancestor bloom filter is disabled in quirks mode. Only compounds
   reached through a descendant/child combinator are required ancestors
   (`A ~ B C` requires B, not A); pseudo-classes are never hashed.
@@ -243,23 +244,16 @@ From `go test ./engine -run '^$' -bench 'Pipeline$/Style'` (5.6k elements
 plus ::before/::after/::marker, cold cache, ~134 ms/op, 112 MB/op) with
 `-cpuprofile`:
 
-- `Engine.build` is 60% of style CPU (1.13 s of 1.89 s cum in the
-  profile). Two parts dominate: the `for _, d := range propsByPriority()`
-  loop over every property with `if !w.set` checks (280 ms flat on the
-  `!w.set` line alone), and the fresh `&ComputedStyle{}` plus the
-  `ResetStyle = initialStyle.ResetStyle` copy (~390 ms, and the GC cost of
-  ~2 KB per style: `runtime.scanObject` is 24% of the profile). Iterating
-  only the touched winners (already tracked in `e.touched`, sorted by
-  priority), and sharing unchanged reset groups between styles, would
-  cut most of it.
+- `Engine.build` (stale-done: `cascade.go` iterates only `e.touched` in
+  priority order and shares unchanged inherited/reset/rare groups via
+  `inhshare.go`/`resetshare.go`/`raresharing.go`).
 - `Compute` for `::before`/`::after` with no matching rule still runs the
   full build (43% of style time on the stress page). style.Resolver now
   offers `PseudoBox` (skips the build via `MatchedSelectors` when nothing
   matches), but an early exit in `Compute` (zero entries → inherit-only
   style, cached per parent style) would help every caller.
-- `HasPseudoRules` does `ensureIndex` plus a map lookup on every call
-  (~2% of Layout); a `[PseudoUnsupported+1]bool` array refreshed in
-  `ensureIndex` would be enough.
+- `HasPseudoRules` (stale-done: `cascade.go` memoizes it in the fixed
+  `e.pseudoDoc` array per `rulesGen`).
 
 ## Oracle findings
 
@@ -267,16 +261,9 @@ Found by the differential harness against headless Chromium
 (`go run ./cmd/oracle -filter <case>`, cases in `testdata/oracle/`, marked
 `known_failure`; remove the marker when fixed — the run reports XPASS).
 
-- **CSSOM inline colors lose precision** (no case marked; the
-  `css/color-precision` case uses a stylesheet to avoid it): after
-  `el.style.color = 'oklab(0.5 0.1234567 -0.0000123)'`, both
-  `el.style.color` and the computed value are `oklab(0.5 0.123457
-  -0.000012)` (Chromium: `-0.0000123`); `lab(0.0000001 0 0)` computes to
-  `lab(0 0 0)` (Chromium `lab(1.00000e-7 0 0)`). The specified-value
-  serializer (`serializeSpecified`, css/calc_specified.go) writes numbers
-  with 6 decimals and the inline value is recomputed from that text.
-  Inside color functions Chromium uses 6 significant digits
-  (`formatColorNum` in css/color.go).
+- **CSSOM inline colors lose precision**: DONE (stale: `calc_specified.go`
+  delegates color functions to `specifiedColorString` in `color_parse.go`,
+  which uses `formatColorNum` with 6 significant digits).
 
 - **css/cs-*** (getComputedStyle serialization corpus): fixed in css —
   computed shorthands now list every component as Chromium does (`border`,
@@ -294,8 +281,8 @@ Found by the differential harness against headless Chromium
   `attr()` resolved; 3-value `<position>` rejected for object-position /
   perspective-origin; `inset()` shapes minimized; `tab-size: calc()`;
   `rotate: 0 0 1 30deg` parse; specified-value calc simplification.
-  Remaining: `mask` and `offset` computed shorthands serialize as ""
-  (Chromium: `none`, `none 0px auto 0deg`). (`text-emphasis` done
+  Remaining: `offset` computed shorthand serializes as "" (Chromium:
+  `none 0px auto 0deg`); `mask` is DONE (stale: `serializeMask` returns `none`). (`text-emphasis` done
   2026-12-24.)
 
 
@@ -424,8 +411,8 @@ style/neon_review_test.go, layout/neon_container_test.go, engine/neon_import_tes
   Tailwind's `*,:before,:after{--tw-*}`, each building a new custom set),
   layout's pseudoSig computing ::before/::after styles of every element
   (17%), GC 30%.
-- supports.go: `at-rule(@scope)` answers false (Chromium true), so sites
-  like notion apply their `@supports not at-rule(@scope)` fallback copy too.
+- supports.go: `at-rule(@scope)` is DONE (stale: `supportedAtRules` has
+  `"scope": true`).
 - Structural pseudo-classes: `RuleFeatureSet.ForPosition` (forward:
   :first-child, :nth-child, :*-of-type, :only-*; backward: :last-child,
   :nth-last-*, :*-of-type, :only-*) indexed like the state sets; style
@@ -614,13 +601,9 @@ Remaining: remove `interpolate-size` from `unimplementedProps` in
   once (was a scan of every shorthand per longhand per CssText), and
   `Declarations()` reuses each entry's compiled Declaration
   (`compiledEntry`) instead of recompiling every entry after any change.
-- For the tokenizer owner: `Tokenizer.intern` pre-sizes its table to 256
-  entries (`make(map[string]string, 256)`) on the first name of every
-  Tokenize call. Short inputs pay for it on each call: setting
-  `el.style.width = '10px'` allocates ~40 KB (webapi
-  BenchmarkDOM/styleSetGet: 40 KB/op, Tokenize+intern 15% of CPU). Sizing
-  the hint from the input length (or no hint below a few hundred bytes)
-  would avoid it.
+- For the tokenizer owner: DONE (stale: `Tokenizer.intern` in `token.go`
+  skips map allocation below `internMinInput` = 2048 and uses a static
+  name table; guarded by `TestSmallParseAllocs` in `token_alloc_test.go`).
 
 ## Memory: ComputedStyle size (memory-gc, Dec 2026; for cold-render)
 

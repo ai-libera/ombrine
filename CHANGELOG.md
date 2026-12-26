@@ -5,6 +5,13 @@ All notable changes to Ombrine are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Changed
+
+- Improve animations of intrinsic sizes and colors, and render more CSS
+  math expressions correctly.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added
