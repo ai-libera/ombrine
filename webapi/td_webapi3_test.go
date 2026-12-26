@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sync"
 	"testing"
 
 	"browser/netload"
@@ -89,4 +90,84 @@ self.addEventListener("message", e => {
 	run("require-corp", "true,function,16")
 	run("credentialless", "true,function,16")
 	run("", "false,undefined,-1")
+}
+
+// storageFreezeHost wraps webapitest.Host to implement StorageEventHost so tests
+// can deliver storage changes before/after SetFrozen while deferring queued tasks.
+type storageFreezeHost struct {
+	*webapitest.Host
+	mu      sync.Mutex
+	deliver func(webapi.StorageChange)
+	deferQ  bool
+	held    []func()
+}
+
+func (h *storageFreezeHost) WatchStorage(session bool, deliver func(webapi.StorageChange)) (func(webapi.StorageChange), func(), bool) {
+	if !session {
+		h.mu.Lock()
+		h.deliver = deliver
+		h.mu.Unlock()
+	}
+	return func(webapi.StorageChange) {}, func() {}, true
+}
+
+func (h *storageFreezeHost) PostTask(source string, fn func()) {
+	h.mu.Lock()
+	if h.deferQ && source == "storage" {
+		h.held = append(h.held, fn)
+		h.mu.Unlock()
+		return
+	}
+	h.mu.Unlock()
+	h.Host.PostTask(source, fn)
+}
+
+func (h *storageFreezeHost) flushHeld() {
+	h.mu.Lock()
+	fns := h.held
+	h.held = nil
+	h.deferQ = false
+	h.mu.Unlock()
+	for _, fn := range fns {
+		h.Host.PostTask("storage", fn)
+	}
+}
+
+// TestStorageEventDroppedWhenQueuedBeforeFreeze verifies that a storage event
+// queued right before a window enters the back/forward cache (SetFrozen(true))
+// is dropped when the task later runs after restore (SetFrozen(false)).
+func TestStorageEventDroppedWhenQueuedBeforeFreeze(t *testing.T) {
+	var sh *storageFreezeHost
+	e := webapitest.New(t, "<body></body>", webapitest.Options{
+		URL: "https://example.test/",
+		WrapHost: func(h *webapitest.Host) webapi.Host {
+			sh = &storageFreezeHost{Host: h}
+			return sh
+		},
+	})
+	e.Run(`var seen = []; window.addEventListener('storage', ev => seen.push(ev.key + '=' + ev.newValue));`)
+	sh.mu.Lock()
+	deliver := sh.deliver
+	sh.deferQ = true // hold the queued storage task like a busy/freezing engine queue
+	sh.mu.Unlock()
+	if deliver == nil {
+		t.Fatal("WatchStorage was not subscribed")
+	}
+
+	// Queue a storage event right before freezing.
+	deliver(webapi.StorageChange{Key: "before", NewValue: "1", OldNull: true, URL: "https://example.test/other"})
+	e.W.SetFrozen(true)
+	// Restore from bfcache and flush the task that was queued before freeze.
+	e.W.SetFrozen(false)
+	sh.flushHeld()
+	e.RunTasks()
+
+	if got := e.String("seen.join(',')"); got != "" {
+		t.Fatalf("storage event queued before freeze fired after restore: got %q, want \"\"", got)
+	}
+
+	// Events delivered after restore must still fire normally.
+	deliver(webapi.StorageChange{Key: "after", NewValue: "2", OldNull: true, URL: "https://example.test/other"})
+	e.RunTasks()
+	e.Expect("seen.join(',')", "after=2")
 }

@@ -42,13 +42,14 @@ type BFCacheEvictor interface {
 
 // bfWindowState is a window's back/forward cache state.
 type bfWindowState struct {
-	frozen    atomic.Bool  // the document is in the back/forward cache
-	evicted   atomic.Bool  // an eviction was requested (once per freeze)
-	fetches   atomic.Int32 // fetch() requests on the network
-	xhrs      atomic.Int32 // XMLHttpRequests on the network
-	sockets   int          // WebSockets not closed (loop goroutine)
-	jsNoStore atomic.Bool  // a fetch()/XHR response had Cache-Control: no-store
-	nrr       *js.Object   // the notRestoredReasons object (notRestoredReasons)
+	frozen    atomic.Bool   // the document is in the back/forward cache
+	evicted   atomic.Bool   // an eviction was requested (once per freeze)
+	freezeGen atomic.Uint64 // incremented on every transition into frozen
+	fetches   atomic.Int32  // fetch() requests on the network
+	xhrs      atomic.Int32  // XMLHttpRequests on the network
+	sockets   int           // WebSockets not closed (loop goroutine)
+	jsNoStore atomic.Bool   // a fetch()/XHR response had Cache-Control: no-store
+	nrr       *js.Object    // the notRestoredReasons object (notRestoredReasons)
 }
 
 // frozenNow reports whether the window (or dedicated worker's owning
@@ -96,7 +97,10 @@ func (w *Window) SetFrozen(frozen bool) {
 	if w.closed || w.wk != nil {
 		return
 	}
-	w.bf.frozen.Store(frozen)
+	wasFrozen := w.bf.frozen.Swap(frozen)
+	if frozen && !wasFrozen {
+		w.bf.freezeGen.Add(1)
+	}
 	if !frozen {
 		w.bf.evicted.Store(false)
 	}

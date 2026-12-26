@@ -1477,7 +1477,8 @@ fix belongs in `secureContext()` (it gates other [SecureContext] APIs too).
   window.open webstorage tests time out (sessionStorage copy into an
   opened window is untested there); webstorage is in no suite yet (run
   it as a path: `cmd/wpt webstorage`).
-- A storage event queued just before its window is frozen for the
+- (done 2026-12-25: bfWindowState.freezeGen + webstorage.go drop tasks
+  queued before a freeze) A storage event queued just before its window is frozen for the
   back/forward cache runs after the restore (the engine defers the
   task); Chromium drops it. Events are never queued for a frozen window.
 

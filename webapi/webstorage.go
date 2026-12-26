@@ -125,6 +125,7 @@ func (w *Window) publishStorage(session bool, ch StorageChange) {
 
 // queueStorageEvent is the delivery callback (any goroutine).
 func (w *Window) queueStorageEvent(session bool, ch StorageChange) {
+	gen := w.bf.freezeGen.Load()
 	if w.frozenNow() {
 		return // Chromium fires no storage event in a back/forward cached page
 	}
@@ -136,6 +137,9 @@ func (w *Window) queueStorageEvent(session bool, ch StorageChange) {
 	}
 	w.Post("storage", func() {
 		se.queued.Add(-1)
+		if w.bf.freezeGen.Load() != gen || w.frozenNow() {
+			return // window entered bfcache after this event was queued
+		}
 		w.fireStorageEvent(session, ch)
 	})
 }
