@@ -788,7 +788,8 @@ removed and favicons stay in the tabs.
 ## Phone layout (phone_layout.go, tabswitcher.go; android-phoneui, 2026-12-24)
 `b.phoneLayout()` (touch window: androidenv or platform.TouchEventer, and
 the screen's smallest side < 600 dp) gives one 56 dp toolbar (address
-bar, JS button, tab count, ⋮), a full-screen tab switcher, popups as
+bar (with a compact JS indicator when a site differs from the default), tab
+count, ⋮ with JavaScript entry), a full-screen tab switcher, popups as
 bottom sheets with 48 dp rows, 48 dp list-menu rows, full-width 52 dp
 suggestions, and no address-bar focus at start-up. Desktop and tablet
 layouts are unchanged (TestDesktopLayoutUnchanged). Leftovers:

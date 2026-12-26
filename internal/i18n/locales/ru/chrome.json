@@ -385,5 +385,7 @@
   "vtabs_settings.expand": {"en": "Expand tab list", "ru": "Развернуть список вкладок"},
   "csd.minimize": {"en": "Minimize", "ru": "Свернуть"},
   "csd.maximize": {"en": "Maximize", "ru": "Развернуть"},
-  "csd.restore": {"en": "Restore", "ru": "Восстановить"}
+  "csd.restore": {"en": "Restore", "ru": "Восстановить"},
+  "a11y.switch_tabs": {"en": "Switch tabs ({n})", "ru": "Переключить вкладки ({n})"},
+  "phone_layout.js_state_n": {"en": "{state} ({n})", "ru": "{state} ({n})"}
 }

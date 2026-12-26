@@ -685,5 +685,13 @@
   "internalpages_serviceworkers.st_activating": {"en": "activating", "it": "attivazione"},
   "internalpages_serviceworkers.st_activated": {"en": "activated", "it": "attivato"},
   "internalpages_serviceworkers.st_redundant": {"en": "redundant", "it": "ridondante"},
-  "internalpages_serviceworkers.no_match": {"en": "No service workers match {q}.", "it": "Nessun service worker corrisponde a {q}."}
+  "internalpages_serviceworkers.no_match": {"en": "No service workers match {q}.", "it": "Nessun service worker corrisponde a {q}."},
+  "welcomepage.lead_phone": {"en": "Ads and trackers are blocked from the start, so pages load fast and track you less. Pick how strict the privacy settings should be; you can change any of them in {settings}. JavaScript is not part of these: it runs unless you limit it, per site in the ⋮ menu or for every site in Settings.", "it": "Pubblicità ed elementi traccianti sono bloccati fin dall’inizio, così le pagine si caricano rapidamente e tracciano meno. Scegliere il livello delle impostazioni di privacy; è possibile modificarne qualsiasi parte in {settings}. JavaScript non ne fa parte: viene eseguito finché non viene limitato, sito per sito nel menu ⋮ o per tutti i siti in Impostazioni."},
+  "welcomepage.tour_subtitle_phone": {"en": "In the toolbar and the ⋮ menu:", "it": "Nella barra degli strumenti e nel menu ⋮:"},
+  "welcomepage.tour_js_phone": {"en": "JavaScript in the ⋮ menu", "it": "JavaScript nel menu ⋮"},
+  "welcomepage.tour_js_phone_text": {"en": "Open the ⋮ menu and tap JavaScript to choose Blocked, First-party only or Allowed for the site in this tab, or remember the choice for that site. When a site differs from your default, a small JS indicator appears in the address bar; tap it for the same choices.", "it": "Aprire il menu ⋮ e toccare JavaScript per scegliere Bloccato, Solo del sito o Consentito per il sito in questa scheda, oppure memorizzare la scelta per quel sito. Quando un sito differisce dall’impostazione predefinita, nella barra degli indirizzi appare un piccolo indicatore JS; toccarlo per le stesse scelte."},
+  "welcomepage.tour_reading_phone": {"en": "Reading the indicator", "it": "Lettura dell’indicatore"},
+  "welcomepage.js_on_phone": {"en": "On (block it per site in the ⋮ menu)", "it": "Attivo (bloccare sito per sito nel menu ⋮)"},
+  "welcomepage.js_off_phone": {"en": "Off (allow sites one by one in the ⋮ menu)", "it": "Disattivo (consentire i siti uno per uno nel menu ⋮)"},
+  "inspectpage.js_off_hint_phone": {"en": "JavaScript is off for this site. Turn it on in the ⋮ menu to run code here.", "it": "JavaScript è disattivo per questo sito. Attivarlo nel menu ⋮ per eseguire codice qui."}
 }

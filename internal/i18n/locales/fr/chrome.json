@@ -386,5 +386,7 @@
   "vtabs_settings.expand": {"en": "Expand tab list", "fr": "Développer la liste d’onglets"},
   "csd.minimize": {"en": "Minimize", "fr": "Réduire"},
   "csd.maximize": {"en": "Maximize", "fr": "Agrandir"},
-  "csd.restore": {"en": "Restore", "fr": "Restaurer"}
+  "csd.restore": {"en": "Restore", "fr": "Restaurer"},
+  "a11y.switch_tabs": {"en": "Switch tabs ({n})", "fr": "Changer d’onglet ({n})"},
+  "phone_layout.js_state_n": {"en": "{state} ({n})", "fr": "{state} ({n})"}
 }

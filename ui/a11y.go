@@ -43,6 +43,7 @@ const (
 	axBar        a11y.NodeID = 21
 	axBarChevron a11y.NodeID = 22
 	axBarOther   a11y.NodeID = 23
+	axPhoneTabs  a11y.NodeID = 36
 	axBarItem    a11y.NodeID = 200 // bookmarks bar buttons: axBarItem + index
 	tabIDBase    a11y.NodeID = 1000
 	maxAxRows                = popMaxRows
@@ -262,97 +263,104 @@ func (b *Browser) buildChrome() ([]a11y.Node, a11y.NodeID) {
 	var winKids []a11y.NodeID
 	var rest []a11y.Node
 	if shown {
-		winKids = append(winKids, axTabList, axToolbar)
-		// tab strip
-		L := b.layoutStrip()
-		rects := L.tabs
-		tl := a11y.Node{ID: axTabList, Parent: axWindow, Role: a11y.RoleTabList, Name: i18n.T("a11y.tabs", "Tabs"),
-			NameFrom: a11y.NameFromAttribute, States: a11y.StateShowing | a11y.StateHorizontal,
-			Bounds: b.dev(geom.RectXYWH(0, 0, b.uiW(), tabH))}
-		for i, tb := range b.tabs {
-			id := ax.tabIDs[tb]
-			item := fmt.Sprintf("tab%d", i)
-			var r geom.Rect
-			if i < len(rects) {
-				r = rects[i]
-			}
-			n := a11y.Node{ID: id, Parent: axTabList, Role: a11y.RoleTab, Name: tabTitle(tb),
-				NameFrom: a11y.NameFromContents, Bounds: b.dev(r), PosInSet: int32(i + 1), SetSize: int32(len(b.tabs)),
-				States:  a11y.StateFocusable | a11y.StateSelectable,
-				Actions: a11y.ActDefault | a11y.ActFocus | a11y.ActSelect}
-			if r.Empty() {
-				n.States |= a11y.StateInvisible // in a collapsed group
-			} else {
-				n.States |= a11y.StateShowing
-				if r.Max.X <= L.area.Min.X && !tb.x.pinned || r.Min.X >= L.area.Max.X && !tb.x.pinned {
-					n.States |= a11y.StateOffscreen // scrolled out of the strip
+		if !b.phoneLayout() {
+			winKids = append(winKids, axTabList, axToolbar)
+			// tab strip
+			L := b.layoutStrip()
+			rects := L.tabs
+			tl := a11y.Node{ID: axTabList, Parent: axWindow, Role: a11y.RoleTabList, Name: i18n.T("a11y.tabs", "Tabs"),
+				NameFrom: a11y.NameFromAttribute, States: a11y.StateShowing | a11y.StateHorizontal,
+				Bounds: b.dev(geom.RectXYWH(0, 0, b.uiW(), tabH))}
+			for i, tb := range b.tabs {
+				id := ax.tabIDs[tb]
+				item := fmt.Sprintf("tab%d", i)
+				var r geom.Rect
+				if i < len(rects) {
+					r = rects[i]
+				}
+				n := a11y.Node{ID: id, Parent: axTabList, Role: a11y.RoleTab, Name: tabTitle(tb),
+					NameFrom: a11y.NameFromContents, Bounds: b.dev(r), PosInSet: int32(i + 1), SetSize: int32(len(b.tabs)),
+					States:  a11y.StateFocusable | a11y.StateSelectable,
+					Actions: a11y.ActDefault | a11y.ActFocus | a11y.ActSelect}
+				if r.Empty() {
+					n.States |= a11y.StateInvisible // in a collapsed group
+				} else {
+					n.States |= a11y.StateShowing
+					if r.Max.X <= L.area.Min.X && !tb.x.pinned || r.Min.X >= L.area.Max.X && !tb.x.pinned {
+						n.States |= a11y.StateOffscreen // scrolled out of the strip
+					}
+				}
+				if tb.x.pinned {
+					n.Description = i18n.T("a11y.pinned", "Pinned")
+				}
+				if tb.x.group != nil && tb.x.group.title != "" {
+					n.Description = strings.TrimSpace(n.Description + " " + i18n.T("a11y.group", "Group {title}", "title", tb.x.group.title))
+				}
+				if i == b.active {
+					n.States |= a11y.StateSelected
+				}
+				if tb.loading {
+					n.States |= a11y.StateBusy
+				}
+				if focusName == item {
+					n.States |= a11y.StateFocused | a11y.StateFocusVisible
+					focus = id
+				}
+				names[id] = item
+				tl.Children = append(tl.Children, id)
+				var cb a11y.Node
+				if !r.Empty() && b.tabShowsClose(i, r) {
+					n.Children = []a11y.NodeID{id + 1}
+					cb = a11y.Node{ID: id + 1, Parent: id, Role: a11y.RoleButton, Name: i18n.T("common.close", "Close"), NameFrom: a11y.NameFromAttribute,
+						Bounds: b.dev(tabCloseRect(r)), States: a11y.StateShowing, Actions: a11y.ActDefault}
+					names[id+1] = fmt.Sprintf("close%d", i)
+				}
+				rest = append(rest, n)
+				if cb.ID != 0 {
+					rest = append(rest, cb)
 				}
 			}
-			if tb.x.pinned {
-				n.Description = i18n.T("a11y.pinned", "Pinned")
+			ts := a11y.Node{ID: axTabSearch, Parent: axTabList, Role: a11y.RoleButton, Name: i18n.T("a11y.search_tabs", "Search tabs"),
+				NameFrom: a11y.NameFromAttribute, Bounds: b.dev(L.search), KeyShortcuts: accelLabel(true, "A"),
+				States: a11y.StateShowing | a11y.StateFocusable, Actions: a11y.ActDefault | a11y.ActFocus}
+			if focusName == "tabsearch" {
+				ts.States |= a11y.StateFocused | a11y.StateFocusVisible
+				focus = axTabSearch
 			}
-			if tb.x.group != nil && tb.x.group.title != "" {
-				n.Description = strings.TrimSpace(n.Description + " " + i18n.T("a11y.group", "Group {title}", "title", tb.x.group.title))
+			names[axTabSearch] = "tabsearch"
+			nt := a11y.Node{ID: axNewTab, Parent: axTabList, Role: a11y.RoleButton, Name: i18n.T("a11y.new_tab", "New Tab"),
+				NameFrom: a11y.NameFromAttribute, Bounds: b.dev(L.plus), KeyShortcuts: accelLabel(false, "T"),
+				States: a11y.StateShowing | a11y.StateFocusable, Actions: a11y.ActDefault | a11y.ActFocus}
+			if focusName == "newtab" {
+				nt.States |= a11y.StateFocused | a11y.StateFocusVisible
+				focus = axNewTab
 			}
-			if i == b.active {
-				n.States |= a11y.StateSelected
+			names[axNewTab] = "newtab"
+			tl.Children = append(tl.Children, axNewTab, axTabSearch)
+			if b.vtabsOn() {
+				rest = b.vtA11yFix(&tl, rest, &nt, names, focusName, &focus) // vtabs_paint.go
 			}
-			if tb.loading {
-				n.States |= a11y.StateBusy
-			}
-			if focusName == item {
-				n.States |= a11y.StateFocused | a11y.StateFocusVisible
-				focus = id
-			}
-			names[id] = item
-			tl.Children = append(tl.Children, id)
-			var cb a11y.Node
-			if !r.Empty() && b.tabShowsClose(i, r) {
-				n.Children = []a11y.NodeID{id + 1}
-				cb = a11y.Node{ID: id + 1, Parent: id, Role: a11y.RoleButton, Name: i18n.T("common.close", "Close"), NameFrom: a11y.NameFromAttribute,
-					Bounds: b.dev(tabCloseRect(r)), States: a11y.StateShowing, Actions: a11y.ActDefault}
-				names[id+1] = fmt.Sprintf("close%d", i)
-			}
-			rest = append(rest, n)
-			if cb.ID != 0 {
-				rest = append(rest, cb)
-			}
+			rest = append([]a11y.Node{tl}, append(rest, nt, ts)...)
+			winKids, rest = b.csdAXNodes(winKids, rest, names) // csd.go: window control buttons
+		} else {
+			winKids = append(winKids, axToolbar)
 		}
-		ts := a11y.Node{ID: axTabSearch, Parent: axTabList, Role: a11y.RoleButton, Name: i18n.T("a11y.search_tabs", "Search tabs"),
-			NameFrom: a11y.NameFromAttribute, Bounds: b.dev(L.search), KeyShortcuts: accelLabel(true, "A"),
-			States: a11y.StateShowing | a11y.StateFocusable, Actions: a11y.ActDefault | a11y.ActFocus}
-		if focusName == "tabsearch" {
-			ts.States |= a11y.StateFocused | a11y.StateFocusVisible
-			focus = axTabSearch
-		}
-		names[axTabSearch] = "tabsearch"
-		nt := a11y.Node{ID: axNewTab, Parent: axTabList, Role: a11y.RoleButton, Name: i18n.T("a11y.new_tab", "New Tab"),
-			NameFrom: a11y.NameFromAttribute, Bounds: b.dev(L.plus), KeyShortcuts: accelLabel(false, "T"),
-			States: a11y.StateShowing | a11y.StateFocusable, Actions: a11y.ActDefault | a11y.ActFocus}
-		if focusName == "newtab" {
-			nt.States |= a11y.StateFocused | a11y.StateFocusVisible
-			focus = axNewTab
-		}
-		names[axNewTab] = "newtab"
-		tl.Children = append(tl.Children, axNewTab, axTabSearch)
-		if b.vtabsOn() {
-			rest = b.vtA11yFix(&tl, rest, &nt, names, focusName, &focus) // vtabs_paint.go
-		}
-		rest = append([]a11y.Node{tl}, append(rest, nt, ts)...)
-		winKids, rest = b.csdAXNodes(winKids, rest, names) // csd.go: window control buttons
 
 		// toolbar
+		tbTop, tbH := b.toolbarBand()
 		tb := a11y.Node{ID: axToolbar, Parent: axWindow, Role: a11y.RoleToolbar, Name: i18n.T("a11y.navigation", "Navigation"),
 			NameFrom: a11y.NameFromAttribute, States: a11y.StateShowing | a11y.StateHorizontal,
-			Bounds: b.dev(geom.RectXYWH(0, tabH, b.uiW(), toolH))}
+			Bounds: b.dev(geom.RectXYWH(0, tbTop, b.uiW(), tbH))}
 		var kids []a11y.Node
-		kids = append(kids, btn(axBack, "back", i18n.T("a11y.back", "Back"), t != nil && t.back, b.buttonRect("back")))
-		kids = append(kids, btn(axForward, "forward", i18n.T("a11y.forward", "Forward"), t != nil && t.fwd, b.buttonRect("forward")))
-		reload := i18n.T("a11y.reload", "Reload")
-		if t != nil && (t.loading || t.hung) {
-			reload = i18n.T("a11y.stop", "Stop")
+		if !b.phoneLayout() {
+			kids = append(kids, btn(axBack, "back", i18n.T("a11y.back", "Back"), t != nil && t.back, b.buttonRect("back")))
+			kids = append(kids, btn(axForward, "forward", i18n.T("a11y.forward", "Forward"), t != nil && t.fwd, b.buttonRect("forward")))
+			reload := i18n.T("a11y.reload", "Reload")
+			if t != nil && (t.loading || t.hung) {
+				reload = i18n.T("a11y.stop", "Stop")
+			}
+			kids = append(kids, btn(axReload, "reload", reload, t != nil, b.buttonRect("reload")))
 		}
-		kids = append(kids, btn(axReload, "reload", reload, t != nil, b.buttonRect("reload")))
 		if b.siteIconShown() {
 			kids = append(kids, btn(axSite, "siteinfo", i18n.T("a11y.site_info", "View site information"), true, b.siteIconRect()))
 			if b.tabSecurityKind(t) == siteSecureUserCA { // siteinfo.go: the state the icon shows
@@ -361,6 +369,9 @@ func (b *Browser) buildChrome() ([]a11y.Node, a11y.NodeID) {
 			}
 			kids[len(kids)-1].HasPopup = "dialog"
 			kids[len(kids)-1].States |= a11y.StateHasPopup
+		}
+		if b.phoneLayout() {
+			kids = append(kids, b.jsAX(btn)...) // phone_layout.go: compact in-bar indicator (only when non-default)
 		}
 		addr := a11y.Node{ID: axAddr, Parent: axToolbar, Role: a11y.RoleTextField, Name: i18n.T("a11y.address_bar", "Address and search bar"),
 			NameFrom: a11y.NameFromAttribute, Value: string(b.addr), Placeholder: addrPlaceholder(), // browser.go
@@ -381,29 +392,33 @@ func (b *Browser) buildChrome() ([]a11y.Node, a11y.NodeID) {
 		if b.xlChipShown() {
 			kids = append(kids, b.xlChipAX(btn)) // translate.go
 		}
-		if t != nil && bookmarkable(t.url) && b.starShown() {
-			s := btn(axStar, "star", i18n.T("a11y.bookmark_tab", "Bookmark this tab"), true, b.starRect())
-			s.Role = a11y.RoleToggleButton
-			s.States |= a11y.StatePressable
-			if b.isBookmarked(t) {
-				s.States |= a11y.StatePressed
-				s.Name = i18n.T("a11y.edit_bookmark", "Edit bookmark for this tab")
+		if b.phoneLayout() {
+			kids = append(kids, btn(axPhoneTabs, "tabs", i18n.T("a11y.switch_tabs", "Switch tabs ({n})", "n", len(b.tabs)), true, b.phoneTabsRect()))
+		} else {
+			if t != nil && bookmarkable(t.url) && b.starShown() {
+				s := btn(axStar, "star", i18n.T("a11y.bookmark_tab", "Bookmark this tab"), true, b.starRect())
+				s.Role = a11y.RoleToggleButton
+				s.States |= a11y.StatePressable
+				if b.isBookmarked(t) {
+					s.States |= a11y.StatePressed
+					s.Name = i18n.T("a11y.edit_bookmark", "Edit bookmark for this tab")
+				}
+				s.KeyShortcuts = accelLabel(false, "D")
+				kids = append(kids, s)
 			}
-			s.KeyShortcuts = accelLabel(false, "D")
-			kids = append(kids, s)
-		}
-		if b.shieldShown() {
-			kids = append(kids, b.shieldAX(btn)) // shield.go
-		}
-		kids = append(kids, b.jsAX(btn)...) // jsbutton.go: JavaScript, pin, theme
-		if b.privateLabelShown() {
-			kids = append(kids, b.privateLabelAX()) // private.go
-		}
-		if b.assistButtonShown() {
-			kids = append(kids, b.assistButtonAX(btn)) // toolbar_custom.go
-		}
-		if b.downloadsButtonShown() {
-			kids = append(kids, b.downloadsAX(btn)) // downloads.go
+			if b.shieldShown() {
+				kids = append(kids, b.shieldAX(btn)) // shield.go
+			}
+			kids = append(kids, b.jsAX(btn)...) // jsbutton.go: JavaScript, pin, theme
+			if b.privateLabelShown() {
+				kids = append(kids, b.privateLabelAX()) // private.go
+			}
+			if b.assistButtonShown() {
+				kids = append(kids, b.assistButtonAX(btn)) // toolbar_custom.go
+			}
+			if b.downloadsButtonShown() {
+				kids = append(kids, b.downloadsAX(btn)) // downloads.go
+			}
 		}
 		m := btn(axMenuBtn, "menu", i18n.T("a11y.menu_name", "Customize and control {name}", "name", brand.Name), true, b.menuButtonRect())
 		m.HasPopup = "menu"
@@ -511,6 +526,15 @@ func (b *Browser) buildChrome() ([]a11y.Node, a11y.NodeID) {
 				n.Bounds = b.dev(rows[i])
 			}
 			switch it.kind {
+			case itemAction:
+				if it.sub {
+					n.HasPopup = "menu"
+					n.States |= a11y.StateHasPopup
+				}
+				if it.hint != "" && !isShortcutHint(it.hint) {
+					n.KeyShortcuts = ""
+					n.Description = it.hint
+				}
 			case itemToggle:
 				n.Role = a11y.RoleMenuItemCheckBox
 				n.States |= a11y.StateCheckable
@@ -549,7 +573,7 @@ func (b *Browser) buildChrome() ([]a11y.Node, a11y.NodeID) {
 			menu.Children = append(menu.Children, id)
 			rowNodes = append(rowNodes, n)
 		}
-		if focus == axWebView || focus == axMenuBtn || focus == axSite {
+		if focus == axWebView || focus == axMenuBtn || focus == axSite || focus == axJS {
 			focus = axMenu
 		}
 		winKids = append(winKids, axMenu)

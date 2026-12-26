@@ -163,6 +163,10 @@ func jsTierName(t profile.JSTier) string {
 // "J" on the fill and "S" beside it (half of the page's scripts run).
 // A dashed outline and a corner dot mark a choice for this tab only.
 func paintJSFirstParty(p *painter, tile geom.Rect, base float64, temp bool) {
+	paintJSFirstPartyBg(p, tile, base, temp, colToolbar)
+}
+
+func paintJSFirstPartyBg(p *painter, tile geom.Rect, base float64, temp bool, bg gfx.Paint) {
 	in := tile.Inset(0.75, 0.75, 0.75, 0.75)
 	var half gfx.Path
 	r := geom.Point{X: 3, Y: 3}
@@ -179,7 +183,7 @@ func paintJSFirstParty(p *painter, tile geom.Rect, base float64, temp bool) {
 	p.text("J", mid-p.measure("J")-0.5, base, 0, colOnAccent)
 	p.text("S", mid+1, base, 0, colFocus)
 	if temp {
-		paintJSTempDot(p, tile)
+		paintJSTempDotBg(p, tile, bg)
 	}
 }
 

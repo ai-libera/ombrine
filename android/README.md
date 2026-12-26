@@ -91,8 +91,10 @@ API 37 x86_64 emulators:
 - the mobile viewport: `<meta name="viewport">`, the 980 px default
   layout, `visualViewport`, Chrome for Android's user agent and client
   hints, and a Desktop site toggle;
-- the phone UI: a 56 dp toolbar, tab switcher, bottom-sheet menus, and
-  history, bookmarks and downloads at phone width.
+- the phone UI: a 56 dp toolbar (wide address bar with a compact JS
+  indicator when a site differs from the default, tab switcher, bottom-sheet
+  ⋮ menu with per-site JavaScript controls), and history, bookmarks and
+  downloads at phone width.
 
 Milestone M2 (fixes from dogfooding on emulators), also done:
 

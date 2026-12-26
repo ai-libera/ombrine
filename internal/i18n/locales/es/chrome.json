@@ -386,5 +386,7 @@
   "vtabs_settings.expand": {"en": "Expand tab list", "es": "Expandir lista de pestañas"},
   "csd.minimize": {"en": "Minimize", "es": "Minimizar"},
   "csd.maximize": {"en": "Maximize", "es": "Maximizar"},
-  "csd.restore": {"en": "Restore", "es": "Restaurar"}
+  "csd.restore": {"en": "Restore", "es": "Restaurar"},
+  "a11y.switch_tabs": {"en": "Switch tabs ({n})", "es": "Cambiar de pestaña ({n})"},
+  "phone_layout.js_state_n": {"en": "{state} ({n})", "es": "{state} ({n})"}
 }

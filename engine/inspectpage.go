@@ -652,6 +652,7 @@ type inspectPageData struct {
 	ErrN      int
 	ReqN      int
 	JS        bool
+	PhoneUI   bool
 	Msg       string
 
 	// console
@@ -682,7 +683,7 @@ type inspectPageData struct {
 // inspectPage builds about:inspect?tab=ID[&view=console|network|element]...
 func (p *Page) inspectPage(q url.Values, ic *ipCtx) string {
 	st := p.inspectState()
-	d := inspectPageData{Title: i18n.T("inspectpage.console", "Console"), View: inspectViewName(q)}
+	d := inspectPageData{Title: i18n.T("inspectpage.console", "Console"), View: inspectViewName(q), PhoneUI: p.cfg.PhoneUI}
 	tgt := p.inspectTarget(q)
 	if ic.Action {
 		d.Msg = p.inspectAction(st, tgt, q, ic)
@@ -1514,7 +1515,7 @@ var inspectTemplate = htmltemplate.Must(htmltemplate.New("inspect").Funcs(i18n.F
 {{if .Busy}}<p class="warn">{{T "inspectpage.busy" "The page is not answering (busy or hung). The logs below are still recorded."}}</p>{{end}}
 {{if eq .View "console"}}<section id="console">
 <form class="evalf" action="about:inspect" method="post"><input type="hidden" name="op" value="eval"><span class="pr" aria-hidden="true">›</span><input type="text" id="src" name="src" maxlength="65536" autocomplete="off" spellcheck="false" aria-label="{{T "inspectpage.js_input" "JavaScript to run in the page"}}" placeholder="{{if .JS}}{{T "inspectpage.js_input" "JavaScript to run in the page"}}{{else}}{{T "inspectpage.js_off" "JavaScript is off for this site"}}{{end}}"{{if not .JS}} disabled{{end}}><button type="submit"{{if or (not .JS) .EvalsBusy}} disabled{{end}}>{{T "inspectpage.run" "Run"}}</button></form>
-<p class="hint">{{if .JS}}{{T "inspectpage.js_warning" "Code typed here runs in {origin} with the page's access to your data on that site. Do not paste code you do not understand." "origin" .Origin}}{{else}}{{T "inspectpage.js_off_hint" "JavaScript is off for this site. Turn it on with the JavaScript button in the toolbar to run code here."}}{{end}}</p>
+<p class="hint">{{if .JS}}{{T "inspectpage.js_warning" "Code typed here runs in {origin} with the page's access to your data on that site. Do not paste code you do not understand." "origin" .Origin}}{{else if .PhoneUI}}{{T "inspectpage.js_off_hint_phone" "JavaScript is off for this site. Turn it on in the ⋮ menu to run code here."}}{{else}}{{T "inspectpage.js_off_hint" "JavaScript is off for this site. Turn it on with the JavaScript button in the toolbar to run code here."}}{{end}}</p>
 <div class="bar"><form action="about:inspect" method="post" data-apply="change"><input type="hidden" name="op" value="filter">
 <select name="level" aria-label="{{T "inspectpage.levels" "Message levels"}}"><option value=""{{if eq .Level ""}} selected{{end}}>{{T "inspectpage.all_levels" "All levels"}}</option><option value="errors"{{if eq .Level "errors"}} selected{{end}}>{{T "inspectpage.uncaught" "Uncaught errors"}}</option><option value="error"{{if eq .Level "error"}} selected{{end}}>{{T "inspectpage.lv_errors" "Errors"}}</option><option value="warn"{{if eq .Level "warn"}} selected{{end}}>{{T "inspectpage.lv_warnings" "Warnings"}}</option><option value="info"{{if eq .Level "info"}} selected{{end}}>{{T "inspectpage.lv_info" "Info"}}</option><option value="debug"{{if eq .Level "debug"}} selected{{end}}>{{T "inspectpage.lv_debug" "Debug"}}</option></select>
 <input type="text" name="q" value="{{.Q}}" maxlength="256" placeholder="{{T "inspectpage.filter_msgs" "Filter messages"}}" aria-label="{{T "inspectpage.filter_msgs" "Filter messages"}}"></form>

@@ -685,5 +685,13 @@
   "internalpages_serviceworkers.st_activating": {"en": "activating", "ko": "활성화 중"},
   "internalpages_serviceworkers.st_activated": {"en": "activated", "ko": "활성화됨"},
   "internalpages_serviceworkers.st_redundant": {"en": "redundant", "ko": "더 이상 사용 안 함"},
-  "internalpages_serviceworkers.no_match": {"en": "No service workers match {q}.", "ko": "{q} 검색어와 일치하는 서비스 워커가 없습니다."}
+  "internalpages_serviceworkers.no_match": {"en": "No service workers match {q}.", "ko": "{q} 검색어와 일치하는 서비스 워커가 없습니다."},
+  "welcomepage.lead_phone": {"en": "Ads and trackers are blocked from the start, so pages load fast and track you less. Pick how strict the privacy settings should be; you can change any of them in {settings}. JavaScript is not part of these: it runs unless you limit it, per site in the ⋮ menu or for every site in Settings.", "ko": "처음부터 광고와 추적기를 차단하여 페이지가 빠르게 로드되고 추적이 줄어듭니다. 개인정보 보호 수준을 선택하세요. 모든 항목은 {settings}에서 언제든 변경할 수 있습니다. JavaScript는 여기에 포함되지 않으며, ⋮ 메뉴에서 사이트별로 제한하거나 설정에서 전체 사이트에 제한하지 않는 한 실행됩니다."},
+  "welcomepage.tour_subtitle_phone": {"en": "In the toolbar and the ⋮ menu:", "ko": "도구 모음과 ⋮ 메뉴:"},
+  "welcomepage.tour_js_phone": {"en": "JavaScript in the ⋮ menu", "ko": "⋮ 메뉴의 JavaScript"},
+  "welcomepage.tour_js_phone_text": {"en": "Open the ⋮ menu and tap JavaScript to choose Blocked, First-party only or Allowed for the site in this tab, or remember the choice for that site. When a site differs from your default, a small JS indicator appears in the address bar; tap it for the same choices.", "ko": "⋮ 메뉴를 열고 JavaScript를 탭하여 이 탭의 사이트에 대해 차단, 해당 사이트만 또는 허용을 선택하거나 해당 사이트의 선택을 기억할 수 있습니다. 사이트 설정이 기본값과 다르면 주소 표시줄에 작은 JS 표시기가 나타나며, 탭하여 같은 옵션을 열 수 있습니다."},
+  "welcomepage.tour_reading_phone": {"en": "Reading the indicator", "ko": "표시기 읽는 법"},
+  "welcomepage.js_on_phone": {"en": "On (block it per site in the ⋮ menu)", "ko": "사용(⋮ 메뉴에서 사이트별 차단 가능)"},
+  "welcomepage.js_off_phone": {"en": "Off (allow sites one by one in the ⋮ menu)", "ko": "사용 안 함(⋮ 메뉴에서 사이트별 허용)"},
+  "inspectpage.js_off_hint_phone": {"en": "JavaScript is off for this site. Turn it on in the ⋮ menu to run code here.", "ko": "이 사이트에서 JavaScript가 꺼져 있습니다. 여기에서 코드를 실행하려면 ⋮ 메뉴에서 켜세요."}
 }

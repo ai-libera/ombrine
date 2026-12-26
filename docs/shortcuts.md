@@ -78,8 +78,9 @@ trackpad pinch, on macOS).
 | Console (about:inspect) | F12 or Ctrl+Shift+I | F12 or ⌥⌘I |
 | Settings | (in the ☰ menu) | ⌘, |
 
-Ctrl+Shift+S works when the JavaScript button is in the toolbar. The AI
-assistant is off until you set it up: see [AI assistant](assistant.md).
+Ctrl+Shift+S works whenever JavaScript is enabled for the browser (not
+started with `-js=false`). The AI assistant is off until you set it up: see
+[AI assistant](assistant.md).
 
 On laptops with a **Copilot** key (which sends Shift+Super+F23 on Linux and
 Shift+Win+F23 on Windows), pressing it while an Ombrine window has focus

@@ -385,5 +385,7 @@
   "vtabs_settings.expand": {"en": "Expand tab list", "zh-CN": "展开标签页列表"},
   "csd.minimize": {"en": "Minimize", "zh-CN": "最小化"},
   "csd.maximize": {"en": "Maximize", "zh-CN": "最大化"},
-  "csd.restore": {"en": "Restore", "zh-CN": "还原"}
+  "csd.restore": {"en": "Restore", "zh-CN": "还原"},
+  "a11y.switch_tabs": {"en": "Switch tabs ({n})", "zh-CN": "切换标签页 ({n})"},
+  "phone_layout.js_state_n": {"en": "{state} ({n})", "zh-CN": "{state} ({n})"}
 }

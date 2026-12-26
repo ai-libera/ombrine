@@ -15,12 +15,13 @@ import (
 // implementing platform.TouchEventer whose screen's smallest side is
 // under phMaxSW dp) the chrome follows mobile Chrome and Firefox:
 //
-//   - one toolbar row phToolH tall: the address bar (site icon, URL), the
-//     JavaScript button, a tab-count button that opens the full-screen
-//     tab switcher (tabswitcher.go) and the ⋮ menu; no tab strip, no
-//     back/forward/reload buttons (the system Back button goes back,
-//     ui/mobile.go; Forward and Reload are in the menu), no bookmarks
-//     bar or vertical tabs;
+//   - one toolbar row phToolH tall: the address bar (site icon, optional
+//     compact JS indicator when a site differs from the default, URL), a
+//     tab-count button that opens the full-screen tab switcher
+//     (tabswitcher.go) and the ⋮ menu (which holds per-site JavaScript
+//     controls); no tab strip, no back/forward/reload buttons (the system
+//     Back button goes back, ui/mobile.go; Forward and Reload are in the
+//     menu), no bookmarks bar or vertical tabs;
 //   - popups (☰ menu, site information, shield, …) open as a bottom
 //     sheet with rows at least phRowH tall, list menus (context menus)
 //     get phRowH rows, and the address bar suggestions are full-width
@@ -35,10 +36,10 @@ import (
 const (
 	phMaxSW     = 600.0 // smallest screen side (dp) below which a touch screen is a phone
 	phToolH     = 56.0  // toolbar height
-	phBtnS      = 48.0  // toolbar button (touch target, square)
-	phEdge      = 4.0   // right margin after the menu button
+	phBtnS      = 48.0  // toolbar button (touch target, square: >= 48 dp Android / 44 pt iOS)
+	phEdge      = 0.0   // right margin after the menu button (dots stay 22 dp inside)
 	phAddrX     = 8.0   // address bar's left edge
-	phAddrGap   = 4.0   // between the address bar and the first button
+	phAddrGap   = 0.0   // between the address bar and the tab-count target (icon has 14 dp inset)
 	phAddrH     = 48.0  // address bar height (touch target)
 	phRowH      = 48.0  // popup and list menu rows
 	phSuggRowH  = 52.0  // address bar suggestions
@@ -134,7 +135,7 @@ func (b *Browser) navButtons() []string {
 // phoneRects is the phone toolbar's geometry (chrome px; an empty rect:
 // not shown).
 type phoneRects struct {
-	addr, js, tabs, menu geom.Rect
+	addr, tabs, menu geom.Rect
 }
 
 func (b *Browser) phoneToolbarRects() phoneRects {
@@ -148,31 +149,71 @@ func (b *Browser) phoneToolbarRects() phoneRects {
 	}
 	R.menu = next()
 	R.tabs = next()
-	if b.jsShown() {
-		R.js = next()
-	}
 	aw := math.Max(0, x-phAddrGap-phAddrX)
 	R.addr = b.tbSnap(geom.RectXYWH(phAddrX, (phToolH-phAddrH)/2, aw, phAddrH))
 	return R
 }
 
 // phoneToolbarLayout is toolbarLayout for the phone layout: the items
-// other code asks for by tbItem (menu, JavaScript) and the address bar.
+// other code asks for by tbItem (menu) and the address bar.
 func (b *Browser) phoneToolbarLayout() tbLayout {
 	R := b.phoneToolbarRects()
 	var L tbLayout
 	L.addr = R.addr
 	L.r[tbMenu] = R.menu
 	L.vis = 1 << tbMenu
-	if !R.js.Empty() {
-		L.r[tbJS] = R.js
-		L.vis |= 1 << tbJS
-	}
 	return L
 }
 
 // phoneTabsRect is the tab-count button.
 func (b *Browser) phoneTabsRect() geom.Rect { return b.phoneToolbarRects().tabs }
+
+// phoneJSIndShown reports whether the phone address bar shows the
+// compact JavaScript indicator: only in the phone layout, when
+// scripting is enabled for the run, the address bar is not being
+// edited, and the current site's JavaScript tier differs from the
+// profile's global default (e.g. blocked under allow-by-default, or
+// allowed under block-by-default).
+func (b *Browser) phoneJSIndShown() bool {
+	if !b.ph.on || !b.chromeShown() || !b.jsShown() || b.addrFocus {
+		return false
+	}
+	v := b.jsViewOf(b.cur())
+	return v.usable && v.tier != v.def
+}
+
+// phoneJSIndRect is the compact JavaScript indicator inside the phone
+// address bar, right of the site icon (padlock). Empty when hidden or
+// when the address bar has no room for it.
+func (b *Browser) phoneJSIndRect() geom.Rect {
+	if !b.phoneJSIndShown() {
+		return geom.Rect{}
+	}
+	ar := b.addressRect()
+	x := ar.Min.X + 4
+	if b.siteIconShown() {
+		x = b.siteIconRect().Max.X
+	}
+	const w = 28.0
+	if x+w > ar.Max.X-14 {
+		return geom.Rect{}
+	}
+	return b.tbSnap(geom.RectXYWH(x, ar.Min.Y+2, w, ar.H()-4))
+}
+
+// paintPhoneJSIndicator draws the compact JavaScript indicator inside
+// the phone address bar when JS is not in its default state.
+func (b *Browser) paintPhoneJSIndicator(p *painter) {
+	r := b.phoneJSIndRect()
+	if r.Empty() {
+		return
+	}
+	if b.hoverBtn == "js" || b.pop.kind == popupJS {
+		p.round(r, r.H()/2, colHover)
+	}
+	v := b.jsViewOf(b.cur())
+	paintJSGlyphBg(p, r.Min.X+r.W()/2, r.Min.Y+r.H()/2, v, colField)
+}
 
 // phoneButtonAt is buttonAt for the phone toolbar (chrome px).
 func (b *Browser) phoneButtonAt(pt geom.Point) string {
@@ -186,8 +227,8 @@ func (b *Browser) phoneButtonAt(pt geom.Point) string {
 	case R.menu.Contains(pt):
 		return "menu"
 	}
-	if n := b.jsButtonAt(pt); n != "" {
-		return n
+	if r := b.phoneJSIndRect(); !r.Empty() && r.Contains(pt) {
+		return "js"
 	}
 	if b.siteIconShown() && b.siteIconRect().Contains(pt) {
 		return "siteinfo"
@@ -409,6 +450,19 @@ func (b *Browser) phoneMenuItems() []popItem {
 			}
 			b.closePopup()
 		}})
+	}
+	if b.jsShown() {
+		v := b.jsViewOf(t)
+		js := popItem{kind: itemAction, id: "js", label: "JavaScript", sub: v.usable, disabled: !v.usable}
+		if v.usable {
+			if v.scripts > 0 {
+				js.hint = i18n.T("phone_layout.js_state_n", "{state} ({n})", "state", jsTierLabel(v.tier), "n", v.scripts)
+			} else {
+				js.hint = jsTierLabel(v.tier)
+			}
+			js.act = func() { b.jsOpenPopup(b.pop.focus >= 0) }
+		}
+		items = append(items, js)
 	}
 	items = append(items, popItem{kind: itemSep},
 		popItem{kind: itemAction, id: "settings", label: i18n.T("common.settings", "Settings"), act: act(func() { b.openSettings("about:settings") })},

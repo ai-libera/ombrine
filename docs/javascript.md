@@ -24,7 +24,10 @@ such as `about:settings` never run web scripts.
 ![The JavaScript popup on a page with scripts blocked](images/js-popup-blocked.png)
 
 1. Click the **JavaScript button** right of the address bar, next to the
-   shield. You can also press **Ctrl+Shift+S** (**⇧⌘S** on macOS).
+   shield. You can also press **Ctrl+Shift+S** (**⇧⌘S** on macOS). On
+   phones, open the **⋮** menu and tap **JavaScript** (when a site differs
+   from your default, a small **JS** indicator also appears inside the
+   address bar next to the padlock; tap it for the same choices).
 2. Choose **Blocked**, **First-party only** or **Allowed**.
 
 The page reloads with the new level. The choice applies only to this site in
@@ -35,6 +38,10 @@ of scripts that did not run (for example "3 scripts blocked").
 
 ### Read the button
 
+(On phones, the same glyph appears inside the address bar next to the
+padlock whenever a site's level differs from your default; nothing extra is
+shown in the default state.)
+
 - **Struck tile:** scripts are blocked.
 - **Half-filled tile:** only the site's own scripts run (First-party only).
 - **Filled tile:** all scripts run.
@@ -44,8 +51,9 @@ of scripts that did not run (for example "3 scripts blocked").
 ## Remember a choice
 
 To keep a site's level, click the **pin** next to the JavaScript button, or
-turn on **Remember for example.com** in the popup. The site then keeps that
-level in every tab and after a restart.
+turn on **Remember for example.com** in the popup (the way to remember a
+choice on phones too). The site then keeps that level in every tab and after
+a restart.
 
 Click a pressed pin to forget the choice. The page keeps its current level in
 this tab only.

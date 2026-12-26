@@ -767,10 +767,21 @@ func (b *Browser) paintPopItem(p *painter, it popItem, row geom.Rect, hl bool, i
 			hw = 14
 		}
 		if it.hint != "" {
-			p.text(it.hint, row.Max.X-16-hw-p.measure(it.hint), base, 0, colTextDim)
-			hw += p.measure(it.hint)
+			hm := p.measure(it.hint)
+			avail := row.W() - 48 - hw
+			// Keep at least half the row (up to the label's own width) for the
+			// label so narrow multi-column phone sheets elide the hint instead
+			// of passing a non-positive maxW and overlapping text.
+			maxHint := math.Max(1, avail-math.Min(p.measure(it.label), math.Max(0, avail)/2))
+			if hm > maxHint {
+				p.text(it.hint, row.Max.X-16-hw-maxHint, base, maxHint, colTextDim)
+				hm = maxHint
+			} else {
+				p.text(it.hint, row.Max.X-16-hw-hm, base, 0, colTextDim)
+			}
+			hw += hm
 		}
-		p.text(it.label, lx, base, row.W()-48-hw, col)
+		p.text(it.label, lx, base, math.Max(1, row.W()-48-hw), col)
 	case itemZoom:
 		base := p.baseline(row.Min.Y, row.H())
 		col := colText

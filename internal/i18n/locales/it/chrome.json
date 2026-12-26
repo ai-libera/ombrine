@@ -385,5 +385,7 @@
   "vtabs_settings.expand": {"en": "Expand tab list", "it": "Espandi elenco schede"},
   "csd.minimize": {"en": "Minimize", "it": "Riduci a icona"},
   "csd.maximize": {"en": "Maximize", "it": "Ingrandisci"},
-  "csd.restore": {"en": "Restore", "it": "Ripristina"}
+  "csd.restore": {"en": "Restore", "it": "Ripristina"},
+  "a11y.switch_tabs": {"en": "Switch tabs ({n})", "it": "Cambia scheda ({n})"},
+  "phone_layout.js_state_n": {"en": "{state} ({n})", "it": "{state} ({n})"}
 }

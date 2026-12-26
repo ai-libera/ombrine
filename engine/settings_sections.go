@@ -95,10 +95,13 @@ type SettingsContext struct {
 	// are the regular profile's (settings_private.go), and privProf and
 	// privDM are the private session's, cleared along with it.
 	PrivateWindow bool
-	privProf      *profile.Profile
-	privDM        *download.Manager
-	clear         *clearDialog // the clear browsing data dialog to show
-	closed        bool         // a dialog was closed by this action
+	// PhoneUI: the host window uses the phone chrome layout (per-site
+	// JavaScript is in the ⋮ menu, not a toolbar button).
+	PhoneUI  bool
+	privProf *profile.Profile
+	privDM   *download.Manager
+	clear    *clearDialog // the clear browsing data dialog to show
+	closed   bool         // a dialog was closed by this action
 }
 
 // Hidden returns the hidden form inputs every section form must contain.
@@ -169,12 +172,12 @@ var settingsTemplates = htmltemplate.Must(htmltemplate.Must(internalTemplates.Cl
 </form>{{end}}
 
 {{define "s-privacy"}}<form action="about:settings" method="get" data-apply="change">{{.C.Hidden}}
-<div class="opt"><span class="lab">JavaScript<div class="desc">{{T "settings.privacy.js_desc" "Choose per site with the JS button right of the address bar; pin it to remember. First-party only runs the site's own scripts and blocks those from other sites, and all scripts of embedded frames from other sites. The choice covers the page's frames too."}}</div></span><select name="js">{{$t := .P.JSTier.String}}<option value="allow"{{if eq $t "allow"}} selected{{end}}>{{T "settings.privacy.js_allow" "Allowed on all sites (default)"}}</option><option value="firstParty"{{if eq $t "firstParty"}} selected{{end}}>{{T "settings.privacy.js_first_party" "First-party only on all sites"}}</option><option value="block"{{if eq $t "block"}} selected{{end}}>{{T "settings.privacy.js_block" "Blocked on all sites (allow per site)"}}</option></select></div>
+<div class="opt"><span class="lab">JavaScript<div class="desc">{{if .C.PhoneUI}}{{T "settings.privacy.js_desc_phone" "Choose per site in the ⋮ menu (or tap the JS indicator in the address bar when shown); turn on Remember to keep it. First-party only runs the site's own scripts and blocks those from other sites, and all scripts of embedded frames from other sites. The choice covers the page's frames too."}}{{else}}{{T "settings.privacy.js_desc" "Choose per site with the JS button right of the address bar; pin it to remember. First-party only runs the site's own scripts and blocks those from other sites, and all scripts of embedded frames from other sites. The choice covers the page's frames too."}}{{end}}</div></span><select name="js">{{$t := .P.JSTier.String}}<option value="allow"{{if eq $t "allow"}} selected{{end}}>{{T "settings.privacy.js_allow" "Allowed on all sites (default)"}}</option><option value="firstParty"{{if eq $t "firstParty"}} selected{{end}}>{{T "settings.privacy.js_first_party" "First-party only on all sites"}}</option><option value="block"{{if eq $t "block"}} selected{{end}}>{{T "settings.privacy.js_block" "Blocked on all sites (allow per site)"}}</option></select></div>
 <div class="opt"><span class="lab">{{T "settings.privacy.images" "Images"}}</span><span class="radio"><label><input type="radio" name="images" value="allow"{{if .P.Images}} checked{{end}}> {{T "settings.privacy.images_show" "Show all"}}</label><label><input type="radio" name="images" value="block"{{if not .P.Images}} checked{{end}}> {{T "settings.privacy.images_hide" "Don't show"}}</label></span></div>
 <div class="opt"><span class="lab">{{T "settings.privacy.cookies3p" "Third-party cookies"}}<div class="desc">{{T "settings.privacy.cookies3p_desc" "Cookies of other sites embedded in the page you visit. Kept separate per site, they cannot follow you across sites (exceptions: Cookies and site data)."}}</div></span><span class="radio"><label><input type="radio" name="cookies3p" value="partition"{{if eq .P.ThirdPartyCookies "partition"}} checked{{end}}> {{T "settings.privacy.cookies3p_partition" "Keep separate per site"}}</label><label><input type="radio" name="cookies3p" value="allow"{{if eq .P.ThirdPartyCookies "allow"}} checked{{end}}> {{T "common.allow" "Allow"}}</label><label><input type="radio" name="cookies3p" value="block"{{if eq .P.ThirdPartyCookies "block"}} checked{{end}}> {{T "common.block" "Block"}}</label></span></div>
 <div class="opt"><span class="lab">{{T "settings.privacy.gpc" "Send a Global Privacy Control signal"}}<div class="desc">{{T "settings.privacy.gpc_desc" "Tells sites not to sell or share your data (Sec-GPC header, navigator.globalPrivacyControl)."}}</div></span><input type="checkbox" name="gpc"{{if .P.GPC}} checked{{end}}></div>
 </form>
-<div class="opt" id="js-sites"><span class="lab">{{T "settings.privacy.js_sites" "Remembered JavaScript choices"}}<div class="desc">{{if .JSSites}}{{T "settings.privacy.js_sites_desc" "Sites pinned with the JavaScript button (or set in Site settings below)."}}{{else}}{{T "settings.privacy.js_sites_none" "None yet: allow a site with the JavaScript button, then pin it."}}{{end}}</div></span></div>
+<div class="opt" id="js-sites"><span class="lab">{{T "settings.privacy.js_sites" "Remembered JavaScript choices"}}<div class="desc">{{if .JSSites}}{{if .C.PhoneUI}}{{T "settings.privacy.js_sites_desc_phone" "Sites remembered from the ⋮ menu (or set in Site settings below)."}}{{else}}{{T "settings.privacy.js_sites_desc" "Sites pinned with the JavaScript button (or set in Site settings below)."}}{{end}}{{else}}{{if .C.PhoneUI}}{{T "settings.privacy.js_sites_none_phone" "None yet: open the ⋮ menu, tap JavaScript, and turn on Remember for this site."}}{{else}}{{T "settings.privacy.js_sites_none" "None yet: allow a site with the JavaScript button, then pin it."}}{{end}}{{end}}</div></span></div>
 {{range .JSSites}}<form action="about:settings" method="get" class="opt" id="js-site-{{.Site}}">{{$.C.Hidden}}<input type="hidden" name="site" value="{{.Site}}"><span class="lab">{{.Site}}<div class="desc">{{.Tier}}</div></span><button type="submit" class="link danger" name="op" value="jsforget">{{T "settings.privacy.js_forget" "Forget"}}</button></form>
 {{end}}{{end}}
 
@@ -905,7 +908,7 @@ func (p *Page) settingsPage(q url.Values, ic *ipCtx) string {
 		return renderSettings(d)
 	}
 	sections := settingsSections()
-	c := &SettingsContext{Profile: prof, Prefs: prof.Prefs(), Query: url.Values{}, ContentBlocker: p.contentBlocker(), Vault: p.cfg.Vault, ic: ic, dm: p.cfg.Downloads}
+	c := &SettingsContext{Profile: prof, Prefs: prof.Prefs(), Query: url.Values{}, ContentBlocker: p.contentBlocker(), Vault: p.cfg.Vault, PhoneUI: p.cfg.PhoneUI, ic: ic, dm: p.cfg.Downloads}
 	if reg := settingsProfile(prof); reg != prof {
 		// a private window shows and edits the regular profile's settings,
 		// as Firefox's private windows do (settings_private.go)

@@ -252,7 +252,7 @@ func (b *Browser) toolbarNavRect(name string) geom.Rect {
 // ring shape, focus.go).
 func tbIsIcon(name string) bool {
 	switch name {
-	case "back", "forward", "reload", "assistant":
+	case "back", "forward", "reload", "assistant", "tabs":
 		return true
 	case "private":
 		return false

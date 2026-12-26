@@ -109,7 +109,11 @@ If your computer has a firewall, allow incoming connections on ports
   fingers to zoom, and press and hold for the menu that a right-click
   opens.
 - Tap a text field to bring up the keyboard.
-- Ombrine's own toolbar, tabs and menus work as on a computer.
+- On an iPad, Ombrine's toolbar, tabs and menus work as on a computer. On an
+  iPhone, Ombrine uses the phone toolbar (address bar, tab-count button and
+  **⋮** menu, where per-site **JavaScript** lives; a small **JS** indicator
+  appears inside the address bar next to the padlock when a site differs
+  from your default).
 
 ## Privacy
 

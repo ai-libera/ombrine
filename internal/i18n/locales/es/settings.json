@@ -524,5 +524,8 @@
   "settings.my_filters.applied_private": {"en": "Applied for this private session (not saved).", "es": "Aplicado para esta sesión privada (no se ha guardado)."},
   "settings.my_filters.bad_lines": {"en": "{n, plural, one {# line has errors and is skipped} other {# lines have errors and are skipped}} (marked below).", "es": "{n, plural, one {# línea tiene errores y se omite} other {# líneas tienen errores y se omiten}} (marcadas abajo)."},
   "settings.my_filters.saved": {"en": "Saved. Your filters apply to pages from now on.", "es": "Guardado. Tus filtros se aplican a las páginas a partir de ahora."},
-  "settings.section.language": {"en": "Language", "es": "Idioma"}
+  "settings.section.language": {"en": "Language", "es": "Idioma"},
+  "settings.privacy.js_desc_phone": {"en": "Choose per site in the ⋮ menu (or tap the JS indicator in the address bar when shown); turn on Remember to keep it. First-party only runs the site's own scripts and blocks those from other sites, and all scripts of embedded frames from other sites. The choice covers the page's frames too.", "es": "Elige para cada sitio en el menú ⋮ (o toca el indicador JS en la barra de direcciones cuando aparezca); activa Recordar para conservarlo. «Solo propio» ejecuta los scripts del sitio y bloquea los de otros sitios, así como todos los scripts de los marcos insertados de otros sitios. La elección también se aplica a los marcos de la página."},
+  "settings.privacy.js_sites_desc_phone": {"en": "Sites remembered from the ⋮ menu (or set in Site settings below).", "es": "Sitios recordados desde el menú ⋮ (o configurados en Configuración de sitios, más abajo)."},
+  "settings.privacy.js_sites_none_phone": {"en": "None yet: open the ⋮ menu, tap JavaScript, and turn on Remember for this site.", "es": "Ninguna por ahora: abre el menú ⋮, toca JavaScript y activa Recordar para este sitio."}
 }

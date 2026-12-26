@@ -50,6 +50,23 @@ func (b *Browser) toolbarItems() []string {
 	}
 	t := b.cur()
 	var out []string
+	if b.phoneLayout() {
+		if b.siteIconShown() {
+			out = append(out, "siteinfo")
+		}
+		if !b.phoneJSIndRect().Empty() {
+			out = append(out, "js")
+		}
+		out = append(out, "addr")
+		if b.readerShown() {
+			out = append(out, "reader") // reader.go
+		}
+		if b.xlChipShown() {
+			out = append(out, "xlchip") // translate.go
+		}
+		out = append(out, "tabs", "menu")
+		return out
+	}
 	if t != nil && t.back {
 		out = append(out, "back")
 	}
@@ -98,7 +115,7 @@ func (b *Browser) toolbarItems() []string {
 
 // tabStripItems returns the tab strip items in arrow order.
 func (b *Browser) tabStripItems() []string {
-	if !b.chromeShown() {
+	if !b.chromeShown() || b.phoneLayout() {
 		return nil
 	}
 	if b.vtabsOn() {
@@ -165,9 +182,18 @@ func isInfobarItem(name string) bool {
 	return strings.HasPrefix(name, "sessbar") || strings.HasPrefix(name, "jsbar") || isGPUBarItem(name) || isXLBarItem(name)
 }
 
-// isStripItem reports whether name is a tab strip item.
+// isStripItem reports whether name is a tab strip (or vertical tab list) item.
 func isStripItem(name string) bool {
-	return strings.HasPrefix(name, "tab") && name != "tabstrip" || name == "newtab"
+	if name == "newtab" || name == "tabsearch" {
+		return true
+	}
+	if i, ok := hitIndex(name, "tab"); ok && i >= 0 {
+		return true
+	}
+	if i, ok := hitIndex(name, "tabgroup"); ok && i >= 0 {
+		return true
+	}
+	return false
 }
 
 // focusedItem is the chrome item with keyboard focus ("addr" for the
@@ -254,7 +280,7 @@ func (b *Browser) focusPage(dir int) {
 // tabStops is the Tab order: the tab strip (one stop) then the toolbar.
 func (b *Browser) tabStops() []string {
 	stops := []string{}
-	if b.chromeShown() && len(b.tabs) > 0 {
+	if b.chromeShown() && !b.phoneLayout() && len(b.tabs) > 0 {
 		stops = append(stops, "tabstrip")
 	}
 	stops = append(stops, b.toolbarItems()...)
@@ -386,6 +412,8 @@ func (b *Browser) activateChrome(name string) {
 		b.xlChipClick() // translate.go
 	case name == "menu":
 		b.openPopup(popupMenu, true)
+	case name == "tabs":
+		b.openTabSwitcher() // tabswitcher.go
 	case name == "siteinfo":
 		b.openPopup(popupSiteInfo, true)
 	case name == "shield":
@@ -464,7 +492,7 @@ func (b *Browser) chromeFocusKey(e platform.KeyEvent) bool {
 		// the item vanished (disabled, tab closed, chrome hidden)
 		items := b.toolbarItems()
 		switch {
-		case isStripItem(b.acc.kfocus) && b.chromeShown() && len(b.tabs) > 0:
+		case isStripItem(b.acc.kfocus) && b.chromeShown() && !b.phoneLayout() && len(b.tabs) > 0:
 			b.acc.kfocus = fmt.Sprintf("tab%d", b.active)
 		case len(items) > 0 && items[0] != "addr":
 			// a toolbar button became disabled: its neighbour takes over
@@ -672,11 +700,19 @@ func (b *Browser) chromeItemRect(name string) (geom.Rect, bool) {
 		return b.xlChipRect(), b.xlChipShown() // translate.go
 	case "menu":
 		return b.menuButtonRect(), true
+	case "tabs":
+		return b.phoneTabsRect(), b.phoneLayout()
 	case "siteinfo":
 		return b.siteIconRect(), true
 	case "shield":
 		return b.shieldRect(), true
-	case "js", "jspin", "theme":
+	case "js":
+		if b.phoneLayout() {
+			r := b.phoneJSIndRect()
+			return r, !r.Empty()
+		}
+		return b.jsButtonRect(name), b.jsShown()
+	case "jspin", "theme":
 		return b.jsButtonRect(name), name == "theme" || b.jsShown()
 	case "downloads":
 		return b.downloadsButtonRect(), b.downloadsButtonShown()
@@ -747,7 +783,7 @@ func (b *Browser) paintFocusRing(p *painter) {
 		// outside the button: a ring inside would vanish on its accent fill
 		paintOuterFocusRing(p, r)
 		return
-	case strings.HasPrefix(name, "tab"):
+	case isStripItem(name):
 		rad = 7
 	case tbIsIcon(name): // toolbar_layout.go: round icon buttons
 		r = r.Inset(1, 1, 1, 1)

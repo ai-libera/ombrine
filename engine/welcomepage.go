@@ -262,6 +262,7 @@ type welcomeData struct {
 	Waiting    bool // the first-run network gate is closed: nothing downloaded yet
 	NoProfile  bool
 	Private    bool
+	PhoneUI    bool // phone chrome: per-site JavaScript lives in the ⋮ menu
 	Bookmarks  bool // bookmark import (about:bookmarks)
 	Passwords  bool // password import (about:passwords)
 	Assistant  string
@@ -276,7 +277,7 @@ type welcomeData struct {
 // welcomePage builds about:welcome; an action (op=posture) applies the
 // chosen posture first.
 func (p *Page) welcomePage(q url.Values, ic *ipCtx) string {
-	d := welcomeData{}
+	d := welcomeData{PhoneUI: p.cfg.PhoneUI}
 	prof := p.cfg.Profile
 	prefs := profile.DefaultPrefs()
 	var ps *profile.PrefStore
@@ -335,7 +336,7 @@ func (p *Page) welcomePage(q url.Values, ic *ipCtx) string {
 			c.Disabled = true
 		}
 	}
-	d.Facts = welcomeFacts(st)
+	d.Facts = welcomeFacts(st, d.PhoneUI)
 	d.Waiting = FirstRunNetworkHeld(prof) || FirstRunHeldNow()
 	if prof != nil && !d.NoProfile {
 		d.Bookmarks = true
@@ -355,9 +356,14 @@ func (p *Page) welcomePage(q url.Values, ic *ipCtx) string {
 		d.ThemeLabel = i18n.T("welcomepage.theme_system", "the system's setting")
 	}
 	settings := linkArg(i18n.T("common.settings", "Settings"))
-	d.Lead = markupHTML(i18n.T("welcomepage.lead", "Ads and trackers are blocked from the start, so pages load fast and track you less. Pick how strict the privacy settings should be; you can change any of them in {settings}. JavaScript is not part of these: it runs unless you limit it, per site with the JavaScript button or for every site in Settings.", "settings", settings), "about:settings")
+	if d.PhoneUI {
+		d.Lead = markupHTML(i18n.T("welcomepage.lead_phone", "Ads and trackers are blocked from the start, so pages load fast and track you less. Pick how strict the privacy settings should be; you can change any of them in {settings}. JavaScript is not part of these: it runs unless you limit it, per site in the ⋮ menu or for every site in Settings.", "settings", settings), "about:settings")
+		d.TourJS = i18n.T("welcomepage.tour_js_phone_text", "Open the ⋮ menu and tap JavaScript to choose Blocked, First-party only or Allowed for the site in this tab, or remember the choice for that site. When a site differs from your default, a small JS indicator appears in the address bar; tap it for the same choices.")
+	} else {
+		d.Lead = markupHTML(i18n.T("welcomepage.lead", "Ads and trackers are blocked from the start, so pages load fast and track you less. Pick how strict the privacy settings should be; you can change any of them in {settings}. JavaScript is not part of these: it runs unless you limit it, per site with the JavaScript button or for every site in Settings.", "settings", settings), "about:settings")
+		d.TourJS = i18n.T("welcomepage.tour_js_text", "Shows the current site's JavaScript level, with the number of scripts that did not run. Click it (or press {shortcut}) to choose Blocked, First-party only or Allowed for the site in this tab; the page reloads. Click the pin next to it to remember the choice for that site.", "shortcut", d.Shortcut)
+	}
 	d.ThreatsNote = markupHTML(i18n.T("welcomepage.threats_note", "All starting points warn about phishing and malware sites (lists downloaded from their publishers, then checked on this computer). You can turn this off in {settings}.", "settings", settings), "about:settings#threat-protection")
-	d.TourJS = i18n.T("welcomepage.tour_js_text", "Shows the current site's JavaScript level, with the number of scripts that did not run. Click it (or press {shortcut}) to choose Blocked, First-party only or Allowed for the site in this tab; the page reloads. Click the pin next to it to remember the choice for that site.", "shortcut", d.Shortcut)
 	d.TourReading = markupHTML(i18n.T("welcomepage.tour_reading_text", "Struck: scripts blocked. Half filled: only the site's own scripts run. Filled: all scripts run. A dashed outline means the choice is for this tab only. Remembered sites are listed in {settings}.", "settings", settings), "about:settings#privacy")
 	if d.Bookmarks {
 		d.BringBookmarks = markupHTML(i18n.T("welcomepage.bring_bookmarks", "Import bookmarks from an HTML file exported by Chrome, Firefox, Safari or Edge on the {page} page.", "page", linkArg(i18n.T("welcomepage.bookmarks_page", "Bookmarks"))), "about:bookmarks")
@@ -446,7 +452,7 @@ func postureName(id string) string {
 }
 
 // welcomeFacts lists the privacy settings in effect.
-func welcomeFacts(st postureState) []welcomeFact {
+func welcomeFacts(st postureState, phone bool) []welcomeFact {
 	p := st.p
 	onOff := func(b bool) string {
 		if b {
@@ -455,11 +461,18 @@ func welcomeFacts(st postureState) []welcomeFact {
 		return i18n.T("common.off", "Off")
 	}
 	js := i18n.T("welcomepage.js_on", "On (block it per site with the JavaScript button)")
+	if phone {
+		js = i18n.T("welcomepage.js_on_phone", "On (block it per site in the ⋮ menu)")
+	}
 	switch p.JSTier() {
 	case profile.JSFirstParty:
 		js = i18n.T("welcomepage.js_first_party", "First-party scripts only (scripts from other sites are blocked)")
 	case profile.JSBlocked:
-		js = i18n.T("welcomepage.js_off", "Off (allow sites one by one with the JavaScript button)")
+		if phone {
+			js = i18n.T("welcomepage.js_off_phone", "Off (allow sites one by one in the ⋮ menu)")
+		} else {
+			js = i18n.T("welcomepage.js_off", "Off (allow sites one by one with the JavaScript button)")
+		}
 	}
 	cookies := cookiesLabel(p.ThirdPartyCookies)
 	return []welcomeFact{
@@ -637,10 +650,10 @@ var welcomeTemplate = htmltemplate.Must(htmltemplate.New("welcome").Funcs(i18n.F
 <p class="muted small" id="threats-note">{{.ThreatsNote}}</p>
 {{if .Waiting}}<p class="muted small" id="net-wait" role="note">{{T "welcomepage.net_wait" "Nothing has been downloaded yet: the lists are downloaded once you choose a starting point, press Start browsing or open a site."}}</p>{{end}}</section>
 <section aria-labelledby="h-tour"><h2 id="h-tour">{{T "welcomepage.toolbar" "Your toolbar"}}</h2>
-<p class="muted">{{T "welcomepage.right_of_bar" "Right of the address bar:"}}</p>
+<p class="muted">{{if .PhoneUI}}{{T "welcomepage.tour_subtitle_phone" "In the toolbar and the ⋮ menu:"}}{{else}}{{T "welcomepage.right_of_bar" "Right of the address bar:"}}{{end}}</p>
 <ul class="tour">
-<li><span class="ic">` + welcomeIconJS + welcomeIconPin + `</span><span><span class="t">{{T "welcomepage.tour_js" "JavaScript button and pin"}}</span><span class="d">{{.TourJS}}</span></span></li>
-<li><span class="ic">` + welcomeIconJS + welcomeIconJSHalf + welcomeIconJSOn + `</span><span><span class="t">{{T "welcomepage.tour_reading" "Reading the button"}}</span><span class="d">{{.TourReading}}</span></span></li>
+<li><span class="ic">{{if .PhoneUI}}` + welcomeIconJS + `{{else}}` + welcomeIconJS + welcomeIconPin + `{{end}}</span><span><span class="t">{{if .PhoneUI}}{{T "welcomepage.tour_js_phone" "JavaScript in the ⋮ menu"}}{{else}}{{T "welcomepage.tour_js" "JavaScript button and pin"}}{{end}}</span><span class="d">{{.TourJS}}</span></span></li>
+<li><span class="ic">` + welcomeIconJS + welcomeIconJSHalf + welcomeIconJSOn + `</span><span><span class="t">{{if .PhoneUI}}{{T "welcomepage.tour_reading_phone" "Reading the indicator"}}{{else}}{{T "welcomepage.tour_reading" "Reading the button"}}{{end}}</span><span class="d">{{.TourReading}}</span></span></li>
 <li><span class="ic">` + welcomeIconShield + `</span><span><span class="t">{{T "welcomepage.tour_shield" "Shield: content blocker"}}</span><span class="d">{{T "welcomepage.tour_shield_text" "Counts the ads and trackers blocked on the page. Click it to see what was blocked or to turn blocking off for one site."}}</span></span></li>
 <li><span class="ic">` + welcomeIconTheme + `</span><span><span class="t">{{T "welcomepage.tour_theme" "Theme"}}</span><span class="d">{{T "welcomepage.tour_theme_text" "Light, dark, or follow the system (now: {theme}). Pages that support it follow along." "theme" .ThemeLabel}}</span></span></li>
 <li><span class="ic">` + welcomeIconAssist + `</span><span><span class="t">{{T "welcomepage.tour_assistant" "AI assistant"}}</span><span class="d">{{.Assistant}} <a href="about:settings#assistant">{{T "welcomepage.set_up" "Set it up"}}</a></span></span></li>

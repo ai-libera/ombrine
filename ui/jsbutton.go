@@ -110,6 +110,7 @@ type jsView struct {
 	key        string         // jsKey of the page
 	tier       profile.JSTier // the tab's choice, else the saved one
 	saved      profile.JSTier // the saved choice (site override, else the global default)
+	def        profile.JSTier // the profile's global default tier
 	on         bool           // some scripts run: tier is not blocked
 	temp       bool           // the tab's choice differs from the saved one
 	remembered bool           // the site has an override in the profile
@@ -133,6 +134,7 @@ func (b *Browser) jsViewOf(t *tab) jsView {
 	}
 	v.usable = true
 	ps := prof.Prefs()
+	v.def = ps.Get().JSTier()
 	v.saved = ps.For(u).JSTier
 	if ss, ok := ps.Site(v.key); ok && v.key != "file:" {
 		v.remembered = ss.JavaScript != profile.ToggleDefault
@@ -314,29 +316,30 @@ func (b *Browser) paintJSButtons(p *painter) {
 	}
 	v := b.jsViewOf(b.cur())
 	// JavaScript button
-	r := b.jsButtonRect("js")
-	if v.usable && (b.hoverBtn == "js" || b.pop.kind == popupJS) {
-		p.round(r.Inset(1, 1, 1, 1), 14, colHover)
-	}
-	cx, cy := r.Min.X+r.W()/2, r.Min.Y+r.H()/2
-	paintJSGlyph(p, cx, cy, v)
-	if v.usable && v.tier != profile.JSAllowed && v.scripts > 0 {
-		label := strconv.Itoa(v.scripts)
-		if v.scripts > 99 {
-			label = "99+"
+	if r := b.jsButtonRect("js"); !r.Empty() {
+		if v.usable && (b.hoverBtn == "js" || b.pop.kind == popupJS) {
+			p.round(r.Inset(1, 1, 1, 1), 14, colHover)
 		}
-		old := p.size
-		p.size = 9.5
-		tw := p.measure(label)
-		bw := max(tw+6, 13)
-		br := geom.RectXYWH(r.Max.X-bw+2, r.Max.Y-13, bw, 12)
-		p.round(br.Inset(-1, -1, -1, -1), 7, colToolbar)
-		p.round(br, 6, colBadge)
-		p.text(label, br.Min.X+(bw-tw)/2, br.Max.Y-3, 0, colOnBadge)
-		p.size = old
+		cx, cy := r.Min.X+r.W()/2, r.Min.Y+r.H()/2
+		paintJSGlyph(p, cx, cy, v)
+		if v.usable && v.tier != profile.JSAllowed && v.scripts > 0 {
+			label := strconv.Itoa(v.scripts)
+			if v.scripts > 99 {
+				label = "99+"
+			}
+			old := p.size
+			p.size = 9.5
+			tw := p.measure(label)
+			bw := max(tw+6, 13)
+			br := geom.RectXYWH(r.Max.X-bw+2, r.Max.Y-13, bw, 12)
+			p.round(br.Inset(-1, -1, -1, -1), 7, colToolbar)
+			p.round(br, 6, colBadge)
+			p.text(label, br.Min.X+(bw-tw)/2, br.Max.Y-3, 0, colOnBadge)
+			p.size = old
+		}
 	}
 	// pin
-	r = b.jsButtonRect("jspin")
+	r := b.jsButtonRect("jspin")
 	if r.Empty() {
 		return // hidden by the user (toolbar_custom.go)
 	}
@@ -354,12 +357,18 @@ func (b *Browser) paintJSButtons(p *painter) {
 	paintPinGlyph(p, r.Min.X+r.W()/2, r.Min.Y+r.H()/2, v.remembered && !v.temp && v.canSave, col)
 }
 
-// paintJSGlyph draws the JavaScript state centred at cx, cy: a struck
-// "JS" tile while blocked, a half-filled accent tile while first-party
-// only, a dashed accent tile with a corner dot while allowed for this tab
-// only (first-party only for this tab: dashed and dotted too), a filled
-// accent tile while allowed by the saved choice.
+// paintJSGlyph draws the JavaScript state centred at cx, cy on the toolbar.
 func paintJSGlyph(p *painter, cx, cy float64, v jsView) {
+	paintJSGlyphBg(p, cx, cy, v, colToolbar)
+}
+
+// paintJSGlyphBg draws the JavaScript state centred at cx, cy over bg
+// (colToolbar on the toolbar, colField inside the phone address bar): a
+// struck "JS" tile while blocked, a half-filled accent tile while
+// first-party only, a dashed accent tile with a corner dot while allowed
+// for this tab only (first-party only for this tab: dashed and dotted
+// too), a filled accent tile while allowed by the saved choice.
+func paintJSGlyphBg(p *painter, cx, cy float64, v jsView, bg gfx.Paint) {
 	tile := geom.RectXYWH(cx-9, cy-8, 18, 16)
 	old := p.size
 	defer func() { p.size = old }()
@@ -378,10 +387,10 @@ func paintJSGlyph(p *painter, cx, cy float64, v jsView) {
 		}
 		p.strokeRound(tile.Inset(0.75, 0.75, 0.75, 0.75), 3, 1.3, col)
 		p.text(label, cx-tw/2, base, 0, col)
-		p.line(tile.Min.X-1, tile.Max.Y+1, tile.Max.X+1, tile.Min.Y-1, 2.6, colToolbar)
+		p.line(tile.Min.X-1, tile.Max.Y+1, tile.Max.X+1, tile.Min.Y-1, 2.6, bg)
 		p.line(tile.Min.X-1, tile.Max.Y+1, tile.Max.X+1, tile.Min.Y-1, 1.4, col)
 	case v.tier == profile.JSFirstParty:
-		paintJSFirstParty(p, tile, base, v.temp) // jstier.go
+		paintJSFirstPartyBg(p, tile, base, v.temp, bg) // jstier.go
 	case v.temp:
 		// dashed outline: for this tab only
 		var path gfx.Path
@@ -389,7 +398,7 @@ func paintJSGlyph(p *painter, cx, cy float64, v jsView) {
 		path.RoundRect(in.Min.X, in.Min.Y, in.W(), in.H(), gfx.UniformRadii(3))
 		p.c.Stroke(&path, gfx.StrokeStyle{Width: 1.4, Dash: jsTempDash}, colFocus)
 		p.text(label, cx-tw/2, base, 0, colFocus)
-		paintJSTempDot(p, tile)
+		paintJSTempDotBg(p, tile, bg)
 	default:
 		p.round(tile, 3, colFocus)
 		p.text(label, cx-tw/2, base, 0, colOnAccent)
@@ -403,8 +412,12 @@ var jsTempDash = []float64{4, 2.5}
 // tile's top right corner: the dashed outline alone is hard to tell from
 // a solid one on 1x displays.
 func paintJSTempDot(p *painter, tile geom.Rect) {
+	paintJSTempDotBg(p, tile, colToolbar)
+}
+
+func paintJSTempDotBg(p *painter, tile geom.Rect, bg gfx.Paint) {
 	d := geom.RectXYWH(tile.Max.X-3.5, tile.Min.Y-2.5, 6, 6)
-	p.round(d.Inset(-1.2, -1.2, -1.2, -1.2), 4.2, colToolbar)
+	p.round(d.Inset(-1.2, -1.2, -1.2, -1.2), 4.2, bg)
 	p.round(d, 3, colFocus)
 }
 
@@ -469,7 +482,7 @@ func (b *Browser) mainPrefs() *profile.PrefStore {
 // page has scripts off and the hint was never dismissed.
 func (b *Browser) jsHintWanted() bool {
 	st := &b.jsui
-	if st.hintOff || !b.jsShown() || !b.chromeShown() || b.popupOpen() {
+	if st.hintOff || !b.jsShown() || !b.chromeShown() || b.popupOpen() || b.phoneLayout() {
 		return false
 	}
 	if !st.hintRead {
@@ -558,6 +571,12 @@ func (b *Browser) paintJSOverlay(dirty image.Rectangle) image.Rectangle {
 	case !b.chromeShown() || b.popupOpen() || b.chromeModal() || b.chromeOverlayOpen():
 	case b.hoverBtn == "js" || b.hoverBtn == "jspin" || b.hoverBtn == "theme":
 		text, anchor = b.jsTooltip(b.hoverBtn), b.jsButtonRect(b.hoverBtn)
+		if b.hoverBtn == "js" && b.phoneLayout() {
+			anchor = b.phoneJSIndRect()
+			if anchor.Empty() {
+				text = ""
+			}
+		}
 	case b.toolbarTipReady(&text, &anchor): // toolbar_layout.go: the other buttons
 	case b.jsHintWanted():
 		text, anchor, hint = jsHintText(), b.jsButtonRect("js"), true
@@ -657,25 +676,31 @@ func (b *Browser) jsAX(btn func(id a11y.NodeID, item, name string, enabled bool,
 	var out []a11y.Node
 	if b.jsShown() {
 		v := b.jsViewOf(b.cur())
-		js := btn(axJS, "js", b.jsName("js"), v.usable, b.jsButtonRect("js"))
-		js.HasPopup = "menu" // the tier popup (jstier.go)
-		js.States |= a11y.StateHasPopup
-		if b.pop.kind == popupJS {
-			js.States |= a11y.StateExpanded
-		} else {
-			js.States |= a11y.StateCollapsed
+		jr := b.jsButtonRect("js")
+		if b.phoneLayout() {
+			jr = b.phoneJSIndRect()
 		}
-		js.Description = b.jsTooltip("js")
-		js.KeyShortcuts = accelLabel(true, jsShortcutKey) // jstier.go
-		pin := btn(axJSPin, "jspin", b.jsName("jspin"), v.usable && v.pinEnabled(), b.jsButtonRect("jspin"))
-		pin.Role = a11y.RoleToggleButton
-		pin.States |= a11y.StatePressable
-		if v.remembered && !v.temp {
-			pin.States |= a11y.StatePressed
+		if !jr.Empty() {
+			js := btn(axJS, "js", b.jsName("js"), v.usable, jr)
+			js.HasPopup = "menu" // the tier popup (jstier.go)
+			js.States |= a11y.StateHasPopup
+			if b.pop.kind == popupJS {
+				js.States |= a11y.StateExpanded
+			} else {
+				js.States |= a11y.StateCollapsed
+			}
+			js.Description = b.jsTooltip("js")
+			js.KeyShortcuts = accelLabel(true, jsShortcutKey) // jstier.go
+			out = append(out, js)
 		}
-		pin.Description = b.jsTooltip("jspin")
-		out = append(out, js)
-		if !b.jsButtonRect("jspin").Empty() { // not hidden (toolbar_custom.go)
+		if pr := b.jsButtonRect("jspin"); !pr.Empty() { // not hidden (toolbar_custom.go) or phone
+			pin := btn(axJSPin, "jspin", b.jsName("jspin"), v.usable && v.pinEnabled(), pr)
+			pin.Role = a11y.RoleToggleButton
+			pin.States |= a11y.StatePressable
+			if v.remembered && !v.temp {
+				pin.States |= a11y.StatePressed
+			}
+			pin.Description = b.jsTooltip("jspin")
 			out = append(out, pin)
 		}
 	}

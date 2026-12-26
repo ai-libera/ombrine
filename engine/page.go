@@ -113,6 +113,10 @@ type Config struct {
 	// browser (the ui on touch screens): <meta name="viewport">, a 980
 	// CSS px layout viewport by default, pinch zoom (viewport.go).
 	MobileViewport bool
+	// PhoneUI reports that the host window uses the phone chrome layout
+	// (no toolbar JavaScript button; per-site JavaScript is in the ⋮ menu).
+	// Internal pages use it to phrase chrome hints for phones.
+	PhoneUI bool
 	// MediaPrefs are the initial accessibility media preferences
 	// (prefers-reduced-motion, prefers-contrast, forced-colors; see
 	// SetMediaPrefs).

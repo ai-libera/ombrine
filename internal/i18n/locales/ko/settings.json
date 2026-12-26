@@ -524,5 +524,8 @@
   "settings.my_filters.applied_private": {"en": "Applied for this private session (not saved).", "ko": "이 비공개 세션에 적용했습니다(저장되지 않음)."},
   "settings.my_filters.bad_lines": {"en": "{n, plural, one {# line has errors and is skipped} other {# lines have errors and are skipped}} (marked below).", "ko": "{n, plural, other {#개 줄에 오류가 있어 건너뛰었습니다}}(아래에 표시됨)."},
   "settings.my_filters.saved": {"en": "Saved. Your filters apply to pages from now on.", "ko": "저장했습니다. 지금부터 페이지에 내 필터가 적용됩니다."},
-  "settings.section.language": {"en": "Language", "ko": "언어"}
+  "settings.section.language": {"en": "Language", "ko": "언어"},
+  "settings.privacy.js_desc_phone": {"en": "Choose per site in the ⋮ menu (or tap the JS indicator in the address bar when shown); turn on Remember to keep it. First-party only runs the site's own scripts and blocks those from other sites, and all scripts of embedded frames from other sites. The choice covers the page's frames too.", "ko": "⋮ 메뉴에서 사이트별로 선택하거나(표시된 경우 주소 표시줄의 JS 표시기를 탭) 기억하기를 켜서 유지할 수 있습니다. “해당 사이트만”을 선택하면 해당 사이트의 스크립트만 실행하고 다른 사이트의 스크립트 및 다른 사이트에서 삽입된 프레임의 모든 스크립트를 차단합니다. 이 선택은 페이지의 프레임에도 적용됩니다."},
+  "settings.privacy.js_sites_desc_phone": {"en": "Sites remembered from the ⋮ menu (or set in Site settings below).", "ko": "⋮ 메뉴에서 기억한 사이트(또는 아래 사이트 설정에서 지정한 사이트)입니다."},
+  "settings.privacy.js_sites_none_phone": {"en": "None yet: open the ⋮ menu, tap JavaScript, and turn on Remember for this site.", "ko": "아직 없습니다. ⋮ 메뉴를 열고 JavaScript를 탭한 다음 이 사이트 기억하기를 켜세요."}
 }

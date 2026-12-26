@@ -385,5 +385,7 @@
   "vtabs_settings.expand": {"en": "Expand tab list", "ja": "タブ一覧を展開"},
   "csd.minimize": {"en": "Minimize", "ja": "最小化"},
   "csd.maximize": {"en": "Maximize", "ja": "最大化"},
-  "csd.restore": {"en": "Restore", "ja": "元のサイズに戻す"}
+  "csd.restore": {"en": "Restore", "ja": "元のサイズに戻す"},
+  "a11y.switch_tabs": {"en": "Switch tabs ({n})", "ja": "タブを切り替え ({n})"},
+  "phone_layout.js_state_n": {"en": "{state} ({n})", "ja": "{state} ({n})"}
 }

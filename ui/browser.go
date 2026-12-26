@@ -554,7 +554,7 @@ func (b *Browser) newEnginePage(t *tab) *engine.Page {
 	gen := t.x.pageGen.Add(1)
 	sw := &sessWatch{t: t, gen: gen} // tabsession.go: the tab's back/forward list for the session
 	cfg := engine.Config{
-		Width: pw, Height: ph, DPR: t.zoom, DisplayScale: b.cfg.DPR, MobileViewport: b.mobileViewport(), // mobileviewport.go
+		Width: pw, Height: ph, DPR: t.zoom, DisplayScale: b.cfg.DPR, MobileViewport: b.mobileViewport(), PhoneUI: b.phoneLayout(), // mobileviewport.go, phone_layout.go
 		Loader: b.tabLoader(t), Profile: b.tabProfile(t), Fonts: b.fonts, ScriptingEnabled: b.cfg.Scripting, Clipboard: b.pageClipboard(t), // containers.go
 		Primary: b.pagePrimary(t), ForcedDark: b.cfg.ForcedDark, Sandbox: t.x.sandbox, MediaPrefs: b.a11yp.media, MaxTouchPoints: b.touchPoints(),
 		PrefersDark: b.pagesPreferDark(), // theme.go
@@ -1098,7 +1098,16 @@ func (b *Browser) starRect() geom.Rect { return b.toolbarItemRect(tbStar) }
 
 func (b *Browser) inAddressBar(x, y int) bool {
 	pt := geom.Pt(float64(x)/b.scale, float64(y)/b.scale)
-	return b.chromeShown() && b.addressRect().Contains(pt) && !(b.siteIconShown() && b.siteIconRect().Contains(pt))
+	if !b.chromeShown() || !b.addressRect().Contains(pt) {
+		return false
+	}
+	if b.siteIconShown() && b.siteIconRect().Contains(pt) {
+		return false
+	}
+	if r := b.phoneJSIndRect(); !r.Empty() && r.Contains(pt) {
+		return false
+	}
+	return true
 }
 
 func (b *Browser) buttonAt(x, y float64) string {
@@ -1317,7 +1326,12 @@ func (b *Browser) blurAddress() {
 	b.dirtyCh = true
 }
 
-func (b *Browser) addrTextX() float64 { return b.addressRect().Min.X + 32 } // after the site icon
+func (b *Browser) addrTextX() float64 {
+	if r := b.phoneJSIndRect(); !r.Empty() {
+		return r.Max.X + 4
+	}
+	return b.addressRect().Min.X + 32 // after the site icon
+}
 
 // addrTextRight is where the address bar's text must end: before the
 // zoom level and the icons inside the bar's right end (reader, capture,
@@ -1903,8 +1917,9 @@ func (b *Browser) paintChrome() {
 	p.c.Save()
 	tx := b.addrTextX()
 	tr := b.addrTextRight()
-	// left of the text: the site icon; right of it: the in-bar icons
-	p.c.ClipRect(geom.Rect{Min: geom.Pt(ar.Min.X+30, ar.Min.Y+2), Max: geom.Pt(math.Max(ar.Min.X+30, tr), ar.Max.Y-2)})
+	// left of the text: the site icon (and phone JS indicator); right of it: the in-bar icons
+	clipL := tx - 2
+	p.c.ClipRect(geom.Rect{Min: geom.Pt(clipL, ar.Min.Y+2), Max: geom.Pt(math.Max(clipL, tr), ar.Max.Y-2)})
 	base := p.baseline(ar.Min.Y, ar.H())
 	str := string(b.addr)
 	maxW := math.Max(1, tr-tx) // unfocused text ends with an ellipsis, never a cut glyph
@@ -1938,23 +1953,24 @@ func (b *Browser) paintChrome() {
 		p.rect(geom.RectXYWH(caretX, ar.Min.Y+7, 1.2, ar.H()-14), colText)
 	}
 	p.c.Restore()
-	b.paintStarButton(p)      // toolbar_layout.go: bookmark star
-	b.paintMenuButton(p)      // menu.go
-	b.paintPhoneButtons(p)    // phone_layout.go: tab count
-	b.paintDownloadsButton(p) // downloads.go
-	b.paintAssistButton(p)    // assistant_panel.go
-	b.paintShield(p)          // shield.go
-	b.paintJSButtons(p)       // jsbutton.go
-	b.paintPrivateLabel(p)    // private.go
-	b.paintSiteIcon(p)        // siteinfo.go
-	b.paintKeyIcon(p)         // passwords.go
-	b.paintCaptureIcon(p)     // capturebar.go
-	b.paintReaderButton(p)    // reader.go
-	b.paintXLChip(p)          // translate.go
-	b.paintBookmarkBar(p)     // bookmarkbar.go
-	b.paintAgentBar(p)        // agent_ui.go
-	b.paintSessionBar(p)      // sessionbar.go
-	b.paintFocusRing(p)       // focus.go
+	b.paintStarButton(p)       // toolbar_layout.go: bookmark star
+	b.paintMenuButton(p)       // menu.go
+	b.paintPhoneButtons(p)     // phone_layout.go: tab count
+	b.paintDownloadsButton(p)  // downloads.go
+	b.paintAssistButton(p)     // assistant_panel.go
+	b.paintShield(p)           // shield.go
+	b.paintJSButtons(p)        // jsbutton.go
+	b.paintPrivateLabel(p)     // private.go
+	b.paintSiteIcon(p)         // siteinfo.go
+	b.paintPhoneJSIndicator(p) // phone_layout.go: non-default JS indicator inside the bar
+	b.paintKeyIcon(p)          // passwords.go
+	b.paintCaptureIcon(p)      // capturebar.go
+	b.paintReaderButton(p)     // reader.go
+	b.paintXLChip(p)           // translate.go
+	b.paintBookmarkBar(p)      // bookmarkbar.go
+	b.paintAgentBar(p)         // agent_ui.go
+	b.paintSessionBar(p)       // sessionbar.go
+	b.paintFocusRing(p)        // focus.go
 	// zoom indicator
 	if pct := b.tabZoomPercent(t); t != nil && pct != 100 {
 		z := i18n.Format(i18n.Percent(pct))

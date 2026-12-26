@@ -685,5 +685,13 @@
   "internalpages_serviceworkers.st_activating": {"en": "activating", "ru": "активируется"},
   "internalpages_serviceworkers.st_activated": {"en": "activated", "ru": "активирован"},
   "internalpages_serviceworkers.st_redundant": {"en": "redundant", "ru": "устарел"},
-  "internalpages_serviceworkers.no_match": {"en": "No service workers match {q}.", "ru": "По запросу {q} сервис-воркеров не найдено."}
+  "internalpages_serviceworkers.no_match": {"en": "No service workers match {q}.", "ru": "По запросу {q} сервис-воркеров не найдено."},
+  "welcomepage.lead_phone": {"en": "Ads and trackers are blocked from the start, so pages load fast and track you less. Pick how strict the privacy settings should be; you can change any of them in {settings}. JavaScript is not part of these: it runs unless you limit it, per site in the ⋮ menu or for every site in Settings.", "ru": "Реклама и трекеры блокируются с самого начала, поэтому страницы загружаются быстрее и меньше отслеживают вас. Выберите уровень настроек приватности; любой параметр можно изменить в разделе «{settings}». JavaScript к ним не относится: он выполняется, пока вы не ограничите его для отдельных сайтов в меню ⋮ или для всех сайтов в настройках."},
+  "welcomepage.tour_subtitle_phone": {"en": "In the toolbar and the ⋮ menu:", "ru": "На панели инструментов и в меню ⋮:"},
+  "welcomepage.tour_js_phone": {"en": "JavaScript in the ⋮ menu", "ru": "JavaScript в меню ⋮"},
+  "welcomepage.tour_js_phone_text": {"en": "Open the ⋮ menu and tap JavaScript to choose Blocked, First-party only or Allowed for the site in this tab, or remember the choice for that site. When a site differs from your default, a small JS indicator appears in the address bar; tap it for the same choices.", "ru": "Откройте меню ⋮ и нажмите JavaScript, чтобы выбрать «Заблокирован», «Только со своего сайта» или «Разрешён» для сайта в этой вкладке или запомнить выбор для этого сайта. Если настройка сайта отличается от значения по умолчанию, в адресной строке появляется небольшой индикатор JS; нажмите на него для тех же параметров."},
+  "welcomepage.tour_reading_phone": {"en": "Reading the indicator", "ru": "Значение индикатора"},
+  "welcomepage.js_on_phone": {"en": "On (block it per site in the ⋮ menu)", "ru": "Вкл. (можно блокировать по сайтам в меню ⋮)"},
+  "welcomepage.js_off_phone": {"en": "Off (allow sites one by one in the ⋮ menu)", "ru": "Выкл. (разрешайте сайты по одному в меню ⋮)"},
+  "inspectpage.js_off_hint_phone": {"en": "JavaScript is off for this site. Turn it on in the ⋮ menu to run code here.", "ru": "JavaScript выключен для этого сайта. Включите его в меню ⋮, чтобы выполнять здесь код."}
 }

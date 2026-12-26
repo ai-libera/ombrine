@@ -524,5 +524,8 @@
   "settings.my_filters.applied_private": {"en": "Applied for this private session (not saved).", "ru": "Применено для этой приватной сессии (не сохранено)."},
   "settings.my_filters.bad_lines": {"en": "{n, plural, one {# line has errors and is skipped} other {# lines have errors and are skipped}} (marked below).", "ru": "{n, plural, one {# строка содержит ошибки и пропущена} few {# строки содержат ошибки и пропущены} many {# строк содержат ошибки и пропущены} other {# строк содержат ошибки и пропущены}} (отмечено ниже)."},
   "settings.my_filters.saved": {"en": "Saved. Your filters apply to pages from now on.", "ru": "Сохранено. Ваши фильтры теперь применяются к страницам."},
-  "settings.section.language": {"en": "Language", "ru": "Язык"}
+  "settings.section.language": {"en": "Language", "ru": "Язык"},
+  "settings.privacy.js_desc_phone": {"en": "Choose per site in the ⋮ menu (or tap the JS indicator in the address bar when shown); turn on Remember to keep it. First-party only runs the site's own scripts and blocks those from other sites, and all scripts of embedded frames from other sites. The choice covers the page's frames too.", "ru": "Выбирайте для каждого сайта в меню ⋮ (или нажмите на индикатор JS в адресной строке, когда он показан); включите «Запомнить», чтобы сохранить выбор. Режим «Только со своего сайта» запускает собственные скрипты сайта и блокирует скрипты с других сайтов, а также все скрипты встроенных фреймов с других сайтов. Выбор распространяется и на фреймы страницы."},
+  "settings.privacy.js_sites_desc_phone": {"en": "Sites remembered from the ⋮ menu (or set in Site settings below).", "ru": "Сайты, сохранённые через меню ⋮ (или заданные в разделе «Настройки сайтов» ниже)."},
+  "settings.privacy.js_sites_none_phone": {"en": "None yet: open the ⋮ menu, tap JavaScript, and turn on Remember for this site.", "ru": "Пока нет: откройте меню ⋮, нажмите JavaScript и включите «Запомнить» для этого сайта."}
 }

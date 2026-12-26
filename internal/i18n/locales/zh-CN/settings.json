@@ -524,5 +524,8 @@
   "settings.my_filters.applied_private": {"en": "Applied for this private session (not saved).", "zh-CN": "已应用于当前隐私会话（未保存）。"},
   "settings.my_filters.bad_lines": {"en": "{n, plural, one {# line has errors and is skipped} other {# lines have errors and are skipped}} (marked below).", "zh-CN": "{n, plural, other {有#行存在错误并已跳过}}（已在下方标出）。"},
   "settings.my_filters.saved": {"en": "Saved. Your filters apply to pages from now on.", "zh-CN": "已保存。您的过滤规则现已对页面生效。"},
-  "settings.section.language": {"en": "Language", "zh-CN": "语言"}
+  "settings.section.language": {"en": "Language", "zh-CN": "语言"},
+  "settings.privacy.js_desc_phone": {"en": "Choose per site in the ⋮ menu (or tap the JS indicator in the address bar when shown); turn on Remember to keep it. First-party only runs the site's own scripts and blocks those from other sites, and all scripts of embedded frames from other sites. The choice covers the page's frames too.", "zh-CN": "可在 ⋮ 菜单中按网站进行选择（显示时也可点按地址栏中的 JS 指示器）；开启“记住”即可保存。“仅限第一方”会运行网站自身的脚本，阻止来自其他网站的脚本以及所有来自其他网站的嵌入框架中的脚本。此选项同样适用于页面中的框架。"},
+  "settings.privacy.js_sites_desc_phone": {"en": "Sites remembered from the ⋮ menu (or set in Site settings below).", "zh-CN": "从 ⋮ 菜单记住的网站（或在下方“网站设置”中配置的网站）。"},
+  "settings.privacy.js_sites_none_phone": {"en": "None yet: open the ⋮ menu, tap JavaScript, and turn on Remember for this site.", "zh-CN": "暂无：请打开 ⋮ 菜单，点按 JavaScript，然后开启“为此网站记住”。"}
 }

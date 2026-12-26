@@ -524,5 +524,8 @@
   "settings.my_filters.applied_private": {"en": "Applied for this private session (not saved).", "de": "Für diese private Sitzung angewendet (nicht gespeichert)."},
   "settings.my_filters.bad_lines": {"en": "{n, plural, one {# line has errors and is skipped} other {# lines have errors and are skipped}} (marked below).", "de": "{n, plural, one {# Zeile enthält Fehler und wird übersprungen} other {# Zeilen enthalten Fehler und werden übersprungen}} (unten markiert)."},
   "settings.my_filters.saved": {"en": "Saved. Your filters apply to pages from now on.", "de": "Gespeichert. Ihre Filter werden ab sofort auf Seiten angewendet."},
-  "settings.section.language": {"en": "Language", "de": "Sprache"}
+  "settings.section.language": {"en": "Language", "de": "Sprache"},
+  "settings.privacy.js_desc_phone": {"en": "Choose per site in the ⋮ menu (or tap the JS indicator in the address bar when shown); turn on Remember to keep it. First-party only runs the site's own scripts and blocks those from other sites, and all scripts of embedded frames from other sites. The choice covers the page's frames too.", "de": "Pro Website im ⋮-Menü auswählen (oder auf das JS-Symbol in der Adressleiste tippen, wenn es angezeigt wird); zum Behalten „Merken“ einschalten. „Nur Erstanbieter“ führt die eigenen Skripte der Website aus und blockiert Skripte anderer Websites sowie alle Skripte eingebetteter Frames anderer Websites. Die Auswahl gilt auch für die Frames der Seite."},
+  "settings.privacy.js_sites_desc_phone": {"en": "Sites remembered from the ⋮ menu (or set in Site settings below).", "de": "Über das ⋮-Menü gemerkte Websites (oder unten in Website-Einstellungen festgelegt)."},
+  "settings.privacy.js_sites_none_phone": {"en": "None yet: open the ⋮ menu, tap JavaScript, and turn on Remember for this site.", "de": "Noch keine: Öffnen Sie das ⋮-Menü, tippen Sie auf JavaScript und aktivieren Sie „Für diese Website merken“."}
 }

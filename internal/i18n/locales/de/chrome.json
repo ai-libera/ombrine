@@ -385,5 +385,7 @@
   "vtabs_settings.expand": {"en": "Expand tab list", "de": "Tab-Liste ausklappen"},
   "csd.minimize": {"en": "Minimize", "de": "Minimieren"},
   "csd.maximize": {"en": "Maximize", "de": "Maximieren"},
-  "csd.restore": {"en": "Restore", "de": "Wiederherstellen"}
+  "csd.restore": {"en": "Restore", "de": "Wiederherstellen"},
+  "a11y.switch_tabs": {"en": "Switch tabs ({n})", "de": "Tabs wechseln ({n})"},
+  "phone_layout.js_state_n": {"en": "{state} ({n})", "de": "{state} ({n})"}
 }

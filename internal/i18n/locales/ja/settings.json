@@ -524,5 +524,8 @@
   "settings.my_filters.applied_private": {"en": "Applied for this private session (not saved).", "ja": "このプライベートセッションに適用しました（保存されません）。"},
   "settings.my_filters.bad_lines": {"en": "{n, plural, one {# line has errors and is skipped} other {# lines have errors and are skipped}} (marked below).", "ja": "{n, plural, other {# 行}}にエラーがあるためスキップされました（下に表示）。"},
   "settings.my_filters.saved": {"en": "Saved. Your filters apply to pages from now on.", "ja": "保存しました。これ以降、フィルターがページに適用されます。"},
-  "settings.section.language": {"en": "Language", "ja": "言語"}
+  "settings.section.language": {"en": "Language", "ja": "言語"},
+  "settings.privacy.js_desc_phone": {"en": "Choose per site in the ⋮ menu (or tap the JS indicator in the address bar when shown); turn on Remember to keep it. First-party only runs the site's own scripts and blocks those from other sites, and all scripts of embedded frames from other sites. The choice covers the page's frames too.", "ja": "⋮ メニューでサイトごとに設定できます（表示されている場合はアドレスバーの JS インジケーターをタップしても開けます）。設定を保持するには「記憶する」をオンにします。「ファーストパーティのみ」では、そのサイト自身のスクリプトのみを実行し、他サイトのスクリプトや他サイトから埋め込まれたフレーム内のスクリプトをすべてブロックします。この設定はページ内のフレームにも適用されます。"},
+  "settings.privacy.js_sites_desc_phone": {"en": "Sites remembered from the ⋮ menu (or set in Site settings below).", "ja": "⋮ メニューで記憶したサイト（または下の「サイトの設定」で設定されたサイト）です。"},
+  "settings.privacy.js_sites_none_phone": {"en": "None yet: open the ⋮ menu, tap JavaScript, and turn on Remember for this site.", "ja": "まだありません。⋮ メニューを開いて JavaScript をタップし、このサイトで記憶するをオンにしてください。"}
 }

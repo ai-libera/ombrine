@@ -144,8 +144,11 @@ What works in this preview:
   where the Files app and other apps find it;
 - uploading files from your phone or from other apps (the system file
   picker);
-- a phone layout: one toolbar row, a tab switcher (the tab-count button)
-  and the menu as a sheet from the bottom;
+- a phone layout: one toolbar row (a wide address bar, a tab-count button
+  for the tab switcher, and the **⋮** menu as a sheet from the bottom,
+  holding per-site **JavaScript** controls; when a site differs from your
+  JavaScript default, a small **JS** indicator appears inside the address
+  bar next to the padlock);
 - mobile pages: sites get the mobile version, and pages without one are
   shown fitted to the screen; zoom with two fingers or a double tap.
   **Desktop site** in the menu shows the desktop version.
@@ -192,8 +195,8 @@ change any of these settings later in Settings. To see the welcome page
 again, open the ☰ menu and choose **Welcome and tour**.
 
 None of the starting points changes JavaScript: it runs unless you limit it,
-per site with the JavaScript button or for every site in Settings. See
-[JavaScript](javascript.md).
+per site with the JavaScript button (or the **⋮** menu on phones) or for
+every site in Settings. See [JavaScript](javascript.md).
 
 The welcome page makes no network request, and Ombrine sends no telemetry.
 For the details of each setting, see
@@ -241,7 +244,10 @@ From left to right:
 - **The JavaScript button** shows the site's JavaScript level and the
   number of scripts that didn't run. Click it, or press Ctrl+Shift+S, to
   choose Blocked, First-party only or Allowed for the site in this tab.
-  **The pin** next to it remembers that choice for the site.
+  **The pin** next to it remembers that choice for the site. (On phones,
+  **JavaScript** is in the **⋮** menu, with a small **JS** indicator inside
+  the address bar next to the padlock when a site differs from your
+  default.)
 - **The theme button** switches between light, dark and the system's
   setting, and can force dark colors on pages.
 - **The AI assistant** button opens the assistant panel (Ctrl+Shift+Y). It

@@ -385,5 +385,7 @@
   "vtabs_settings.expand": {"en": "Expand tab list", "pt-BR": "Expandir lista de guias"},
   "csd.minimize": {"en": "Minimize", "pt-BR": "Minimizar"},
   "csd.maximize": {"en": "Maximize", "pt-BR": "Maximizar"},
-  "csd.restore": {"en": "Restore", "pt-BR": "Restaurar"}
+  "csd.restore": {"en": "Restore", "pt-BR": "Restaurar"},
+  "a11y.switch_tabs": {"en": "Switch tabs ({n})", "pt-BR": "Alternar guias ({n})"},
+  "phone_layout.js_state_n": {"en": "{state} ({n})", "pt-BR": "{state} ({n})"}
 }

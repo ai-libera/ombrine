@@ -685,5 +685,13 @@
   "internalpages_serviceworkers.st_activating": {"en": "activating", "ja": "有効化中"},
   "internalpages_serviceworkers.st_activated": {"en": "activated", "ja": "有効"},
   "internalpages_serviceworkers.st_redundant": {"en": "redundant", "ja": "冗長"},
-  "internalpages_serviceworkers.no_match": {"en": "No service workers match {q}.", "ja": "{q} に一致する Service Worker はありません。"}
+  "internalpages_serviceworkers.no_match": {"en": "No service workers match {q}.", "ja": "{q} に一致する Service Worker はありません。"},
+  "welcomepage.lead_phone": {"en": "Ads and trackers are blocked from the start, so pages load fast and track you less. Pick how strict the privacy settings should be; you can change any of them in {settings}. JavaScript is not part of these: it runs unless you limit it, per site in the ⋮ menu or for every site in Settings.", "ja": "広告とトラッカーは最初からブロックされるため、ページが高速に読み込まれ、追跡も抑えられます。プライバシー設定の厳しさを選んでください（いずれも{settings}で後から変更できます）。JavaScript はこれらに含まれず、⋮ メニューでサイトごとに制限するか、「設定」ですべてのサイトに制限をかけない限り実行されます。"},
+  "welcomepage.tour_subtitle_phone": {"en": "In the toolbar and the ⋮ menu:", "ja": "ツールバーと ⋮ メニュー："},
+  "welcomepage.tour_js_phone": {"en": "JavaScript in the ⋮ menu", "ja": "⋮ メニューの JavaScript"},
+  "welcomepage.tour_js_phone_text": {"en": "Open the ⋮ menu and tap JavaScript to choose Blocked, First-party only or Allowed for the site in this tab, or remember the choice for that site. When a site differs from your default, a small JS indicator appears in the address bar; tap it for the same choices.", "ja": "⋮ メニューを開いて「JavaScript」をタップすると、このタブのサイトに対して「ブロック」「ファーストパーティのみ」「許可」を選ぶか、そのサイトの設定を記憶できます。既定と異なる設定のサイトではアドレスバーに小さな JS インジケーターが表示され、タップして同じ選択ができます。"},
+  "welcomepage.tour_reading_phone": {"en": "Reading the indicator", "ja": "インジケーターの見方"},
+  "welcomepage.js_on_phone": {"en": "On (block it per site in the ⋮ menu)", "ja": "オン（⋮ メニューでサイトごとにブロック可能）"},
+  "welcomepage.js_off_phone": {"en": "Off (allow sites one by one in the ⋮ menu)", "ja": "オフ（⋮ メニューでサイトごとに許可）"},
+  "inspectpage.js_off_hint_phone": {"en": "JavaScript is off for this site. Turn it on in the ⋮ menu to run code here.", "ja": "このサイトでは JavaScript がオフになっています。ここでコードを実行するには、⋮ メニューからオンにしてください。"}
 }

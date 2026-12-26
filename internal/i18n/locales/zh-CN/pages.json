@@ -685,5 +685,13 @@
   "internalpages_serviceworkers.st_activating": {"en": "activating", "zh-CN": "正在激活"},
   "internalpages_serviceworkers.st_activated": {"en": "activated", "zh-CN": "已激活"},
   "internalpages_serviceworkers.st_redundant": {"en": "redundant", "zh-CN": "已冗余"},
-  "internalpages_serviceworkers.no_match": {"en": "No service workers match {q}.", "zh-CN": "没有与 {q} 匹配的 Service Worker。"}
+  "internalpages_serviceworkers.no_match": {"en": "No service workers match {q}.", "zh-CN": "没有与 {q} 匹配的 Service Worker。"},
+  "welcomepage.lead_phone": {"en": "Ads and trackers are blocked from the start, so pages load fast and track you less. Pick how strict the privacy settings should be; you can change any of them in {settings}. JavaScript is not part of these: it runs unless you limit it, per site in the ⋮ menu or for every site in Settings.", "zh-CN": "默认拦截广告和跟踪器，让页面加载更快、减少跟踪。请选择隐私设置的严格程度；您随时可以在{settings}中调整各项设置。JavaScript 不受此影响：除非您在 ⋮ 菜单中按网站限制或在“设置”中全局限制，否则它默认运行。"},
+  "welcomepage.tour_subtitle_phone": {"en": "In the toolbar and the ⋮ menu:", "zh-CN": "在工具栏和 ⋮ 菜单中："},
+  "welcomepage.tour_js_phone": {"en": "JavaScript in the ⋮ menu", "zh-CN": "⋮ 菜单中的 JavaScript"},
+  "welcomepage.tour_js_phone_text": {"en": "Open the ⋮ menu and tap JavaScript to choose Blocked, First-party only or Allowed for the site in this tab, or remember the choice for that site. When a site differs from your default, a small JS indicator appears in the address bar; tap it for the same choices.", "zh-CN": "打开 ⋮ 菜单并点按 JavaScript，可为此标签页中的该网站选择“已阻止”、“仅限第一方”或“已允许”，或为该网站记住此选择。当网站的设置与默认设置不同时，地址栏中会显示一个小型 JS 指示器；点按即可打开相同选项。"},
+  "welcomepage.tour_reading_phone": {"en": "Reading the indicator", "zh-CN": "指示器状态说明"},
+  "welcomepage.js_on_phone": {"en": "On (block it per site in the ⋮ menu)", "zh-CN": "开启（可在 ⋮ 菜单中按网站阻止）"},
+  "welcomepage.js_off_phone": {"en": "Off (allow sites one by one in the ⋮ menu)", "zh-CN": "关闭（可在 ⋮ 菜单中逐个网站允许）"},
+  "inspectpage.js_off_hint_phone": {"en": "JavaScript is off for this site. Turn it on in the ⋮ menu to run code here.", "zh-CN": "已为此网站关闭 JavaScript。请在 ⋮ 菜单中将其开启后再在此处运行代码。"}
 }

@@ -1,7 +1,13 @@
 package ui
 
 import (
+	"fmt"
 	"image"
+	"math"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -76,20 +82,20 @@ func TestPhoneLayoutGeometry(t *testing.T) {
 		R := b.phoneToolbarRects()
 		assertTarget(t, "menu", R.menu)
 		assertTarget(t, "tabs", R.tabs)
-		if b.jsShown() {
-			assertTarget(t, "js", R.js)
+		if !b.jsButtonRect("js").Empty() {
+			t.Errorf("JS button still in phone toolbar: %v", b.jsButtonRect("js"))
 		}
 		ar := b.addressRect()
-		if ar.H() < phBtnS || ar.W() < 150 {
-			t.Errorf("address bar %v: want a wide 48 dp target", ar)
+		if ar.H() < phBtnS || ar.W() < 280 {
+			t.Errorf("address bar %v: want a widened 48 dp target", ar)
 		}
-		for _, r := range []geom.Rect{R.menu, R.tabs, R.js, ar} {
-			if !r.Empty() && (r.Min.Y < 0 || r.Max.Y > phToolH || r.Max.X > b.uiW()) {
+		for _, r := range []geom.Rect{R.menu, R.tabs, ar} {
+			if !r.Empty() && (r.Min.Y < 0 || r.Max.Y > phToolH || r.Max.X > b.uiW()+0.01) {
 				t.Errorf("toolbar item %v outside the toolbar", r)
 			}
 		}
-		if !R.tabs.Empty() && ar.Max.X > R.tabs.Min.X && ar.Max.X > R.js.Min.X && !R.js.Empty() {
-			t.Errorf("address bar %v overlaps the buttons", ar)
+		if ar.Max.X > R.tabs.Min.X+0.01 || R.tabs.Max.X > R.menu.Min.X+0.01 {
+			t.Errorf("toolbar items overlap: addr %v tabs %v menu %v", ar, R.tabs, R.menu)
 		}
 		for _, n := range []string{"back", "forward", "reload"} {
 			if !b.buttonRect(n).Empty() {
@@ -141,7 +147,7 @@ func TestPhoneLayoutGeometry(t *testing.T) {
 				t.Errorf("menu row %q is %v dp tall", it.id, rows[i].H())
 			}
 		}
-		for _, id := range []string{"forward", "reload", "newtab", "bookmarks", "history", "downloads", "find", "settings"} {
+		for _, id := range []string{"forward", "reload", "newtab", "bookmarks", "history", "downloads", "find", "js", "settings"} {
 			if !ids[id] {
 				t.Errorf("menu has no %q row", id)
 			}
@@ -388,4 +394,129 @@ func TestSingleWindowMenus(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestPhoneToolbarShots renders the phone layout at Android (412x915 @ 2.625x)
+// and iPhone (390x844 @ 3x) sizes in light and dark themes into $PHONE_SHOT_DIR
+// (skipped unless set). Optional $PHONE_SHOT_PREFIX (e.g. "before" or "after")
+// prefixes filenames.
+func TestPhoneToolbarShots(t *testing.T) {
+	dir := os.Getenv("PHONE_SHOT_DIR")
+	if dir == "" {
+		t.Skip("PHONE_SHOT_DIR not set")
+	}
+	prefix := os.Getenv("PHONE_SHOT_PREFIX")
+	if prefix != "" {
+		prefix += "-"
+	}
+	devices := []struct {
+		name  string
+		w, h  float64
+		scale float64
+	}{
+		{"android-412x915", 412, 915, 2.625},
+		{"iphone-390x844", 390, 844, 3.0},
+	}
+	themes := []struct {
+		name string
+		pref string
+	}{
+		{"light", profile.ThemeLight},
+		{"dark", profile.ThemeDark},
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write([]byte(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Web browser</title>
+<style>:root{color-scheme:light dark}body{font:16px/1.5 sans-serif;margin:20px;background:#fff;color:#1c1e21}
+@media(prefers-color-scheme:dark){body{background:#1c1e21;color:#e8eaed}}
+h1{font-size:24px;margin:0 0 12px}p{margin:0 0 12px}</style></head>
+<body><h1>Web browser</h1><p>A web browser is an application for accessing websites. When a user requests a web page from a particular website, the browser retrieves its files from a web server and then displays the page on the user's screen.</p>
+<p>Ombrine renders pages in pure Go with built-in content blocking and per-site JavaScript controls.</p></body></html>`))
+	}))
+	defer srv.Close()
+	for _, dev := range devices {
+		pw := int(math.Round(dev.w * dev.scale))
+		ph := int(math.Round(dev.h * dev.scale))
+		prof := profile.OpenInMemory()
+		h := startTouch(t, pw, ph, dev.scale, true, Config{Profile: prof, Home: "about:welcome"})
+		waitUntil(t, "welcome", func() bool {
+			var ok bool
+			h.call(func() { tb := h.b.cur(); ok = tb != nil && tb.url == "about:welcome" && !tb.loading })
+			return ok
+		})
+		// Second tab: static article page (never re-emits OnURL on prefs/theme changes)
+		h.call(func() { h.b.newTab(srv.URL + "/") })
+		h.waitTitle("Web browser")
+		time.Sleep(200 * time.Millisecond)
+
+		for _, th := range themes {
+			h.call(func() {
+				h.b.switchTab(0) // about:welcome
+				h.b.jsui.hintOff = true
+				h.b.setThemePref(th.pref)
+				h.b.dirtyCh, h.b.dirtyPg = true, true
+				h.b.render()
+			})
+			time.Sleep(250 * time.Millisecond)
+			h.call(func() { h.b.dirtyCh = true; h.b.render() })
+			writeShotPNG(t, filepath.Join(dir, fmt.Sprintf("%s%s-%s-welcome.png", prefix, dev.name, th.name)), h.win.Image())
+
+			// Switch to the static article tab for realistic HTTPS site shots
+			const sampleURL = "https://en.wikipedia.org/wiki/Web_browser"
+			const sampleKey = "wikipedia.org"
+			h.call(func() {
+				h.b.switchTab(1)
+				h.b.dirtyCh, h.b.dirtyPg = true, true
+				h.b.render()
+			})
+			time.Sleep(150 * time.Millisecond)
+
+			setSite := func(tier profile.JSTier, setTier bool) {
+				h.call(func() {
+					tb := h.b.cur()
+					tb.mu.Lock()
+					tb.engURL, tb.engSeq = sampleURL, tb.engSeq+1
+					tb.sec = tabSec{url: sampleURL}
+					tb.mu.Unlock()
+					h.b.applyURL(tb, sampleURL)
+					if setTier {
+						tb.js.set(sampleKey, tier)
+					} else {
+						tb.js.del(sampleKey)
+					}
+					h.b.dirtyCh = true
+					h.b.render()
+				})
+			}
+
+			setSite(profile.JSAllowed, false)
+			writeShotPNG(t, filepath.Join(dir, fmt.Sprintf("%s%s-%s-default.png", prefix, dev.name, th.name)), h.win.Image())
+
+			// Non-default JS state (blocked for this site in this tab)
+			setSite(profile.JSBlocked, true)
+			writeShotPNG(t, filepath.Join(dir, fmt.Sprintf("%s%s-%s-js-blocked.png", prefix, dev.name, th.name)), h.win.Image())
+
+			// Open ⋮ menu showing the JavaScript row with its current state
+			h.call(func() {
+				h.b.openPopup(popupMenu, false)
+				h.b.dirtyCh = true
+				h.b.render()
+			})
+			writeShotPNG(t, filepath.Join(dir, fmt.Sprintf("%s%s-%s-menu.png", prefix, dev.name, th.name)), h.win.Image())
+
+			// Open JS bottom sheet
+			h.call(func() {
+				h.b.jsOpenPopup(false)
+				h.b.dirtyCh = true
+				h.b.render()
+			})
+			writeShotPNG(t, filepath.Join(dir, fmt.Sprintf("%s%s-%s-js-sheet.png", prefix, dev.name, th.name)), h.win.Image())
+
+			h.call(func() {
+				h.b.closePopup()
+				h.b.cur().js.del(sampleKey)
+			})
+		}
+		h.call(func() { h.b.setThemePref(profile.ThemeSystem) })
+	}
 }

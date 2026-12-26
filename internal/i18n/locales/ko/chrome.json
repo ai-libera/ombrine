@@ -385,5 +385,7 @@
   "vtabs_settings.expand": {"en": "Expand tab list", "ko": "탭 목록 펼치기"},
   "csd.minimize": {"en": "Minimize", "ko": "최소화"},
   "csd.maximize": {"en": "Maximize", "ko": "최대화"},
-  "csd.restore": {"en": "Restore", "ko": "복원"}
+  "csd.restore": {"en": "Restore", "ko": "복원"},
+  "a11y.switch_tabs": {"en": "Switch tabs ({n})", "ko": "탭 전환({n})"},
+  "phone_layout.js_state_n": {"en": "{state} ({n})", "ko": "{state} ({n})"}
 }

@@ -32,6 +32,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   images sooner.
 - Reduce delays in JavaScript pattern matching and in scripts with many
   live Map or Set iterators.
+- On phones, move JavaScript controls to the menu to give the address
+  bar more room and keep keyboard navigation working.
 
 ## [0.2.0] - 2026-12-26
 
