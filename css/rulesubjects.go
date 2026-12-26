@@ -44,7 +44,7 @@ func (s *RuleSubjects) Merge(o *RuleSubjects) {
 
 func (s *RuleSubjects) addKeyframes(name string) {
 	if len(s.Keyframes) >= maxSubjectKeyframes {
-		s.Subj.all = true
+		s.Subj.setAll()
 		return
 	}
 	for _, k := range s.Keyframes {
@@ -91,20 +91,20 @@ func (s *RuleSubjects) addSelector(sel *Selector, budget *int) bool {
 		s.Pseudo = true
 	}
 	if *budget--; *budget < 0 {
-		s.Subj.all = true
+		s.Subj.setAll()
 	}
-	if s.Subj.all {
+	if s.Subj.All() {
 		return true
 	}
 	f := subjectFilter(&sel.compounds[0])
-	if !f.all {
+	if !f.All() {
 		s.Subj.merge(&f)
 		return true
 	}
 	if len(sel.compounds) > 1 {
 		// compounds[0].comb joins the subject to compounds[1]
 		if c := sel.compounds[0].comb; c == CombDescendant || c == CombChild {
-			if g := subjectFilter(&sel.compounds[1]); !g.all {
+			if g := subjectFilter(&sel.compounds[1]); !g.All() {
 				if c == CombChild {
 					s.Child.merge(&g)
 				} else {
@@ -114,7 +114,7 @@ func (s *RuleSubjects) addSelector(sel *Selector, budget *int) bool {
 			}
 		}
 	}
-	s.Subj.all = true
+	s.Subj.setAll()
 	return true
 }
 
@@ -136,7 +136,7 @@ func ruleSubjects(rules []Rule, s *RuleSubjects, budget *int, depth int) bool {
 		case *NestedDeclarationsRule:
 			// applies to its parent rule's subjects
 			if r.Parent == nil {
-				s.Subj.all = true
+				s.Subj.setAll()
 				continue
 			}
 			for _, sel := range r.Parent.Selectors {

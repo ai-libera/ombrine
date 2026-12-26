@@ -92,7 +92,9 @@ func TestSecInvalidationNestingExplosion(t *testing.T) {
 	// Count total class entries stored across invalidation sets.
 	total := 0
 	for _, set := range rf.classes {
-		total += len(set.Desc.classes)
+		if set.Desc.d != nil {
+			total += len(set.Desc.d.classes)
+		}
 	}
 	if total > 500_000 {
 		t.Fatalf("addNesting exploded invalidation sets to %d entries (rf.full=%v)", total, rf.full)

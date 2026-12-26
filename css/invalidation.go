@@ -30,8 +30,15 @@ import (
 // ::slotted() and pathological input, reported as a full invalidation.
 
 // FeatureFilter selects elements by simple features. The zero value
-// selects nothing.
+// selects nothing. Its fields live behind a single pointer so empty
+// filters embedded in InvalidationSet (most class invalidation sets are
+// Self-only) cost 8 bytes rather than 80. Never copy a non-empty
+// FeatureFilter by value and mutate either side; use merge or clone.
 type FeatureFilter struct {
+	d *featureFilterData
+}
+
+type featureFilterData struct {
 	all     bool
 	depth   int // with all, as a descendant filter: only descendants up to depth levels down (children: 1); 0: all of them
 	classes map[string]struct{}
@@ -42,6 +49,13 @@ type FeatureFilter struct {
 	// one-hash bloom filter, MayHave)
 	names [4]uint64
 }
+
+// allFilterData is the shared read-only backing for an unbounded "all"
+// filter (all: true, depth: 0). Never mutate it in place.
+var (
+	allFilterData = featureFilterData{all: true}
+	allFilter     = FeatureFilter{d: &allFilterData}
+)
 
 // featBit is a cheap hash of s, insensitive to ASCII case, in [0, 256):
 // it reads the length and three bytes only, so that rejecting an element
@@ -57,62 +71,130 @@ func featBit(s string) uint {
 	return uint(h >> 24)
 }
 
+func (f *FeatureFilter) ensure() *featureFilterData {
+	if f.d == nil {
+		f.d = &featureFilterData{}
+	} else if f.d == &allFilterData {
+		cp := allFilterData
+		f.d = &cp
+	}
+	return f.d
+}
+
+func (f *FeatureFilter) setAll() { f.d = &allFilterData }
+
+func (f *FeatureFilter) setAllDepth(depth int) {
+	if depth == 0 {
+		f.d = &allFilterData
+		return
+	}
+	f.d = &featureFilterData{all: true, depth: depth}
+}
+
+func (f *FeatureFilter) clone() FeatureFilter {
+	if f == nil || f.d == nil {
+		return FeatureFilter{}
+	}
+	if f.d == &allFilterData {
+		return allFilter
+	}
+	var out FeatureFilter
+	out.merge(f)
+	return out
+}
+
 // MayHave reports whether name, a class, id, local name or attribute name
 // in any ASCII case, may be in one of the filter's sets: false means
 // HasClass, HasID, HasTag and HasAttr all answer false for it and for
 // its ASCII lowercase form. (Not meaningful for All filters.)
 func (f *FeatureFilter) MayHave(name string) bool {
+	if f == nil || f.d == nil {
+		return false
+	}
 	b := featBit(name)
-	return f.names[b>>6]&(1<<(b&63)) != 0
+	return f.d.names[b>>6]&(1<<(b&63)) != 0
 }
 
-// add adds k (and its ASCII lowercase form) to the set m of f.
-func (f *FeatureFilter) add(m *map[string]struct{}, k string) {
+// add adds k (and its ASCII lowercase form) to the set m of d.
+func (d *featureFilterData) add(m *map[string]struct{}, k string) {
 	addKey(m, k)
 	b := featBit(k)
-	f.names[b>>6] |= 1 << (b & 63)
+	d.names[b>>6] |= 1 << (b & 63)
 }
 
+func (f *FeatureFilter) addClass(k string) { d := f.ensure(); d.add(&d.classes, k) }
+func (f *FeatureFilter) addID(k string)    { d := f.ensure(); d.add(&d.ids, k) }
+func (f *FeatureFilter) addTag(k string)   { d := f.ensure(); d.add(&d.tags, k) }
+func (f *FeatureFilter) addAttr(k string)  { d := f.ensure(); d.add(&d.attrs, k) }
+
 // All reports whether the filter selects every element.
-func (f *FeatureFilter) All() bool { return f != nil && f.all }
+func (f *FeatureFilter) All() bool { return f != nil && f.d != nil && f.d.all }
 
 // MaxDepth returns, for a filter selecting every element (All) used as a
 // descendant filter, how many levels below the invalidated element it
 // reaches ("x:first-child > *": 1), or 0 when it reaches the whole
 // subtree.
 func (f *FeatureFilter) MaxDepth() int {
-	if f == nil || !f.all {
+	if f == nil || f.d == nil || !f.d.all {
 		return 0
 	}
-	return f.depth
+	return f.d.depth
 }
 
 // Empty reports whether the filter selects no element.
 func (f *FeatureFilter) Empty() bool {
-	return f == nil || !f.all && len(f.classes) == 0 && len(f.ids) == 0 && len(f.tags) == 0 && len(f.attrs) == 0
+	if f == nil || f.d == nil {
+		return true
+	}
+	d := f.d
+	return !d.all && len(d.classes) == 0 && len(d.ids) == 0 && len(d.tags) == 0 && len(d.attrs) == 0
 }
 
 // HasClass reports whether elements with class c are selected (exact
 // name; quirks-mode callers also try the ASCII lowercase form).
-func (f *FeatureFilter) HasClass(c string) bool { _, ok := f.classes[c]; return ok }
+func (f *FeatureFilter) HasClass(c string) bool {
+	if f == nil || f.d == nil {
+		return false
+	}
+	_, ok := f.d.classes[c]
+	return ok
+}
 
 // HasID reports whether elements with id are selected (see HasClass).
-func (f *FeatureFilter) HasID(id string) bool { _, ok := f.ids[id]; return ok }
+func (f *FeatureFilter) HasID(id string) bool {
+	if f == nil || f.d == nil {
+		return false
+	}
+	_, ok := f.d.ids[id]
+	return ok
+}
 
 // HasTag reports whether elements with the ASCII lowercase local name t
 // are selected.
-func (f *FeatureFilter) HasTag(t string) bool { _, ok := f.tags[t]; return ok }
+func (f *FeatureFilter) HasTag(t string) bool {
+	if f == nil || f.d == nil {
+		return false
+	}
+	_, ok := f.d.tags[t]
+	return ok
+}
 
 // HasAttr reports whether elements with the ASCII lowercase attribute
 // name a are selected.
-func (f *FeatureFilter) HasAttr(a string) bool { _, ok := f.attrs[a]; return ok }
+func (f *FeatureFilter) HasAttr(a string) bool {
+	if f == nil || f.d == nil {
+		return false
+	}
+	_, ok := f.d.attrs[a]
+	return ok
+}
 
 // UsesClasses, UsesIDs, UsesTags and UsesAttrs report whether the filter
 // has entries of that kind (lets callers skip lookups).
-func (f *FeatureFilter) UsesClasses() bool { return len(f.classes) > 0 }
-func (f *FeatureFilter) UsesIDs() bool     { return len(f.ids) > 0 }
-func (f *FeatureFilter) UsesTags() bool    { return len(f.tags) > 0 }
-func (f *FeatureFilter) UsesAttrs() bool   { return len(f.attrs) > 0 }
+func (f *FeatureFilter) UsesClasses() bool { return f != nil && f.d != nil && len(f.d.classes) > 0 }
+func (f *FeatureFilter) UsesIDs() bool     { return f != nil && f.d != nil && len(f.d.ids) > 0 }
+func (f *FeatureFilter) UsesTags() bool    { return f != nil && f.d != nil && len(f.d.tags) > 0 }
+func (f *FeatureFilter) UsesAttrs() bool   { return f != nil && f.d != nil && len(f.d.attrs) > 0 }
 
 // Feature kinds of FeatureFilter.Each.
 const (
@@ -125,16 +207,20 @@ const (
 // Each calls fn with every entry of the filter (in the forms HasTag,
 // HasID, HasClass and HasAttr look up); it does not report All.
 func (f *FeatureFilter) Each(fn func(kind int, name string)) {
-	for k := range f.tags {
+	if f == nil || f.d == nil {
+		return
+	}
+	d := f.d
+	for k := range d.tags {
 		fn(FeatureTag, k)
 	}
-	for k := range f.ids {
+	for k := range d.ids {
 		fn(FeatureID, k)
 	}
-	for k := range f.classes {
+	for k := range d.classes {
 		fn(FeatureClass, k)
 	}
-	for k := range f.attrs {
+	for k := range d.attrs {
 		fn(FeatureAttr, k)
 	}
 }
@@ -151,9 +237,13 @@ func addKey(m *map[string]struct{}, k string) {
 
 // key returns a canonical text form of the filter (HasRule groups).
 func (f *FeatureFilter) key() string {
-	if f.all {
-		if f.depth > 0 {
-			return "*" + strconv.Itoa(f.depth)
+	if f == nil || f.d == nil {
+		return ""
+	}
+	d := f.d
+	if d.all {
+		if d.depth > 0 {
+			return "*" + strconv.Itoa(d.depth)
 		}
 		return "*"
 	}
@@ -161,7 +251,7 @@ func (f *FeatureFilter) key() string {
 	for _, m := range [...]struct {
 		tag byte
 		set map[string]struct{}
-	}{{'c', f.classes}, {'i', f.ids}, {'t', f.tags}, {'a', f.attrs}} {
+	}{{'c', d.classes}, {'i', d.ids}, {'t', d.tags}, {'a', d.attrs}} {
 		keys := make([]string, 0, len(m.set))
 		for k := range m.set {
 			keys = append(keys, k)
@@ -177,54 +267,56 @@ func (f *FeatureFilter) key() string {
 }
 
 func (f *FeatureFilter) merge(o *FeatureFilter) {
-	if f.all || o.all {
+	if o == nil || o.Empty() {
+		return
+	}
+	if f.d != nil && f.d.all && f.d.depth == 0 {
+		return // already matches every element at any depth
+	}
+	if o.d.all || (f.d != nil && f.d.all) {
 		// a depth-limited "all" stays limited only when merged with
 		// nothing or with another limited one
 		reach := func(x *FeatureFilter) int {
 			switch {
-			case x.all:
-				return x.depth
+			case x.All():
+				return x.d.depth
 			case x.Empty():
 				return -1
 			}
 			return 0
 		}
 		fd, od := reach(f), reach(o)
+		var depth int
 		switch {
 		case fd < 0:
-			f.depth = od
+			depth = od
 		case od < 0:
-			f.depth = fd
+			depth = fd
 		case fd == 0 || od == 0:
-			f.depth = 0
+			depth = 0
 		default:
-			f.depth = max(fd, od)
+			depth = max(fd, od)
 		}
-		f.all = true
-	}
-	if f.all {
-		f.classes, f.ids, f.tags, f.attrs = nil, nil, nil, nil
-		f.names = [4]uint64{}
+		f.setAllDepth(depth)
 		return
 	}
-	for k := range o.classes {
-		f.add(&f.classes, k)
+	d := f.ensure()
+	od := o.d
+	for k := range od.classes {
+		d.add(&d.classes, k)
 	}
-	for k := range o.ids {
-		f.add(&f.ids, k)
+	for k := range od.ids {
+		d.add(&d.ids, k)
 	}
-	for k := range o.tags {
-		f.add(&f.tags, k)
+	for k := range od.tags {
+		d.add(&d.tags, k)
 	}
-	for k := range o.attrs {
-		f.add(&f.attrs, k)
+	for k := range od.attrs {
+		d.add(&d.attrs, k)
 	}
 	const maxFilterKeys = 1024
-	if len(f.classes)+len(f.ids)+len(f.tags)+len(f.attrs) > maxFilterKeys {
-		f.all = true
-		f.depth = 0
-		f.classes, f.ids, f.tags, f.attrs = nil, nil, nil, nil
-		f.names = [4]uint64{}
+	if len(d.classes)+len(d.ids)+len(d.tags)+len(d.attrs) > maxFilterKeys {
+		f.d = &allFilterData
 	}
 }
 
@@ -273,11 +365,11 @@ func (s *InvalidationSet) merge(o *InvalidationSet) {
 // descendant, and every following sibling with its subtree when sibling
 // relations are involved.
 func (s *InvalidationSet) widen(siblings bool) *InvalidationSet {
-	w := &InvalidationSet{Full: s.Full, Self: s.Self || s.SibMax != 0, Pseudo: s.Pseudo, Desc: FeatureFilter{all: true}}
+	w := &InvalidationSet{Full: s.Full, Self: s.Self || s.SibMax != 0, Pseudo: s.Pseudo, Desc: allFilter}
 	if siblings || s.SibMax != 0 {
 		w.SibMax = SibAll
-		w.Sib.all = true
-		w.SibDesc.all = true
+		w.Sib = allFilter
+		w.SibDesc = allFilter
 	}
 	return w
 }
@@ -485,7 +577,7 @@ func (f *RuleFeatureSet) addRules(rules []Rule, depth int) {
 		case *ScopeRule:
 			// a change of a scoping root or limit feature can move the
 			// scope boundary anywhere below the element
-			w := &InvalidationSet{Self: true, Pseudo: true, Desc: FeatureFilter{all: true}}
+			w := &InvalidationSet{Self: true, Pseudo: true, Desc: allFilter}
 			for _, l := range []SelectorList{r.Root, r.Limit} {
 				for _, s := range l {
 					f.addSelectorWith(s, w, 0)
@@ -527,17 +619,17 @@ func subjectFilter(c *compound) FeatureFilter {
 		x := &c.simples[i]
 		switch x.kind {
 		case skType:
-			ff.add(&ff.tags, x.name)
+			ff.addTag(x.name)
 		case skID:
-			ff.add(&ff.ids, x.name)
+			ff.addID(x.name)
 		case skClass:
-			ff.add(&ff.classes, x.name)
+			ff.addClass(x.name)
 		case skAttr:
-			ff.add(&ff.attrs, x.name)
+			ff.addAttr(x.name)
 		}
 	}
-	if len(ff.tags) == 0 && len(ff.ids) == 0 && len(ff.classes) == 0 && len(ff.attrs) == 0 {
-		ff.all = true
+	if ff.Empty() {
+		ff.setAll()
 	}
 	return ff
 }
@@ -564,19 +656,21 @@ func positionSet1(s *Selector, i int, subj *FeatureFilter) *InvalidationSet {
 	}
 	right := s.compounds[i-1].comb
 	if descAny && (right == CombDescendant || right == CombChild) {
-		d := *subj
-		if d.all {
+		if subj.All() {
 			// featureless subject: with child combinators only, it is
 			// exactly i levels below compound i ("x:first-child > *")
-			d.depth = i
+			depth := i
 			for k := 0; k < i; k++ {
 				if s.compounds[k].comb != CombChild {
-					d.depth = 0
+					depth = 0
 					break
 				}
 			}
+			var d FeatureFilter
+			d.setAllDepth(depth)
+			return &InvalidationSet{Desc: d}
 		}
-		return &InvalidationSet{Desc: d}
+		return &InvalidationSet{Desc: subj.clone()}
 	}
 	// a run of sibling combinators right of compound i
 	hops, all := 0, false
@@ -597,9 +691,9 @@ func positionSet1(s *Selector, i int, subj *FeatureFilter) *InvalidationSet {
 	if descAny {
 		// the subject is a descendant of a following sibling
 		set.Sib = FeatureFilter{}
-		set.SibDesc = *subj
+		set.SibDesc = subj.clone()
 	} else {
-		set.Sib = *subj
+		set.Sib = subj.clone()
 	}
 	return set
 }
@@ -629,7 +723,7 @@ func (f *RuleFeatureSet) addSelector(s *Selector, depth int) {
 	}
 	if s.parts() != nil {
 		// the compounds describe the host; the part is in its shadow tree
-		w := &InvalidationSet{Self: true, Pseudo: true, Desc: FeatureFilter{all: true}}
+		w := &InvalidationSet{Self: true, Pseudo: true, Desc: allFilter}
 		for i := range s.compounds {
 			f.addCompound(&s.compounds[i], w, depth)
 		}
@@ -858,7 +952,7 @@ func (f *RuleFeatureSet) addArgs(l SelectorList, set *InvalidationSet, c *compou
 	var ctx *FeatureFilter
 	if c != nil {
 		ctx = saved
-		if af := subjectFilter(c); !af.all {
+		if af := subjectFilter(c); !af.All() {
 			ctx = &af
 		}
 	}
@@ -871,7 +965,7 @@ func (f *RuleFeatureSet) addArgs(l SelectorList, set *InvalidationSet, c *compou
 		f.anchorCtx = nil // other compounds match other elements
 		if len(s.compounds) > 1 {
 			subj := subjectFilter(&s.compounds[0])
-			if subj.all && ctx != nil {
+			if subj.All() && ctx != nil {
 				subj = *ctx
 			}
 			for i := 1; i < len(s.compounds); i++ {
@@ -915,7 +1009,7 @@ func argSet(s *Selector, i int, set *InvalidationSet, subj *FeatureFilter) *Inva
 		if !set.Desc.Empty() {
 			w.SibDesc.merge(&set.Desc)
 			if !p.SibDesc.Empty() {
-				w.SibDesc.merge(&FeatureFilter{all: true}) // descendants of descendants
+				w.SibDesc.merge(&allFilter) // descendants of descendants
 			}
 		}
 		return w
@@ -1194,14 +1288,14 @@ func (f *RuleFeatureSet) addHasMerged(args SelectorList, set *InvalidationSet, c
 	f.has.merge(set)
 	if c != nil {
 		af := subjectFilter(c)
-		if af.all && f.anchorCtx != nil {
+		if af.All() && f.anchorCtx != nil {
 			// a compound of an :is()/:not() argument without features:
 			// the anchor is the element of the enclosing compound
 			af = *f.anchorCtx
 		}
 		f.hasAnchors.merge(&af)
 	} else {
-		f.hasAnchors.all = true
+		f.hasAnchors.setAll()
 	}
 	for _, s := range args {
 		if s == nil {
@@ -1354,18 +1448,18 @@ func subjectIns(c *compound, ff *FeatureFilter, depth int) bool {
 		x := &c.simples[i]
 		switch x.kind {
 		case skType:
-			ff.add(&ff.tags, x.name)
+			ff.addTag(x.name)
 			found = true
 		case skID:
-			ff.add(&ff.ids, x.name)
+			ff.addID(x.name)
 			found = true
 		case skClass:
-			ff.add(&ff.classes, x.name)
+			ff.addClass(x.name)
 			found = true
 		case skAttr:
-			ff.add(&ff.attrs, asciiLower(x.name))
+			ff.addAttr(asciiLower(x.name))
 			if r := x.raw(); r != "" {
-				ff.add(&ff.attrs, asciiLower(r))
+				ff.addAttr(asciiLower(r))
 			}
 			found = true
 		case skPseudoClass:
@@ -1405,18 +1499,18 @@ func (f *RuleFeatureSet) hasArgSimple(x *simple, depth int) bool {
 	}
 	switch x.kind {
 	case skType:
-		f.hasArgs.add(&f.hasArgs.tags, x.name)
+		f.hasArgs.addTag(x.name)
 		return true
 	case skID:
-		f.hasArgs.add(&f.hasArgs.ids, x.name)
+		f.hasArgs.addID(x.name)
 		return true
 	case skClass:
-		f.hasArgs.add(&f.hasArgs.classes, x.name)
+		f.hasArgs.addClass(x.name)
 		return true
 	case skAttr:
-		f.hasArgs.add(&f.hasArgs.attrs, asciiLower(x.name))
+		f.hasArgs.addAttr(asciiLower(x.name))
 		if r := x.raw(); r != "" {
-			f.hasArgs.add(&f.hasArgs.attrs, asciiLower(r))
+			f.hasArgs.addAttr(asciiLower(r))
 		}
 		return true
 	case skUniversal, skHasAnchor:
