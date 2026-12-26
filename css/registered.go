@@ -293,6 +293,12 @@ func computeTypedCustom(kind regSyntax, v []ComponentValue, cx *computeCtx) ([]C
 	if len(v) != 1 {
 		return nil, false
 	}
+	if cx != nil && needsComputeMath(v) {
+		v = trimWS(resolveComputeMath(v, &cx.lc))
+		if len(v) != 1 {
+			return nil, false
+		}
+	}
 	c := &v[0]
 	var s string
 	switch kind {

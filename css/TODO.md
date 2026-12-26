@@ -504,8 +504,9 @@ style/neon_review_test.go, layout/neon_container_test.go, engine/neon_import_tes
   `propDecl.mathToks != nil` must be re-parsed per element with
   `resolveComputeMath(decl.mathToks, &cx.lc)` like cascade.go `apply` does
   (tree-counting/sibling-index-keyframe-*-dynamic.html).
-- Registered custom properties (`@property` typed <length>/<number>/...)
-  do not resolve sibling-index() (registered.go computeRegisteredTyped).
+- Registered custom properties (`@property` typed `<length>`/`<number>`/...):
+  DONE (2026-12-25): `computeTypedCustom` (`registered.go`) resolves
+  compute-time math (`needsComputeMath` / `resolveComputeMath`) against `cx.lc`.
 - Math in @container size/style queries, @media and descriptors
   (@font-face, @page) does not reject / resolve tree-counting functions.
 - `line-height: calc(10% / 1px)` (typed arithmetic with percentages

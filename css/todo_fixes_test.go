@@ -203,3 +203,40 @@ func TestCurrentColorDepInterpolation(t *testing.T) {
 			out2.BorderTopColor.String(), out2.BorderTopColor.R, out2.BorderTopColor.G, out2.BorderTopColor.B)
 	}
 }
+
+func TestRegisteredTypedSiblingAndSharing(t *testing.T) {
+	// 1. Registered @property typed values resolve sibling-index() and sibling-count()
+	sheet := `
+		@property --len { syntax: "<length>"; inherits: false; initial-value: 0px; }
+		@property --num { syntax: "<number>"; inherits: false; initial-value: 0; }
+		@property --int { syntax: "<integer>"; inherits: false; initial-value: 0; }
+		@property --ang { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+		@property --tim { syntax: "<time>"; inherits: false; initial-value: 0s; }
+		@property --pct { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+		@property --col { syntax: "<color>"; inherits: false; initial-value: black; }
+		#t {
+			--len: calc(10px * sibling-index());
+			--num: calc(2 * sibling-count());
+			--int: sibling-index();
+			--ang: calc(30deg * sibling-index());
+			--tim: calc(1s * sibling-count());
+			--pct: calc(10% * sibling-index());
+			--col: rgb(calc(50 * sibling-index()) 0 0);
+		}
+	`
+	root := E("div", "id=r", E("div", ""), E("div", ""), E("div", "id=t"), E("div", ""))
+	cs := styleOf(t, sheet, root, "t")
+	for prop, want := range map[string]string{
+		"--len": "30px",
+		"--num": "8",
+		"--int": "3",
+		"--ang": "90deg",
+		"--tim": "4s",
+		"--pct": "30%",
+		"--col": "rgb(150, 0, 0)",
+	} {
+		if got := cs.GetPropertyValue(prop); got != want {
+			t.Errorf("%s = %q, want %q", prop, got, want)
+		}
+	}
+}
