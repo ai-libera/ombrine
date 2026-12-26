@@ -1447,7 +1447,9 @@ fix belongs in `secureContext()` (it gates other [SecureContext] APIs too).
 
 ## Cross-origin isolation (coi-policy, 2026-12-24; webapi/coi.go)
 
-- Service workers (sw_*.go, added the same day) run with the registry's
+- (done 2026-12-25: sw_worker.go parses main-script COEP before realm creation
+  and sets EmbedderPolicy and CrossOriginIsolated; sw_fetch.go already runs
+  coi.CheckCORP on opaque SW responses) Service workers (sw_*.go, added the same day) run with the registry's
   base Options: never cross-origin isolated, default embedder policy. Per
   spec a service worker's embedder policy is its own script response's
   COEP (and its agent cluster is isolated when that is compatible with

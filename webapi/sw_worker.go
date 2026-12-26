@@ -226,6 +226,11 @@ func (sw *swWorker) run() {
 	if h.terminated.Load() {
 		return
 	}
+	main := res[0]
+	mainHdr := resourceHeader(&main)
+	coep := coi.ParseEmbedderPolicy(mainHdr)
+	h.cfg.opts.EmbedderPolicy = coep
+	h.cfg.opts.CrossOriginIsolated = coep.Value.CompatibleWithIsolation()
 	w = newSWWindow(sw)
 	sw.win = w
 	h.mu.Lock()
@@ -234,10 +239,7 @@ func (sw *swWorker) run() {
 	if h.terminated.Load() {
 		return
 	}
-	main := res[0]
-	mainHdr := resourceHeader(&main)
 	w.setWorkerCSP(cspListFromResponse(mainHdr, sw.v.scriptURL))
-	w.opts.EmbedderPolicy = coi.ParseEmbedderPolicy(mainHdr)
 	w.setWorkerRefPolicy("", &netload.Response{Header: mainHdr})
 	src := decodeUTF8BOM(main.Body)
 	var evalErr error
