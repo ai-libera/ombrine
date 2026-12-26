@@ -6,8 +6,11 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"os/user"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -67,6 +70,8 @@ func echoMain(s *Stage2) {
 		case "shm":
 			copy(s.Shm[len(s.Shm)-5:], "hello")
 			out = []byte("ok")
+		case "fds":
+			out = listExtraFDs(ShmFD + 1)
 		case "crash":
 			var p *int
 			*p = 1
@@ -77,6 +82,38 @@ func echoMain(s *Stage2) {
 			return
 		}
 	}
+}
+
+// listExtraFDs returns "OK" followed by one "fd=<n> cloexec=<0|1>
+// target=<link>" line per open descriptor >= first in stage 2 (after
+// seccomp LockDown). A non-empty prefix ensures SOCK_SEQPACKET never
+// sends a zero-length packet (which net.UnixConn reads as EOF).
+func listExtraFDs(first int) []byte {
+	ents, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		return []byte("ERR:" + err.Error())
+	}
+	lines := []string{"OK"}
+	for _, e := range ents {
+		fd, err := strconv.Atoi(e.Name())
+		if err != nil || fd < first {
+			continue
+		}
+		fl, _, errno := syscall.RawSyscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_GETFD, 0)
+		if errno == syscall.EBADF {
+			continue
+		}
+		cloexec := 0
+		if errno == 0 && fl&syscall.FD_CLOEXEC != 0 {
+			cloexec = 1
+		}
+		target, err := os.Readlink("/proc/self/fd/" + e.Name())
+		if err != nil {
+			target = "?"
+		}
+		lines = append(lines, fmt.Sprintf("fd=%d cloexec=%d target=%s", fd, cloexec, target))
+	}
+	return []byte(strings.Join(lines, "\n"))
 }
 
 func need(t *testing.T, m Mode) {
@@ -145,12 +182,29 @@ func TestSpawnEcho(t *testing.T) {
 		t.Run(m.String(), func(t *testing.T) {
 			need(t, m)
 			home, _ := os.UserHomeDir()
+			// Inject a non-CLOEXEC pipe write end as fd 5 into stage 1;
+			// closeExtraFDs must mark it close-on-exec so execveat closes it
+			// before stage 2 runs.
+			leakR, leakW, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { leakR.Close() })
 			t0 := time.Now()
-			p := spawn(t, SpawnOptions{Role: "echo", Mode: m, Arg: "x=1,y.z", Test: &TestOptions{Home: home, BrowserPID: os.Getpid()}})
+			p := spawn(t, SpawnOptions{Role: "echo", Mode: m, Arg: "x=1,y.z",
+				Test: &TestOptions{Home: home, BrowserPID: os.Getpid(), extraFiles: []*os.File{leakW}}})
+			leakW.Close()
 			var er echoReady
 			r, err := p.WaitReady(10*time.Second, &er)
 			if err != nil {
 				t.Fatal(err)
+			}
+			// If stage 2 inherited leakW, reading leakR would block instead of
+			// returning immediate EOF while stage 2 is still alive.
+			leakR.SetReadDeadline(time.Now().Add(2 * time.Second))
+			var b [1]byte
+			if n, rerr := leakR.Read(b[:]); n != 0 || !errors.Is(rerr, io.EOF) {
+				t.Fatalf("leaked fd reached stage 2 (read n=%d err=%v)", n, rerr)
 			}
 			t.Logf("ready after %v: sandbox %s, timing %v", time.Since(t0), r.Sandbox, r.Timing)
 			want := []string{"landlock", "nnp", "nocaps", "seccomp"}
@@ -188,6 +242,22 @@ func TestSpawnEcho(t *testing.T) {
 			}
 			if got := roundTrip(t, p, "shm"); string(got) != "ok" || !bytes.Equal(p.Shm[len(p.Shm)-5:], []byte("hello")) {
 				t.Errorf("shared memory: %q %q", got, p.Shm[len(p.Shm)-5:])
+			}
+			// Stage 2 (after seccomp) must have no inherited fd > 4; any fd > 4
+			// present must be a close-on-exec Go runtime anon_inode.
+			fdsOut := string(roundTrip(t, p, "fds"))
+			if !strings.HasPrefix(fdsOut, "OK") {
+				t.Errorf("stage 2 /proc/self/fd failed: %s", fdsOut)
+			} else {
+				for _, line := range strings.Split(fdsOut, "\n")[1:] {
+					if line == "" {
+						continue
+					}
+					t.Logf("stage 2 extra fd: %s", line)
+					if !strings.Contains(line, "cloexec=1") || !strings.Contains(line, "target=anon_inode:[") {
+						t.Errorf("unexpected stage 2 fd > 4: %s", line)
+					}
+				}
 			}
 			res := roundTrip(t, p, "probe")
 			var got []uint32

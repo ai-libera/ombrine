@@ -136,7 +136,9 @@ func stage1(f Flags, spec RoleSpec) {
 		os.Exit(3)
 	}
 	setPdeathsig()
-	closeExtraFDs(ShmFD + 1)
+	if err := closeExtraFDs(ShmFD + 1); err != nil {
+		fail("close extra descriptors", err)
+	}
 	exe, err := openSelfExe()
 	if err != nil {
 		fail("open executable", err)
@@ -183,6 +185,11 @@ func stage1(f Flags, spec RoleSpec) {
 	env = append(env, envTiming+"="+timingEnv(t))
 	f.Stage = 2
 	argv := append([]string{"ombrine-" + f.Role, Marker}, f.Args()...)
+	// Defense in depth: catch any descriptor opened without O_CLOEXEC by
+	// a role's Policy before execveat hands control to stage 2.
+	if err := closeExtraFDs(ShmFD + 1); err != nil {
+		fail("close extra descriptors", err)
+	}
 	fail("exec stage 2", execveat(exe, argv, env))
 }
 
@@ -276,6 +283,9 @@ func stage2(f Flags, spec RoleSpec) {
 		if err := checkNoCaps(); err != nil {
 			s.Fail(err)
 		}
+	}
+	if err := checkNoInheritedFDs(ShmFD + 1); err != nil {
+		s.Fail(err)
 	}
 	shm, err := syscall.Mmap(ShmFD, 0, int(f.Shm), syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED)
 	if err != nil {

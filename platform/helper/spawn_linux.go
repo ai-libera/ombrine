@@ -76,6 +76,8 @@ type TestOptions struct {
 	Forbid     string // "exec", "unshare" or "ptrace": the helper must die by SIGSYS in LockDown
 	Home       string // escape probes: the user's home directory
 	BrowserPID int    // escape probes: the browser's PID
+
+	extraFiles []*os.File // in-package tests only: simulate leaked non-CLOEXEC descriptors
 }
 
 // SpawnOptions describe a helper to start.
@@ -194,11 +196,15 @@ func Spawn(o SpawnOptions) (*Process, error) {
 		sys.GidMappings = []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}}
 		sys.GidMappingsEnableSetgroups = false
 	}
+	files := []*os.File{devnull, devnull, stderr, childF, memf}
+	if t := o.Test; t != nil && len(t.extraFiles) > 0 {
+		files = append(files, t.extraFiles...)
+	}
 	argv := append([]string{"ombrine-" + o.Role, Marker}, f.Args()...)
 	p, err := startProcess(argv, &os.ProcAttr{
 		Dir:   "/",
 		Env:   []string{}, // nothing inherited: stage 1 builds the role's environment itself
-		Files: []*os.File{devnull, devnull, stderr, childF, memf},
+		Files: files,
 		Sys:   sys,
 	})
 	if err != nil {

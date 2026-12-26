@@ -203,22 +203,69 @@ func setNonDumpable() {
 	syscall.RawSyscall6(syscall.SYS_PRCTL, prSetDumpable, 0, 0, 0, 0, 0)
 }
 
-// closeExtraFDs closes any unexpected inherited descriptors above ShmFD.
-func closeExtraFDs(first int) {
+// closeExtraFDs marks every descriptor from first up close-on-exec, so
+// that no unexpected inherited descriptor reaches stage 2. It must not
+// close them outright: by now the Go runtime has opened its own
+// descriptors (the netpoll epoll instance and its wakeup eventfd, both
+// close-on-exec), and closing them makes the runtime abort with
+// "netpoll failed" as soon as sysmon polls. Stage 1 runs only our own
+// code until it execs stage 2, which then starts with fds 0-4 only.
+func closeExtraFDs(first int) error {
+	const closeRangeCloexec = 1 << 2 // CLOSE_RANGE_CLOEXEC, Linux 5.11
 	if nr, err := sysnr("close_range"); err == nil {
-		if _, _, e := syscall.RawSyscall(nr, uintptr(first), ^uintptr(0), 0); e == 0 {
-			return
+		if _, _, e := syscall.RawSyscall(nr, uintptr(first), uintptr(^uint32(0)), closeRangeCloexec); e == 0 {
+			return nil
 		}
 	}
+	return markExtraFDsCloexecProc(first)
+}
+
+// markExtraFDsCloexecProc is the fallback when close_range with
+// CLOSE_RANGE_CLOEXEC is unavailable (kernels before 5.11).
+func markExtraFDsCloexecProc(first int) error {
 	ents, err := os.ReadDir("/proc/self/fd")
 	if err != nil {
-		return
+		return fmt.Errorf("read /proc/self/fd: %w", err)
 	}
 	for _, e := range ents {
-		if fd, err := strconv.Atoi(e.Name()); err == nil && fd >= first {
-			syscall.Close(fd)
+		fd, err := strconv.Atoi(e.Name())
+		if err != nil || fd < first {
+			continue
+		}
+		_, _, errno := syscall.RawSyscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_SETFD, syscall.FD_CLOEXEC)
+		if errno != 0 && errno != syscall.EBADF {
+			return fmt.Errorf("fcntl F_SETFD fd %d: %w", fd, errno)
 		}
 	}
+	return nil
+}
+
+// checkNoInheritedFDs verifies in stage 2 that no descriptor from first
+// up survived execveat. Any descriptor kept across exec has FD_CLOEXEC
+// clear; descriptors opened after exec by the Go runtime (netpoll epoll,
+// wakeup eventfd, or ReadDir's own directory fd) are all close-on-exec.
+func checkNoInheritedFDs(first int) error {
+	ents, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		return fmt.Errorf("read /proc/self/fd: %w", err)
+	}
+	for _, e := range ents {
+		fd, err := strconv.Atoi(e.Name())
+		if err != nil || fd < first {
+			continue
+		}
+		fl, _, errno := syscall.RawSyscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_GETFD, 0)
+		if errno == syscall.EBADF {
+			continue // closed since ReadDir (e.g. ReadDir's own directory fd)
+		}
+		if errno != 0 {
+			return fmt.Errorf("fcntl F_GETFD fd %d: %w", fd, errno)
+		}
+		if fl&syscall.FD_CLOEXEC == 0 {
+			return fmt.Errorf("unexpected inherited descriptor %d", fd)
+		}
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------------------
