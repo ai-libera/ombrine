@@ -3019,7 +3019,11 @@ func fixLinearInputs(pts []LinearStop) {
 
 func timeItem(min float64) func(p *vcur) (float64, bool) {
 	return func(p *vcur) (float64, bool) {
-		t, ok := parseTimeCV(p.peek())
+		c := p.peek()
+		t, ok := parseTimeCV(c)
+		if ok && t < min && c.Type == FunctionToken {
+			t = min // math functions clamp to the range at computed-value time
+		}
 		if !ok || t < min {
 			return 0, false
 		}

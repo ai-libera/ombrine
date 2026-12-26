@@ -2,6 +2,7 @@ package css
 
 import (
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -370,5 +371,39 @@ func TestLineHeightTypedArithmetic(t *testing.T) {
 		if got := specOf("line-height", bad); got != "" {
 			t.Errorf("line-height: %s parsed as %q, want invalid", bad, got)
 		}
+	}
+}
+
+func TestNegativeCalcTime(t *testing.T) {
+	// WPT calc-infinity-nan-serialize-time.html: negative calc() times are
+	// valid at parse time and clamp to 0s at computed-value time.
+	for _, tc := range []struct {
+		prop, in, wantSpec, wantComp string
+	}{
+		{"animation-duration", "calc(1s * -infinity)", "calc(-infinity * 1s)", "0s"},
+		{"animation-duration", "calc(-5s)", "calc(-5s)", "0s"},
+		{"transition-duration", "calc(1s * -infinity)", "calc(-infinity * 1s)", "0s"},
+		{"transition-duration", "calc(-200ms)", "calc(-0.2s)", "0s"},
+	} {
+		if got := specOf(tc.prop, tc.in); got != tc.wantSpec {
+			t.Errorf("%s specified(%s) = %q, want %q", tc.prop, tc.in, got, tc.wantSpec)
+		}
+		if got := compOf(t, tc.prop, tc.in); got != tc.wantComp {
+			t.Errorf("%s computed(%s) = %q, want %q", tc.prop, tc.in, got, tc.wantComp)
+		}
+	}
+	// Literal negative duration is still a parse error
+	for _, prop := range []string{"animation-duration", "transition-duration"} {
+		if got := specOf(prop, "-1s"); got != "" {
+			t.Errorf("%s: -1s parsed as %q, want invalid", prop, got)
+		}
+	}
+	// Sanity: verify inline color precision and mask computed shorthand (stale-done checks)
+	b := ParseDeclarationBlock("color: oklab(0.5 0.1234567 -0.0000123)")
+	if got := b.GetPropertyValue("color"); !strings.Contains(got, "-0.0000123") {
+		t.Errorf("inline oklab precision = %q, want -0.0000123", got)
+	}
+	if got := InitialStyle().GetPropertyValue("mask"); got != "none" {
+		t.Errorf("initial mask computed = %q, want none", got)
 	}
 }

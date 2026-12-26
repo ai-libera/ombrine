@@ -515,9 +515,9 @@ style/neon_review_test.go, layout/neon_container_test.go, engine/neon_import_tes
 - `line-height: calc(10% / 1px)`: DONE (2026-12-25): `lineHeightP` uses
   `parseCalcFuncPct(c, catLength)` and evaluates `catNumberPct`/`catNumber`
   math against `font-size` in `computeLineHeight` (`props_values.go`).
-- Negative calc() times (`animation-duration: calc(1s * -infinity)`) are
-  rejected at parse time by timeItem; calc() results should be accepted
-  and clamped at computed-value time.
+- Negative `calc()` times (`animation-duration: calc(1s * -infinity)`):
+  DONE (2026-12-25): `timeItem` accepts math-function results and clamps
+  to `min` at computed-value time (`props_values.go`).
 - calc() with fr / resolution in grid-template-* / image-resolution.
 
 ## wpt-color-values -> wpt-anim
