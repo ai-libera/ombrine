@@ -1332,7 +1332,7 @@ accounts; a few joins, left at once. Owners: WebAudio (webaudio*.go) and API-INT
   lists get NotFoundError. AudioContext.setSinkId and selectAudioOutput are missing. Jitsi's
   "Audio output manager" uses the default and works; picking a speaker in any app's settings
   would fail.
-- WebAssembly is absent. Jitsi says "Failed to initialize Olm, E2EE will be disabled" and goes on;
+- (done: WebAssembly is now implemented in wasm/ and webapi/wasm*.go) WebAssembly is absent. Jitsi says "Failed to initialize Olm, E2EE will be disabled" and goes on;
   that is out of scope (no Wasm, user decision).
 - Jitsi's chrome-banner probes chrome-extension:// images. They fail with "not allowed to load
   this URL from a web page", as they do in Chrome without the extension: expected.
@@ -1409,9 +1409,9 @@ slower-than-real-time streak (3 s), per-quantum worklet budget (100 ms), 3 ms wa
 OfflineAudioContext.suspend(t)/resume() and MediaStreamAudioDestinationNode audio
 (engine tap -> 10 ms chunks -> track sinks, off the engine lock).
 WPT webaudio/the-audio-api/the-audioworklet-interface: 191/196 subtests (40/42 files OK) with the
-autoplay policy off; see the cmd/wpt item below. Left: WebAssembly.Module clone (3 subtests, no
-Wasm), SharedArrayBuffer (needs cross-origin isolation), renderSizeHint, Chromium's
-param-getter-overridden quirk.
+autoplay policy off; see the cmd/wpt item below. Left: renderSizeHint, Chromium's
+param-getter-overridden quirk. (Done: WebAssembly and SharedArrayBuffer in
+AudioWorkletGlobalScope are wired via installWasm/installIsolation.)
 - DONE 2026-12-23: the WPT runner sets engine.Config.AutoplayWithoutGesture (new per-page
   field), as Chromium's wptrunner runs with --autoplay-policy=no-user-gesture-required; before,
   every test rendering through a real-time AudioContext waited on a suspended context.
@@ -1438,6 +1438,8 @@ output. selectAudioOutput() also needs a host prompt.
 
 ## WebAuthn globals in insecure frames (credentials.go / window.go owner)
 
+- (done: `Window.secureContext()` now delegates to `windowSecureContext()` in
+  `securecontext.go`, checking `SecureContextHost` or walking all ancestors)
 `Window.secureContext()` checks only the top-level window, so an `http:`
 iframe inside an `https:` page still gets `navigator.credentials` and
 `PublicKeyCredential` (HTML says a frame is a secure context only if it and
@@ -1516,7 +1518,8 @@ fix belongs in `secureContext()` (it gates other [SecureContext] APIs too).
   so drawImage(bitmap) on an image-orientation:none canvas draws it
   upright (Chromium draws it unrotated; WPT tentative
   drawImage-from-bitmap-swap-width-height-orientation-none).
-- ImageBitmapRenderingContext ("bitmaprenderer") is missing: WPT
+- (done: `canvas_bitmaprenderer.go` implements ImageBitmapRenderingContext)
+  ImageBitmapRenderingContext ("bitmaprenderer") is missing: WPT
   imagebitmap-renderingcontext 1/52, image-orientation-none-cross-origin-
   canvas-bitmaprenderer times out.
 - (done 2026-12-25: `webgl_unpackcs.go` now detects display-p3 on 2D and WebGL

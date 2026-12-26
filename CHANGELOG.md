@@ -22,6 +22,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   to speed up painting.
 - Improve compatibility with pages that insert scripts during loading
   and XML documents with default attributes.
+- Fix dialog focus, canvas color handling, and stale storage events
+  after navigating back.
 
 ## [0.2.0] - 2026-12-26
 
