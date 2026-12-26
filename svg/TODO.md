@@ -33,12 +33,11 @@
   is its presentation attribute, else the computed value for colors, paints, opacities,
   stroke-width, stroke-dashoffset, stroke-miterlimit and font-size; other properties
   without an attribute animate as if the base were empty (discrete).
-  getBBox/getCTM (svg.BBox etc.) ignore animated values.
-- `<foreignObject>` renders through `RenderForeignObject`/`HitTestForeignObject`, which
-  the engine must wire to layout (layout/TODO.md, engine/TODO.md "Requests from svg");
-  until then it paints nothing and hit tests return the foreignObject.
+  (Done: `svg.BBox`/`CTM`/`ScreenCTM`/`TotalLength` now honor animated values via the attached timeline.)
+- (Done: `<foreignObject>` hooks are wired by `engine/svgwire.go` via `layout.InstallSVGHooks()`.)
 - Mask hit testing renders the mask for the pixel under the pointer and compares it with
-  `MaskHitThreshold` (0.5); browsers ignore masks for hit testing.
+  `MaskHitThreshold` (0.5); browsers ignore masks for hit testing (tested by `TestHitTestMask`;
+  changing to browser behavior needs an owner decision).
 - `BackgroundImage`/`BackgroundAlpha` read the pixels already painted on the current
   canvas target (the nearest group/layer, e.g. an opacity group), not an
   `enable-background` accumulation buffer. `FillPaint`/`StrokePaint` fill the filter
@@ -63,18 +62,17 @@
 - `clip-path` with `<geometry-box>` keywords (e.g. `clip-path: circle() stroke-box`) uses the fill box.
 - `vector-effect` values other than `non-scaling-stroke` (`non-scaling-size`, `non-rotation`, `fixed-position`) are ignored.
 - `pointer-events: bounding-box` uses the fill bbox. Hit testing on text uses glyph cells, not outlines.
-- `requiredFeatures` is ignored (SVG 2 behavior). `requiredExtensions` is true only for the XHTML namespace once foreignObject rendering is wired.
+- `requiredFeatures` is ignored (SVG 2 behavior). `requiredExtensions` is true for the XHTML namespace (foreignObject rendering is wired).
 - External `<use href="sprite.svg#id">` is supported (external.go, dogfix round 2): the provider's optional
   `ExternalDocuments` interface (engine/svgres.go) loads same-origin resource documents once per page; inside an
-  instance, local `url(#id)`/`href="#id"` references resolve in the external document, and external content loads
-  nothing (only data: images, no foreignObject, no further external documents). Gaps: the external document's own
-  `<style>` sheets are not applied (only the referencing document's rules and presentation attributes), `<use>`
-  inside `<clipPath>` and the hit test hook (`layout.SVGHitTest` has no provider, so a click on an external instance
-  hits the `<svg>` element) resolve same-document references only, and SVG-as-image documents never load external
-  `<use>` (as in browsers). Paint servers, filters, clips and masks referenced by URL from other documents
-  (`fill="url(other.svg#g)"`) are unsupported.
+  instance, local `url(#id)`/`href="#id"` references resolve in the external document, the external document's own
+  `<style>` sheets apply isolated from the host document's rules while inheriting from `<use>` (Done 2026-12-25),
+  and external content loads nothing (only data: images, no foreignObject, no further external documents).
+  Hit testing passes the provider through `layout.SVGHitTestWith = svg.HitTestWith`. Gaps: `<use>` inside `<clipPath>`
+  resolves same-document references only, and SVG-as-image documents never load external `<use>` (as in browsers).
+  Paint servers, filters, clips and masks referenced by URL from other documents (`fill="url(other.svg#g)"`) are unsupported.
   `<image>` and `feImage` do load external rasters/SVGs through `resource.Provider`.
-- Self-referencing `<image href="self.svg">` renders up to `MaxImageDepth` levels deep; Chrome renders nothing.
+- (Done 2026-12-25: self-referencing `<image href="self.svg">` and mutual SVG image cycles now render nothing, matching Chrome, tracked by document pointer and resolved URL.)
 - XML: entity references declared in an external DTD are not expanded (see xml/TODO.md).
 - `Render`/`HitTest` with a nil resolver now create a resolver for the document (presentation
   attributes need a cascade), so document style sheets apply there too.
@@ -93,15 +91,14 @@
   changes (color/currentColor, custom properties) reach it through the parent style key.
   TestSVGStyleCacheDifferential checks pixels against fresh styles over random mutations.
   Lab probe (400 inline icons, 5200 rules): viewport paint 36 ms -> 15.5 ms; what is left is
-  rasterization and `parsePathData` (~12%: the renderer's pathCache is per render; a
-  cross-render cache keyed by the d attribute string would remove it).
+  rasterization and `parsePathData` (Done 2026-12-25: bounded cross-render cache keyed by the
+  `d` string added in `svg/pathdata.go`).
 - `RenderDocumentWith` creates a fresh `style.NewResolver` per call (re-parses the image's sheets);
   the engine caches SVG image rasters by size (engine/paintcache.go), so this only costs on a miss.
 
 ## Housekeeping
 
-- An accidental `go build ./cmd/svgrender` in the repo root left an 11 MB binary `svgrender` in the checkout.
-  It is untracked and safe to delete. It was not removed because file deletion was not allowed.
+- (Done: the accidental `svgrender` binary in the repo root is already gone.)
 - `svg/dbg_test.go` is an empty placeholder left from debugging (contains only `package svg`). It can be deleted.
 
 ## From gfx (raster, perf round, 2026-12-23)

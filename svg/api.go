@@ -157,7 +157,6 @@ func RenderDocumentWith(doc *dom.Document, w, h int, res resource.Provider, opt 
 		}
 	}
 	rd.standalone = true
-	rd.activeDocs[doc] = true
 	base, vp := geom.Scale(scale, scale), geom.RectXYWH(0, 0, fw, fh)
 	if sx, sy, ok := imageScale(rd, root, fw, fh); ok {
 		base, vp = geom.Scale(scale*sx, scale*sy), geom.RectXYWH(0, 0, fw/sx, fh/sy)
@@ -599,10 +598,10 @@ func GeometryPath(n *dom.Node, r *style.Resolver) *gfx.Path {
 	rd := newRenderer(n, r, nil)
 	cx, _, _ := rd.walkCTM(n.ParentElement(), defaultViewport(n))
 	pd := rd.shapeGeometry(cx, n, rd.st.styleOf(n))
-	if pd == nil {
+	if pd == nil || pd.path == nil {
 		return nil
 	}
-	return pd.path
+	return pd.path.Clone()
 }
 
 // TotalLength implements SVGGeometryElement.getTotalLength().

@@ -17,13 +17,13 @@ func (r *renderer) shapeGeometry(cx *ctx, n *dom.Node, cs *css.ComputedStyle) *p
 	switch n.LocalName {
 	case "path":
 		if cs.D != "" {
-			return parsePathData(cssPathString(cs.D))
+			return cachedPathData(cssPathString(cs.D))
 		}
 		if pd, ok := r.pathCache[n]; ok {
 			return pd
 		}
 		d, _ := r.getAttr(n, "d")
-		pd := parsePathData(d)
+		pd := cachedPathData(d)
 		if len(r.pathCache) < 1<<16 {
 			r.pathCache[n] = pd
 		}

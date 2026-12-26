@@ -2,6 +2,8 @@ package svg
 
 import (
 	"math"
+	"strings"
+	"sync"
 
 	"browser/gfx"
 	"browser/internal/geom"
@@ -38,6 +40,63 @@ type pathData struct {
 
 // maxPathSegments bounds the work done for a single path attribute.
 const maxPathSegments = 4 << 20
+
+// Cross-render cache of parsed SVG path data keyed by the d string. Inline
+// icons re-render the same path data across frames and duplicate instances;
+// caching avoids reparsing. Returned *pathData values must be treated as
+// read-only (callers that mutate the path parse afresh or clone).
+const (
+	maxCachedPaths    = 512
+	maxCachedPathLen  = 4096
+	maxCachedPathSegs = 256
+)
+
+var (
+	emptyPathData = &pathData{path: gfx.NewPath(), errAt: -1}
+
+	parsedPathCache struct {
+		mu   sync.RWMutex
+		m    map[string]*pathData
+		ring [maxCachedPaths]string
+		next int
+	}
+)
+
+func cachedPathData(d string) *pathData {
+	if d == "" {
+		return emptyPathData
+	}
+	if len(d) > maxCachedPathLen {
+		return parsePathData(d)
+	}
+	parsedPathCache.mu.RLock()
+	pd := parsedPathCache.m[d]
+	parsedPathCache.mu.RUnlock()
+	if pd != nil {
+		return pd
+	}
+	pd = parsePathData(d)
+	if len(pd.segs) > maxCachedPathSegs {
+		return pd
+	}
+	key := strings.Clone(d)
+	parsedPathCache.mu.Lock()
+	if parsedPathCache.m == nil {
+		parsedPathCache.m = make(map[string]*pathData, 64)
+	}
+	if existing := parsedPathCache.m[key]; existing != nil {
+		parsedPathCache.mu.Unlock()
+		return existing
+	}
+	if old := parsedPathCache.ring[parsedPathCache.next]; old != "" {
+		delete(parsedPathCache.m, old)
+	}
+	parsedPathCache.ring[parsedPathCache.next] = key
+	parsedPathCache.next = (parsedPathCache.next + 1) % maxCachedPaths
+	parsedPathCache.m[key] = pd
+	parsedPathCache.mu.Unlock()
+	return pd
+}
 
 // parsePathData parses SVG path data (SVG 2 §9.3 grammar). On error the
 // path contains everything up to the last complete segment before the

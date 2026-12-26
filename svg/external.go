@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"browser/dom"
+	"browser/style"
 )
 
 // ExternalDocuments is optionally implemented by a resource.Provider that
@@ -83,15 +84,54 @@ func ExternalRef(doc *dom.Document, href string) (u, id string) {
 	return u, unescapeID(h[i+1:])
 }
 
-// enterDoc makes t's document the one local references (#id) resolve in
-// while an instance of t is processed, if t is in an external document;
-// the returned function restores the previous one.
+const maxExternalStylers = 64
+
+// stylerFor returns a styler backed by doc's own stylesheets so elements
+// instanced from an external resource document match that document's <style>
+// sheets (and not the host document's) while still inheriting from the <use>.
+func (r *renderer) stylerFor(doc *dom.Document) *styler {
+	if doc == nil || doc == r.doc {
+		return r.st
+	}
+	if st, ok := r.extStylers[doc]; ok {
+		return st
+	}
+	if len(r.extStylers) >= maxExternalStylers || !r.charge(10) {
+		return newStyler(nil)
+	}
+	rs := style.NewResolver(doc)
+	if r.rs != nil && r.rs.Engine != nil {
+		if stop := r.rs.Engine.Interrupt; stop != nil {
+			rs.Engine.Interrupt = func() bool { return stop() || doc.Interrupted() }
+		}
+		rs.SetMedia(r.rs.Engine.Media())
+		rs.ForcedColors = r.rs.ForcedColors
+		rs.ForcedPalette = r.rs.ForcedPalette
+		rs.ForcedDark = r.rs.ForcedDark
+	}
+	st := newStyler(rs)
+	st.rd = r
+	if r.extStylers == nil {
+		r.extStylers = map[*dom.Document]*styler{}
+	}
+	r.extStylers[doc] = st
+	return st
+}
+
+// enterDoc makes t's document the one local references (#id) and styles
+// resolve in while an instance of t is processed, if t is in an external
+// document; the returned function restores the previous one.
 func (r *renderer) enterDoc(t *dom.Node) func() {
 	prev := r.ext
+	prevSt := r.st
 	if t != nil && t.OwnerDocument != nil && t.OwnerDocument != r.doc {
 		r.ext = t.OwnerDocument
+		r.st = r.stylerFor(t.OwnerDocument)
 	}
-	return func() { r.ext = prev }
+	return func() {
+		r.ext = prev
+		r.st = prevSt
+	}
 }
 
 // extAllowsURL reports whether content being rendered may load url:

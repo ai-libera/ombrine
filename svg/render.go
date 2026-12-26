@@ -60,12 +60,14 @@ type renderer struct {
 	// ext is the external resource document whose content is being
 	// processed (a <use> instance of it): local references resolve in it
 	ext        *dom.Document
+	extStylers map[*dom.Document]*styler
 	screenW    float64
 	screenH    float64
 	hostScale  float64 // scale of the host transform (CSS px → device px)
 	textCache  map[*dom.Node]*textLayout
 	pathCache  map[*dom.Node]*pathData
 	activeDocs map[*dom.Document]bool
+	activeURLs map[string]bool
 	standalone bool    // apply root group effects (standalone documents)
 	aspect     *Aspect // preserveAspectRatio override for the root (SVG images)
 	anim       *animSnap
@@ -114,10 +116,17 @@ func newRenderer(root *dom.Node, rs *style.Resolver, res resource.Provider) *ren
 		textCache:  map[*dom.Node]*textLayout{},
 		pathCache:  map[*dom.Node]*pathData{},
 		activeDocs: map[*dom.Document]bool{},
+		activeURLs: map[string]bool{},
 		hostScale:  1,
 	}
 	if root != nil {
 		r.doc = root.OwnerDocument
+		if r.doc != nil {
+			r.activeDocs[r.doc] = true
+			if k := docURLKey(r.doc.URL); k != "" {
+				r.activeURLs[k] = true
+			}
+		}
 	}
 	r.anim = snapshotFor(rs, res)
 	if r.anim != nil {

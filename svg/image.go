@@ -46,16 +46,35 @@ func (r *renderer) loadImage(n *dom.Node, u string) (image.Image, bool) {
 	return img, true
 }
 
+// docURLKey strips any fragment from a document URL so self- and mutual-
+// referencing SVG images are detected even when the provider returns a fresh
+// document instance or the href carries a fragment.
+func docURLKey(u string) string {
+	u = strings.TrimSpace(u)
+	if i := strings.IndexByte(u, '#'); i >= 0 {
+		u = u[:i]
+	}
+	return u
+}
+
 // loadSVGImage fetches a standalone SVG document through the provider.
-func (r *renderer) loadSVGImage(u string) (*dom.Document, bool) {
+func (r *renderer) loadSVGImage(u string) (*dom.Document, string, bool) {
 	if u == "" || r.imgDepth >= MaxImageDepth || !r.extAllowsURL(u) {
-		return nil, false
+		return nil, "", false
 	}
-	doc, ok := r.res.SVGImage(r.resolveURL(u))
+	resolved := r.resolveURL(u)
+	key := docURLKey(resolved)
+	if key != "" && r.activeURLs[key] {
+		return nil, "", false
+	}
+	doc, ok := r.res.SVGImage(resolved)
 	if !ok || doc == nil || r.activeDocs[doc] {
-		return nil, false
+		return nil, "", false
 	}
-	return doc, true
+	if dk := docURLKey(doc.URL); dk != "" && r.activeURLs[dk] {
+		return nil, "", false
+	}
+	return doc, key, true
 }
 
 // imageGeometry returns the image viewport rectangle and, when available,
@@ -63,6 +82,7 @@ func (r *renderer) loadSVGImage(u string) (*dom.Document, bool) {
 type imageSource struct {
 	raster image.Image
 	svg    *dom.Document
+	url    string  // resolved document URL key (for cycle detection)
 	w, h   float64 // intrinsic size
 	ratio  float64
 }
@@ -76,13 +96,13 @@ func (r *renderer) imageSourceOf(n *dom.Node) (imageSource, bool) {
 		b := img.Bounds()
 		return imageSource{raster: img, w: float64(b.Dx()), h: float64(b.Dy()), ratio: float64(b.Dx()) / float64(b.Dy())}, true
 	}
-	if doc, ok := r.loadSVGImage(h); ok {
+	if doc, key, ok := r.loadSVGImage(h); ok {
 		root := doc.DocumentElement()
 		if !isSVG(root, "svg") {
 			return imageSource{}, false
 		}
 		w, hh, ratio, ok := intrinsicFromAttrs(root)
-		s := imageSource{svg: doc, w: w, h: hh, ratio: ratio}
+		s := imageSource{svg: doc, url: key, w: w, h: hh, ratio: ratio}
 		if !ok || (w <= 0 && hh <= 0 && ratio <= 0) {
 			s.w, s.h, s.ratio = 300, 150, 2
 		} else {
@@ -210,9 +230,11 @@ func (r *renderer) renderSVGImage(cx *ctx, src imageSource, vp geom.Rect, a Aspe
 	for d := range r.activeDocs {
 		sub.activeDocs[d] = true
 	}
-	sub.activeDocs[doc] = true
-	if r.doc != nil {
-		sub.activeDocs[r.doc] = true
+	for u := range r.activeURLs {
+		sub.activeURLs[u] = true
+	}
+	if src.url != "" {
+		sub.activeURLs[src.url] = true
 	}
 	sub.work = r.work / 2
 	sub.pixels = r.pixels
