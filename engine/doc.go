@@ -22,6 +22,7 @@ import (
 	"browser/netload"
 	"browser/profile"
 	"browser/style"
+	"browser/webapi"
 )
 
 // docState is everything the engine keeps for one loaded document.
@@ -199,11 +200,12 @@ type docState struct {
 	// viewport + scrolling
 	scrollX, scrollY     float64
 	elemScroll           map[*dom.Node][2]float64
-	elemScrollGen        uint64      // bumped by element scrolling (tile cache)
-	wheel                wheelState  // wheel regions for the compositor (compositor.go)
-	restoreScroll        *[2]float64 // persisted scroll position still to restore (traversal, reload)
-	restoreDone          bool        // restoreScroll was applied or cancelled
-	traversal            *histEntry  // same-document traversal in progress (fireTraversal)
+	elemScrollGen        uint64                        // bumped by element scrolling (tile cache)
+	smoothScrolls        map[*dom.Node]*progScrollAnim // active programmatic smooth scrolls (smoothscroll.go)
+	wheel                wheelState                    // wheel regions for the compositor (compositor.go)
+	restoreScroll        *[2]float64                   // persisted scroll position still to restore (traversal, reload)
+	restoreDone          bool                          // restoreScroll was applied or cancelled
+	traversal            *histEntry                    // same-document traversal in progress (fireTraversal)
 	traversalFragChanged bool
 	emptyFrag            bool // url has an empty fragment (setURLFrag)
 	fragmentPending      bool
@@ -657,6 +659,9 @@ func (ds *docState) destroy() {
 		return
 	}
 	ds.unloaded = true
+	ds.smoothScrolls = nil
+	ds.in.scrollEvents = nil
+	ds.in.scrollEndEvents = nil
 	docGone(ds)             // livecount.go
 	ds.pdf.close()          // pdfview.go (nil-safe)
 	ds.imedia.close()       // internalmedia.go (nil-safe)
@@ -1054,7 +1059,7 @@ func (ds *docState) scrollToFragment() {
 	if frag == "" || strings.EqualFold(frag, "top") {
 		ds.doc.SetTarget(nil)
 		if frag != "" || ds.emptyFrag { // "#" and "#top": the top of the document
-			ds.scrollTo(0, 0)
+			ds.scrollViewportOpts(0, 0, false, true, false, webapi.ScrollBehaviorAuto)
 		}
 		return
 	}
@@ -1131,7 +1136,7 @@ func (ds *docState) fireTraversal(e *histEntry, oldURL *url.URL, oldEmptyFrag bo
 func (ds *docState) restoreTraversal(e *histEntry, mode string, fragChanged bool) {
 	if mode != "manual" && e.scrollSaved {
 		ds.updateTarget()
-		ds.scrollTo(e.scrollX, e.scrollY)
+		ds.scrollViewportOpts(e.scrollX, e.scrollY, true, true, false, webapi.ScrollBehaviorAuto)
 		return
 	}
 	if fragChanged {
@@ -1139,7 +1144,7 @@ func (ds *docState) restoreTraversal(e *histEntry, mode string, fragChanged bool
 		return
 	}
 	if mode != "manual" {
-		ds.scrollTo(e.scrollX, e.scrollY)
+		ds.scrollViewportOpts(e.scrollX, e.scrollY, true, true, false, webapi.ScrollBehaviorAuto)
 	}
 }
 
@@ -1349,6 +1354,18 @@ func (ds *docState) nodeRemoved(root *dom.Node) {
 			ds.anim.Forget(n) // removal cancels its animations
 		}
 		delete(ds.elemScroll, n)
+		if len(ds.smoothScrolls) > 0 {
+			delete(ds.smoothScrolls, n)
+		}
+		if len(ds.in.scrollEvents) > 0 {
+			delete(ds.in.scrollEvents, n)
+		}
+		if len(ds.in.scrollEndEvents) > 0 {
+			delete(ds.in.scrollEndEvents, n)
+		}
+		if ds.in.drag != nil && ds.in.drag.node == n {
+			ds.in.drag = nil
+		}
 		return true
 	})
 	ds.in.nodeRemoved(ds, root)

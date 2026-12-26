@@ -608,7 +608,11 @@ func (d *Doc) AgentScrollIntoView(n *dom.Node) AgentElement {
 		if ds == nil || !n.IsConnected() || agentInternal(ds) {
 			return
 		}
-		o := webapi.ScrollIntoViewOptions{Block: webapi.ScrollAlignCenterIfNeeded, Inline: webapi.ScrollAlignCenterIfNeeded}
+		o := webapi.ScrollIntoViewOptions{
+			Block:    webapi.ScrollAlignCenterIfNeeded,
+			Inline:   webapi.ScrollAlignCenterIfNeeded,
+			Behavior: webapi.ScrollBehaviorInstant,
+		}
 		ds.syncFrameSize(0)
 		target := n
 		for i := 0; ds != nil && i < 32; i++ {

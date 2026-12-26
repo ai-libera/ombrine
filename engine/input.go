@@ -23,6 +23,7 @@ type scrollDrag struct {
 	startPos float64 // pointer position at start (viewport CSS px)
 	startScr float64
 	ratio    float64 // scroll px per pointer px
+	moved    bool    // true once the drag changed the scroll offset
 }
 
 type inputState struct {
@@ -56,9 +57,10 @@ type inputState struct {
 	winFocused   bool
 	paintedPhase int
 
-	drag         *scrollDrag
-	scrollEvents map[*dom.Node]bool
-	popup        *selectPopup
+	drag            *scrollDrag
+	scrollEvents    map[*dom.Node]bool
+	scrollEndEvents map[*dom.Node]bool
+	popup           *selectPopup
 
 	captureFrame *docState // frame receiving the pointer while a button is held
 	hoverFrame   *docState // frame under the pointer
@@ -347,7 +349,11 @@ func (ds *docState) handleMouse(e platform.MouseEvent) {
 			return
 		}
 		if e.Kind == platform.MouseUp {
+			d := in.drag
 			in.drag = nil
+			if d.moved {
+				ds.pendingScrollEnd(d.node)
+			}
 			return
 		}
 	}

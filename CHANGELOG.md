@@ -57,6 +57,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Read Markdown with an outline, a raw view, and opt-in images. Browse
   text, source code, and patches with line numbers, highlighting,
   wrapping, adjustable tabs, and a line jump.
+- Support smooth scrolling requested by pages and respect reduced motion
+  preferences.
 
 ## [0.2.0] - 2026-12-26
 

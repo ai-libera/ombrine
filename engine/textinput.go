@@ -463,7 +463,7 @@ func (p *Page) RevealFocusedEditable() {
 		vh := float64(p.devH) / max(p.dpr, 0.01)
 		extra := min(float64(revealMargin), max(0, vh-bb.H())/2)
 		r := geom.Rect{Min: bb.Min, Max: geom.Pt(bb.Max.X, bb.Max.Y+extra)}
-		kd.scrollRectIntoView(f, r, webapi.ScrollIntoViewOptions{Block: webapi.ScrollAlignNearest, Inline: webapi.ScrollAlignNearest}, 0)
+		kd.scrollRectIntoView(f, r, webapi.ScrollIntoViewOptions{Block: webapi.ScrollAlignNearest, Inline: webapi.ScrollAlignNearest, Behavior: webapi.ScrollBehaviorInstant}, 0)
 		p.dirty = true
 	})
 }

@@ -1198,7 +1198,7 @@ func (v *pdfViewer) markThumb(cur int) {
 	a.SetAttribute("class", "th cur")
 	a.SetAttribute("aria-current", "page")
 	if v.side {
-		v.ds.scrollIntoViewOpts(a, webapi.ScrollIntoViewOptions{Block: webapi.ScrollAlignNearest, Inline: webapi.ScrollAlignNearest, NearestContainer: true})
+		v.ds.scrollIntoViewOpts(a, webapi.ScrollIntoViewOptions{Block: webapi.ScrollAlignNearest, Inline: webapi.ScrollAlignNearest, Behavior: webapi.ScrollBehaviorInstant, NearestContainer: true})
 	}
 }
 

@@ -381,7 +381,7 @@ func (ds *docState) cbScrollIntoView() {
 		return
 	}
 	cr = geom.Rect{Min: geom.Pt(cr.Min.X-2, cr.Min.Y-2), Max: geom.Pt(cr.Max.X+2, cr.Max.Y+2)}
-	ds.scrollRectIntoView(el, cr, webapi.ScrollIntoViewOptions{Block: webapi.ScrollAlignNearest, Inline: webapi.ScrollAlignNearest}, 0)
+	ds.scrollRectIntoView(el, cr, webapi.ScrollIntoViewOptions{Block: webapi.ScrollAlignNearest, Inline: webapi.ScrollAlignNearest, Behavior: webapi.ScrollBehaviorInstant}, 0)
 }
 
 // cbFocusTarget returns the focusable element containing the caret (a

@@ -486,7 +486,11 @@ func (p *Page) scrollToMatch(ds *docState, t *layout.Tree, i int) {
 		return
 	}
 	r := rects[i]
-	o := webapi.ScrollIntoViewOptions{Block: webapi.ScrollAlignCenterIfNeeded, Inline: webapi.ScrollAlignCenterIfNeeded}
+	o := webapi.ScrollIntoViewOptions{
+		Block:    webapi.ScrollAlignCenterIfNeeded,
+		Inline:   webapi.ScrollAlignCenterIfNeeded,
+		Behavior: webapi.ScrollBehaviorInstant,
+	}
 	el := f.matches[i].StartNode.FlatTreeParent()
 	for el != nil && el.Type != dom.ElementNode {
 		el = el.FlatTreeParent()
