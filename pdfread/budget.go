@@ -2,6 +2,7 @@ package pdfread
 
 import (
 	"errors"
+	"math"
 	"sync/atomic"
 	"time"
 )
@@ -45,6 +46,7 @@ type Budget struct {
 
 	ops, decoded, pixels, fonts, paint, geometry atomic.Int64
 	stopped                                      atomic.Bool
+	overflowed                                   atomic.Bool
 }
 
 // Defaults for a zero Budget field.
@@ -71,11 +73,38 @@ func lim(v, def int64) int64 {
 	return v
 }
 
+// chargeCounter keeps cumulative work monotonic, including rejected charges.
+// Saturation prevents repeated hostile charges from wrapping an exhausted
+// counter back into an apparently available budget.
+func (b *Budget) chargeCounter(counter *atomic.Int64, n, limit int64) bool {
+	if n < 0 || b.overflowed.Load() {
+		return false
+	}
+	for {
+		old := counter.Load()
+		overflow := n > math.MaxInt64-old
+		next := int64(math.MaxInt64)
+		if !overflow {
+			next = old + n
+		}
+		if counter.CompareAndSwap(old, next) {
+			if overflow {
+				b.overflowed.Store(true)
+			}
+			return !overflow && next <= limit
+		}
+	}
+}
+
 // Err reports whether the task must stop (interrupt, deadline, or an
-// exhausted budget) without charging anything.
+// overflowed counter) without charging anything. Ordinary quota exhaustion
+// is reported by the charging operation; callers must retain that error.
 func (b *Budget) Err() error {
 	if b == nil {
 		return nil
+	}
+	if b.overflowed.Load() {
+		return ErrBudget
 	}
 	if b.stopped.Load() {
 		return ErrInterrupted
@@ -96,8 +125,7 @@ func (b *Budget) ChargeOps(n int64) error {
 	if b == nil {
 		return nil
 	}
-	v := b.ops.Add(n)
-	if v > lim(b.MaxOps, DefaultMaxOps) {
+	if !b.chargeCounter(&b.ops, n, lim(b.MaxOps, DefaultMaxOps)) {
 		return errors.Join(ErrBudget, errors.New("too many operators"))
 	}
 	// callers charge in batches (64 operators in the interpreter): poll
@@ -111,7 +139,7 @@ func (b *Budget) ChargePaint(n int64) error {
 	if b == nil {
 		return nil
 	}
-	if n < 0 || b.paint.Add(n) > lim(b.MaxPaint, DefaultMaxPaint) {
+	if !b.chargeCounter(&b.paint, n, lim(b.MaxPaint, DefaultMaxPaint)) {
 		return errors.Join(ErrBudget, errors.New("too many painted pixels"))
 	}
 	return b.Err()
@@ -122,7 +150,7 @@ func (b *Budget) ChargeDecoded(n int64) error {
 	if b == nil {
 		return nil
 	}
-	if b.decoded.Add(n) > lim(b.MaxDecoded, DefaultMaxDecoded) {
+	if !b.chargeCounter(&b.decoded, n, lim(b.MaxDecoded, DefaultMaxDecoded)) {
 		return errors.Join(ErrBudget, errors.New("too many decoded bytes"))
 	}
 	return b.Err()
@@ -133,6 +161,9 @@ func (b *Budget) ChargeDecoded(n int64) error {
 func (b *Budget) RemainingDecoded() int64 {
 	if b == nil {
 		return MaxStreamBytes
+	}
+	if b.overflowed.Load() {
+		return 0
 	}
 	r := lim(b.MaxDecoded, DefaultMaxDecoded) - b.decoded.Load()
 	if r < 0 {
@@ -146,7 +177,7 @@ func (b *Budget) ChargePixels(n int64) error {
 	if b == nil {
 		return nil
 	}
-	if n < 0 || b.pixels.Add(n) > lim(b.MaxPixels, DefaultMaxPixels) {
+	if !b.chargeCounter(&b.pixels, n, lim(b.MaxPixels, DefaultMaxPixels)) {
 		return errors.Join(ErrBudget, errors.New("too many image pixels"))
 	}
 	return b.Err()
@@ -159,7 +190,7 @@ func (b *Budget) ChargeGeometry(n int64) error {
 	if b == nil {
 		return nil
 	}
-	if n < 0 || b.geometry.Add(n) > lim(b.MaxGeometry, DefaultMaxGeometry) {
+	if !b.chargeCounter(&b.geometry, n, lim(b.MaxGeometry, DefaultMaxGeometry)) {
 		return errors.Join(ErrBudget, errors.New("too much glyph geometry"))
 	}
 	return nil
@@ -170,7 +201,7 @@ func (b *Budget) ChargeFont() error {
 	if b == nil {
 		return nil
 	}
-	if b.fonts.Add(1) > lim(b.MaxFonts, DefaultMaxFonts) {
+	if !b.chargeCounter(&b.fonts, 1, lim(b.MaxFonts, DefaultMaxFonts)) {
 		return errors.Join(ErrBudget, errors.New("too many fonts"))
 	}
 	return nil
