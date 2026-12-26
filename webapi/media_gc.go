@@ -29,11 +29,22 @@ import (
 // not reference the element.
 type mediaRes struct {
 	player atomic.Pointer[pipeline.Player]
+	ms     atomic.Pointer[mediaSource]
+	w      weak.Pointer[Window]
 }
 
 func releaseMediaRes(r *mediaRes) {
 	if p := r.player.Swap(nil); p != nil {
 		p.Close() // safe on any goroutine; idempotent
+	}
+	if ms := r.ms.Swap(nil); ms != nil {
+		if w := r.w.Value(); w != nil && w.host != nil {
+			w.Post("media", func() {
+				if ms.attached && ms.el.Value() == nil {
+					ms.detach()
+				}
+			})
+		}
 	}
 }
 
@@ -51,7 +62,7 @@ func (st *mediaState) track(m *mediaEl) {
 	}
 	st.els[weak.Make(m)] = struct{}{}
 	st.pins[m] = struct{}{}
-	m.res = &mediaRes{}
+	m.res = &mediaRes{w: weak.Make(m.w)}
 	runtime.AddCleanup(m, releaseMediaRes, m.res)
 }
 

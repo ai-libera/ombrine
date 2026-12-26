@@ -26,7 +26,8 @@ type mediaSource struct {
 	readyState string
 	duration   float64
 	buffers    []*sourceBuffer
-	el         *mediaEl
+	el         weak.Pointer[mediaEl] // weak so unrevoked object URLs do not pin removed elements
+	attached   bool
 	url        string
 	live       *media.Range
 	started    bool
@@ -190,12 +191,16 @@ func (ms *mediaSource) anyUpdating() bool {
 // attachMediaSource attaches ms to the element (resource fetch of a
 // MediaSource object URL or srcObject).
 func (m *mediaEl) attachMediaSource(ms *mediaSource) {
-	if ms.readyState != "closed" || ms.el != nil {
+	if ms.readyState != "closed" || ms.attached {
 		m.sourceFailure("MEDIA_ELEMENT_ERROR: Format error")
 		return
 	}
-	ms.el = m
+	ms.el = weak.Make(m)
+	ms.attached = true
 	m.ms = ms
+	if m.res != nil {
+		m.res.ms.Store(ms)
+	}
 	m.player = m.newPlayer(cleanProv())
 	ms.readyState = "open"
 	ms.started = false
@@ -204,10 +209,14 @@ func (m *mediaEl) attachMediaSource(ms *mediaSource) {
 
 // detach runs when the element stops using ms.
 func (ms *mediaSource) detach() {
-	if ms.el == nil {
+	if !ms.attached {
 		return
 	}
-	ms.el = nil
+	if el := ms.el.Value(); el != nil && el.res != nil {
+		el.res.ms.CompareAndSwap(ms, nil)
+	}
+	ms.el = weak.Pointer[mediaEl]{}
+	ms.attached = false
 	ms.readyState = "closed"
 	ms.duration = math.NaN()
 	ms.started = false
@@ -292,7 +301,7 @@ func (ms *mediaSource) setDuration(d float64) {
 		return
 	}
 	ms.duration = d
-	if el := ms.el; el != nil {
+	if el := ms.el.Value(); el != nil {
 		if el.player != nil {
 			el.player.SetDuration(durFromSeconds(d))
 		}
@@ -322,7 +331,7 @@ func durFromSeconds(d float64) time.Duration {
 // SourceBuffer received its first initialization segment (Chromium:
 // the pipeline initializes then, and HAVE_METADATA follows).
 func (ms *mediaSource) maybeStart() {
-	el := ms.el
+	el := ms.el.Value()
 	if el == nil || el.player == nil || ms.started || len(ms.buffers) == 0 {
 		return
 	}
@@ -377,7 +386,7 @@ func (ms *mediaSource) endOfStream(errName string) {
 			ms.setDuration(highest.Seconds())
 		}
 	case "network":
-		if el := ms.el; el != nil {
+		if el := ms.el.Value(); el != nil {
 			if el.readyState == haveNothing {
 				el.queue(func() { el.sourceFailure("MEDIA_ELEMENT_ERROR: Format error") })
 			} else {
@@ -391,7 +400,7 @@ func (ms *mediaSource) endOfStream(errName string) {
 
 func (ms *mediaSource) endOfStreamError(kind string) {
 	ms.readyState = "ended"
-	if el := ms.el; el != nil && el.err == nil {
+	if el := ms.el.Value(); el != nil && el.err == nil {
 		if el.readyState == haveNothing {
 			el.queue(func() { el.sourceFailure("CHUNK_DEMUXER_ERROR_APPEND_FAILED") })
 		} else {
@@ -499,7 +508,7 @@ func (w *Window) installMediaSource() {
 		}
 		b := sbh(c)
 		checkUsable(c, b, "execute 'appendBuffer' on 'SourceBuffer'")
-		if el := b.ms.el; el != nil && el.err != nil {
+		if el := b.ms.el.Value(); el != nil && el.err != nil {
 			c.DOMError("InvalidStateError", "Failed to execute 'appendBuffer' on 'SourceBuffer': The HTMLMediaElement.error attribute is not null.")
 		}
 		b.ms.reopen()
@@ -583,7 +592,7 @@ func (w *Window) installMediaSource() {
 				b.updating = false
 				w.FireEvent(b, "update", false, false)
 				w.FireEvent(b, "updateend", false, false)
-				if el := b.ms.el; el != nil {
+				if el := b.ms.el.Value(); el != nil {
 					el.update()
 				}
 			})
@@ -689,8 +698,8 @@ func (w *Window) installMediaSource() {
 		b.audioTL = w.emptyTrackList("AudioTrackList")
 		b.videoTL = w.emptyTrackList("VideoTrackList")
 		b.sb.Now = func() time.Duration {
-			if ms.el != nil {
-				return secDur(ms.el.position())
+			if el := ms.el.Value(); el != nil {
+				return secDur(el.position())
 			}
 			return 0
 		}
@@ -829,7 +838,7 @@ func (b *sourceBuffer) runAppend(data []byte) {
 	}
 	w.FireEvent(b, "update", false, false)
 	w.FireEvent(b, "updateend", false, false)
-	if el := b.ms.el; el != nil {
+	if el := b.ms.el.Value(); el != nil {
 		el.update()
 	}
 }

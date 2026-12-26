@@ -2,7 +2,15 @@ package webapi
 
 import (
 	"net/url"
+	"runtime"
 	"testing"
+	"time"
+	"weak"
+
+	"browser/dom"
+	"browser/js"
+	"browser/media/mse"
+	"browser/media/support"
 )
 
 // TestNetRequestLoadReqTopLevel verifies that netRequest.loadReq preserves
@@ -25,3 +33,71 @@ func TestNetRequestLoadReqTopLevel(t *testing.T) {
 		t.Fatalf("loadReq() without topURL: TopLevel = %v, want %v", lr2.TopLevel, docU)
 	}
 }
+
+// TestMediaGCUnrevokedMediaSourceDetachesOnCollect verifies that a removed,
+// idle media element attached to a MediaSource whose object URL was never
+// revoked is still GC-collected, closes its player, and detaches the
+// MediaSource (releasing its SourceBuffers).
+func TestMediaGCUnrevokedMediaSourceDetachesOnCollect(t *testing.T) {
+	posted := make(chan func(), 16)
+	w := &Window{
+		media:         &mediaState{},
+		rt:            js.New(),
+		eventWrappers: map[*dom.Event]*js.Object{},
+	}
+	w.host = &mediaGCTestHost{post: func(fn func()) { posted <- fn }}
+
+	ms := &mediaSource{w: w, readyState: "closed", duration: 0}
+	msURL := w.registerMediaSourceURL(ms)
+	t.Cleanup(func() { revokeMediaSourceURL(msURL) })
+
+	var wm weak.Pointer[mediaEl]
+	var res *mediaRes
+	func() {
+		m, weakM, r := newTestMediaEl(w, false)
+		wm, res = weakM, r
+		m.attachMediaSource(ms)
+		m.setPlayerRes(m.player)
+		f, essence, codecs := support.MSEContainer("video/webm")
+		sb := mse.New(essence, codecs, f)
+		sb.SetBudget(w.mseBudget())
+		ms.buffers = append(ms.buffers, &sourceBuffer{w: w, ms: ms, sb: sb, mode: "segments"})
+		m.review()
+	}()
+
+	if !gcWaitUntil(func() bool { return wm.Value() == nil && res.player.Load() == nil }) {
+		t.Fatalf("removed media element with unrevoked MediaSource URL was not collected (live=%v player=%v)",
+			wm.Value() != nil, res.player.Load() != nil)
+	}
+
+	// Drain tasks posted by the cleanup (e.g. ms.detach), allowing the
+	// cleanup goroutine to finish posting after clearing res.player.
+	deadline := time.NewTimer(2 * time.Second)
+	defer deadline.Stop()
+	for ms.readyState != "closed" || len(ms.buffers) != 0 {
+		select {
+		case fn := <-posted:
+			fn()
+		case <-deadline.C:
+			t.Fatalf("timed out waiting for MediaSource detach: readyState=%q buffers=%d", ms.readyState, len(ms.buffers))
+		}
+	}
+	runtime.KeepAlive(w)
+}
+
+// mediaGCTestHost is a minimal Host stub capturing PostTask calls for
+// TestMediaGCUnrevokedMediaSourceDetachesOnCollect.
+type mediaGCTestHost struct {
+	Host
+	post func(func())
+}
+
+func (h *mediaGCTestHost) PostTask(_ string, fn func()) {
+	if h.post != nil {
+		h.post(fn)
+	}
+}
+
+func (h *mediaGCTestHost) Console(string, string) {}
+
+func (h *mediaGCTestHost) Now() time.Time { return time.Now() }

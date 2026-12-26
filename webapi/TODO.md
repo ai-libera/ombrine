@@ -1611,7 +1611,9 @@ RTCRtpScriptTransform, RTCRtpScriptTransformer, RTCTransformEvent and RTCEncoded
 
 ## Removed media elements and unrevoked MediaSource URLs (2026-12-24)
 
-- media_gc.go lets a removed, idle, unreferenced <video>/<audio> be
+- (done 2026-12-25: mediaSource.el is now a weak.Pointer[mediaEl] and
+  releaseMediaRes posts a task to detach the MediaSource when the element is
+  collected, media_mse.go / media_gc.go) media_gc.go lets a removed, idle, unreferenced <video>/<audio> be
   collected and closes its player. An element whose MediaSource object URL
   was never revoked stays alive: msURLs -> mediaSource -> el is strong (a
   20-player rotation without revokeObjectURL still keeps about 11 MB of
