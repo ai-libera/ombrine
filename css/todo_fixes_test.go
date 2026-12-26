@@ -258,3 +258,86 @@ func TestRegisteredTypedSiblingAndSharing(t *testing.T) {
 		t.Errorf("child CustomProps (%p) did not share parent CustomProps (%p) when typed @property computed equal", cs2.Custom, ps.Custom)
 	}
 }
+
+func TestMediaAndContainerTreeCounting(t *testing.T) {
+	// 1. sibling-index() and sibling-count() are invalid (unknown) in @media queries
+	env := &MediaEnv{Width: 800, Height: 600}
+	for _, q := range []string{
+		"(width > calc(0px * sibling-index()))",
+		"(width > calc(0px * sibling-count()))",
+		"not (width > calc(0px * sibling-index()))",
+		"not (width > calc(0px * sibling-count()))",
+		"(min-width: calc(0px * sibling-index()))",
+		"(aspect-ratio > calc(0 * sibling-index()) / 1)",
+	} {
+		mql := ParseMediaQueryList(q)
+		if mql.Matches(env) {
+			t.Errorf("@media %s matched true, want false (unknown)", q)
+		}
+	}
+
+	// 2. @container size (width and aspect-ratio) and style() queries resolve sibling-index()
+	sheet := `
+		@property --len { syntax: "<length>"; inherits: false; initial-value: 0px; }
+		.c { container-type: size; }
+		#c1 { --len: 100px; }
+		#c2 { --len: 200px; }
+		@container (width = calc(100px * sibling-index())) {
+			span { z-index: 10; }
+		}
+		@container (aspect-ratio = calc(sibling-index()) / 1) {
+			span { order: 7; }
+		}
+		@container style(--len: calc(100px * sibling-index())) {
+			span { opacity: 0.5; }
+		}
+	`
+	s1 := E("span", "id=t1")
+	c1 := E("div", "id=c1 class=c", s1)
+	s2 := E("span", "id=t2")
+	c2 := E("div", "id=c2 class=c", s2)
+	root := E("div", "id=r", c1, c2)
+
+	eng := NewEngine(DefaultUAStylesheet())
+	eng.SetSheets([]*Stylesheet{ParseStylesheet(sheet, "", OriginAuthor)})
+	styles := map[Element]*ComputedStyle{}
+	sizes := map[Element][2]float64{
+		c1: {100, 100}, // index 1: width=100, aspect-ratio=1/1
+		c2: {200, 100}, // index 2: width=200, aspect-ratio=2/1
+	}
+	eng.Containers = &testContainerHost{styles: styles, sizes: sizes}
+	rs := eng.Compute(root, nil, nil, PseudoNone)
+	styles[root] = rs
+	c1s := eng.Compute(c1, nil, rs, PseudoNone)
+	styles[c1] = c1s
+	c2s := eng.Compute(c2, nil, rs, PseudoNone)
+	styles[c2] = c2s
+	t1s := eng.Compute(s1, nil, c1s, PseudoNone)
+	t2s := eng.Compute(s2, nil, c2s, PseudoNone)
+
+	for name, cs := range map[string]*ComputedStyle{"t1": t1s, "t2": t2s} {
+		if got := cs.GetPropertyValue("z-index"); got != "10" {
+			t.Errorf("%s width query: z-index = %q, want 10", name, got)
+		}
+		if got := cs.GetPropertyValue("order"); got != "7" {
+			t.Errorf("%s aspect-ratio query: order = %q, want 7", name, got)
+		}
+		if got := cs.GetPropertyValue("opacity"); got != "0.5" {
+			t.Errorf("%s style() query: opacity = %q, want 0.5", name, got)
+		}
+	}
+}
+
+type testContainerHost struct {
+	styles map[Element]*ComputedStyle
+	sizes  map[Element][2]float64
+}
+
+func (h *testContainerHost) ContainerParent(el Element) Element { return el.Parent() }
+func (h *testContainerHost) ContainerStyle(el Element) *ComputedStyle {
+	return h.styles[el]
+}
+func (h *testContainerHost) ContainerSize(el Element) (float64, float64, bool) {
+	s, ok := h.sizes[el]
+	return s[0], s[1], ok
+}

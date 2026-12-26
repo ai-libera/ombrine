@@ -94,16 +94,38 @@ type MediaValue struct {
 	// viewport, container queries against the query container's font
 	// (css-contain-3 6.1), at evaluation time.
 	rel *Length
+	// ratioA/ratioB hold unevaluated math expressions for container-query
+	// ratios/numbers that depend on the query container (e.g. sibling-index()).
+	ratioA, ratioB *CalcNode
 }
 
-// px returns a length value in px, resolving relative units with lc (nil:
-// the parse-time value).
+// px returns a length/number/ratio value resolved with lc (nil: the
+// parse-time value).
 func (v *MediaValue) px(lc *lengthCtx) float64 {
-	if v.rel == nil || lc == nil {
-		return v.Num
+	if lc != nil {
+		if v.rel != nil {
+			al := lc.absolutize(*v.rel)
+			return al.Resolve(0, lc.fontSize, lc.rootFontSize, Viewport{Width: lc.vw, Height: lc.vh})
+		}
+		if v.Kind == 3 && (v.ratioA != nil || v.ratioB != nil) {
+			a := v.Num
+			b := 1.0
+			if v.ratioA != nil {
+				a = clampFinite(nanTo0(v.ratioA.evalD(lc, 0, 0)))
+			}
+			if v.ratioB != nil {
+				b = clampFinite(nanTo0(v.ratioB.evalD(lc, 0, 0)))
+			}
+			if b == 0 {
+				return math.Inf(1)
+			}
+			return a / b
+		}
+		if v.Kind == 0 && v.ratioA != nil {
+			return clampFinite(nanTo0(v.ratioA.evalD(lc, 0, 0)))
+		}
 	}
-	al := lc.absolutize(*v.rel)
-	return al.Resolve(0, lc.fontSize, lc.rootFontSize, Viewport{Width: lc.vw, Height: lc.vh})
+	return v.Num
 }
 
 // relativeLength reports whether a specified length needs a context to
@@ -311,7 +333,7 @@ func (m *mqParser) inParens() (*MediaCondition, bool) {
 		}
 		return &MediaCondition{Kind: MCGeneral}, true
 	}
-	if feat, ok := parseMediaFeature(inner); ok {
+	if feat, ok := parseMediaFeature(inner, m.container); ok {
 		return &MediaCondition{Kind: MCFeature, Feature: feat}, true
 	}
 	return &MediaCondition{Kind: MCGeneral}, true
@@ -321,7 +343,7 @@ func isComparisonStart(c *ComponentValue) bool {
 	return c != nil && c.Type == DelimToken && (c.Value == "<" || c.Value == ">" || c.Value == "=")
 }
 
-func parseMediaFeature(v []ComponentValue) (*MediaFeature, bool) {
+func parseMediaFeature(v []ComponentValue, container bool) (*MediaFeature, bool) {
 	mp := &mqParser{v: v}
 	// boolean / plain: ident [ ':' value ]
 	if c := mp.peek(); c != nil && c.Type == IdentToken {
@@ -333,7 +355,7 @@ func parseMediaFeature(v []ComponentValue) (*MediaFeature, bool) {
 		}
 		if n := mp.peek(); n != nil && n.Type == ColonToken {
 			mp.i++
-			val, ok := parseMediaValue(trimWS(mp.v[mp.i:]))
+			val, ok := parseMediaValue(trimWS(mp.v[mp.i:]), container)
 			if !ok {
 				return nil, false
 			}
@@ -386,14 +408,14 @@ func parseMediaFeature(v []ComponentValue) (*MediaFeature, bool) {
 	switch len(ops) {
 	case 1:
 		if name, ok := isName(segs[0]); ok {
-			val, ok := parseMediaValue(segs[1])
+			val, ok := parseMediaValue(segs[1], container)
 			if !ok {
 				return nil, false
 			}
 			return &MediaFeature{Name: name, Op2: ops[0], Value2: val}, true
 		}
 		if name, ok := isName(segs[1]); ok {
-			val, ok := parseMediaValue(segs[0])
+			val, ok := parseMediaValue(segs[0], container)
 			if !ok {
 				return nil, false
 			}
@@ -409,8 +431,8 @@ func parseMediaFeature(v []ComponentValue) (*MediaFeature, bool) {
 		if !(lt(ops[0]) && lt(ops[1]) || gt(ops[0]) && gt(ops[1])) {
 			return nil, false
 		}
-		v1, ok1 := parseMediaValue(segs[0])
-		v2, ok2 := parseMediaValue(segs[2])
+		v1, ok1 := parseMediaValue(segs[0], container)
+		v2, ok2 := parseMediaValue(segs[2], container)
 		if !ok1 || !ok2 {
 			return nil, false
 		}
@@ -433,18 +455,25 @@ func knownMediaFeature(n string) bool {
 	return false
 }
 
-func parseMediaValue(v []ComponentValue) (*MediaValue, bool) {
-	mv, ok := parseMediaValueInner(v)
+func parseMediaValue(v []ComponentValue, container bool) (*MediaValue, bool) {
+	mv, ok := parseMediaValueInner(v, container)
 	if ok {
 		mv.Raw = SerializeValue(trimWS(v))
 	}
 	return mv, ok
 }
 
-func parseMediaValueInner(v []ComponentValue) (*MediaValue, bool) {
+func parseMediaValueInner(v []ComponentValue, container bool) (*MediaValue, bool) {
 	v = trimWS(v)
 	if len(v) == 0 {
 		return nil, false
+	}
+	if !container {
+		// sibling-index() / sibling-count() are invalid in @media queries
+		// (no element; csswg-drafts#10982) so the query becomes unknown.
+		if _, tree := mathScan(v, 0); tree {
+			return nil, false
+		}
 	}
 	// ratio: <number> / <number>
 	var nonWS []*ComponentValue
@@ -463,7 +492,12 @@ func parseMediaValueInner(v []ComponentValue) (*MediaValue, bool) {
 		if b != 0 {
 			r = a / b
 		}
-		return &MediaValue{Num: r, Kind: 3}, true
+		mv := &MediaValue{Num: r, Kind: 3}
+		if container && (needsComputeMath([]ComponentValue{*nonWS[0]}) || needsComputeMath([]ComponentValue{*nonWS[2]})) {
+			mv.ratioA = mediaNumberCalc(nonWS[0], a)
+			mv.ratioB = mediaNumberCalc(nonWS[2], b)
+		}
+		return mv, true
 	}
 	if len(nonWS) != 1 {
 		return nil, false
@@ -504,13 +538,26 @@ func parseMediaValueInner(v []ComponentValue) (*MediaValue, bool) {
 			return mv, true
 		}
 		if n, ok := parseNumberCV(c); ok {
-			return &MediaValue{Num: n, Kind: 0}, true
+			mv := &MediaValue{Num: n, Kind: 0}
+			if container && needsComputeMath([]ComponentValue{*c}) {
+				mv.ratioA = mediaNumberCalc(c, n)
+			}
+			return mv, true
 		}
 		if r, ok := parseDimensionCV(c, catResolution, false); ok {
 			return &MediaValue{Num: r, Kind: 4}, true
 		}
 	}
 	return nil, false
+}
+
+func mediaNumberCalc(c *ComponentValue, fallback float64) *CalcNode {
+	if c != nil && c.Type == FunctionToken && isMathFunction(c.Value) {
+		if n, cat, ok := parseCalcFuncPct(c, catNumber); ok && cat == catNumber {
+			return n
+		}
+	}
+	return calcVal(fallback, UnitNumber)
 }
 
 // Matches evaluates the list; an empty list matches.
@@ -841,7 +888,7 @@ func evalSizeFeature(f *MediaFeature, w, h float64, lc *lengthCtx) (bool, bool) 
 		if h != 0 {
 			r = w / h
 		}
-		return f.EvalRange(r), true
+		return f.evalRange(r, lc), true
 	case "orientation":
 		if f.Boolean {
 			return true, true
