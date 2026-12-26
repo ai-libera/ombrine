@@ -62,8 +62,13 @@ test/built-ins pass) and the remaining failure groups are documented in
   unsynchronised byte/word accesses); `Atomics.pause` does not spin.
 - **Explicit resource management** is not supported: no `using`,
   `await using`, `DisposableStack` or `Symbol.dispose`.
-- **Other recent proposals** that are not done: `Math.sumPrecise`,
-  `Uint8Array.fromBase64`/`toBase64`, and `Iterator.concat`.
+- **Other recent proposals**:
+  - `Math.sumPrecise` (done 2026-12-26, builtins_number.go: exact Kulisch
+    superaccumulator with single round-to-nearest-even and interruptible
+    iteration).
+  - `Iterator.concat` (done 2026-12-26, builtins_core.go: eager
+    `@@iterator` lookup, lazy opening, iterator closing on `return()`).
+  - Still open: `Uint8Array.fromBase64`/`toBase64`.
 - **Weak references** (weak.go) are real: `WeakRef`, `WeakMap`/`WeakSet`
   (ephemerons: the value is stored on the key object, so a value that
   references its own key does not keep the pair alive) and
@@ -71,9 +76,8 @@ test/built-ins pass) and the remaining failure groups are documented in
   and run as jobs by `RunJobs`). Collection depends on the Go GC, so it is
   not deterministic. Symbol-keyed WeakMap entries (registered symbols are
   rejected) hold their values strongly while the symbol is alive.
-- **`caller` and `arguments` on functions.** Sloppy functions have no own
-  `caller`/`arguments` properties, and `Function.prototype` has no poison-pill
-  accessors (matching SpiderMonkey's observable shape for own keys).
+- **`caller` and `arguments` on functions** (done; see `function_caller.go`:
+  V8-compatible accessors on `Function.prototype`).
 - **Tail calls**: none (no engine ships them besides JSC).
 
 ## ES modules (`RunModule`, `ImportModule`, `SetModuleHost`)
@@ -107,22 +111,11 @@ test/built-ins pass) and the remaining failure groups are documented in
   1000, where we differ from Chromium by one ulp. V8 appears to call the
   platform libm, so Chromium on macOS or Windows may differ from these
   (Linux) results in the last ulp.
-- **Date.parse** is strict about out-of-range fields: `2020-02-30` is NaN,
-  where V8 rolls it over. The legacy formats accepted are V8-like.
-- **Error.prototype.stack** is an accessor returning
-  `"Name: message\n    at fn (file:line:col)"` frames (at most 50; columns
-  in UTF-16 code units, like V8). The frames are recorded as (code, pc)
-  when the error is constructed and formatted on the first read, so
-  errors that are thrown and caught without reading `stack` cost no
-  source-position lookups. `Exception.Stack` is formatted when the
-  exception is returned by a Runtime API method. `Error.stackTraceLimit`
-  is not honored. `Error.captureStackTrace` is lazy too and has V8's
-  shape (an own `stack` accessor, header read on first access).
-  Differences from Chromium 156 left: Error instances get no own `stack`
-  accessor (ours is on Error.prototype; Chromium has an own accessor per
-  instance and none on the prototype), and an instance's header uses the
-  message at first read (Chromium: `e.message = 'b'` after `new
-  Error('a')` still gives "Error: a", while a later `e.name` change shows).
+- **Date.parse** (done: V8-like day rollover such as `2022-02-30` -> March 2
+  is implemented; see `date_test.go`).
+- **Error.prototype.stack** (done; see `stacktrace.go`: own lazy `stack`
+  accessor per Error instance, `Error.stackTraceLimit` honored, header uses
+  the creation message while picking up `name` changes, matching V8/Chromium).
 - **for-in over a Proxy** does not re-check `has` for each key while
   iterating (like V8).
 - **Memory limit.** `SetMemoryLimit` is per Runtime (memacct.go).
@@ -333,12 +326,13 @@ enforce this:
 - **Regular expressions** are limited to 2^18 code units of source, 65535
   capturing groups and 1024 groups sharing one name.
 - **BigInt** values are limited to 2^20 bits.
-- Still slow but interruptible: thousands of labels on one statement.
+- (done 2026-12-26, `js/syntax/parser.go`) Thousands of labels on one
+  statement: `parseLabeled` parses consecutive label chains iteratively in
+  O(N) bounded by `MaxDepth` (no O(N^2) lookahead).
 
-Cross-package (webapi): `console.*` goes through `js.Inspect`, which is now
-bounded per value, but the console keeps no limit on the number or size of
-messages: `for (;;) console.log("x".repeat(1e5))` is only stopped by the
-time limit, and a top-level string argument is passed through whole.
+Cross-package (webapi): (done; `webapi/console.go` caps per-message size at
+`ConsoleMaxMessageBytes`, total messages at `ConsoleMaxMessages`, and
+labels/cells).
 
 ## Site-compat findings
 
@@ -378,16 +372,12 @@ time limit, and a top-level string argument is passed through whole.
 
 ## For webapi
 
-- **Request (docs/security-status.md top 9): an interrupt accessor for host work.**
-  Long native work (style, layout, Range, canvas) polls whether the
-  script that called it was interrupted, so Stop / the time limit / close
-  take effect inside it. Please add a cheap, side-effect-free
-  `func (rt *Runtime) Interrupted() bool` (true while a pending
-  Interrupt/time-limit/memory termination will be raised; ideally also
-  `rt.InterruptError() error` returning that `*InterruptedError`). Until
-  then `webapi/hostinterrupt.go` polls by calling a no-op native through
-  `rt.Call` (enterCall checks the flag), throttled to once per ms and only
-  inside a binding, i.e. never as an outermost entry.
+- (done 2026-12-26, `js/interrupt.go`, `webapi/hostinterrupt.go`) **Request
+  (docs/security-status.md top 9): an interrupt accessor for host work.**
+  `rt.Interrupted() bool` and `rt.InterruptError() error` are cheap,
+  side-effect-free, goroutine-safe accessors; `webapi/hostinterrupt.go`
+  polls `w.rt.InterruptError()` directly without allocating a no-op JS
+  function or re-entering `rt.Call`.
 
 - **Host classes across windows.** `rt.NewConstructor(name, length, fn)`
   makes a native constructor: `fn(rt, this, args, newTarget)` gets
@@ -479,24 +469,17 @@ Found by the differential harness against headless Chromium
   and no trap calls; actual: the proxy is cloned through its
   `get`/`ownKeys` traps). webapi/clone.go would check it before the
   JS-side `info` helper.
-- **[[DefineOwnProperty]] hook for host exotic objects** —
-  `Object.defineProperty(el.dataset, "x", {get(){}})` must throw a
-  TypeError (WebIDL legacy platform objects with a named setter reject
-  accessor descriptors); `hostExotic.defineOwn` (js/api.go) falls through
-  to `ordinaryDefineOwn` for accessors (`dom/dataset-define-accessor`,
-  known_failure). An optional interface such as
-  `HostDefineHooks{DefineOwn(rt, key, desc) (handled, ok bool, err error)}`
-  checked by `defineOwn` would let webapi's ListHooks return false.
+- (done 2026-12-26, `js/api.go` `HostDefineHooks` + `webapi/collections.go`
+  `ListHooks.DefineOwn`/`PreventExtensions`/`SetIntegrity`,
+  `dom/dataset-define-accessor` un-xfailed) **[[DefineOwnProperty]] hook
+  for host exotic objects** — `ListHooks` now implements `js.HostDefineHooks`
+  per WebIDL legacy platform object rules.
 
-- **`rt.PromiseThen(p *Object, onFul, onRej func(Value) (Value, error)) *Object`**
-  (or a result-less `rt.PromiseReact`). The Streams API (webapi/streams*.go)
-  must run PerformPromiseThen on native promises without observable
-  lookups. Today it captures the original `%Promise.prototype.then%` at
-  install time and calls it with `rt.Call`, which still does a
-  SpeciesConstructor lookup (`p.constructor`, `@@species`) and allocates
-  two function objects plus a derived promise for every reaction. An
-  export of the internal performThen (with Go callbacks, optional result
-  capability) would remove both, and match the spec exactly.
+- (done 2026-12-26, `js/promise.go` `PromiseThen`/`PromiseReact`/
+  `MarkPromiseHandled` + `webapi/streams.go`) **`rt.PromiseThen` /
+  `rt.PromiseReact`** — Streams uses `PromiseThen`, `PromiseReact` and
+  `MarkPromiseHandled` directly with no observable `constructor`/
+  `@@species` lookups and no per-reaction JS closure allocations.
 
 ## Race/flake findings (lab)
 
@@ -739,9 +722,9 @@ after the fixes.
   lineage index maps), newCompiler 36 MB + compiler.finish 30 MB (bytecode
   and compiler-owned tables still reachable after compilation),
   compiler.name 14 MB + recordCallName 8.5 MB (call-site names), allocICs
-  10 MB, makeClosure 27 MB. Lazy compilation (js-parse) should remove most
-  of the compiler share for never-called functions; worth checking what
-  newCompiler allocates that stays live after finish().
+  10 MB, makeClosure 27 MB. (Done for compiler tables/lazy stubs and shapes:
+  see "Object model memory (memjs-obj)" and "Memory of compiled code
+  (memjs-code)" below.)
 - Per window ~5.7 MB of shapes for the bindings (see webapi/TODO.md): a
   prototype built by N successive defines creates N shapes plus an index
   map; objects defined with many properties at once (host prototypes)

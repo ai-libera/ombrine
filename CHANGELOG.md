@@ -45,6 +45,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   generated content.
 - Improve canvas video capture and support more file and font operations
   in web workers.
+- Support precise sums and concatenated iterators in JavaScript.
 
 ## [0.2.0] - 2026-12-26
 
