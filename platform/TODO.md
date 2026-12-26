@@ -11,7 +11,7 @@ is device pixels, on Wayland logical pixels.
 | Interface | x11 | wayland | headless |
 |---|---|---|---|
 | `Clipboard` (Read/WriteClipboard) | CLIPBOARD, INCR both ways | wl_data_device | yes |
-| `WriteClipboardImage(png []byte)` (ui "Copy image") | CLIPBOARD as image/png (TARGETS + image/png, INCR) | no | no |
+| `WriteClipboardImage(png []byte)` (ui "Copy image") | CLIPBOARD as image/png (TARGETS + image/png, INCR) | wl_data_source (image/png) | no |
 | `PrimarySelection` (Read/WritePrimary) | PRIMARY | zwp_primary_selection_v1 (if offered) | no |
 | `Scaler` (ScaleFactor) + `ScaleEvent` | Xft.dpi/96, `$BROWSER_SCALE` | output scale / preferred_buffer_scale / fractional-scale-v1 | no |
 | `Fullscreener` (SetFullscreen, IsFullscreen) | _NET_WM_STATE (or resize to screen without a WM) | xdg_toplevel.set_fullscreen | no |

@@ -78,6 +78,7 @@ type selection struct {
 	device  *object
 	owned   bool
 	text    string
+	png     []byte // clipboard holds a PNG image (WriteClipboardImage) instead of text
 	source  *object
 	offers  map[uint32]*selOffer
 	current *selOffer
@@ -162,6 +163,7 @@ func (s *selection) destroy() {
 	}
 	s.owned = false
 	s.text = ""
+	s.png = nil
 }
 
 func (s *selection) destroyOfferLocked(o *selOffer) {
@@ -233,14 +235,26 @@ func (s *selection) handleDevice(op uint16, args []arg) {
 
 // write takes ownership of the selection with text.
 func (s *selection) write(text string) error {
-	if s.mgr == nil {
-		return errNoSelection
-	}
 	if !utf8.ValidString(text) {
 		text = strings.ToValidUTF8(text, "\uFFFD")
 	}
 	if len(text) > maxSelectionBytes {
 		return errors.New("wayland: selection text too large")
+	}
+	return s.writeContent(text, nil)
+}
+
+// writeImage takes ownership of the clipboard selection with a PNG image.
+func (s *selection) writeImage(png []byte) error {
+	if len(png) == 0 || len(png) > maxSelectionBytes {
+		return errors.New("wayland: clipboard image empty or too large")
+	}
+	return s.writeContent("", append([]byte(nil), png...))
+}
+
+func (s *selection) writeContent(text string, png []byte) error {
+	if s.mgr == nil {
+		return errNoSelection
 	}
 	c := s.w.c
 	s.mu.Lock()
@@ -254,7 +268,11 @@ func (s *selection) write(text string) error {
 	if err != nil {
 		return err
 	}
-	for _, mt := range textMimes {
+	mimes := textMimes
+	if png != nil {
+		mimes = []string{"image/png"}
+	}
+	for _, mt := range mimes {
 		if err := c.request(src, s.kind.opSourceOffer, func(m *msg) { m.str(mt) }); err != nil {
 			c.destroy(src, s.kind.opSourceDestroy)
 			return err
@@ -269,6 +287,7 @@ func (s *selection) write(text string) error {
 	s.source = src
 	s.owned = true
 	s.text = text
+	s.png = png
 	if old != nil {
 		// Destroying old is atomic and idempotent (conn.destroy), so a
 		// cancelled event for old racing on the reader goroutine cannot
@@ -285,7 +304,25 @@ func (s *selection) handleSource(src *object, op uint16, args []arg) {
 	switch op {
 	case s.kind.evSourceSend:
 		fd := args[1].fd
-		if s.source != src || s.writers >= maxActiveWriters || !isTextMime(args[0].s) {
+		if s.source != src || s.writers >= maxActiveWriters {
+			return // fd closed by the dispatcher
+		}
+		if s.png != nil {
+			if args[0].s != "image/png" {
+				return
+			}
+			args[1].fd = -1
+			img := s.png
+			s.writers++
+			go func() {
+				writeFDBytes(fd, img)
+				s.mu.Lock()
+				s.writers--
+				s.mu.Unlock()
+			}()
+			return
+		}
+		if !isTextMime(args[0].s) {
 			return // fd closed by the dispatcher
 		}
 		args[1].fd = -1
@@ -306,6 +343,7 @@ func (s *selection) handleSource(src *object, op uint16, args []arg) {
 			s.source = nil
 			s.owned = false
 			s.text = ""
+			s.png = nil
 		}
 		c.destroy(src, s.kind.opSourceDestroy)
 	}
@@ -335,7 +373,9 @@ func latin1(s string) string {
 // writeFD writes data to a pipe or socket fd from the compositor, bounded
 // in time. Regular files and other non-pollable fds are refused because
 // SetWriteDeadline has no effect on them.
-func writeFD(fd int, data string) {
+func writeFD(fd int, data string) { writeFDBytes(fd, []byte(data)) }
+
+func writeFDBytes(fd int, data []byte) {
 	var st syscall.Stat_t
 	if err := syscall.Fstat(fd, &st); err != nil {
 		syscall.Close(fd)
@@ -349,7 +389,7 @@ func writeFD(fd int, data string) {
 	f := os.NewFile(uintptr(fd), "selection")
 	defer f.Close()
 	f.SetWriteDeadline(time.Now().Add(10 * time.Second))
-	io.WriteString(f, data)
+	f.Write(data)
 }
 
 // read returns the selection text.
@@ -359,6 +399,10 @@ func (s *selection) read() (string, error) {
 	}
 	s.mu.Lock()
 	if s.owned {
+		if s.png != nil {
+			s.mu.Unlock()
+			return "", ErrClipboardEmpty
+		}
 		t := s.text
 		s.mu.Unlock()
 		return t, nil
@@ -434,6 +478,10 @@ func (w *Window) ReadClipboard() (string, error) { return w.clip.clipboard.read(
 
 // WriteClipboard puts text on the clipboard.
 func (w *Window) WriteClipboard(text string) error { return w.clip.clipboard.write(text) }
+
+// WriteClipboardImage puts a PNG image on the clipboard, offered as
+// image/png (the browser's "Copy image").
+func (w *Window) WriteClipboardImage(png []byte) error { return w.clip.clipboard.writeImage(png) }
 
 // ReadPrimary returns the primary selection text.
 func (w *Window) ReadPrimary() (string, error) { return w.clip.primary.read() }
