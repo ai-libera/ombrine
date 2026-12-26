@@ -359,7 +359,7 @@ func (vm *vm) fastNativeExec(id uint8, this Value, args []Value) (Value, bool) {
 			return Value{}, false
 		}
 		m, ok := o.internal.(*orderedMap)
-		if !ok || (m.size+1)&0xfff == 0 {
+		if !ok {
 			return Value{}, false
 		}
 		var k, v Value
@@ -369,7 +369,9 @@ func (vm *vm) fastNativeExec(id uint8, this Value, args []Value) (Value, bool) {
 				v = args[1]
 			}
 		}
-		m.set(k, v)
+		if handled, _ := m.setNoGrow(k, v); !handled {
+			return Value{}, false
+		}
 		return this, true
 	case fastMapDelete:
 		if this.kind != KindObject {
@@ -414,14 +416,16 @@ func (vm *vm) fastNativeExec(id uint8, this Value, args []Value) (Value, bool) {
 			return Value{}, false
 		}
 		m, ok := o.internal.(*orderedMap)
-		if !ok || (m.size+1)&0xfff == 0 {
+		if !ok {
 			return Value{}, false
 		}
 		var k Value
 		if argc > 0 {
 			k = args[0]
 		}
-		m.set(k, Undefined)
+		if handled, _ := m.setNoGrow(k, Undefined); !handled {
+			return Value{}, false
+		}
 		return this, true
 	case fastSetDelete:
 		if this.kind != KindObject {

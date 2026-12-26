@@ -791,6 +791,7 @@ var (
 	sizeFuncData  = int64(unsafe.Sizeof(funcData{}))
 	sizePriv      = int64(unsafe.Sizeof(privEntry{}))
 	sizeKey       = int64(unsafe.Sizeof(PropertyKey{}))
+	sizeMapEntry  = int64(unsafe.Sizeof(mapEntry{}))
 
 	typValue   = reflect.TypeOf(Value{})
 	typObject  = reflect.TypeOf((*Object)(nil))
@@ -983,7 +984,7 @@ func (w *memWalker) orderedMap(m *orderedMap) {
 	}
 	w.total += int64(unsafe.Sizeof(orderedMap{}))
 	if cap(m.entries) > 0 {
-		w.region(unsafe.Pointer(unsafe.SliceData(m.entries)), int64(cap(m.entries))*int64(unsafe.Sizeof(mapEntry{})))
+		w.region(unsafe.Pointer(unsafe.SliceData(m.entries)), int64(cap(m.entries))*sizeMapEntry)
 	}
 	if cap(m.buckets) > 0 {
 		w.region(unsafe.Pointer(unsafe.SliceData(m.buckets)), int64(cap(m.buckets))*4)

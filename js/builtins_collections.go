@@ -125,11 +125,12 @@ type mapEntry struct {
 // weak pointers so abandoned iterators (e.g. break from for..of) cannot
 // leak memory or retain remap logs.
 type orderedMap struct {
-	entries []mapEntry
-	buckets []int32 // 0 = empty, -1 = tombstone, >0 = entries index + 1
-	size    int     // live entries
-	used    int     // occupied bucket slots (live + tombstones)
-	iters   []weak.Pointer[mapIterState]
+	entries  []mapEntry
+	buckets  []int32 // 0 = empty, -1 = tombstone, >0 = entries index + 1
+	size     int     // live entries
+	used     int     // occupied bucket slots (live + tombstones)
+	clearGen uint64  // incremented on clear() so iterators reset lazily in O(1)
+	iters    []weak.Pointer[mapIterState]
 }
 
 func newOrderedMap() *orderedMap {
@@ -188,6 +189,93 @@ func (m *orderedMap) has(k Value) bool {
 	}
 }
 
+// setNoGrow inserts or updates (k, v) without growing m.entries or m.buckets.
+// If handled is false, m was not modified and the caller must use the charged
+// growth path.
+func (m *orderedMap) setNoGrow(k, v Value) (handled, added bool) {
+	if len(m.buckets) == 0 {
+		return false, false
+	}
+	h := hashValue(k)
+	buckets := m.buckets
+	entries := m.entries
+	mask := uint32(len(buckets) - 1)
+	firstTomb := -1
+	var slot uint32
+	for slot = h & mask; ; slot = (slot + 1) & mask {
+		b := buckets[slot]
+		if b == 0 {
+			break
+		}
+		if b < 0 {
+			if firstTomb < 0 {
+				firstTomb = int(slot)
+			}
+			continue
+		}
+		e := &entries[b-1]
+		if e.hash == h && mapKeyEqual(e.key, k) {
+			e.val = v
+			return true, false
+		}
+	}
+	if len(m.entries) >= cap(m.entries) {
+		return false, false
+	}
+	if firstTomb < 0 && (m.used+1)*10 > len(m.buckets)*7 {
+		return false, false
+	}
+	if k.kind == KindNumber && k.num == 0 {
+		k = valZero
+	}
+	idx := len(m.entries)
+	m.entries = append(m.entries, mapEntry{key: k, val: v, hash: h})
+	if firstTomb >= 0 {
+		m.buckets[firstTomb] = int32(idx + 1)
+	} else {
+		m.buckets[slot] = int32(idx + 1)
+		m.used++
+	}
+	m.size++
+	return true, true
+}
+
+// setCharged inserts or updates (k, v) and charges any backing slice capacity
+// growth to rt.
+func (m *orderedMap) setCharged(rt *Runtime, k, v Value) (bool, error) {
+	if handled, added := m.setNoGrow(k, v); handled {
+		return added, nil
+	}
+	oldEntriesCap := cap(m.entries)
+	oldBucketsCap := cap(m.buckets)
+	added := m.set(k, v)
+	delta := 0
+	if nc := cap(m.entries); nc > oldEntriesCap {
+		delta += (nc - oldEntriesCap) * int(sizeMapEntry)
+	}
+	if nc := cap(m.buckets); nc > oldBucketsCap {
+		delta += (nc - oldBucketsCap) * 4
+	}
+	if delta > 0 {
+		if err := rt.chargeMem(delta); err != nil {
+			return added, err
+		}
+	}
+	return added, nil
+}
+
+func (m *orderedMap) shouldCompact() bool {
+	if len(m.entries) < 16 || m.size*2 > len(m.entries) {
+		return false
+	}
+	// When many iterators are live, defer compaction until deleted slots scale
+	// with len(m.iters) so each O(entries+iters) compaction amortizes to O(1).
+	if n := len(m.iters); n > 1 && len(m.entries)-m.size < n*2 {
+		return false
+	}
+	return true
+}
+
 func (m *orderedMap) set(k, v Value) bool {
 	h := hashValue(k)
 	if len(m.buckets) == 0 {
@@ -226,10 +314,16 @@ func (m *orderedMap) set(k, v Value) bool {
 		return true
 	}
 	if (m.used+1)*10 > len(m.buckets)*7 {
-		if len(m.entries) >= 16 && m.size*2 <= len(m.entries) {
+		if m.shouldCompact() {
 			m.compact(m.size + 1)
 		} else {
-			m.rehash(nextBucketSize(m.size + 1))
+			n := nextBucketSize(m.size + 1)
+			// Keep live load <= 50% after clearing tombstones so delete+insert
+			// churn near the 70% threshold cannot thrash rehashBuckets.
+			if (m.size+1)*2 > n {
+				n <<= 1
+			}
+			m.rehashBuckets(n)
 		}
 		mask = uint32(len(m.buckets) - 1)
 		slot = h & mask
@@ -272,13 +366,33 @@ func (m *orderedMap) delete(k Value) bool {
 					buckets[slot] = -1
 				}
 				m.size--
-				if len(m.entries) >= 16 && m.size*2 <= len(m.entries) {
+				if m.shouldCompact() {
 					m.compact(m.size)
 				}
 				return true
 			}
 		}
 	}
+}
+
+func (m *orderedMap) rehashBuckets(n int) {
+	buckets := make([]int32, n)
+	mask := uint32(n - 1)
+	used := 0
+	entries := m.entries
+	for _, b := range m.buckets {
+		if b <= 0 {
+			continue
+		}
+		slot := entries[b-1].hash & mask
+		for buckets[slot] != 0 {
+			slot = (slot + 1) & mask
+		}
+		buckets[slot] = b
+		used++
+	}
+	m.buckets = buckets
+	m.used = used
 }
 
 func (m *orderedMap) rehash(n int) {
@@ -305,6 +419,7 @@ func (m *orderedMap) pruneIters() {
 	w := 0
 	for _, wp := range m.iters {
 		if it := wp.Value(); it != nil && it.m == m {
+			it.iterPos = w
 			m.iters[w] = wp
 			w++
 		}
@@ -317,42 +432,54 @@ func (m *orderedMap) pruneIters() {
 		ni := make([]weak.Pointer[mapIterState], w, w*2)
 		copy(ni, m.iters)
 		m.iters = ni
+	} else if w*4 >= cap(m.iters)*3 {
+		// Leave proportional slack so pruneIters stays amortized O(1) even when
+		// abandoned iterators trickle out at full capacity.
+		newCap := w * 2
+		if newCap < 16 {
+			newCap = 16
+		}
+		ni := make([]weak.Pointer[mapIterState], w, newCap)
+		copy(ni, m.iters)
+		m.iters = ni
 	}
 }
 
 func (m *orderedMap) compact(targetSize int) {
 	oldLen := len(m.entries)
 	var single *mapIterState
-	var live []*mapIterState
+	liveCount := 0
 	if len(m.iters) > 0 {
 		w := 0
 		for _, wp := range m.iters {
 			if it := wp.Value(); it != nil && it.m == m {
+				it.iterPos = w
 				m.iters[w] = wp
 				w++
-				if single == nil && live == nil {
+				if liveCount == 0 {
 					single = it
 				} else {
-					if live == nil {
-						live = []*mapIterState{single}
-						single = nil
-					}
-					live = append(live, it)
+					single = nil
 				}
+				liveCount++
 			}
 		}
 		clear(m.iters[w:])
 		m.iters = m.iters[:w]
 		if w == 0 && cap(m.iters) > 16 {
 			m.iters = nil
+		} else if cap(m.iters) > 64 && cap(m.iters) > w*4 {
+			ni := make([]weak.Pointer[mapIterState], w, w*2)
+			copy(ni, m.iters)
+			m.iters = ni
 		}
-	}
-	var remap []int32
-	if len(live) > 0 {
-		remap = make([]int32, oldLen+1)
 	}
 	w := 0
 	if single != nil {
+		if single.gen != m.clearGen {
+			single.gen = m.clearGen
+			single.idx = 0
+		}
 		oldIdx := single.idx
 		for r := 0; r < oldLen; r++ {
 			if r == oldIdx {
@@ -368,7 +495,14 @@ func (m *orderedMap) compact(targetSize int) {
 		if oldIdx >= oldLen {
 			single.idx = w
 		}
-	} else if remap != nil {
+	} else if liveCount > 1 {
+		var stackRemap [64]int32
+		var remap []int32
+		if oldLen+1 <= len(stackRemap) {
+			remap = stackRemap[:oldLen+1]
+		} else {
+			remap = make([]int32, oldLen+1)
+		}
 		for r := 0; r < oldLen; r++ {
 			remap[r] = int32(w)
 			if !m.entries[r].deleted {
@@ -379,11 +513,16 @@ func (m *orderedMap) compact(targetSize int) {
 			}
 		}
 		remap[oldLen] = int32(w)
-		for _, it := range live {
-			if it.idx >= oldLen {
-				it.idx = w
-			} else {
-				it.idx = int(remap[it.idx])
+		for _, wp := range m.iters {
+			if it := wp.Value(); it != nil && it.m == m {
+				if it.gen != m.clearGen {
+					it.gen = m.clearGen
+					it.idx = 0
+				} else if it.idx >= oldLen {
+					it.idx = w
+				} else {
+					it.idx = int(remap[it.idx])
+				}
 			}
 		}
 	} else {
@@ -439,33 +578,21 @@ func (m *orderedMap) clear() {
 	m.buckets = nil
 	m.size = 0
 	m.used = 0
-	if len(m.iters) > 0 {
-		w := 0
-		for _, wp := range m.iters {
-			if it := wp.Value(); it != nil && it.m == m {
-				it.idx = 0
-				m.iters[w] = wp
-				w++
-			}
-		}
-		clear(m.iters[w:])
-		m.iters = m.iters[:w]
-		if w == 0 && cap(m.iters) > 16 {
-			m.iters = nil
-		}
-	}
+	m.clearGen++
 }
 
 type mapIterState struct {
-	m   *orderedMap
-	idx int
+	m       *orderedMap
+	idx     int
+	gen     uint64
+	iterPos int
 }
 
 func (m *orderedMap) newIter() *mapIterState {
-	it := &mapIterState{m: m}
 	if len(m.iters) == cap(m.iters) && len(m.iters) > 0 {
 		m.pruneIters()
 	}
+	it := &mapIterState{m: m, gen: m.clearGen, iterPos: len(m.iters)}
 	m.iters = append(m.iters, weak.Make(it))
 	return it
 }
@@ -476,11 +603,25 @@ func (it *mapIterState) close() {
 		return
 	}
 	it.m = nil
-	if n := len(m.iters); n > 0 && m.iters[n-1].Value() == it {
-		m.iters[n-1] = weak.Pointer[mapIterState]{}
-		m.iters = m.iters[:n-1]
+	p := it.iterPos
+	n := len(m.iters)
+	if p >= 0 && p < n && m.iters[p].Value() == it {
+		last := n - 1
+		if p != last {
+			wp := m.iters[last]
+			m.iters[p] = wp
+			if moved := wp.Value(); moved != nil {
+				moved.iterPos = p
+			}
+		}
+		m.iters[last] = weak.Pointer[mapIterState]{}
+		m.iters = m.iters[:last]
 		if len(m.iters) == 0 && cap(m.iters) > 16 {
 			m.iters = nil
+		} else if cap(m.iters) > 64 && cap(m.iters) > len(m.iters)*4 {
+			ni := make([]weak.Pointer[mapIterState], len(m.iters), len(m.iters)*2)
+			copy(ni, m.iters)
+			m.iters = ni
 		}
 	}
 }
@@ -489,6 +630,10 @@ func (it *mapIterState) step() (Value, Value, bool) {
 	m := it.m
 	if m == nil {
 		return Undefined, Undefined, false
+	}
+	if it.gen != m.clearGen {
+		it.gen = m.clearGen
+		it.idx = 0
 	}
 	entries := m.entries
 	for it.idx < len(entries) {
@@ -556,10 +701,8 @@ func (rt *Runtime) initCollections() {
 				return err
 			}
 			if fast {
-				if m.set(k, v) && m.size&0xfff == 0 {
-					return rt.chargeMem(0x1000 * 128)
-				}
-				return nil
+				_, err := m.setCharged(rt, k, v)
+				return err
 			}
 			_, err = rt.call(adder.obj(), o.Value(), []Value{k, v})
 			return err
@@ -584,11 +727,8 @@ func (rt *Runtime) initCollections() {
 			val, ok := m.get(k)
 			if !ok {
 				val = rt.newArray(0).Value()
-				m.set(k, val)
-				if m.size&0xfff == 0 {
-					if err := rt.chargeMem(0x1000 * 128); err != nil {
-						return err
-					}
+				if _, err := m.setCharged(rt, k, val); err != nil {
+					return err
 				}
 			}
 			g := val.obj()
@@ -623,10 +763,8 @@ func (rt *Runtime) initCollections() {
 		if err != nil {
 			return Undefined, err
 		}
-		if m.set(arg(args, 0), arg(args, 1)) && m.size&0xfff == 0 {
-			if err := rt.chargeMem(0x1000 * 128); err != nil {
-				return Undefined, err
-			}
+		if _, err := m.setCharged(rt, arg(args, 0), arg(args, 1)); err != nil {
+			return Undefined, err
 		}
 		return this, nil
 	})
@@ -732,10 +870,8 @@ func (rt *Runtime) initCollections() {
 		fast := adder.obj() == rt.setAddFn
 		err = rt.iterate(it, func(v Value) error {
 			if fast {
-				if m.set(v, Undefined) && m.size&0xfff == 0 {
-					return rt.chargeMem(0x1000 * 128)
-				}
-				return nil
+				_, err := m.setCharged(rt, v, Undefined)
+				return err
 			}
 			_, err := rt.call(adder.obj(), o.Value(), []Value{v})
 			return err
@@ -755,10 +891,8 @@ func (rt *Runtime) initCollections() {
 		if err != nil {
 			return Undefined, err
 		}
-		if m.set(arg(args, 0), Undefined) && m.size&0xfff == 0 {
-			if err := rt.chargeMem(0x1000 * 128); err != nil {
-				return Undefined, err
-			}
+		if _, err := m.setCharged(rt, arg(args, 0), Undefined); err != nil {
+			return Undefined, err
 		}
 		return this, nil
 	})
@@ -1135,13 +1269,12 @@ func (rt *Runtime) initSetMethods(sp *Object) {
 		if m.size == 0 {
 			return n, nil
 		}
-		if m.size >= 1<<12 {
-			if err := rt.chargeMem(m.size * 128); err != nil {
-				return nil, err
-			}
+		nb := nextBucketSize(m.size)
+		if err := rt.chargeMem(m.size*int(sizeMapEntry) + nb*4); err != nil {
+			return nil, err
 		}
 		n.entries = make([]mapEntry, 0, m.size)
-		n.buckets = make([]int32, nextBucketSize(m.size))
+		n.buckets = make([]int32, nb)
 		mask := uint32(len(n.buckets) - 1)
 		cnt := int64(0)
 		for i := range m.entries {
@@ -1183,12 +1316,8 @@ func (rt *Runtime) initSetMethods(sp *Object) {
 		return toBoolean(res), err
 	}
 	setAddCharged := func(rt *Runtime, n *orderedMap, v Value) error {
-		prev := n.size
-		n.set(v, Undefined)
-		if n.size > prev && n.size&0xfff == 0 {
-			return rt.chargeMem(0x1000 * 128)
-		}
-		return nil
+		_, err := n.setCharged(rt, v, Undefined)
+		return err
 	}
 	op("union", func(rt *Runtime, this Value, m *orderedMap, r *setRecord) (Value, error) {
 		n, err := copyMap(rt, m)
