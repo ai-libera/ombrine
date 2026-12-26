@@ -171,3 +171,35 @@ func TestCalcSizeInterpolationAndComposition(t *testing.T) {
 		InterpolateProperty("width", sa, sb, out, 0.5)
 	}
 }
+
+func TestCurrentColorDepInterpolation(t *testing.T) {
+	// color-mix() containing currentcolor must re-resolve against each
+	// endpoint's Color during interpolation and composition.
+	sa, _ := interpStyles(t, "color: rgb(255, 0, 0); border-top-color: color-mix(in srgb, currentcolor 50%, rgb(255, 255, 255))", "color: rgb(0, 0, 255)")
+	// Simulate an endpoint whose Color changed (e.g. concurrent color
+	// animation or keyframe clone) without re-running finalizeColors.
+	sb := sa.Clone()
+	sb.Color = RGB(0, 0, 255)
+
+	out := sa.Clone()
+	InterpolateProperty("border-top-color", sa, sb, out, 1.0)
+	// At t=1, border-top-color should reflect sb.Color = blue:
+	// color-mix(in srgb, blue 50%, white) -> R≈128, G≈128, B=255.
+	got := out.BorderTopColor
+	if got.R > 140 || got.B < 240 {
+		t.Errorf("t=1 border-top-color = %s (R=%d G=%d B=%d), want blue-mixed (~128,128,255)", got.String(), got.R, got.G, got.B)
+	}
+
+	// Also verify currentcolor-dependent <-> bare currentcolor resolves both endpoints.
+	sc, sd := interpStyles(t,
+		"color: rgb(255, 0, 0); border-top-color: color-mix(in srgb, currentcolor 50%, rgb(0, 0, 0))",
+		"color: rgb(0, 0, 255); border-top-color: currentcolor")
+	sc.Color = RGB(0, 255, 0) // stale resolved value in sc.BorderTopColor unless re-resolved
+	out2 := sc.Clone()
+	InterpolateProperty("border-top-color", sc, sd, out2, 0.0)
+	// At t=0: color-mix(in srgb, green 50%, black) -> R≈0, G≈128, B≈0.
+	if out2.BorderTopColor.R > 15 || out2.BorderTopColor.G < 110 {
+		t.Errorf("t=0 border-top-color = %s (R=%d G=%d B=%d), want green-mixed (~0,128,0)",
+			out2.BorderTopColor.String(), out2.BorderTopColor.R, out2.BorderTopColor.G, out2.BorderTopColor.B)
+	}
+}

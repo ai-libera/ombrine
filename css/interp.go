@@ -813,10 +813,22 @@ func roundInt(v float64) int {
 	return int(math.Floor(math.Round(v*1e4)/1e4 + 0.5))
 }
 
-// resolveCurrent resolves currentcolor against the styles being
-// interpolated when only one side is currentcolor.
+// resolveCurrent resolves currentcolor and currentcolor-dependent colors
+// (color-mix(), relative colors, light-dark(), contrast-color()) against
+// the endpoint styles being interpolated or composited.
 func resolveCurrent(a, b Color, cx *interpCtx) (Color, Color) {
-	if a.Current == b.Current || cx == nil {
+	if cx == nil {
+		return a, b
+	}
+	if a.ext.dep != 0 && cx.from != nil {
+		a = resolveColorDep(a, cx.from.Color)
+		a.ext.dep = 0
+	}
+	if b.ext.dep != 0 && cx.to != nil {
+		b = resolveColorDep(b, cx.to.Color)
+		b.ext.dep = 0
+	}
+	if a.Current == b.Current {
 		return a, b
 	}
 	if a.Current && cx.from != nil {

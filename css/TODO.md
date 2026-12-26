@@ -526,13 +526,10 @@ style/neon_review_test.go, layout/neon_container_test.go, engine/neon_import_tes
   lerp(a.Constrained, b.Constrained, t)}`; the String() method gives the
   expected serialization (css/css-color-hdr/interpolation.html, 34
   subtests). Done (wpt-anim): interpAny `DynamicRangeLimit` case.
-- currentcolor-dependent colors (wpt-color-values): a computed Color whose
-  `ext.dep` is non-zero (color-mix()/relative color/light-dark()/
-  contrast-color() containing currentcolor) is re-resolved per element by
-  `finalizeColors` (`resolveColorDep(x, cs.Color)`). interp.go
-  `resolveCurrent` only handles the bare currentcolor keyword; transitions
-  between such colors should resolve both endpoints with
-  `resolveColorDep(x, endpointStyle.Color)`.
+- currentcolor-dependent colors (wpt-color-values): DONE (2026-12-25):
+  `resolveCurrent` (`interp.go`) resolves endpoints with `ext.dep != 0` via
+  `resolveColorDep` against each endpoint style's `Color` for both
+  interpolation and composition.
 
 ## wpt-calcsize -> wpt-anim
 
