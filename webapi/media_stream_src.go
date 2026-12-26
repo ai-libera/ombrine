@@ -20,7 +20,6 @@ package webapi
 // mediaClose (closeLiveMedia).
 
 import (
-	"bytes"
 	"context"
 	"image"
 	"math"
@@ -375,12 +374,13 @@ func (le *liveEl) update() {
 
 // canvasCapture is the state of a canvas.captureStream() track.
 type canvasCapture struct {
-	node  *dom.Node
-	src   *canvasSource
-	fps   float64 // <0: unset (capture on change), 0: requestFrame only
-	timer int
-	want  bool // requestFrame() asked for a frame
-	prev  []byte
+	node    *dom.Node
+	src     *canvasSource
+	fps     float64 // <0: unset (capture on change), 0: requestFrame only
+	timer   int
+	want    bool // requestFrame() asked for a frame
+	sentGen uint64
+	sent    bool
 }
 
 // canvasSource is the mstream source of a canvas capture track.
@@ -511,7 +511,6 @@ func (w *Window) installCaptureStream() {
 					w.clearTimer(cc.timer)
 					cc.timer = 0
 				}
-				cc.prev = nil
 			})
 		})
 		return w.newStreamValue([]*mstream.Track{t})
@@ -534,19 +533,20 @@ func (w *Window) captureCanvasFrame(cc *canvasCapture) {
 		return // tainted after capture started: Chromium stops sending
 	}
 	s.syncSize()
+	if !force && cc.sent && cc.sentGen == s.gen {
+		return // frames are sent when the canvas changed (at most fps)
+	}
 	b := s.ctx.Bitmap()
 	if b == nil || b.Rect.Empty() {
 		return
 	}
-	if !force && cc.prev != nil && bytes.Equal(cc.prev, b.Pix) {
-		return // frames are sent when the canvas changed (at most fps)
-	}
-	cc.prev = append(cc.prev[:0], b.Pix...)
 	f := video.NewI420(b.Rect.Dx(), b.Rect.Dy())
 	err := video.ConvertToI420(f, &video.RawImage{Format: video.PixRGBA, Width: b.Rect.Dx(), Height: b.Rect.Dy(),
 		Planes: [3][]byte{b.Pix}, Strides: [3]int{b.Stride}})
 	if err != nil {
 		return
 	}
+	cc.sentGen = s.gen
+	cc.sent = true
 	cc.src.DeliverVideo(f, w.host.Now())
 }

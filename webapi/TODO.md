@@ -1299,7 +1299,7 @@ media_stream_src_test.go, which skip until it lands):
   drawImage/createImageBitmap/texImage of a `<video>` should use `w.VideoFrame(h)` (works for
   files and MediaStreams; origin-clean unless the media is cross-origin without CORS). Design
   b.2 needs live video drawn to canvas (background effects).
-- canvas owner: a cheap "bitmap changed" generation on `surface` would let canvas.captureStream
+- (done 2026-12-25: `surface.gen` bumped in `markDirty`/`resize`, checked by `captureCanvasFrame` in `media_stream_src.go`; `TestCanvasCaptureStreamSurfaceGeneration`) canvas owner: a cheap "bitmap changed" generation on `surface` would let canvas.captureStream
   skip its per-tick byte comparison of the bitmap.
 
 ## API-INTEROP (seat 13, WebRTC bindings) requests, 2026-12-23

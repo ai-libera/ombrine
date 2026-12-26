@@ -290,6 +290,7 @@ type surface struct {
 	// getters return the same object. Weak: a wrapper JS no longer
 	// references cannot be compared, so recreating it is unobservable.
 	wrappers      map[any]weak.Pointer[js.Object]
+	gen           uint64 // bumped on every bitmap mutation or resize (captureStream)
 	renderPending bool
 	inSetter      bool    // width/height setter running (observer skips)
 	gl            *glHost // WebGL context (webgl.go); exclusive with ctx
@@ -345,6 +346,7 @@ func (w *Window) surfaceOf(n *dom.Node, create bool) *surface {
 // markDirty asks the engine to repaint a connected canvas after drawing.
 // Requests are coalesced until the engine reads the bitmap again.
 func (s *surface) markDirty() {
+	s.gen++
 	if s.link != nil {
 		s.w.noteLinkDirty(s) // an OffscreenCanvas shown by its placeholder
 		return
@@ -359,6 +361,7 @@ func (s *surface) markDirty() {
 // resize applies a new size: the bitmap is cleared and the context state
 // reset (even when the size is unchanged, as setting width does).
 func (s *surface) resize(width, height int) {
+	s.gen++
 	s.width, s.height = width, height
 	if s.gl != nil {
 		s.gl.resize(width, height)

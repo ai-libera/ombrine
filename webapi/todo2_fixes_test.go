@@ -386,3 +386,87 @@ func TestFileListCloneBytesCap(t *testing.T) {
 	}
 }
 
+func TestCanvasCaptureStreamSurfaceGeneration(t *testing.T) {
+	e, lh := newLiveEnv(t, `<canvas width=32 height=16></canvas>`)
+	e.Run(`
+		window.cv = document.querySelector('canvas');
+		window.ctx = cv.getContext('2d');
+		ctx.fillStyle = '#00ff00';
+		ctx.fillRect(0, 0, 32, 16);
+		window.cs = cv.captureStream();
+		__streams.push(cs);
+		window.ct = cs.getVideoTracks()[0];
+		window.v = document.createElement('video');
+		document.body.append(v);
+		v.muted = true;
+		v.srcObject = cs;
+		v.play();
+	`)
+	cvNode, _ := e.Doc.QuerySelector("canvas")
+	gen1, ok := webapi.SurfaceGenForTest(e.W, cvNode)
+	if !ok || gen1 == 0 {
+		t.Fatalf("expected non-zero surface generation after fillRect, got gen=%d ok=%v", gen1, ok)
+	}
+	// First frame arrives.
+	got := e.Wait(3*time.Second, func() bool {
+		e.Advance(20 * time.Millisecond)
+		return frameOf(e, "video") != nil
+	})
+	skipWithoutHooks(t, e)
+	if !got {
+		t.Fatal("initial frame not delivered")
+	}
+	img1 := frameOf(e, "video")
+	_, g1, b1, _ := img1.At(8, 8).RGBA()
+	if g1>>8 < 200 || b1>>8 > 60 {
+		t.Fatalf("initial pixel not green: g=%d b=%d", g1>>8, b1>>8)
+	}
+	// Advancing without drawing must not bump gen or deliver extra frames,
+	// even if raw bitmap pixels are poked without going through the API
+	// (proving captureCanvasFrame checks surface.gen rather than bytes.Equal).
+	framesBefore := lh.frames
+	if bm := e.W.CanvasBitmap(cvNode); bm != nil && len(bm.Pix) >= 4 {
+		bm.Pix[0] ^= 0xff
+	}
+	for range 5 {
+		e.Advance(20 * time.Millisecond)
+		e.RunTasks()
+	}
+	if lh.frames != framesBefore {
+		t.Fatalf("captureCanvasFrame delivered %d extra frames without a generation bump", lh.frames-framesBefore)
+	}
+	// Draw blue; gen bumps and the next tick must deliver a blue frame.
+	e.Run(`ctx.fillStyle = '#0000ff'; ctx.fillRect(0, 0, 32, 16);`)
+	gen2, _ := webapi.SurfaceGenForTest(e.W, cvNode)
+	if gen2 <= gen1 {
+		t.Fatalf("surface generation did not advance on fillRect: %d -> %d", gen1, gen2)
+	}
+	gotBlue := e.Wait(3*time.Second, func() bool {
+		e.Advance(20 * time.Millisecond)
+		img := frameOf(e, "video")
+		if img == nil {
+			return false
+		}
+		_, g, b, _ := img.At(8, 8).RGBA()
+		return b>>8 > 200 && g>>8 < 60
+	})
+	if !gotBlue {
+		t.Fatal("updated blue frame not delivered after fillRect")
+	}
+	// Resize clears the canvas; gen bumps and new dimensions must be delivered.
+	e.Run(`cv.width = 48; cv.height = 24;`)
+	gen3, _ := webapi.SurfaceGenForTest(e.W, cvNode)
+	if gen3 <= gen2 {
+		t.Fatalf("surface generation did not advance on resize: %d -> %d", gen2, gen3)
+	}
+	e.Run(`ctx.fillStyle = '#ff0000'; ctx.fillRect(0, 0, 48, 24);`)
+	gotResized := e.Wait(3*time.Second, func() bool {
+		e.Advance(20 * time.Millisecond)
+		img := frameOf(e, "video")
+		return img != nil && img.Bounds().Dx() == 48 && img.Bounds().Dy() == 24
+	})
+	if !gotResized {
+		t.Fatal("resized frame not delivered")
+	}
+	noErrors(t, e)
+}
