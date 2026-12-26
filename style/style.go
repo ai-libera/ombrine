@@ -932,9 +932,9 @@ func (r *Resolver) PseudoStyle(n *dom.Node, p css.PseudoElement) *css.ComputedSt
 		if p == css.PseudoPlaceholder {
 			kind = forceDisabled // placeholder text: GrayText
 		}
-		cs = forceColors(cs, base, kind, false, r.forcedPalette(), p)
+		cs = forceColors(n, cs, base, kind, false, r.forcedPalette(), p)
 	} else if r.ForcedDark && cs != nil && !r.darkSkip {
-		cs = darken(cs)
+		cs = darken(n, cs)
 	}
 	if set == nil {
 		set = &pseudoSet{}

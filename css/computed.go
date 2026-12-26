@@ -663,6 +663,18 @@ func (cs *ComputedStyle) CloneSharedRare() *ComputedStyle {
 	return &c
 }
 
+// OwnInherited ensures cs owns its InheritedStyle copy before a caller
+// outside css writes inherited fields on a CloneSharedRare copy.
+func (cs *ComputedStyle) OwnInherited() { cs.ownInherited() }
+
+// OwnBackground ensures cs owns its BackgroundResetStyle copy before a
+// caller outside css writes background fields on a CloneSharedRare copy.
+func (cs *ComputedStyle) OwnBackground() { cs.ownReset(resBackground) }
+
+// OwnRare ensures cs owns its RareResetStyle copy before a caller
+// outside css writes rare fields on a CloneSharedRare copy.
+func (cs *ComputedStyle) OwnRare() { cs.ownRare() }
+
 // ownRare gives cs its own copy of the rare reset group if it still
 // shares the initial style's (copy on write in the cascade) or the one
 // of the style it was cloned from (CloneSharedRare).

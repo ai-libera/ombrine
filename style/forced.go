@@ -118,7 +118,7 @@ func withAlpha(c css.Color, a uint8) css.Color {
 
 // forcedImages drops the gradients of a background-image list (url() and
 // image-set() layers stay); bg itself is never modified.
-func forcedImages(bg []css.Image) []css.Image {
+func forcedImages(bg []css.Image) ([]css.Image, bool) {
 	var out []css.Image
 	for i, im := range bg {
 		switch im.(type) {
@@ -130,16 +130,17 @@ func forcedImages(bg []css.Image) []css.Image {
 		}
 	}
 	if out == nil {
-		return bg
+		return bg, false
 	}
-	return out
+	return out, true
 }
 
 // forceColors returns a forced copy of cs (cs itself is never modified).
-// parent is the element's parent style (nil at the root); pseudo is the
-// pseudo-element (PseudoNone for elements).
-func forceColors(cs, parent *css.ComputedStyle, kind forceKind, root bool, pal *css.ForcedPalette, pseudo css.PseudoElement) *css.ComputedStyle {
-	d := cs.Clone()
+// Untouched property groups remain shared via copy-on-write
+// (CloneSharedRare + Own*). parent is the element's parent style (nil at
+// the root); pseudo is the pseudo-element (PseudoNone for elements).
+func forceColors(e *dom.Node, cs, parent *css.ComputedStyle, kind forceKind, root bool, pal *css.ForcedPalette, pseudo css.PseudoElement) *css.ComputedStyle {
+	d := cs.CloneSharedRare()
 	var fg css.Color
 	switch {
 	case pseudo == css.PseudoSelection:
@@ -165,30 +166,42 @@ func forceColors(cs, parent *css.ComputedStyle, kind forceKind, root bool, pal *
 		}
 	}
 	fg = forcedOpaque(fg)
-	d.Color = fg
-	d.WebkitTextFillColor = fg
-	d.WebkitTextStrokeColor = fg
+
+	caret := css.AutoColor{Auto: true}
+	accent := css.AutoColor{Auto: true}
+	fill := cs.Fill
+	if cs.Fill.Kind == css.PaintColor || cs.Fill.HasFallback {
+		fill.Color = withAlpha(fg, cs.Fill.Color.A)
+	}
+	stroke := cs.Stroke
+	if cs.Stroke.Kind == css.PaintColor || cs.Stroke.HasFallback {
+		stroke.Color = withAlpha(fg, cs.Stroke.Color.A)
+	}
+	if cs.Color != fg || cs.WebkitTextFillColor != fg || cs.WebkitTextStrokeColor != fg ||
+		cs.TextEmphasisColor != fg || cs.CaretColor != caret || cs.AccentColor != accent ||
+		fill != cs.Fill || stroke != cs.Stroke || len(cs.TextShadow) > 0 {
+		d.OwnInherited()
+		d.Color = fg
+		d.WebkitTextFillColor = fg
+		d.WebkitTextStrokeColor = fg
+		d.TextEmphasisColor = fg
+		d.CaretColor = caret
+		d.AccentColor = accent
+		d.Fill = fill
+		d.Stroke = stroke
+		d.TextShadow = nil
+	}
+
 	d.TextDecorationColor = fg
-	d.TextEmphasisColor = fg
 	d.OutlineColor = fg
 	d.ColumnRuleColor = fg
-	d.CaretColor = css.AutoColor{Auto: true}
-	d.AccentColor = css.AutoColor{Auto: true}
 	border := fg
 	if kind == forceButton || kind == forceField {
 		border = forcedOpaque(pal.ButtonBorder)
 	}
 	d.BorderTopColor, d.BorderRightColor, d.BorderBottomColor, d.BorderLeftColor = border, border, border, border
-	if cs.Fill.Kind == css.PaintColor || cs.Fill.HasFallback {
-		d.Fill.Color = withAlpha(fg, cs.Fill.Color.A)
-	}
-	if cs.Stroke.Kind == css.PaintColor || cs.Stroke.HasFallback {
-		d.Stroke.Color = withAlpha(fg, cs.Stroke.Color.A)
-	}
-	d.StopColor = withAlpha(fg, cs.StopColor.A)
-	d.FloodColor = withAlpha(fg, cs.FloodColor.A)
-	d.LightingColor = withAlpha(fg, cs.LightingColor.A)
 
+	bgCol := cs.BackgroundColor
 	if a := cs.BackgroundColor.A; a != 0 {
 		var bg css.Color
 		switch {
@@ -203,13 +216,35 @@ func forceColors(cs, parent *css.ComputedStyle, kind forceKind, root bool, pal *
 		default:
 			bg = pal.Canvas
 		}
-		d.BackgroundColor = withAlpha(bg, a)
+		bgCol = withAlpha(bg, a)
 	} else if pseudo == css.PseudoSelection {
-		d.BackgroundColor = forcedOpaque(pal.Highlight)
+		bgCol = forcedOpaque(pal.Highlight)
 	}
-	d.BackgroundImage = forcedImages(cs.BackgroundImage)
-	d.BoxShadow = nil
-	d.TextShadow = nil
+	bgImg, bgImgChanged := forcedImages(cs.BackgroundImage)
+	if bgCol != cs.BackgroundColor || bgImgChanged {
+		d.OwnBackground()
+		d.BackgroundColor = bgCol
+		if bgImgChanged {
+			d.BackgroundImage = bgImg
+		}
+	}
+
+	// HTML elements never read SVG paint-server/filter colors, so skipping
+	// them keeps initialRare shared on HTML trees.
+	isSVG := e == nil || e.IsSVG()
+	stopCol, floodCol, lightCol := cs.StopColor, cs.FloodColor, cs.LightingColor
+	if isSVG {
+		stopCol = withAlpha(fg, cs.StopColor.A)
+		floodCol = withAlpha(fg, cs.FloodColor.A)
+		lightCol = withAlpha(fg, cs.LightingColor.A)
+	}
+	if len(cs.BoxShadow) > 0 || stopCol != cs.StopColor || floodCol != cs.FloodColor || lightCol != cs.LightingColor {
+		d.OwnRare()
+		d.BoxShadow = nil
+		d.StopColor = stopCol
+		d.FloodColor = floodCol
+		d.LightingColor = lightCol
+	}
 	return d
 }
 
@@ -220,12 +255,13 @@ func (r *Resolver) applyForced(e *dom.Node, cs, parent *css.ComputedStyle) *css.
 	}
 	pal := r.forcedPalette()
 	isRoot := r.Doc != nil && e == r.Doc.DocumentElement()
-	d := forceColors(cs, parent, forceKindOf(e), isRoot, pal, css.PseudoNone)
+	d := forceColors(e, cs, parent, forceKindOf(e), isRoot, pal, css.PseudoNone)
 	if isRoot {
 		r.forcedRoot = nil
 		if d.BackgroundColor.A == 0 && !hasBgImage(d) {
 			// the canvas would keep the UA white: paint it with Canvas
 			// unless the body has a background of its own
+			d.OwnBackground()
 			d.BackgroundColor = forcedOpaque(pal.Canvas)
 			r.forcedRoot = d
 		}
@@ -233,6 +269,7 @@ func (r *Resolver) applyForced(e *dom.Node, cs, parent *css.ComputedStyle) *css.
 	}
 	if root := r.forcedRoot; root != nil && e.IsHTMLElement("body") && e.Parent == r.Doc.DocumentElement() {
 		if d.BackgroundColor.A != 0 || hasBgImage(d) {
+			root.OwnBackground()
 			root.BackgroundColor = css.Color{}
 		}
 		r.forcedRoot = nil
@@ -252,5 +289,5 @@ func (r *Resolver) ForcedColorsPass(n *dom.Node, cs, parent *css.ComputedStyle) 
 	if r == nil || !r.ForcedColors || cs == nil || cs.ForcedColorAdjust != css.ForcedColorAdjustAuto {
 		return cs
 	}
-	return forceColors(cs, parent, forceKindOf(n), false, r.forcedPalette(), css.PseudoNone)
+	return forceColors(n, cs, parent, forceKindOf(n), false, r.forcedPalette(), css.PseudoNone)
 }

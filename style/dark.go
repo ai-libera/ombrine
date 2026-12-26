@@ -112,16 +112,24 @@ func darkPaint(p css.Paint) css.Paint {
 	return p
 }
 
-func darkShadows(s []css.Shadow) []css.Shadow {
+func darkShadows(s []css.Shadow) ([]css.Shadow, bool) {
 	if len(s) == 0 {
-		return s
+		return s, false
 	}
-	out := make([]css.Shadow, len(s))
+	var out []css.Shadow
 	for i, sh := range s {
-		sh.Color = darkColor(sh.Color, roleBorder)
-		out[i] = sh
+		nc := darkColor(sh.Color, roleBorder)
+		if nc != sh.Color {
+			if out == nil {
+				out = append([]css.Shadow(nil), s...)
+			}
+			out[i].Color = nc
+		}
 	}
-	return out
+	if out == nil {
+		return s, false
+	}
+	return out, true
 }
 
 func darkStops(st []css.ColorStop) []css.ColorStop {
@@ -156,42 +164,85 @@ func darkImage(im css.Image) css.Image {
 }
 
 // darken returns a remapped copy of cs (cs itself is never modified).
-func darken(cs *css.ComputedStyle) *css.ComputedStyle {
-	d := cs.Clone()
-	d.Color = darkColor(cs.Color, roleText)
+// Untouched property groups remain shared with cs via copy-on-write
+// (CloneSharedRare + Own*), avoiding copying the ~4.5 KB of unused reset
+// and rare sub-groups on every element.
+func darken(e *dom.Node, cs *css.ComputedStyle) *css.ComputedStyle {
+	d := cs.CloneSharedRare()
+
+	col := darkColor(cs.Color, roleText)
+	emph := darkColor(cs.TextEmphasisColor, roleText)
+	caret := cs.CaretColor
+	if !caret.Auto {
+		caret.Color = darkColor(caret.Color, roleText)
+	}
+	wfill := darkColor(cs.WebkitTextFillColor, roleText)
+	wstroke := darkColor(cs.WebkitTextStrokeColor, roleText)
+	fill := darkPaint(cs.Fill)
+	stroke := darkPaint(cs.Stroke)
+	tsh, tshChanged := darkShadows(cs.TextShadow)
+	if col != cs.Color || emph != cs.TextEmphasisColor || caret != cs.CaretColor ||
+		wfill != cs.WebkitTextFillColor || wstroke != cs.WebkitTextStrokeColor ||
+		fill != cs.Fill || stroke != cs.Stroke || tshChanged {
+		d.OwnInherited()
+		d.Color = col
+		d.TextEmphasisColor = emph
+		d.CaretColor = caret
+		d.WebkitTextFillColor = wfill
+		d.WebkitTextStrokeColor = wstroke
+		d.Fill = fill
+		d.Stroke = stroke
+		if tshChanged {
+			d.TextShadow = tsh
+		}
+	}
+
 	d.TextDecorationColor = darkColor(cs.TextDecorationColor, roleText)
-	d.TextEmphasisColor = darkColor(cs.TextEmphasisColor, roleText)
-	if !cs.CaretColor.Auto {
-		d.CaretColor.Color = darkColor(cs.CaretColor.Color, roleText)
-	}
-	d.WebkitTextFillColor = darkColor(cs.WebkitTextFillColor, roleText)
-	d.WebkitTextStrokeColor = darkColor(cs.WebkitTextStrokeColor, roleText)
-	d.Fill = darkPaint(cs.Fill)
-	d.Stroke = darkPaint(cs.Stroke)
-	d.StopColor = darkColor(cs.StopColor, roleText)
-	d.FloodColor = darkColor(cs.FloodColor, roleText)
-
-	d.BackgroundColor = darkColor(cs.BackgroundColor, roleBackground)
-	for i, im := range cs.BackgroundImage {
-		if im == nil {
-			continue
-		}
-		if n := darkImage(im); n != im {
-			if &d.BackgroundImage[0] == &cs.BackgroundImage[0] {
-				d.BackgroundImage = append([]css.Image(nil), cs.BackgroundImage...)
-			}
-			d.BackgroundImage[i] = n
-		}
-	}
-
 	d.BorderTopColor = darkColor(cs.BorderTopColor, roleBorder)
 	d.BorderRightColor = darkColor(cs.BorderRightColor, roleBorder)
 	d.BorderBottomColor = darkColor(cs.BorderBottomColor, roleBorder)
 	d.BorderLeftColor = darkColor(cs.BorderLeftColor, roleBorder)
 	d.OutlineColor = darkColor(cs.OutlineColor, roleBorder)
 	d.ColumnRuleColor = darkColor(cs.ColumnRuleColor, roleBorder)
-	d.BoxShadow = darkShadows(cs.BoxShadow)
-	d.TextShadow = darkShadows(cs.TextShadow)
+
+	bg := darkColor(cs.BackgroundColor, roleBackground)
+	var bgImg []css.Image
+	for i, im := range cs.BackgroundImage {
+		if im == nil {
+			continue
+		}
+		if n := darkImage(im); n != im {
+			if bgImg == nil {
+				bgImg = append([]css.Image(nil), cs.BackgroundImage...)
+			}
+			bgImg[i] = n
+		}
+	}
+	if bg != cs.BackgroundColor || bgImg != nil {
+		d.OwnBackground()
+		d.BackgroundColor = bg
+		if bgImg != nil {
+			d.BackgroundImage = bgImg
+		}
+	}
+
+	// HTML elements never read SVG paint-server/filter colors (StopColor,
+	// FloodColor), so skipping them keeps initialRare shared on HTML trees.
+	isSVG := e == nil || e.IsSVG()
+	stopCol, floodCol := cs.StopColor, cs.FloodColor
+	if isSVG {
+		stopCol = darkColor(cs.StopColor, roleText)
+		floodCol = darkColor(cs.FloodColor, roleText)
+	}
+	bsh, bshChanged := darkShadows(cs.BoxShadow)
+	if bshChanged || stopCol != cs.StopColor || floodCol != cs.FloodColor {
+		d.OwnRare()
+		if bshChanged {
+			d.BoxShadow = bsh
+		}
+		d.StopColor = stopCol
+		d.FloodColor = floodCol
+	}
 	return d
 }
 
@@ -203,10 +254,11 @@ func (r *Resolver) applyDark(e *dom.Node, cs *css.ComputedStyle) *css.ComputedSt
 		if r.darkSkip {
 			return cs
 		}
-		d := darken(cs)
+		d := darken(e, cs)
 		if d.BackgroundColor.A == 0 && !hasBgImage(d) {
 			// the canvas would stay white: paint it dark unless the body
 			// has a background of its own (propagated to the canvas)
+			d.OwnBackground()
 			d.BackgroundColor = css.Color{R: darkCanvasR, G: darkCanvasG, B: darkCanvasB, A: 255}
 			r.darkRoot = d
 		}
@@ -215,11 +267,12 @@ func (r *Resolver) applyDark(e *dom.Node, cs *css.ComputedStyle) *css.ComputedSt
 	if r.darkSkip {
 		return cs
 	}
-	d := darken(cs)
+	d := darken(e, cs)
 	if root := r.darkRoot; root != nil && e.IsHTMLElement("body") && e.Parent == r.Doc.DocumentElement() {
 		// the body's background propagates to the canvas: drop the
-		// root's synthesized one (root is our own clone, so this is safe)
+		// root's synthesized one (root owns its background group)
 		if d.BackgroundColor.A != 0 || hasBgImage(d) {
+			root.OwnBackground()
 			root.BackgroundColor = css.Color{}
 		}
 		r.darkRoot = nil
@@ -285,7 +338,7 @@ func (r *Resolver) PostCompute(n *dom.Node, cs *css.ComputedStyle) *css.Computed
 		}
 	}
 	if r.ForcedDark && !r.darkSkip {
-		cs = darken(cs)
+		cs = darken(n, cs)
 	}
 	return cs
 }
