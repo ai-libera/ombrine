@@ -88,8 +88,16 @@ func TestNormalizePresentRow(t *testing.T) {
 				got := make([]byte, w*4)
 				p.fill(got)
 				want := append([]byte(nil), got...)
+				copied := bytes.Repeat([]byte{0xab}, len(got))
+				copyOp := copyPresentRow(copied, got, m.alpha, m.premul)
+				if !bytes.Equal(got, want) {
+					t.Fatalf("%s/%s/w=%d: modified download", m.name, p.name, w)
+				}
 				gotOp := normalizePresentRow(got, m.alpha, m.premul)
 				wantOp := refNormalizePresentRow(want, m.alpha, m.premul)
+				if copyOp != wantOp || !bytes.Equal(copied, want) {
+					t.Fatalf("%s/%s/w=%d: download copy mismatch", m.name, p.name, w)
+				}
 				if !bytes.Equal(got, want) {
 					t.Fatalf("%s/%s/w=%d: pixel mismatch", m.name, p.name, w)
 				}

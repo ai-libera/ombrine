@@ -385,6 +385,27 @@ func fillBytes(b []byte, v byte) {
 	}
 }
 
+// A viewport-sized volatile item invalidates every visible band on
+// content changes. With no root scrolling to cache, paint GPU frames
+// straight into the page frame, avoiding scratch-to-band and band-to-frame
+// copies. This is only a cost estimate: direct paint still draws all layers.
+func directGPUFrame(ds *docState, tree *layout.Tree, view geom.Rect) bool {
+	w, ok := ds.win.(interface{ WebGLGPUStatus() (int, int) })
+	if !ok {
+		return false
+	}
+	live, gpu := w.WebGLGPUStatus()
+	if gpu == 0 || gpu != live {
+		return false
+	}
+	for _, v := range tree.ViewVolatile(view) {
+		if v.Sig == 0 && v.Rect.Intersect(view) == view {
+			return true
+		}
+	}
+	return false
+}
+
 // paintTiled renders the frame of ds from the tile cache into p.frame.
 // content reports changes other than viewport scrolling since the last
 // frame. ok is false when the frame must be painted directly.
@@ -408,8 +429,12 @@ func (p *Page) paintTiled(ds *docState, tree *layout.Tree, content bool, animRec
 	default:
 		// layers in paint order valid at every scroll offset: the plan
 		// does not change while the page scrolls
-		_, sh, _, ch := tree.ScrollInfo(nil)
+		sw, sh, cw, ch := tree.ScrollInfo(nil)
 		view := geom.RectXYWH(ds.scrollX, ds.scrollY, float64(w)/dpr, float64(h)/dpr)
+		if content && sw <= cw && sh <= ch && directGPUFrame(ds, tree, view) {
+			why = "full GPU repaint"
+			break
+		}
 		maxY := math.Max(0, sh-ch)
 		planLo, planHi = 0, maxY
 		var ok bool

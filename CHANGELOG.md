@@ -38,6 +38,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with unsaved state and reload other affected tabs automatically.
   Prevent clicks from activating a different button when a notification
   bar changes.
+- Reduce copying when displaying full-window GPU WebGL content.
 
 ## [0.2.0] - 2026-12-26
 

@@ -877,10 +877,38 @@ func clipBlitAxis(s0, s1, d0, d1, n int32) (ns0, ns1, nd0, nd1 int32, ok bool) {
 // ---------------------------------------------------------------------------
 // Presentation
 
+// copyPresentRow folds alpha handling into the download copy for opaque
+// runs. Check the same words we store: the helper can still write src.
+// For translucent pixels normalize only the private copy.
+func copyPresentRow(dst, src []byte, alpha, premul bool) bool {
+	var force uint64
+	if !alpha {
+		force = presentAlpha64
+	}
+	for len(src) >= 32 {
+		s, d := src[:32], dst[:32]
+		v0 := binary.LittleEndian.Uint64(s) | force
+		v1 := binary.LittleEndian.Uint64(s[8:]) | force
+		v2 := binary.LittleEndian.Uint64(s[16:]) | force
+		v3 := binary.LittleEndian.Uint64(s[24:]) | force
+		binary.LittleEndian.PutUint64(d, v0)
+		binary.LittleEndian.PutUint64(d[8:], v1)
+		binary.LittleEndian.PutUint64(d[16:], v2)
+		binary.LittleEndian.PutUint64(d[24:], v3)
+		if v0&v1&v2&v3&presentAlpha64 != presentAlpha64 {
+			copy(dst[32:], src[32:])
+			return normalizePresentRow(dst, alpha, premul)
+		}
+		src, dst = src[32:], dst[32:]
+	}
+	copy(dst, src)
+	return normalizePresentRow(dst, alpha, premul)
+}
+
 // readDefault reads the drawing buffer (RGBA8 as rendered, bottom-up)
 // into dst, top row first; flags PresentPreserve keeps the buffer, else
-// the helper clears it. When norm is true, each row is normalized in
-// place for presentation while hot in L1 cache and opaque reports
+// the helper clears it. When norm is true, each row is normalized
+// for presentation during the copy and opaque reports
 // whether every pixel had alpha 255.
 func (m *gpuMirror) readDefault(dst []byte, stride int, flags proto.PresentFlag, norm bool) (ok, opaque bool) {
 	c := m.c
@@ -906,8 +934,10 @@ func (m *gpuMirror) readDefault(dst []byte, stride int, flags proto.PresentFlag,
 			opaque = true
 			for yy := 0; yy < h; yy++ {
 				dstRow := dst[yy*stride : yy*stride+row]
-				copy(dstRow, b[(h-1-yy)*row:(h-yy)*row])
-				if norm && !normalizePresentRow(dstRow, c.attrs.Alpha, c.attrs.PremultipliedAlpha) {
+				srcRow := b[(h-1-yy)*row : (h-yy)*row]
+				if !norm {
+					copy(dstRow, srcRow)
+				} else if !copyPresentRow(dstRow, srcRow, c.attrs.Alpha, c.attrs.PremultipliedAlpha) {
 					opaque = false
 				}
 			}
@@ -954,8 +984,10 @@ func (m *gpuMirror) readDefaultStrips(dst []byte, stride int, flags proto.Presen
 		for r := 0; r < cnt; r++ { // bottom-up rows into a top-down image
 			yy := h - 1 - (y0 + r)
 			dstRow := dst[yy*stride : yy*stride+row]
-			copy(dstRow, b[r*row:(r+1)*row])
-			if norm && !normalizePresentRow(dstRow, c.attrs.Alpha, c.attrs.PremultipliedAlpha) {
+			srcRow := b[r*row : (r+1)*row]
+			if !norm {
+				copy(dstRow, srcRow)
+			} else if !copyPresentRow(dstRow, srcRow, c.attrs.Alpha, c.attrs.PremultipliedAlpha) {
 				opaque = false
 			}
 		}
