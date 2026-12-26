@@ -1272,6 +1272,19 @@ func ArgHost[T any](c *Call, i int) (T, bool) {
 	return h, ok
 }
 
+// ArgDataHost is ArgHost seeing through cross-window membrane proxies
+// (frames.go dataHost). Use only for host types holding plain Go data
+// with no js values or window state.
+func ArgDataHost[T any](c *Call, i int) (T, bool) {
+	var zero T
+	o := c.Arg(i).Object()
+	if o == nil {
+		return zero, false
+	}
+	h, ok := dataHost(o).(T)
+	return h, ok
+}
+
 // Call calls fn with this and args; JS exceptions are rethrown.
 func (c *Call) Call(fn js.Value, this js.Value, args ...js.Value) js.Value {
 	v, err := c.RT.Call(fn, this, args...)

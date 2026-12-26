@@ -271,7 +271,7 @@ func (w *Window) installCanvasSupport() {
 		case !c.Has(0):
 			path = canvas.NewPath2D()
 		default:
-			if src, ok := ArgHost[*path2DHost](c, 0); ok {
+			if src, ok := ArgDataHost[*path2DHost](c, 0); ok {
 				path = canvas.ClonePath2D(src.p)
 			} else {
 				path = canvas.ParsePath2D(c.Str(0))
@@ -283,7 +283,7 @@ func (w *Window) installCanvasSupport() {
 	pc.Method("addPath", 1, func(c *Call) js.Value {
 		h := HostAs[*path2DHost](c)
 		c.Need(1)
-		src, ok := ArgHost[*path2DHost](c, 0)
+		src, ok := ArgDataHost[*path2DHost](c, 0)
 		if !ok {
 			c.TypeError("parameter 1 is not of type 'Path2D'.")
 		}
@@ -575,7 +575,7 @@ func (w *Window) installContext2D(cl *Class, offscreen bool) {
 	cl.Method("beginPath", 0, func(c *Call) js.Value { cx(c).BeginPath(); return js.Undefined })
 	cl.Method("fill", 0, func(c *Call) js.Value {
 		s := hs(c)
-		if p, ok := ArgHost[*path2DHost](c, 0); ok {
+		if p, ok := ArgDataHost[*path2DHost](c, 0); ok {
 			s.ctx.FillPath(p.p, c.fillRule(1))
 		} else {
 			s.ctx.Fill(c.fillRule(0))
@@ -585,7 +585,7 @@ func (w *Window) installContext2D(cl *Class, offscreen bool) {
 	})
 	cl.Method("stroke", 0, func(c *Call) js.Value {
 		s := hs(c)
-		if p, ok := ArgHost[*path2DHost](c, 0); ok {
+		if p, ok := ArgDataHost[*path2DHost](c, 0); ok {
 			s.ctx.StrokePath(p.p)
 		} else if c.Has(0) {
 			c.TypeError("parameter 1 is not of type 'Path2D'.")
@@ -597,7 +597,7 @@ func (w *Window) installContext2D(cl *Class, offscreen bool) {
 	})
 	cl.Method("clip", 0, func(c *Call) js.Value {
 		ctx := cx(c)
-		if p, ok := ArgHost[*path2DHost](c, 0); ok {
+		if p, ok := ArgDataHost[*path2DHost](c, 0); ok {
 			ctx.ClipPath(p.p, c.fillRule(1))
 		} else {
 			ctx.Clip(c.fillRule(0))
@@ -606,7 +606,7 @@ func (w *Window) installContext2D(cl *Class, offscreen bool) {
 	})
 	cl.Method("isPointInPath", 2, func(c *Call) js.Value {
 		ctx := cx(c)
-		if p, ok := ArgHost[*path2DHost](c, 0); ok {
+		if p, ok := ArgDataHost[*path2DHost](c, 0); ok {
 			c.Need(3)
 			x, y := c.Num(1), c.Num(2)
 			return Bool(ctx.IsPointInPath2D(p.p, x, y, c.fillRule(3)))
@@ -617,7 +617,7 @@ func (w *Window) installContext2D(cl *Class, offscreen bool) {
 	})
 	cl.Method("isPointInStroke", 2, func(c *Call) js.Value {
 		ctx := cx(c)
-		if p, ok := ArgHost[*path2DHost](c, 0); ok {
+		if p, ok := ArgDataHost[*path2DHost](c, 0); ok {
 			c.Need(3)
 			return Bool(ctx.IsPointInStroke2D(p.p, c.Num(1), c.Num(2)))
 		}
@@ -629,7 +629,7 @@ func (w *Window) installContext2D(cl *Class, offscreen bool) {
 			s := hs(c)
 			var path *canvas.Path2D
 			ei := 0
-			if p, ok := ArgHost[*path2DHost](c, 0); ok {
+			if p, ok := ArgDataHost[*path2DHost](c, 0); ok {
 				path, ei = p.p, 1
 			}
 			c.Need(ei + 1)

@@ -125,7 +125,7 @@ func (w *Window) installGeometry() {
 	pro.Method("matrixTransform", 0, func(c *Call) js.Value {
 		p := ph(c)
 		m := geom.Identity
-		if mh, ok := ArgHost[*matrixHost](c, 0); ok {
+		if mh, ok := ArgDataHost[*matrixHost](c, 0); ok {
 			m = mh.m
 		}
 		q := m.Apply(geom.Pt(p.x, p.y))
@@ -202,7 +202,7 @@ func (w *Window) installGeometry() {
 	op("skewX", func(c *Call, m geom.Matrix) geom.Matrix { return m.Mul(geom.SkewX(c.NumOr(0, 0) * math.Pi / 180)) })
 	op("skewY", func(c *Call, m geom.Matrix) geom.Matrix { return m.Mul(geom.SkewY(c.NumOr(0, 0) * math.Pi / 180)) })
 	op("multiply", func(c *Call, m geom.Matrix) geom.Matrix {
-		if o, ok := ArgHost[*matrixHost](c, 0); ok {
+		if o, ok := ArgDataHost[*matrixHost](c, 0); ok {
 			return m.Mul(o.m)
 		}
 		return m
@@ -261,13 +261,13 @@ func (w *Window) installGeometry() {
 	self("skewXSelf", func(c *Call, m geom.Matrix) geom.Matrix { return m.Mul(geom.SkewX(c.NumOr(0, 0) * math.Pi / 180)) })
 	self("skewYSelf", func(c *Call, m geom.Matrix) geom.Matrix { return m.Mul(geom.SkewY(c.NumOr(0, 0) * math.Pi / 180)) })
 	self("multiplySelf", func(c *Call, m geom.Matrix) geom.Matrix {
-		if o, ok := ArgHost[*matrixHost](c, 0); ok {
+		if o, ok := ArgDataHost[*matrixHost](c, 0); ok {
 			return m.Mul(o.m)
 		}
 		return m
 	})
 	self("preMultiplySelf", func(c *Call, m geom.Matrix) geom.Matrix {
-		if o, ok := ArgHost[*matrixHost](c, 0); ok {
+		if o, ok := ArgDataHost[*matrixHost](c, 0); ok {
 			return o.m.Mul(m)
 		}
 		return m

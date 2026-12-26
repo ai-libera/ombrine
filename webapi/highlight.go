@@ -97,7 +97,7 @@ func (w *Window) HighlightsGeneration() uint64 {
 }
 
 func rangeBounds(o *js.Object) (HighlightRange, bool) {
-	switch h := o.Host().(type) {
+	switch h := dataHost(o).(type) {
 	case *dom.Range:
 		return HighlightRange{h.StartContainer(), h.StartOffset(), h.EndContainer(), h.EndOffset()}, true
 	case *staticRange:
@@ -111,7 +111,7 @@ func isAbstractRange(v js.Value) (*js.Object, bool) {
 	if o == nil {
 		return nil, false
 	}
-	switch o.Host().(type) {
+	switch dataHost(o).(type) {
 	case *dom.Range, *staticRange:
 		return o, true
 	}
@@ -411,19 +411,24 @@ func (w *Window) rangeRectsFunc() func(c *Call, o *js.Object) []hlRect {
 	}
 	return func(c *Call, o *js.Object) []hlRect {
 		target := o.Value()
-		if sr, ok := o.Host().(*staticRange); ok {
+		switch h := dataHost(o).(type) {
+		case *staticRange:
 			doc := w.doc
-			if sr.sc != nil && sr.sc.OwnerDocument != nil {
-				doc = sr.sc.OwnerDocument
+			if h.sc != nil && h.sc.OwnerDocument != nil {
+				doc = h.sc.OwnerDocument
 			}
 			if doc == nil {
 				return nil
 			}
 			lr := doc.CreateRange()
-			if lr.SetStart(sr.sc, int(sr.so)) != nil || lr.SetEnd(sr.ec, int(sr.eo)) != nil {
+			if lr.SetStart(h.sc, int(h.so)) != nil || lr.SetEnd(h.ec, int(h.eo)) != nil {
 				return nil
 			}
 			target = w.wrapRange(lr)
+		case *dom.Range:
+			if o.Host() != h {
+				target = w.wrapRange(h)
+			}
 		}
 		list, err := c.RT.Call(gcr, target)
 		if err != nil || !list.IsObject() {

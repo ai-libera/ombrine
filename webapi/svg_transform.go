@@ -461,7 +461,7 @@ func (w *Window) matrixWrite(c *Call, h *matrixHost, fn func(m *geom.Matrix)) {
 
 // matrixArg converts a DOMMatrix2DInit / SVGMatrix argument.
 func (w *Window) matrixArg(c *Call, i int) geom.Matrix {
-	if h, ok := ArgHost[*matrixHost](c, i); ok {
+	if h, ok := ArgDataHost[*matrixHost](c, i); ok {
 		return h.m
 	}
 	a := c.Arg(i)

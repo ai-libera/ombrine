@@ -1055,12 +1055,16 @@ Window.abortSignalOf, which makes a signal of the caller's realm that
 follows the foreign one (reasons imported, no value crosses runtimes);
 Blob/File (blobOf: new Blob parts, fetch/XHR/WebSocket bodies, FormData,
 FileReader, URL.createObjectURL) and Headers init via dataHost (plain Go
-data). Test: engine TestCrossRealmBrandChecks; oracle
+data), plus (2026-12-25) `DOMMatrix` (`geometry.go`, `svg_transform.go`),
+`Path2D` (`canvas_ctx.go`), and `Range`/`StaticRange` (`traversal.go`,
+`highlight.go` incl. `highlightsFromPoint`) via `ArgDataHost`/`dataHost`
+(`TestCrossRealmPureDataBrandChecks`).
+Test: engine TestCrossRealmBrandChecks; oracle
 interact/abortsignal-cross-realm. Still realm-bound (`Host().(*T)` on
 hosts with js values or window state): ReadableStream/WritableStream
 (Response/Request bodies, pipeTo/pipeThrough destinations), MessagePort
-transfer lists, Path2D/DOMMatrix/ImageData/ImageBitmap arguments,
-dom.Range/StaticRange, FontFace, Event (dispatchEvent of another realm's
+transfer lists, ImageData/ImageBitmap arguments (canvas_image.go),
+FontFace, Event (dispatchEvent of another realm's
 event works through eventProxy). Fix per type when a site needs it: data
 hosts can use dataHost, stateful ones need a mirror like abortSignalOf.
 

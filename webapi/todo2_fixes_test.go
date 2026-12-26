@@ -295,6 +295,84 @@ func TestServiceWorkerGlobalsNoFileReaderSync(t *testing.T) {
 	`, "undefined:function:object:function:true")
 }
 
+func TestCrossRealmPureDataBrandChecks(t *testing.T) {
+	p, _ := newFramePair(t)
+	p.Run(`var W = frames[0], d = document.querySelector('iframe').contentDocument;`)
+
+	// DOMMatrix across realms
+	p.Expect(`(() => {
+		const m = new W.DOMMatrix([2, 0, 0, 3, 10, 20]);
+		const pt = new DOMPoint(1, 2).matrixTransform(m);
+		const m2 = new DOMMatrix().multiply(m);
+		const m3 = new DOMMatrix([1, 0, 0, 1, 5, 0]);
+		m3.multiplySelf(m);
+		const m4 = new DOMMatrix([1, 0, 0, 1, 5, 0]);
+		m4.preMultiplySelf(m);
+		const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+		const tr = svg.createSVGTransformFromMatrix(m);
+		return [pt.x, pt.y, m2.a, m2.e, m3.e, m4.e, tr.matrix.a, tr.matrix.f].join();
+	})()`, "12,26,2,10,15,20,2,20")
+
+	// Path2D across realms
+	p.Expect(`(() => {
+		const fp = new W.Path2D();
+		fp.rect(0, 0, 20, 20);
+		const copy = new Path2D(fp);
+		const added = new Path2D();
+		added.addPath(fp);
+		const cv = document.createElement('canvas');
+		cv.width = 40; cv.height = 40;
+		const ctx = cv.getContext('2d');
+		ctx.fillStyle = '#00ff00';
+		ctx.fill(fp);
+		ctx.stroke(fp);
+		const hit = ctx.isPointInPath(fp, 10, 10);
+		const hitCopy = ctx.isPointInPath(copy, 10, 10);
+		const hitAdded = ctx.isPointInPath(added, 10, 10);
+		const strokeHit = ctx.isPointInStroke(fp, 0, 10);
+		ctx.save();
+		ctx.clip(fp);
+		ctx.restore();
+		const px = ctx.getImageData(10, 10, 1, 1).data;
+		return [hit, hitCopy, hitAdded, strokeHit, px[1] > 200].join();
+	})()`, "true,true,true,true,true")
+
+	// Range and StaticRange across realms, including CSS.highlights.highlightsFromPoint.
+	p.Expect(`(() => {
+		const pEl = document.createElement('p');
+		pEl.textContent = 'hello world';
+		document.body.appendChild(pEl);
+		const t = pEl.firstChild;
+		const rLocal = document.createRange();
+		rLocal.setStart(t, 0); rLocal.setEnd(t, 5);
+		const rForeign = W.document.createRange();
+		rForeign.setStart(t, 0); rForeign.setEnd(t, 5);
+		const rForeignCmp = W.document.createRange();
+		rForeignCmp.setStart(t, 2); rForeignCmp.setEnd(t, 8);
+		const cmp = rLocal.compareBoundaryPoints(Range.START_TO_START, rForeignCmp);
+		const sel = getSelection();
+		sel.removeAllRanges();
+		sel.addRange(rForeignCmp);
+		const selText = sel.toString();
+		sel.removeRange(rForeignCmp);
+		const afterRm = sel.rangeCount;
+		const srForeign = new W.StaticRange({startContainer: t, startOffset: 0, endContainer: t, endOffset: 5});
+		const hl = new Highlight(rForeign, srForeign);
+		CSS.highlights.set('foreign', hl);
+		const b = rLocal.getBoundingClientRect();
+		if (!b.width) return 'nolayout';
+		const hits = CSS.highlights.highlightsFromPoint(b.x + 1, b.y + 1);
+		const hitOK = hits.length === 1 && hits[0].highlight === hl &&
+			hits[0].ranges.length === 2 &&
+			hits[0].ranges[0] === rForeign && hits[0].ranges[1] === srForeign;
+		return [cmp, selText, afterRm, hl.size, hl.has(rForeign), hl.has(srForeign), hitOK].join();
+	})()`, "-1,llo wo,0,2,true,true,true")
+	hs := p.W.Highlights()
+	if len(hs) != 1 || hs[0].Name != "foreign" || len(hs[0].Ranges) != 2 {
+		t.Fatalf("Window.Highlights() = %+v, want 1 highlight with 2 cross-realm ranges", hs)
+	}
+}
+
 func TestFileListCloneBytesCap(t *testing.T) {
 	if got, want := webapi.ClonedFileListBytesForTest(2, 100), 2*(100+64); got != want {
 		t.Fatalf("small cloneBytes = %d, want %d", got, want)

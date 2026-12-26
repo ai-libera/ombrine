@@ -89,7 +89,7 @@ func (w *Window) installTraversal() {
 	})
 	r.Method("compareBoundaryPoints", 2, func(c *Call) js.Value {
 		c.Need(2)
-		src, ok := ArgHost[*dom.Range](c, 1)
+		src, ok := ArgDataHost[*dom.Range](c, 1)
 		if !ok {
 			c.TypeError("parameter 2 is not of type 'Range'.")
 		}
@@ -492,7 +492,7 @@ func (w *Window) installSelection() {
 		return w.selRangeObj.Value()
 	})
 	s.Method("addRange", 1, func(c *Call) js.Value {
-		r, ok := ArgHost[*dom.Range](c, 0)
+		r, ok := ArgDataHost[*dom.Range](c, 0)
 		if !ok {
 			c.TypeError("parameter 1 is not of type 'Range'.")
 		}
@@ -503,7 +503,7 @@ func (w *Window) installSelection() {
 		return js.Undefined
 	})
 	s.Method("removeRange", 1, func(c *Call) js.Value {
-		r, ok := ArgHost[*dom.Range](c, 0)
+		r, ok := ArgDataHost[*dom.Range](c, 0)
 		if !ok {
 			c.TypeError("parameter 1 is not of type 'Range'.")
 		}
