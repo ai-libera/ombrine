@@ -449,7 +449,10 @@ func (re *Regexp) search(m *machine, ctx context.Context, input []uint16, start 
 func (re *Regexp) MemSize() int {
 	sz := 256 + len(re.prog)*208 + len(re.prefix)*2 + len(re.prefixLPS)*4 + len(re.asciiPrefix)
 	if re.asciiFilter != nil {
-		sz += 1088 + len(re.asciiFilter.branches)*32
+		sz += 1088
+		for _, b := range re.asciiFilter.branches {
+			sz += 24 + cap(b.steps)*32
+		}
 	}
 	return sz
 }

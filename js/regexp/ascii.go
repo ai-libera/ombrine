@@ -331,26 +331,30 @@ func buildASCIIFilter(c *compiler, root *node, ncap int) (*asciiFilter, bool) {
 	return f, false
 }
 
-func (f *asciiFilter) matchAt(input string, pos int) int {
+func (f *asciiFilter) matchAt(input string, pos int) (int, int64) {
 	n := len(input)
+	var work int64
 	for i := range f.branches {
 		steps := f.branches[i].steps
 		if len(steps) > n-pos {
+			work++
 			continue
 		}
 		matched := true
 		for j := range steps {
 			b := input[pos+j]
 			if steps[j][b>>6]&(1<<(b&63)) == 0 {
+				work += int64(j + 1)
 				matched = false
 				break
 			}
 		}
 		if matched {
-			return pos + len(steps)
+			work += int64(len(steps))
+			return pos + len(steps), work
 		}
 	}
-	return -1
+	return -1, work
 }
 
 // ExecASCII runs the regexp on an ASCII string (all bytes < 0x80) starting
@@ -467,11 +471,7 @@ func indexASCIIChunked(input, lit string, start int, steps *int64, limit int64, 
 				}
 				return pos + i, nil
 			}
-			step := end - pos
-			if end < n {
-				step = chunk
-			}
-			*steps += int64(step)
+			*steps += int64(end - pos)
 			if limit > 0 && *steps > limit {
 				return -1, ErrStepLimit
 			}
@@ -496,6 +496,44 @@ func indexASCIIChunked(input, lit string, start int, steps *int64, limit int64, 
 	return start + i, nil
 }
 
+func eqASCIIChunked(a, b string, steps *int64, limit int64, interrupt func() bool, ctx context.Context) (bool, error) {
+	l := len(b)
+	if l <= 256 && (limit <= 0 || *steps+int64(l) <= limit) {
+		*steps += int64(l)
+		return a == b, nil
+	}
+	for k := 0; k < l; {
+		if interrupt != nil && interrupt() {
+			return false, ErrInterrupted
+		}
+		if ctx != nil && ctx.Err() != nil {
+			return false, ErrInterrupted
+		}
+		chunk := 256
+		if limit > 0 {
+			rem := limit - *steps
+			if rem <= 0 {
+				return false, ErrStepLimit
+			}
+			if rem < int64(chunk) {
+				chunk = int(rem)
+			}
+		}
+		if l-k < chunk {
+			chunk = l - k
+		}
+		*steps += int64(chunk)
+		if a[k:k+chunk] != b[k:k+chunk] {
+			return false, nil
+		}
+		k += chunk
+		if limit > 0 && *steps >= limit && k < l {
+			return false, ErrStepLimit
+		}
+	}
+	return true, nil
+}
+
 func (re *Regexp) execASCIIPureLiteral(ctx context.Context, input string, start int, dst *Match) (bool, error) {
 	lit := re.pureLiteral
 	l := len(lit)
@@ -503,20 +541,28 @@ func (re *Regexp) execASCIIPureLiteral(ctx context.Context, input string, start 
 	if l > n-start {
 		return false, nil
 	}
+	var steps int64
 	if re.flags.Sticky {
-		if input[start:start+l] == lit {
+		eq, err := eqASCIIChunked(input[start:start+l], lit, &steps, re.stepLimit, re.interrupt, ctx)
+		if err != nil {
+			return false, err
+		}
+		if eq {
 			re.fillMatch0(dst, start, start+l)
 			return true, nil
 		}
 		return false, nil
 	}
-	var steps int64
 	pos, err := indexASCIIChunked(input, lit, start, &steps, re.stepLimit, re.interrupt, ctx)
 	if err != nil {
 		return false, err
 	}
 	if pos < 0 {
 		return false, nil
+	}
+	steps += int64(l)
+	if re.stepLimit > 0 && steps > re.stepLimit {
+		return false, ErrStepLimit
 	}
 	re.fillMatch0(dst, pos, pos+l)
 	return true, nil
@@ -529,8 +575,13 @@ func (re *Regexp) execASCIIPureFilter(ctx context.Context, f *asciiFilter, input
 		return false, nil
 	}
 	lim := n - minL
+	limit := re.stepLimit
 	if re.flags.Sticky {
-		if end := f.matchAt(input, start); end >= 0 {
+		end, work := f.matchAt(input, start)
+		if limit > 0 && work > limit {
+			return false, ErrStepLimit
+		}
+		if end >= 0 {
 			re.fillMatch0(dst, start, end)
 			return true, nil
 		}
@@ -538,13 +589,17 @@ func (re *Regexp) execASCIIPureFilter(ctx context.Context, f *asciiFilter, input
 	}
 	shift := &f.shift
 	pos := start
+	checkStep := int64(checkEvery)
+	if limit > 0 && limit < checkStep {
+		checkStep = limit
+	}
 	stride := asciiPollStride
-	limit := re.stepLimit
 	if limit > 0 && limit < int64(stride) {
-		stride = max(int(limit), 4096)
+		stride = int(limit) + 1
 	}
 	lastPoll := pos
 	nextPoll := pos + stride
+	nextStepCheck := checkStep
 	var steps int64
 	interrupt := re.interrupt
 	for pos <= lim {
@@ -560,18 +615,52 @@ func (re *Regexp) execASCIIPureFilter(ctx context.Context, f *asciiFilter, input
 			if ctx != nil && ctx.Err() != nil {
 				return false, ErrInterrupted
 			}
-			nextPoll = pos + stride
+			step := stride
+			if limit > 0 {
+				if rem := limit - steps; rem < int64(step) {
+					step = int(rem) + 1
+				}
+			}
+			nextPoll = pos + step
+			nextStepCheck = steps + checkStep
 		}
 		d := int(shift[((uint(input[pos+minL-2])&0x1f)<<5)|(uint(input[pos+minL-1])&0x1f)])
 		if d != 0 {
 			pos += d
 			continue
 		}
-		if end := f.matchAt(input, pos); end >= 0 {
+		end, work := f.matchAt(input, pos)
+		steps += work
+		if steps >= nextStepCheck {
+			steps += int64(pos - lastPoll)
+			lastPoll = pos
+			if limit > 0 && steps > limit {
+				return false, ErrStepLimit
+			}
+			if interrupt != nil && interrupt() {
+				return false, ErrInterrupted
+			}
+			if ctx != nil && ctx.Err() != nil {
+				return false, ErrInterrupted
+			}
+			nextStepCheck = steps + checkStep
+			if limit > 0 {
+				if rem := limit - steps; rem < int64(nextPoll-pos) {
+					nextPoll = pos + int(rem) + 1
+				}
+			}
+		}
+		if end >= 0 {
+			if limit > 0 && steps+int64(pos-lastPoll) > limit {
+				return false, ErrStepLimit
+			}
 			re.fillMatch0(dst, pos, end)
 			return true, nil
 		}
 		pos++
+	}
+	if limit > 0 && steps+int64(pos-lastPoll) > limit {
+		return false, ErrStepLimit
 	}
 	return false, nil
 }
@@ -594,8 +683,21 @@ func (re *Regexp) searchASCII(m *machine, ctx context.Context, input string, sta
 					break
 				}
 				if len(re.asciiPrefix) > 0 {
-					if len(re.asciiPrefix) > n || input[:len(re.asciiPrefix)] != re.asciiPrefix {
+					if len(re.asciiPrefix) > n {
 						break
+					}
+					if len(re.asciiPrefix) <= 256 && (m.limit <= 0 || m.steps+int64(len(re.asciiPrefix)) <= m.limit) {
+						if input[:len(re.asciiPrefix)] != re.asciiPrefix {
+							break
+						}
+					} else {
+						eq, err := eqASCIIChunked(input[:len(re.asciiPrefix)], re.asciiPrefix, &m.steps, m.limit, m.interrupt, ctx)
+						if err != nil {
+							return false, err
+						}
+						if !eq {
+							break
+						}
 					}
 				} else if re.firstSet != nil && (n == 0 || !re.firstSet.matchASCII(input[0])) {
 					break
@@ -619,18 +721,35 @@ func (re *Regexp) searchASCII(m *machine, ctx context.Context, input string, sta
 				p := pos
 				stride := asciiPollStride
 				if m.limit > 0 && m.limit < int64(stride) {
-					stride = max(int(m.limit), 4096)
+					stride = max(int(m.limit), checkEvery)
 				}
 				lastPoll := p
 				nextPoll := p + stride
+				if m.limit > 0 {
+					if rem := m.limit - m.steps; rem < int64(stride) {
+						if rem < 0 {
+							rem = 0
+						}
+						nextPoll = p + int(rem) + 1
+					}
+				}
 				for p <= lim {
 					if p >= nextPoll {
 						m.steps += int64(p - lastPoll)
 						lastPoll = p
-						if m.steps >= m.nextCheck && !m.poll() {
+						if (m.steps >= m.nextCheck || (m.limit > 0 && m.steps > m.limit)) && !m.poll() {
 							return false, m.err
 						}
-						nextPoll = p + stride
+						step := stride
+						if m.limit > 0 {
+							if rem := m.limit - m.steps; rem < int64(step) {
+								if rem < 0 {
+									rem = 0
+								}
+								step = int(rem) + 1
+							}
+						}
+						nextPoll = p + step
 					}
 					d := int(shift[((uint(input[p+minL-2])&0x1f)<<5)|(uint(input[p+minL-1])&0x1f)])
 					if d == 0 {
@@ -639,7 +758,7 @@ func (re *Regexp) searchASCII(m *machine, ctx context.Context, input string, sta
 					p += d
 				}
 				m.steps += int64(p - lastPoll)
-				if m.steps >= m.nextCheck && !m.poll() {
+				if (m.steps >= m.nextCheck || (m.limit > 0 && m.steps > m.limit)) && !m.poll() {
 					return false, m.err
 				}
 				if p > lim {
