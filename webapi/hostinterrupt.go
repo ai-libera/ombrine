@@ -19,17 +19,10 @@ import (
 // into the uncatchable termination.
 
 type hostPollState struct {
-	calls  int       // wrapFn nesting depth: host work runs inside script
-	intr   error     // the termination seen by a poll (sticky until calls == 0)
-	last   time.Time // last real poll of the runtime
-	noop   *js.Object
+	calls  int           // wrapFn nesting depth: host work runs inside script
+	intr   error         // the termination seen by a poll (sticky until calls == 0)
 	hooked *dom.Document // w.doc when an existing InterruptHook was chained
 }
-
-// hostPollGap throttles real polls of the runtime: a poll is a re-entrant
-// call into the engine (well under a microsecond), so this bounds the
-// overhead while keeping the reaction to an interrupt far below 100 ms.
-const hostPollGap = time.Millisecond
 
 // setInterruptHook makes host work for d poll w's runtime. A document keeps
 // the hook of the first window that wrapped it unless it is w's own.
@@ -61,20 +54,13 @@ func (w *Window) hostInterrupted() bool {
 	if (p.calls == 0 && w.depth == 0) || w.rt == nil {
 		return false
 	}
-	now := time.Now()
-	if now.Sub(p.last) < hostPollGap {
-		return false
-	}
-	p.last = now
 	return w.pollInterrupt()
 }
 
-// pollInterrupt asks the runtime, without throttling, whether the script
-// running the current host work was interrupted (Interrupt: Stop,
-// StopScript, page close; or the time limit). Inside a binding the
-// termination is recorded for wrapFn. Owning goroutine only, from host
-// work called by the runtime (a microtask checkpoint runs jobs at depth
-// 0, so the caller decides).
+// pollInterrupt asks the runtime whether the script running the current
+// host work was interrupted (Interrupt: Stop, StopScript, page close; or
+// the time/memory limit). Inside a binding the termination is recorded
+// for wrapFn. Cheap and side-effect-free (no VM re-entry).
 func (w *Window) pollInterrupt() bool {
 	p := &w.hostPoll
 	if p.intr != nil {
@@ -83,15 +69,7 @@ func (w *Window) pollInterrupt() bool {
 	if w.rt == nil {
 		return false
 	}
-	// TODO(js): use a direct accessor (js/TODO.md, "Interrupted()") once
-	// it exists. Until then a call into a no-op native function makes the
-	// engine check its interrupt flag (and a pending memory check).
-	if p.noop == nil {
-		p.noop = w.rt.NewFunction("", 0, func(*js.Runtime, js.Value, []js.Value) (js.Value, error) {
-			return js.Undefined, nil
-		})
-	}
-	if _, err := w.rt.Call(p.noop.Value(), js.Undefined); err != nil && js.IsInterrupted(err) {
+	if err := w.rt.InterruptError(); err != nil {
 		if p.calls > 0 {
 			p.intr = err // wrapFn returns it and clears it
 		}
