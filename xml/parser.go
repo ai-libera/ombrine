@@ -71,6 +71,11 @@ type parser struct {
 	expansions  int
 	entityBytes int
 
+	attlist      map[string]*attList
+	attlistDecls int
+	defaultAttrs int
+	defaultBytes int
+
 	names map[string]string // interned names
 
 	onScript     func(*dom.Node)
@@ -671,9 +676,11 @@ func (p *parser) startElement(start int, qname string, empty bool) error {
 		return p.limitErr(start, "element nesting deeper than %d", p.lim.MaxDepth)
 	}
 	attrs := p.attrs
+	list := p.attlist[qname]
+	var seen map[string]struct{}
 	// WFC: Unique Att Spec (qualified names).
-	if len(attrs) > 1 {
-		if len(attrs) <= 16 {
+	if len(attrs) > 0 && (list != nil || len(attrs) > 1) {
+		if list == nil && len(attrs) <= 16 {
 			for j := 1; j < len(attrs); j++ {
 				for i := 0; i < j; i++ {
 					if attrs[i].qname == attrs[j].qname {
@@ -682,7 +689,7 @@ func (p *parser) startElement(start int, qname string, empty bool) error {
 				}
 			}
 		} else {
-			seen := make(map[string]struct{}, len(attrs))
+			seen = make(map[string]struct{}, len(attrs))
 			for _, a := range attrs {
 				if _, dup := seen[a.qname]; dup {
 					return p.errAt(a.off, "duplicate attribute %q", a.qname)
@@ -690,6 +697,13 @@ func (p *parser) startElement(start int, qname string, empty bool) error {
 				seen[a.qname] = struct{}{}
 			}
 		}
+	}
+	// A default xmlns can bind the element itself.
+	if list != nil {
+		if err := p.applyAttlist(start, qname, list, seen); err != nil {
+			return err
+		}
+		attrs = p.attrs
 	}
 	// Namespace declarations.
 	mark := len(p.declared)

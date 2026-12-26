@@ -96,6 +96,28 @@ func scanNameAt(s string, i int) (end int, ok bool) {
 	return i, true
 }
 
+// scanNmtokenAt returns the end of the Nmtoken (one or more NameChars)
+// starting at s[i], or ok=false if s[i] is not a NameChar.
+func scanNmtokenAt(s string, i int) (end int, ok bool) {
+	start := i
+	for i < len(s) {
+		c := s[i]
+		if c < 0x80 {
+			if !asciiName[c] {
+				break
+			}
+			i++
+			continue
+		}
+		r, sz := utf8.DecodeRuneInString(s[i:])
+		if !isNameRune(r) {
+			break
+		}
+		i += sz
+	}
+	return i, i > start
+}
+
 // isNCNameStart reports whether s begins with a NameStartChar other than ':'.
 func isNCNameStart(s string) bool {
 	if s == "" || s[0] == ':' {

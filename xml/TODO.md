@@ -1,15 +1,11 @@
 # xml — known gaps and cross-package notes
 
 ## Not implemented / simplified
-- No DTD validation. The internal subset is tokenized, and only its basic
-  syntax is checked. `<!ELEMENT>`, `<!ATTLIST>` and `<!NOTATION>` are skipped.
-- `<!ATTLIST>` defaults are not applied. This includes `#FIXED` `xmlns`
-  defaults, so a document that relies on an ATTLIST to declare its namespace
-  ends up with elements in no namespace. Expat (Firefox) applies these defaults
-  from the internal subset.
-- Attribute types from ATTLIST are ignored. Every attribute is treated as CDATA,
-  so there is no extra normalization for tokenized types, and `ID`-typed
-  attributes are not registered.
+- No DTD validation. `<!ELEMENT>` and `<!NOTATION>` are skipped. Internal
+  `<!ATTLIST>` declarations supply defaults and tokenized normalization.
+  DTD IDs are not indexed. The parser limits unique definitions and
+  inserted defaults to 10,000 each, and inserted names and values together
+  to 1 MiB per document.
 - (done, 2026-12-25) `Options.Abort`, `dom.Document.InterruptHook`, and the
   DOM budget are now polled periodically throughout XML parsing (not only
   after `OnScript`), and `webapi/parser.go` passes `InterruptHook` and discards
@@ -21,7 +17,7 @@
     Entity References).
   - Unparsed (NDATA) entities are treated like external entities.
 - Parameter entities are never expanded. After the first `%pe;` reference in
-  the internal subset, later `<!ENTITY>` declarations are ignored (§5.1).
+  the internal subset, later `<!ENTITY>` and `<!ATTLIST>` declarations are ignored (§5.1).
   PE references inside markup declarations of the internal subset are errors
   (WFC: PEs in Internal Subset).
 - Undeclared entity references are errors, except when the document has an

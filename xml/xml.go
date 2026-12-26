@@ -6,9 +6,9 @@
 // returns the partial document built so far together with a *SyntaxError.
 // Limit violations are reported the same way.
 //
-// DTDs are tokenized but not validated. Only internal general entity
-// declarations from the internal subset are used (with strict expansion
-// budgets). External entities and parameter entities are never loaded or
+// DTDs are tokenized but not validated. The internal subset can supply
+// general entities and attribute types and defaults, with strict expansion
+// budgets. External entities and parameter entities are never loaded or
 // expanded: the parser performs no I/O except reading the given reader. A
 // reference to an external parsed entity in content is silently dropped; in
 // an attribute value it is an error (WFC: No External Entity References).

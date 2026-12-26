@@ -123,8 +123,8 @@ func (p *parser) parseLiteral(pubid bool, what string) (string, error) {
 }
 
 // parseInternalSubset tokenizes [ ... ] and records internal general
-// entity declarations. Everything else is checked for basic syntax and
-// skipped.
+// entity declarations and ATTLIST default attribute declarations.
+// Everything else is checked for basic syntax and skipped.
 func (p *parser) parseInternalSubset() error {
 	const what = "DOCTYPE internal subset"
 	p.pos++ // '['
@@ -171,6 +171,8 @@ func (p *parser) parseInternalSubset() error {
 				err = p.parsePI(false)
 			case "<!ENTITY":
 				err = p.parseEntityDecl()
+			case "<!ATTLIST":
+				err = p.parseAttlistDecl()
 			default:
 				err = p.skipMarkupDecl(len(kw))
 			}
@@ -223,6 +225,295 @@ func (p *parser) skipMarkupDecl(kwLen int) error {
 		}
 	}
 	return p.eof(what)
+}
+
+// maxAttlistDecls bounds the total attribute definitions kept from
+// internal-subset ATTLIST declarations across a document.
+const maxAttlistDecls = 10000
+
+// parseAttlistDecl parses <!ATTLIST ElemName AttDef* S? '>' and records
+// default/#FIXED attribute values (XML 1.0 §3.3). First declaration wins
+// per (element, attribute); declarations after an unread parameter entity
+// reference are syntax-checked only (§5.1).
+func (p *parser) parseAttlistDecl() error {
+	const what = "ATTLIST declaration"
+	start := p.pos
+	p.pos += len("<!ATTLIST")
+	if err := p.requireSpace(what); err != nil {
+		return err
+	}
+	if p.pos < len(p.src) && p.src[p.pos] == '%' {
+		return p.errAt(p.pos, "parameter entity reference not allowed within markup declaration in internal subset")
+	}
+	elem, err := p.scanName("element name in ATTLIST")
+	if err != nil {
+		return err
+	}
+	for {
+		if err := p.pollAbort(); err != nil {
+			return err
+		}
+		if p.pos-start > p.lim.MaxCommentLen {
+			return p.limitErr(start, "ATTLIST declaration longer than %d bytes", p.lim.MaxCommentLen)
+		}
+		ws := p.skipSpace()
+		if p.pos >= len(p.src) {
+			return p.eof(what)
+		}
+		c := p.src[p.pos]
+		if c == '>' {
+			p.pos++
+			return nil
+		}
+		if c == '%' {
+			return p.errAt(p.pos, "parameter entity reference not allowed within markup declaration in internal subset")
+		}
+		if !ws {
+			return p.errAt(p.pos, "whitespace required before attribute definition in ATTLIST")
+		}
+		aname, err := p.scanName("attribute name in ATTLIST")
+		if err != nil {
+			return err
+		}
+		if err := p.requireSpace(what); err != nil {
+			return err
+		}
+		nonCDATA, err := p.parseAttType(start)
+		if err != nil {
+			return err
+		}
+		if err := p.requireSpace(what); err != nil {
+			return err
+		}
+		val, hasDefault, err := p.parseDefaultDecl()
+		if err != nil {
+			return err
+		}
+		if nonCDATA && hasDefault {
+			val = normalizeNonCDATA(val)
+		}
+		if !p.peRefSeen {
+			if err := p.recordAttDecl(start, elem, aname, val, hasDefault, nonCDATA); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+func (p *parser) parseAttType(declStart int) (nonCDATA bool, err error) {
+	const what = "attribute type"
+	if p.pos >= len(p.src) {
+		return false, p.eof(what)
+	}
+	c := p.src[p.pos]
+	if c == '%' {
+		return false, p.errAt(p.pos, "parameter entity reference not allowed within markup declaration in internal subset")
+	}
+	if c == '(' {
+		return true, p.parseAttEnum(declStart, false)
+	}
+	off := p.pos
+	tok, err := p.scanName(what)
+	if err != nil {
+		return false, err
+	}
+	switch tok {
+	case "CDATA":
+		return false, nil
+	case "ID", "IDREF", "IDREFS", "ENTITY", "ENTITIES", "NMTOKEN", "NMTOKENS":
+		return true, nil
+	case "NOTATION":
+		if err := p.requireSpace("NOTATION attribute type"); err != nil {
+			return false, err
+		}
+		if p.pos >= len(p.src) {
+			return false, p.eof("NOTATION attribute type")
+		}
+		if p.src[p.pos] != '(' {
+			return false, p.errAt(p.pos, "expected '(' in NOTATION attribute type")
+		}
+		return true, p.parseAttEnum(declStart, true)
+	}
+	return false, p.errAt(off, "invalid attribute type %q in ATTLIST", tok)
+}
+
+func (p *parser) parseAttEnum(declStart int, namesOnly bool) error {
+	const what = "attribute enumeration"
+	p.pos++ // '('
+	for first := true; ; first = false {
+		if err := p.pollAbort(); err != nil {
+			return err
+		}
+		if p.pos-declStart > p.lim.MaxCommentLen {
+			return p.limitErr(declStart, "ATTLIST declaration longer than %d bytes", p.lim.MaxCommentLen)
+		}
+		p.skipSpace()
+		if p.pos >= len(p.src) {
+			return p.eof(what)
+		}
+		if p.src[p.pos] == '%' {
+			return p.errAt(p.pos, "parameter entity reference not allowed within markup declaration in internal subset")
+		}
+		if namesOnly {
+			if _, err := p.scanName("notation name in enumeration"); err != nil {
+				return err
+			}
+		} else {
+			end, ok := scanNmtokenAt(p.src, p.pos)
+			if !ok {
+				if first {
+					return p.errAt(p.pos, "expected token in attribute enumeration")
+				}
+				return p.errAt(p.pos, "invalid token in attribute enumeration")
+			}
+			if end-p.pos > p.lim.MaxNameLen {
+				return p.limitErr(p.pos, "enumeration token longer than %d bytes", p.lim.MaxNameLen)
+			}
+			p.pos = end
+		}
+		p.skipSpace()
+		if p.pos >= len(p.src) {
+			return p.eof(what)
+		}
+		switch p.src[p.pos] {
+		case ')':
+			p.pos++
+			return nil
+		case '|':
+			p.pos++
+		case '%':
+			return p.errAt(p.pos, "parameter entity reference not allowed within markup declaration in internal subset")
+		default:
+			return p.errAt(p.pos, "expected '|' or ')' in attribute enumeration")
+		}
+	}
+}
+
+func (p *parser) parseDefaultDecl() (val string, hasDefault bool, err error) {
+	const what = "attribute default declaration"
+	if p.pos >= len(p.src) {
+		return "", false, p.eof(what)
+	}
+	c := p.src[p.pos]
+	if c == '%' {
+		return "", false, p.errAt(p.pos, "parameter entity reference not allowed within markup declaration in internal subset")
+	}
+	if c == '#' {
+		off := p.pos
+		p.pos++
+		kw, err := p.scanName("default declaration keyword")
+		if err != nil {
+			return "", false, err
+		}
+		switch kw {
+		case "REQUIRED", "IMPLIED":
+			return "", false, nil
+		case "FIXED":
+			if err := p.requireSpace("#FIXED default"); err != nil {
+				return "", false, err
+			}
+			v, err := p.parseAttrValue()
+			return v, err == nil, err
+		default:
+			return "", false, p.errAt(off, "invalid default declaration #%s", kw)
+		}
+	}
+	v, err := p.parseAttrValue()
+	return v, err == nil, err
+}
+
+type attList struct {
+	// Even a CDATA #IMPLIED declaration shadows later declarations.
+	nonCDATA map[string]bool
+	defaults []rawAttr
+}
+
+func (p *parser) recordAttDecl(off int, elem, qname, val string, hasDefault, nonCDATA bool) error {
+	if p.attlist == nil {
+		p.attlist = make(map[string]*attList)
+	}
+	list := p.attlist[elem]
+	if list == nil {
+		list = &attList{nonCDATA: make(map[string]bool)}
+		p.attlist[elem] = list
+	}
+	if _, exists := list.nonCDATA[qname]; exists {
+		return nil
+	}
+	if p.attlistDecls >= maxAttlistDecls {
+		return p.limitErr(off, "more than %d ATTLIST attribute definitions", maxAttlistDecls)
+	}
+	p.attlistDecls++
+	list.nonCDATA[qname] = nonCDATA
+	if hasDefault {
+		list.defaults = append(list.defaults, rawAttr{qname: qname, value: val, off: off})
+	}
+	return nil
+}
+
+// Bound amplification even on documents without a DOM budget.
+const (
+	maxDefaultAttrs = 10000
+	maxDefaultBytes = 1 << 20
+)
+
+func (p *parser) applyAttlist(start int, qname string, list *attList, seen map[string]struct{}) error {
+	for i, a := range p.attrs {
+		if list.nonCDATA[a.qname] {
+			p.attrs[i].value = normalizeNonCDATA(a.value)
+		}
+	}
+	for _, a := range list.defaults {
+		if err := p.pollAbort(); err != nil {
+			return err
+		}
+		if _, ok := seen[a.qname]; ok {
+			continue
+		}
+		if len(p.attrs) >= p.lim.MaxAttrs {
+			return p.limitErr(start, "more than %d attributes on element <%s>", p.lim.MaxAttrs, qname)
+		}
+		if p.defaultAttrs >= maxDefaultAttrs || len(a.qname) > maxDefaultBytes-p.defaultBytes || len(a.value) > maxDefaultBytes-p.defaultBytes-len(a.qname) {
+			return p.limitErr(start, "ATTLIST default expansion limit exceeded")
+		}
+		p.defaultAttrs++
+		p.defaultBytes += len(a.qname) + len(a.value)
+		p.attrs = append(p.attrs, a)
+	}
+	return nil
+}
+
+// normalizeNonCDATA applies XML 1.0 §3.3.3 further normalization for
+// non-CDATA attribute types: discard leading and trailing space (#x20)
+// characters and collapse sequences of space (#x20) to a single space.
+func normalizeNonCDATA(s string) string {
+	i := 0
+	for i < len(s) && s[i] == ' ' {
+		i++
+	}
+	j := len(s)
+	for j > i && s[j-1] == ' ' {
+		j--
+	}
+	s = s[i:j]
+	if !strings.Contains(s, "  ") {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	prevSpace := false
+	for k := 0; k < len(s); k++ {
+		if s[k] == ' ' {
+			if prevSpace {
+				continue
+			}
+			prevSpace = true
+		} else {
+			prevSpace = false
+		}
+		b.WriteByte(s[k])
+	}
+	return b.String()
 }
 
 // parseEntityDecl parses <!ENTITY ...>.
