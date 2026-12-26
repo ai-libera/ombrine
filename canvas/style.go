@@ -40,13 +40,17 @@ func (p paintStyle) paint() gfx.Paint {
 	return gfx.Solid{R: p.color.R, G: p.color.G, B: p.color.B, A: p.color.A}
 }
 
-// SerializeColor serializes a color the way canvas getters do: "#rrggbb" for
-// opaque colors, "rgba(r, g, b, a)" otherwise.
+// SerializeColor serializes a color the way canvas getters do: modern
+// colors keep their CSS Color 4 serialization, legacy opaque colors
+// serialize as "#rrggbb", and translucent legacy colors as "rgba(...)".
 func SerializeColor(c css.Color) string {
+	c.Current = false
+	if !c.IsLegacy() {
+		return c.String()
+	}
 	if c.A == 255 {
 		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
 	}
-	c.Current = false
 	return c.String()
 }
 

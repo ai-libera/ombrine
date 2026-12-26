@@ -126,12 +126,9 @@
   and others in Oklab (interp_values.go `interpColor`; `InterpolateColor`
   is the older sRGB helper); the `highlight` system color is
   `rgba(0, 65, 198, 0.8)` in headless Chromium, ours `rgb(181, 213, 255)`.
-- Colors (cross-package, canvas): `css.ParseColor` now preserves the
-  color space, so canvas `fillStyle`/`strokeStyle` getters return
-  `color(...)`/`lab(...)` for non-opaque modern colors like Chromium, but
-  `canvas.SerializeColor` still returns `#rrggbb` for opaque ones; Chromium
-  returns e.g. `lab(50 40 30)` and `color(srgb 0.5 0 0.5)`. Fix in canvas:
-  `if !c.IsLegacy() { return c.String() }` first.
+- Colors (cross-package, canvas): DONE (2026-12-25): `canvas.SerializeColor`
+  returns `c.String()` for non-legacy colors (preserving modern CSS Color 4
+  serialization for opaque `lab()`/`oklab()`/`color()` values as Chromium does).
 - `@property`: `inherits` and `initial-value` are honored. Single-type
   syntaxes (`<length>`, `<length-percentage>`, `<percentage>`, `<number>`,
   `<integer>`, `<angle>`, `<time>`, `<color>`) get typed computed values
