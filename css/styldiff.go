@@ -86,6 +86,7 @@ var (
 	diffOnce             sync.Once
 	diffInh, diffReset   []diffField
 	diffGroups           []diffGroup
+	visFieldIdx          int
 	inheritedType, reset = reflect.TypeOf(InheritedStyle{}), reflect.TypeOf(ResetStyle{})
 	rareType             = reflect.TypeOf(RareResetStyle{})
 )
@@ -193,6 +194,9 @@ func DiffStyles(a, b *ComputedStyle) StyleChange {
 		for _, i := range resetGroupFields() {
 			diffGroups = append(diffGroups, diffGroup{idx: i, fields: diffFields(reset.Field(i).Type.Elem(), false)})
 		}
+		if f, ok := inheritedType.FieldByName("Visibility"); ok {
+			visFieldIdx = f.Index[0]
+		}
 	})
 	if styleDiffUseGen() {
 		if groupNilMismatch(a, b) {
@@ -221,7 +225,12 @@ func DiffStyles(a, b *ComputedStyle) StyleChange {
 	va, vb := reflect.ValueOf(a.InheritedStyle).Elem(), reflect.ValueOf(b.InheritedStyle).Elem()
 	for i := range diffInh {
 		if !fieldsEqual(va, vb, &diffInh[i]) {
-			note(&diffInh[i])
+			if diffInh[i].idx == visFieldIdx && (a.Visibility == VisibilityCollapse || b.Visibility == VisibilityCollapse) {
+				// visibility: collapse affects table row/column and flex layout
+				ch |= StyleLayout | StyleInherited
+			} else {
+				note(&diffInh[i])
+			}
 		}
 	}
 	va, vb = reflect.ValueOf(&a.ResetStyle).Elem(), reflect.ValueOf(&b.ResetStyle).Elem()
@@ -360,6 +369,7 @@ func styleDiffSignature() uint64 {
 	}
 	// inheritedEqualGen compares every field of the inherited group
 	io.WriteString(h, typeShape(inheritedType, 0))
+	io.WriteString(h, ";vis-collapse-layout")
 	return h.Sum64()
 }
 

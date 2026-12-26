@@ -2,7 +2,7 @@
 
 package css
 
-const styleDiffGenSig = 0xb95fc9318f0dedd0
+const styleDiffGenSig = 0x74a1e854b05cf030
 
 // diffStylesGen is DiffStyles' field comparison (without custom
 // properties and inheritsReset).
@@ -151,7 +151,11 @@ func diffStylesGen(a, b *ComputedStyle) StyleChange {
 			ch |= StyleLayout | StyleInherited
 		}
 		if ia.Visibility != ib.Visibility {
-			ch |= StylePaint | StyleInherited
+			if ia.Visibility == VisibilityCollapse || ib.Visibility == VisibilityCollapse {
+				ch |= StyleLayout | StyleInherited
+			} else {
+				ch |= StylePaint | StyleInherited
+			}
 		}
 		if !(diffSliceEq(ia.Cursor.Images, ib.Cursor.Images) && ia.Cursor.Kind == ib.Cursor.Kind) {
 			ch |= StylePaint | StyleInherited

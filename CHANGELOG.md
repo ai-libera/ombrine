@@ -48,6 +48,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Support precise sums and concatenated iterators in JavaScript.
 - Use less memory for compiled JavaScript regular expressions.
 - Keep long JavaScript string searches interruptible.
+- Fix blended backgrounds, background images on images, and missing
+  ellipses after truncated text.
 
 ## [0.2.0] - 2026-12-26
 

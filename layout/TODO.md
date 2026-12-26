@@ -134,10 +134,12 @@
   symbols (list markers,
   paintSymbol) and labels (drawLabel, form controls) are not stroked;
   vertical-writing-mode text uses the same path but is untested.
-- `background-blend-mode` composites each layer with the backdrop below it,
-  not only with the element's own lower layers.
-- Form controls are painted in a fixed light theme. `accent-color` is
-  honored. `color-scheme: dark` is not.
+- `background-blend-mode` (done, 2026-12-25): `paintBackground`
+  (paintbox.go) isolates boxes whose background layers use a non-normal
+  blend mode into a bounded `PushLayer(1)` group so layers blend only with
+  the element's own lower layers and background-color.
+- Form controls honor `accent-color` and `color-scheme: dark` (done,
+  colorscheme.go; see Color schemes below).
 - Incremental layout (incremental.go, prebuild.go, restyle.go; see the
   dogfix-layout-incremental section below). SetScroll never relayouts nor
   rebuilds the display list: spatial nodes are evaluated at paint time.
@@ -622,12 +624,10 @@ engine's current request through the optional `ElementImageProvider`
 (replaced.go `loadImage`, foreign.go `valid`) instead of guessing the
 first srcset candidate.
 
-Open (layout owner): `painter.resolveImage` / `prefetchImages` pass the
-box's element to `res.Image` for CSS images; for an `<img>` element
-(`<img style="background:url(bg.png)" src=fg.png>`) the engine answers
-with the element's own image, so the background shows fg.png. Pass nil
-(or the element only for `content:`-less replaced cases) for CSS url()
-images.
+Done (2026-12-25): `painter.resolveImage` (paintbox.go) passes `nil`
+instead of an `<img>` element node to `res.Image` for CSS `url()` images
+(`prefetchImages` already passed `nil`), while keeping the element node
+for non-`<img>` elements so animated CSS background tracking still works.
 
 * `TestPerformance2000Elements` fails under `-race` (443 ms vs. the 100 ms
   bound; the race detector slows code 5-20x). It already skips the bound
@@ -711,8 +711,9 @@ scrollable. Left:
 - `-webkit-line-clamp`: lines are counted in layout order through
   `lctx.clamp`; the layout cache is disabled inside clamp boxes
   (`l.noCache`). Unprefixed `line-clamp` is not parsed (Chromium 156
-  ignores it too). Blocks without lines after the clamp point still make
-  `more` false (no ellipsis) — Blink treats any following content as cut.
+  ignores it too). Done (2026-12-25): `clampContentH` (lineclamp.go) now
+  marks `more` when non-zero in-flow blocks follow the clamp child, so
+  trailing BFC/flex/table/sized blocks trigger the clamp ellipsis.
 - (dogfix-dev: fixed. "cherry-pick-3f2a" now breaks after "pick-" like
   Blink/WebKit: tailorBreaks adds the ASCII-table break between '-' and a
   digit after an ASCII letter/digit (Firefox keeps UAX #14 HY x NU); an
@@ -803,16 +804,17 @@ Left:
   whole-tree passes skip unchanged subtrees, see the section below.)
 - Flex containers with many items re-run the flex algorithm even when
   only one item changed.
-- css.DiffStyles: `visibility: collapse` should count as layout-affecting
-  (table rows/columns); today RestylePaint relies on carry refusing it.
+- css.DiffStyles (done, 2026-12-25): transitions to or from
+  `visibility: collapse` now report `StyleLayout | StyleInherited` in both
+  the generated and reflection paths (css/styldiff.go, styldiff_gen.go),
+  while `visible <-> hidden` remains `StylePaint | StyleInherited`.
 - Counters other than list-item and quotes make a subtree volatile (never
   prebuilt); style changes that affect counters outside the subtree are
   handled by rebuilding.
 - The display list items are still rebuilt whole after each change
   (lazily, cheap: ~0.1 ms per 1000 cards); positions and spatial/clip
-  nodes are incremental (assign). The band hashes (engine tile cache)
-  still hash every item of the visible bands after a change: item-level
-  damage from carry/RestylePaint would let them skip unchanged items.
+  nodes are incremental (assign). Band hashing is now incremental for
+  in-place patches (done, bandmemo.go; see Idle paint cost below).
 - display.go owns `buildDisplayList`; the lazy wrapper lives in
   incremental.go. If display.go is split, keep `displayList()` the only
   reader of `t.dl` outside tests.

@@ -174,6 +174,30 @@ func (p *painter) paintBackground(b *Box, cs *css.ComputedStyle, paintG, posG bo
 		return
 	}
 	layers := cs.BackgroundLayers()
+	// CSS Compositing 1 §5: background-blend-mode blends each layer only
+	// against the element's own lower background layers and background-color,
+	// never against content behind the element.
+	isolate := false
+	for _, l := range layers {
+		if l.Image != nil && blendOp(l.BlendMode) != gfx.SourceOver {
+			isolate = true
+			break
+		}
+	}
+	if isolate {
+		if canvas == nil && paintG.border.Empty() {
+			return
+		}
+		p.c.Save()
+		if canvas == nil {
+			p.c.ClipRect(paintG.border)
+		}
+		p.c.PushLayer(1)
+		defer func() {
+			p.c.PopLayer()
+			p.c.Restore()
+		}()
+	}
 	// background-clip: text layers are painted through a mask of the
 	// box's glyphs (nil: no visible text, nothing to paint)
 	var textMask *image.Alpha
@@ -284,6 +308,11 @@ func (p *painter) resolveImage(b *Box, im css.Image) (image.Image, css.Image, fl
 		var n = b.Node
 		if n == nil && b.Parent != nil {
 			n = b.Parent.Node
+		}
+		if n != nil && n.IsHTMLElement("img") {
+			// res.Image treats an <img> node as asking for the element's
+			// own src/srcset image; CSS url() images must look up by URL.
+			n = nil
 		}
 		url := p.t.resolveURL(v.URL)
 		img, ok := p.t.res.Image(n, url)

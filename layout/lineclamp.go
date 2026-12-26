@@ -138,6 +138,24 @@ func (l *lctx) clampContentH(b *Box, contentH float64) float64 {
 	if x == nil || !x.inFlow() {
 		return contentH
 	}
+	if !c.more {
+		// In-flow blocks after the clamp child whose lines were not counted
+		// (independent formatting contexts, flex/grid/table boxes, replaced
+		// blocks, sized empty blocks) are still cut off by the clamp.
+		seen := false
+		for _, k := range b.Kids {
+			if !seen {
+				if k == x {
+					seen = true
+				}
+				continue
+			}
+			if k.inFlow() && k.H > 0 {
+				c.more = true
+				break
+			}
+		}
+	}
 	return math.Max(0, x.Y+x.H-b.contentY())
 }
 

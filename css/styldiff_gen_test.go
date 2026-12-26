@@ -41,6 +41,10 @@ func generateStyleDiff() []byte {
 	emit := func(pa, pb string, fs []styleDiffFieldInfo) {
 		for _, f := range fs {
 			x, y := pa+"."+f.name, pb+"."+f.name
+			if pa == "ia" && f.name == "Visibility" {
+				fmt.Fprintf(&b, "\tif %s != %s {\n\t\tif %s == VisibilityCollapse || %s == VisibilityCollapse {\n\t\t\tch |= StyleLayout | StyleInherited\n\t\t} else {\n\t\t\tch |= StylePaint | StyleInherited\n\t\t}\n\t}\n", x, y, x, y)
+				continue
+			}
 			var cond string
 			switch f.cmp {
 			case cmpPlain:
