@@ -620,6 +620,33 @@ func (w *Window) installFormsCollections() {
 		vs.Getter(m.name, func(c *Call) js.Value { return Bool(get(vh(c))) })
 	}
 
+	w.installFileList()
+}
+
+// clonedFileList is the runtime-independent structured clone of a FileList.
+type clonedFileList struct {
+	files []blobData
+}
+
+func (c *clonedFileList) cloneBytes() int {
+	n := 0
+	for i := range c.files {
+		const overhead = 64
+		sz := len(c.files[i].data)
+		if sz > maxCloneBytes-n || overhead > maxCloneBytes-n-sz {
+			return maxCloneBytes + 1
+		}
+		n += sz + overhead
+	}
+	return n
+}
+
+// installFileList defines FileList and registers its structured clone
+// hooks. Called in windows (installForms) and workers (installWorkerAPIs).
+func (w *Window) installFileList() {
+	if w.classes["FileList"] != nil {
+		return
+	}
 	fl := w.DefineClass("FileList", "", nil, 0)
 	fl.Getter("length", func(c *Call) js.Value { return Int(len(HostAs[*formsFileList](c).files)) })
 	fl.Method("item", 1, func(c *Call) js.Value {
@@ -631,6 +658,30 @@ func (w *Window) installFormsCollections() {
 		return js.Null
 	})
 	w.copyArrayMethods(fl)
+	w.RegisterCloneable(func(o *js.Object) (any, bool) {
+		f, ok := o.Host().(*formsFileList)
+		if !ok {
+			return nil, false
+		}
+		files := make([]blobData, 0, len(f.files))
+		for _, v := range f.files {
+			if b, ok := blobOf(v); ok {
+				files = append(files, *b)
+			}
+		}
+		return &clonedFileList{files: files}, true
+	}, func(v any) js.Value {
+		cfl, ok := v.(*clonedFileList)
+		if !ok {
+			return js.Undefined
+		}
+		vals := make([]js.Value, len(cfl.files))
+		for i := range cfl.files {
+			cp := cfl.files[i]
+			vals[i] = w.newBlob(&cp)
+		}
+		return w.formsNewFileList(vals)
+	})
 }
 
 // formsFileList is the host of FileList objects (files selected by the

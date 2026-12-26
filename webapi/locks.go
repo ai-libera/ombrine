@@ -68,7 +68,7 @@ type lockReq struct {
 }
 
 func (w *Window) installLocks() {
-	if w.wk != nil || !w.secureContext() {
+	if !w.secureContext() {
 		return // [SecureContext]
 	}
 	cl := &lockClient{w: w, id: newUUID(), helper: js.Undefined}
@@ -87,7 +87,11 @@ func (w *Window) installLocks() {
 	})
 	w.setToStringTag(lm.Proto(), "LockManager")
 	obj := w.rt.NewHostObject(lm.JS, cl)
-	if nav := w.classes["Navigator"]; nav != nil {
+	nav := w.classes["Navigator"]
+	if nav == nil {
+		nav = w.classes["WorkerNavigator"]
+	}
+	if nav != nil {
 		nav.Getter("locks", func(c *Call) js.Value { return obj.Value() })
 	}
 }

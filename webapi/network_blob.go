@@ -412,6 +412,42 @@ func (w *Window) installFileReader() {
 		}
 		return js.Undefined
 	})
+	if w.wk != nil && w.wk.sw == nil {
+		w.installFileReaderSync()
+	}
+}
+
+// fileReaderSync is the host of FileReaderSync (dedicated workers only).
+type fileReaderSync struct{}
+
+func (w *Window) installFileReaderSync() {
+	frs := w.DefineClass("FileReaderSync", "", func(c *Call) js.Value {
+		c.This.Object().SetHost(&fileReaderSync{})
+		return js.Undefined
+	}, 0)
+	read := func(kind string) Fn {
+		return func(c *Call) js.Value {
+			HostAs[*fileReaderSync](c)
+			c.Need(1)
+			b, ok := blobOf(c.Arg(0))
+			if !ok {
+				c.TypeError("parameter 1 is not of type 'Blob'.")
+			}
+			label := ""
+			if kind == "text" && c.Has(1) {
+				label = c.Str(1)
+			}
+			res, err := w.fileReaderResult(kind, b.data, b.typ, label)
+			if err != nil {
+				c.DOMError("NotReadableError", err.Error())
+			}
+			return res
+		}
+	}
+	frs.Method("readAsArrayBuffer", 1, read("arraybuffer"))
+	frs.Method("readAsBinaryString", 1, read("binary"))
+	frs.Method("readAsText", 1, read("text"))
+	frs.Method("readAsDataURL", 1, read("dataurl"))
 }
 
 func (w *Window) fileReaderResult(kind string, data []byte, typ, label string) (js.Value, error) {

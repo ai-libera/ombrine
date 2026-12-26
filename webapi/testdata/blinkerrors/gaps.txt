@@ -729,8 +729,6 @@ wa.elem.oob	differs
 w.ar.createImageBitmap	differs
 w.ar.scheduler.postTask	not implemented
 w.ar.w.requestAnimationFrame	differs
-w.ctor.FileReaderSync.noargs	not implemented
-w.ctor.FileReaderSync.nonew	not implemented
 w.ctor.Notification.noargs	not implemented
 w.ctor.Notification.nonew	not implemented
 w.ctor.WorkerGlobalScope.new	constructor context (js)
@@ -807,8 +805,6 @@ w.ws.proto.dup	differs
 w.ws.close.code	differs
 w.blob.obj	differs
 w.blob.endings	differs
-w.frs.readAsText.num	not implemented
-w.frs.readAsText.arity	not implemented
 w.td.decode.num	differs
 w.td.decode.str	differs
 w.td.decode.opts	no error

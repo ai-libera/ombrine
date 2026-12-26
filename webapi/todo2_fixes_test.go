@@ -1,6 +1,7 @@
 package webapi_test
 
 import (
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -121,6 +122,189 @@ func TestStreamedNavigationTimingResponseEnd(t *testing.T) {
 	h2.mu.Unlock()
 	if got := ev2(`performance.getEntriesByType('navigation')[0].responseEnd`); got != "95" {
 		t.Errorf("updated zero-responseEnd = %q, want 95", got)
+	}
+}
+
+func TestWorkerLocks(t *testing.T) {
+	s := newWorkerServer(t, map[string]string{
+		"/locks.js": js + "\n" + `
+(async () => {
+  const shape = [typeof navigator.locks, typeof Lock, typeof LockManager, String(navigator.locks)].join(':');
+  postMessage('shape:' + shape);
+  // While window holds 'res', ifAvailable gets null.
+  const avail = await navigator.locks.request('res', {ifAvailable: true}, l => l === null ? 'null' : l.name);
+  postMessage('avail:' + avail);
+  // Queue behind window's lock; once granted, hold 'wlock' until told or terminated.
+  await navigator.locks.request('res', async (lock) => {
+    postMessage('got:' + lock.name + ':' + lock.mode);
+  });
+  await navigator.locks.request('wlock', () => new Promise(() => {
+    postMessage('holding-wlock');
+  }));
+})();
+`,
+	})
+	e := workerEnv(t, s)
+	e.Run(`
+	  var log = [], releaseWin;
+	  navigator.locks.request('res', () => new Promise(r => {
+	    releaseWin = r;
+	    window.w = new Worker('/locks.js');
+	    w.onmessage = (ev) => {
+	      log.push(ev.data);
+	      if (ev.data === 'avail:null') releaseWin();
+	    };
+	  }));
+	`)
+	got := waitLog(t, e, 4)
+	want := "shape:object:function:function:[object LockManager],avail:null,got:res:exclusive,holding-wlock"
+	if got != want {
+		t.Fatalf("worker locks:\n got %q\nwant %q", got, want)
+	}
+	// Terminating the worker must release 'wlock' so the window acquires it.
+	e.Run(`
+	  var winGot = false;
+	  navigator.locks.request('wlock', () => { winGot = true; });
+	  w.terminate();
+	`)
+	if !e.WaitJS(5*time.Second, `winGot === true`) {
+		t.Fatalf("window did not acquire wlock after worker.terminate()")
+	}
+	// Opaque data: worker gets SecurityError on navigator.locks.request.
+	e.Run(`
+	  var dataErr = '';
+	  var dw = new Worker('data:text/javascript,' + encodeURIComponent(
+	    "navigator.locks.request('x', () => {}).catch(e => postMessage(e.name))"
+	  ));
+	  dw.onmessage = (ev) => { dataErr = ev.data; };
+	`)
+	if !e.WaitJS(5*time.Second, `dataErr !== ''`) {
+		t.Fatalf("data worker did not respond; console=%s", e.ConsoleText())
+	}
+	e.Expect(`dataErr`, "SecurityError")
+}
+
+func TestWorkerFileReaderSyncFileListFonts(t *testing.T) {
+	s := newWorkerServer(t, map[string]string{
+		"/globals.js": js + "\n" + `
+onmessage = async (e) => {
+  const out = [];
+  // FileReaderSync
+  out.push('frs:' + typeof FileReaderSync);
+  const frs = new FileReaderSync();
+  const b = new Blob(['\uFEFFhello \u00e9'], {type: 'text/plain;charset=utf-8'});
+  out.push('txt:' + frs.readAsText(b));
+  out.push('lat1:' + frs.readAsText(new Blob([new Uint8Array([0xe9])]), 'iso-8859-1'));
+  out.push('bin:' + frs.readAsBinaryString(new Blob(['AB'])));
+  out.push('ab:' + new Uint8Array(frs.readAsArrayBuffer(new Blob(['hi']))).join(','));
+  out.push('url:' + frs.readAsDataURL(new Blob(['hi'], {type: 'text/plain'})));
+  let bad = '';
+  try { frs.readAsText(123); } catch (err) { bad = err.name; }
+  out.push('bad:' + bad);
+
+  // FileList received via postMessage
+  const fl = e.data;
+  out.push('fl:' + typeof FileList + ':' + (fl instanceof FileList) + ':' + fl.length + ':' +
+    fl.item(0).name + ':' + fl[1].name + ':' + [...fl].map(f => f.name).join('/') + ':' +
+    frs.readAsText(fl[0]));
+
+  // FontFace / FontFaceSet / self.fonts
+  out.push('ff:' + typeof FontFace + ':' + typeof FontFaceSet + ':' + typeof FontFaceSetLoadEvent + ':' +
+    (self.fonts instanceof FontFaceSet) + ':' + (self.fonts === self.fonts));
+  const ready = await self.fonts.ready;
+  const f = new FontFace('TestW', new Uint8Array([1, 2, 3]).buffer);
+  self.fonts.add(f);
+  const hasBefore = self.fonts.has(f);
+  const sizeBefore = self.fonts.size;
+  const status = f.status;
+  self.fonts.delete(f);
+  out.push('fonts:' + (ready === self.fonts) + ':' + hasBefore + ':' + sizeBefore + ':' + status + ':' + self.fonts.size);
+
+  // FontFaceSetLoadEvent with primitive elements must throw TypeError, not panic.
+  let primErr = '';
+  try { new FontFaceSetLoadEvent('loading', {fontfaces: [123]}); } catch (err) { primErr = err.name; }
+  let nullErr = '';
+  try { new FontFaceSetLoadEvent('loading', {fontfaces: [null]}); } catch (err) { nullErr = err.name; }
+  out.push('ffev:' + primErr + ':' + nullErr);
+
+  postMessage(out.join('|'));
+};
+`,
+	})
+	e := workerEnv(t, s)
+	// FileReaderSync must NOT be exposed on Window.
+	e.Expect(`typeof FileReaderSync`, "undefined")
+	// FontFaceSetLoadEvent primitive element must throw TypeError on Window too.
+	e.Expect(`(() => { try { new FontFaceSetLoadEvent('loading', {fontfaces: [42]}); return 'ok'; } catch (e) { return e.name; } })()`, "TypeError")
+	e.Expect(`(() => { try { new FontFaceSetLoadEvent('loading', {fontfaces: [null]}); return 'ok'; } catch (e) { return e.name; } })()`, "TypeError")
+
+	// Prepare an <input type=file> with two files to post its FileList to the worker.
+	e.Run(`var inp = document.createElement('input'); inp.type = 'file'; document.body.appendChild(inp);`)
+	inp, _ := e.Host.Doc.QuerySelector("input")
+	if err := webapi.SetInputFiles(inp, []webapi.FormFile{
+		{Name: "a.txt", Type: "text/plain", Data: []byte("alpha")},
+		{Name: "b.txt", Type: "text/plain", Data: []byte("beta")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// FileList structuredClone in the Window must preserve files and metadata.
+	e.Expect(`(() => { const cl = structuredClone(inp.files); return [cl instanceof FileList, cl.length, cl[0].name, cl[1].name].join(':'); })()`, "true:2:a.txt:b.txt")
+	e.Run(`
+	  var log = [];
+	  var w = new Worker('/globals.js');
+	  w.onmessage = (ev) => log.push(ev.data);
+	  w.onerror = (ev) => log.push('ERR:' + ev.message);
+	  w.postMessage(inp.files);
+	`)
+	got := waitLog(t, e, 1)
+	want := strings.Join([]string{
+		"frs:function",
+		"txt:hello \u00e9",
+		"lat1:\u00e9",
+		"bin:AB",
+		"ab:104,105",
+		"url:data:text/plain;base64,aGk=",
+		"bad:TypeError",
+		"fl:function:true:2:a.txt:b.txt:a.txt/b.txt:alpha",
+		"ff:function:function:function:true:true",
+		"fonts:true:true:1:error:0",
+		"ffev:TypeError:TypeError",
+	}, "|")
+	if got != want {
+		t.Fatalf("worker globals:\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestServiceWorkerGlobalsNoFileReaderSync(t *testing.T) {
+	s := newSWSite(t, `addEventListener("message", e => {
+  e.source.postMessage([
+    typeof FileReaderSync,
+    typeof FileList,
+    typeof navigator.locks,
+    typeof FontFace,
+    self.fonts instanceof FontFaceSet,
+  ].join(":"));
+});`)
+	e := s.page(t, "/page.html")
+	swRun(t, e, swActivate+`
+	  const r = await navigator.serviceWorker.register("/sw.js");
+	  await waitActive(r.installing);
+	  const msg = new Promise(res => navigator.serviceWorker.onmessage = e => res(e.data));
+	  r.active.postMessage("check");
+	  log.push(await msg);
+	`, "undefined:function:object:function:true")
+}
+
+func TestFileListCloneBytesCap(t *testing.T) {
+	if got, want := webapi.ClonedFileListBytesForTest(2, 100), 2*(100+64); got != want {
+		t.Fatalf("small cloneBytes = %d, want %d", got, want)
+	}
+	// 600 references to a 4 MiB buffer (~2.4 GiB logical) would overflow
+	// signed 32-bit int without saturation; cloneBytes must cap at
+	// maxCloneBytes + 1 (512 MiB + 1).
+	const wantCap = (512 << 20) + 1
+	if got := webapi.ClonedFileListBytesForTest(600, 4<<20); got != wantCap {
+		t.Fatalf("oversized cloneBytes = %d, want %d", got, wantCap)
 	}
 }
 

@@ -1036,10 +1036,14 @@ zero (`TestStreamedNavigationTimingResponseEnd`).
 
 Worker globals vs Chromium (dogfood round 2): workers now get the WebIDL
 @@iterator of item()+length interfaces, DOMRect/DOMPoint/DOMMatrix,
-navigator.userAgentData and no SharedArrayBuffer without isolation. Still
-missing in workers: FileList, FileReaderSync, FontFace/FontFaceSet and
-self.fonts, navigator.locks (locks.go skips workers), ReportingObserver.
-(Atomics exists since 2026-12-24, as in Chromium.)
+navigator.userAgentData, no SharedArrayBuffer without isolation, Atomics
+(2026-12-24), and (2026-12-25) `navigator.locks` (`locks.go`), `FileList`
+with structured clone (`forms.go`), `FileReaderSync` in dedicated workers
+(`network_blob.go`), and `FontFace`/`FontFaceSet`/`self.fonts`
+(`fontface.go`, `worker_scope.go`; `TestWorkerLocks`,
+`TestWorkerFileReaderSyncFileListFonts`,
+`TestServiceWorkerGlobalsNoFileReaderSync`, `TestFileListCloneBytesCap`).
+Still missing in workers: `ReportingObserver` (not on Window either).
 
 ## Cross-realm brand checks (news dogfix, 2026-12-23)
 

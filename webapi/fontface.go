@@ -305,7 +305,10 @@ func (w *Window) installFonts() {
 				n := int(w.toNum(c.Get(v.Object(), "length")))
 				for i := 0; i < n && i < 1<<16; i++ {
 					fv := c.Get(v.Object(), strconv.Itoa(i))
-					if _, ok := fv.Object().Host().(*fontFaceObj); !ok || !fv.IsObject() {
+					if !fv.IsObject() || fv.Object() == nil {
+						c.TypeError("Failed to construct 'FontFaceSetLoadEvent': Failed to read the 'fontfaces' property from 'FontFaceSetLoadEventInit': Failed to convert value to 'FontFace'.")
+					}
+					if _, ok := fv.Object().Host().(*fontFaceObj); !ok {
 						c.TypeError("Failed to construct 'FontFaceSetLoadEvent': Failed to read the 'fontfaces' property from 'FontFaceSetLoadEventInit': Failed to convert value to 'FontFace'.")
 					}
 					faces = append(faces, fv)
@@ -945,6 +948,9 @@ func (b *basicFontHost) tryFrom(f *basicFace, i int) {
 			cspSecfetch(&req, cspList, cspBase, w.cspPostReport)
 		}
 		ld := w.host.Loader()
+		if ld == nil {
+			continue
+		}
 		finish := func(ok bool) {
 			w.host.PostTask("networking", func() {
 				if w.closed {

@@ -716,12 +716,18 @@ func (w *Window) installWorkerAPIs(wgs *Class) {
 	w.installConsole()
 	w.installPerformance(wgs)
 	w.installCrypto(wgs)
-	w.installNetwork() // URL, encoding, Blob/File/FileReader, FormData, fetch, XHR, WebSocket
+	w.installNetwork() // URL, encoding, Blob/File/FileReader/FileReaderSync, FormData, fetch, XHR, WebSocket
+	w.safeInstall("FileList", w.installFileList)
 	w.installMessaging()
 	w.safeInstall("canvas", w.installCanvas) // OffscreenCanvas, ImageData, ImageBitmap
 	w.safeInstall("streams", w.installStreams)
 	w.safeInstall("crypto.subtle", w.installSubtleCrypto)
 	w.safeInstall("indexedDB", w.installIndexedDB)
+	w.safeInstall("navigator.locks", w.installLocks)
+	w.safeInstall("fonts", func() {
+		w.installFonts()
+		wgs.Getter("fonts", func(c *Call) js.Value { return w.fontFaceSet() })
+	})
 	w.safeInstall("navigator.storage", func() { w.installStorageManager(w.classes["WorkerNavigator"]) })
 	w.safeInstall("caches", w.installCacheStorage)                                                              // cachestorage.go (secure contexts)
 	w.safeInstall("navigator.permissions", func() { w.installPermissions(w.classes["WorkerNavigator"]) })       // clipboard.go
