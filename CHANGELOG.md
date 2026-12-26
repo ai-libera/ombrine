@@ -68,6 +68,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   shortcuts.
 - Use VoiceOver to explore web pages and browser controls on iOS, with
   actions, rotors, and live announcements.
+- On iOS, the address bar keyboard has a space key, and number fields
+  that accept negative numbers get a minus key (contributed by
+  drewwells).
 - Improve reliability when starting GPU rendering on Linux.
 
 ## [0.2.0] - 2026-12-26
