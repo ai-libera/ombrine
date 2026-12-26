@@ -201,6 +201,10 @@ type Resolver struct {
 	prev    [2]map[*dom.Node]*css.ComputedStyle
 	prevVer uint64 // Doc.Version at the last rotatePrev
 	inline  map[string][]css.Declaration
+	// inlineSibIndex / inlineSibCount record whether any inline style
+	// attribute seen by this resolver used sibling-index() / sibling-count().
+	inlineSibIndex bool
+	inlineSibCount bool
 	// inlineMemo is this document's css.DeclMemo: element.style blocks
 	// of the document serialize into it (InlineMemo) and inlineDecls
 	// reparses from it. Never shared with another document.
@@ -715,6 +719,10 @@ func (r *Resolver) inlineDecls(n *dom.Node) []css.Declaration {
 	}
 	if r.StyleAttrBlocked != nil && r.StyleAttrBlocked(n, s) {
 		return nil // Content Security Policy style-src-attr
+	}
+	if si, sc := css.TextUsesTreeCounting(s); si || sc {
+		r.inlineSibIndex = r.inlineSibIndex || si
+		r.inlineSibCount = r.inlineSibCount || sc
 	}
 	if d, ok := r.inline[s]; ok {
 		return d

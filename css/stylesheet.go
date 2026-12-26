@@ -423,6 +423,120 @@ func (k *Keyframe) CSSText() string {
 	return k.KeyText + " { " + serializeDecls(k.Decls) + " }"
 }
 
+// TextUsesTreeCounting reports whether raw CSS declaration or condition text
+// mentions the CSS Values 5 tree-counting functions sibling-index() or
+// sibling-count() (ASCII case-insensitive; zero allocations in the common
+// unescaped path).
+func TextUsesTreeCounting(s string) (sibIndex, sibCount bool) {
+	// Fast reject: a CSS function token always requires a literal '(' and
+	// at least 13 bytes for "sibling-index"/"sibling-count" (any escaped
+	// form is strictly longer).
+	if len(s) < 13 || strings.IndexByte(s, '(') < 0 {
+		return false, false
+	}
+	if strings.IndexByte(s, '\\') >= 0 {
+		// CSS escapes can spell sibling-index( or sibling-count( without the
+		// literal ASCII substring (e.g. \73 ibling-index()). Tokenize to
+		// resolve escapes, with a size cap against hostile inputs.
+		const maxEscapeScanBytes = 1 << 16
+		if len(s) > maxEscapeScanBytes {
+			return true, true
+		}
+		t := NewTokenizer(s)
+		for {
+			tok := t.Next()
+			if tok.Type == EOFToken {
+				return sibIndex, sibCount
+			}
+			if tok.Type == FunctionToken {
+				if strings.EqualFold(tok.Value, "sibling-index") {
+					sibIndex = true
+				} else if strings.EqualFold(tok.Value, "sibling-count") {
+					sibCount = true
+				}
+				if sibIndex && sibCount {
+					return true, true
+				}
+			}
+		}
+	}
+	for i := 0; i+13 <= len(s); i++ {
+		if s[i]|0x20 != 's' {
+			continue
+		}
+		if !sibIndex && strings.EqualFold(s[i:i+13], "sibling-index") {
+			sibIndex = true
+			if sibCount {
+				return true, true
+			}
+		} else if !sibCount && strings.EqualFold(s[i:i+13], "sibling-count") {
+			sibCount = true
+			if sibIndex {
+				return true, true
+			}
+		}
+	}
+	return sibIndex, sibCount
+}
+
+func cvsUseTreeCounting(vs []ComponentValue, depth int) (sibIndex, sibCount bool) {
+	if depth > maxCVDepth {
+		return true, true // conservative on hostile nesting
+	}
+	for i := range vs {
+		c := &vs[i]
+		if c.Type == FunctionToken {
+			if strings.EqualFold(c.Value, "sibling-index") {
+				sibIndex = true
+			} else if strings.EqualFold(c.Value, "sibling-count") {
+				sibCount = true
+			}
+		}
+		if len(c.Children) > 0 && !(sibIndex && sibCount) {
+			ci, cc := cvsUseTreeCounting(c.Children, depth+1)
+			sibIndex = sibIndex || ci
+			sibCount = sibCount || cc
+		}
+		if sibIndex && sibCount {
+			return true, true
+		}
+	}
+	return sibIndex, sibCount
+}
+
+func declsUseTreeCounting(ds []Declaration) (sibIndex, sibCount bool) {
+	for i := range ds {
+		di, dc := cvsUseTreeCounting(ds[i].Value, 0)
+		sibIndex = sibIndex || di
+		sibCount = sibCount || dc
+		if sibIndex && sibCount {
+			return true, true
+		}
+	}
+	return sibIndex, sibCount
+}
+
+// RuleUsesTreeCounting reports whether r's own declarations (or @container
+// condition) reference sibling-index() or sibling-count(). It inspects the
+// compact source text without parsing declarations when available.
+func RuleUsesTreeCounting(r Rule) (sibIndex, sibCount bool) {
+	switch r := r.(type) {
+	case *StyleRule:
+		if r.Decls == nil && r.lazy.src != "" {
+			return TextUsesTreeCounting(r.lazy.src)
+		}
+		return declsUseTreeCounting(r.Decls)
+	case *NestedDeclarationsRule:
+		if r.Decls == nil && r.lazy.src != "" {
+			return TextUsesTreeCounting(r.lazy.src)
+		}
+		return declsUseTreeCounting(r.Decls)
+	case *ContainerRule:
+		return TextUsesTreeCounting(r.ConditionText)
+	}
+	return false, false
+}
+
 // PageRule is @page (margin boxes are ignored).
 type PageRule struct {
 	Selector string

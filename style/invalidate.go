@@ -83,6 +83,10 @@ type selFeatures struct {
 	// option's selectedness depends on the other options of its select)
 	formsCross bool
 	checked    bool
+	// sibIndex / sibCount: a declaration or @container condition uses
+	// sibling-index() or sibling-count() (CSS Values 5 tree counting).
+	sibIndex bool
+	sibCount bool
 	// nth: what the S lists of :nth-child(An+B of S) test (nthOf is set
 	// whenever nth.Any is; nth.All when the text scan saw an nth-of the
 	// selector walk did not summarize)
@@ -101,6 +105,8 @@ func (f *selFeatures) or(o selFeatures) {
 	f.forms = f.forms || o.forms
 	f.formsCross = f.formsCross || o.formsCross
 	f.checked = f.checked || o.checked
+	f.sibIndex = f.sibIndex || o.sibIndex
+	f.sibCount = f.sibCount || o.sibCount
 	f.nth = f.nth.Merge(o.nth)
 }
 
@@ -203,6 +209,10 @@ func (sc *featScan) rules(rules []css.Rule, depth int) {
 		switch r := r.(type) {
 		case *css.StyleRule:
 			f.scanSelector(r.SelectorText)
+			if si, sc := css.RuleUsesTreeCounting(r); si || sc {
+				f.sibIndex = f.sibIndex || si
+				f.sibCount = f.sibCount || sc
+			}
 			if f.nth.AddSelectors(r.Selectors) {
 				f.nthOf = true
 				if len(r.Rules) > 0 {
@@ -214,6 +224,11 @@ func (sc *featScan) rules(rules []css.Rule, depth int) {
 			if len(r.Rules) > 0 {
 				sc.rules(r.Rules, depth+1)
 			}
+		case *css.NestedDeclarationsRule:
+			if si, sc := css.RuleUsesTreeCounting(r); si || sc {
+				f.sibIndex = f.sibIndex || si
+				f.sibCount = f.sibCount || sc
+			}
 		case *css.MediaRule:
 			sc.rules(r.Rules, depth+1)
 		case *css.SupportsRule:
@@ -221,6 +236,10 @@ func (sc *featScan) rules(rules []css.Rule, depth int) {
 		case *css.LayerBlockRule:
 			sc.rules(r.Rules, depth+1)
 		case *css.ContainerRule:
+			if si, sc := css.RuleUsesTreeCounting(r); si || sc {
+				f.sibIndex = f.sibIndex || si
+				f.sibCount = f.sibCount || sc
+			}
 			sc.rules(r.Rules, depth+1)
 		case *css.ScopeRule:
 			f.scanSelector(r.RootText)
@@ -731,15 +750,24 @@ func (r *Resolver) childListChanged(rec *dom.MutationRecord) {
 		return
 	}
 	next, prev := rec.NextSibling, rec.PreviousSibling
-	if r.feat.sibling {
-		// sibling combinators: the following siblings and their subtrees
+	sibCount := r.feat.sibCount || r.inlineSibCount
+	sibIndex := r.feat.sibIndex || r.inlineSibIndex
+	if r.feat.sibling || sibIndex || sibCount {
+		// sibling combinators or sibling-index()/sibling-count(): the
+		// following siblings and their subtrees
 		for s := next; s != nil && r.clean; s = s.NextSibling {
 			r.dropSubtree(s)
 		}
 	} else if r.feat.first {
 		r.applyPositional(css.PosForward, next, rec)
 	}
-	if r.feat.last || r.feat.nthLast {
+	if sibCount {
+		// sibling-count() depends on the total sibling count: preceding
+		// siblings and their subtrees too
+		for s := prev; s != nil && r.clean; s = s.PrevSibling {
+			r.dropSubtree(s)
+		}
+	} else if r.feat.last || r.feat.nthLast {
 		r.applyPositional(css.PosBackward, prev, rec)
 	}
 }
@@ -989,6 +1017,14 @@ func (r *Resolver) attrChanged(rec *dom.MutationRecord) {
 	default:
 		// style, presentational hints, attributes read by the UA sheet:
 		// the element itself, plus whatever attribute selectors say
+		if name == "style" {
+			if v, ok := n.GetAttribute("style"); ok {
+				if si, sc := css.TextUsesTreeCounting(v); si || sc {
+					r.inlineSibIndex = r.inlineSibIndex || si
+					r.inlineSibCount = r.inlineSibCount || sc
+				}
+			}
+		}
 		r.markRestyle(n, false)
 		lname := asciiLower(name)
 		r.applyAttrSets(n, lname)
