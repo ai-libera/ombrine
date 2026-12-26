@@ -36,9 +36,9 @@ func (w *Window) installFormsMedia() {
 	null := func(c *Call) js.Value { return js.Null }
 	for _, name := range []string{"HTMLIFrameElement", "HTMLFrameElement"} {
 		if f := w.classes[name]; f != nil {
-			f.Getter("contentDocument", func(c *Call) js.Value { return w.frameDocumentValue(c.Node()) })
+			f.Getter("contentDocument", func(c *Call) js.Value { return w.frameDocumentValue(c.Node(), false) })
 			f.Getter("contentWindow", func(c *Call) js.Value { return w.frameWindowValue(c.Node()) })
-			f.Method("getSVGDocument", 0, null)
+			f.Method("getSVGDocument", 0, func(c *Call) js.Value { return w.frameDocumentValue(c.Node(), true) })
 		}
 	}
 	if e := w.classes["HTMLEmbedElement"]; e != nil {

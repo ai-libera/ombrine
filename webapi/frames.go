@@ -354,7 +354,7 @@ func (w *Window) frameWindowValue(el *dom.Node) js.Value {
 }
 
 // frameDocumentValue implements iframe.contentDocument (same origin only).
-func (w *Window) frameDocumentValue(el *dom.Node) js.Value {
+func (w *Window) frameDocumentValue(el *dom.Node, svgOnly bool) js.Value {
 	fh, ok := w.host.(FrameHost)
 	if !ok {
 		return js.Null
@@ -362,6 +362,12 @@ func (w *Window) frameDocumentValue(el *dom.Node) js.Value {
 	d := fh.FrameDocument(el)
 	if d == nil || !w.sameKey(fh.FrameOriginKey(el)) {
 		return js.Null
+	}
+	if svgOnly {
+		root := d.DocumentElement()
+		if root == nil || root.Namespace != dom.NamespaceSVG || root.LocalName != "svg" {
+			return js.Null
+		}
 	}
 	return w.Wrap(&d.Node)
 }

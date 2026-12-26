@@ -281,16 +281,19 @@ func establishesFixedCB(cs *css.ComputedStyle) bool {
 	return false
 }
 
+// SyncFrameSize lets computed style reads observe a resize before paint.
+func (h *host) SyncFrameSize() { h.ds.syncFrameSize(0) }
+
 // syncFrameSize brings a frame's viewport size up to date with its frame
 // element's laid-out content box (the rendering step does that too, but a
 // script may scroll before the first rendering of the frame).
 func (ds *docState) syncFrameSize(depth int) {
 	p := ds.parent
-	if p == nil || ds.frameEl == nil || depth >= 16 {
+	if p == nil || ds.frameEl == nil || ds.unloaded || depth >= 16 {
 		return
 	}
 	p.syncFrameSize(depth + 1)
-	if r, ok := p.frameContentRect(ds.frameEl); ok {
+	if r, ok := p.frameViewportRect(ds.frameEl); ok {
 		ds.setFrameSize(r.W(), r.H())
 	}
 }

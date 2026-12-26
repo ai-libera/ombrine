@@ -296,11 +296,19 @@ type NodeIterator struct {
 	traverser
 	Reference              *Node
 	PointerBeforeReference bool
+
+	// Removals during filtering adjust this position independently of
+	// the last accepted position visible to the callback.
+	candidate       *Node
+	candidateBefore bool
 }
 
 // CreateNodeIterator implements document.createNodeIterator.
 func (d *Document) CreateNodeIterator(root *Node, whatToShow uint32, filter NodeFilterFunc) *NodeIterator {
-	it := &NodeIterator{traverser{root: root, whatToShow: whatToShow, filterFn: filter}, root, true}
+	it := &NodeIterator{
+		traverser: traverser{root: root, whatToShow: whatToShow, filterFn: filter},
+		Reference: root, PointerBeforeReference: true,
+	}
 	live := d.iterators[:0]
 	for _, w := range d.iterators {
 		if w.Value() != nil {
@@ -315,43 +323,34 @@ func (d *Document) CreateNodeIterator(root *Node, whatToShow uint32, filter Node
 }
 
 func (it *NodeIterator) traverse(next bool) (*Node, error) {
-	node := it.Reference
-	before := it.PointerBeforeReference
-	for {
-		if next {
-			if !before {
-				n := node.NextInTree(it.root)
-				if n == nil {
-					return nil, nil
-				}
-				node = n
-			} else {
-				before = false
-			}
-		} else {
-			if before {
-				if node == it.root {
-					return nil, nil
-				}
-				node = node.PrevInTree(it.root)
-				if node == nil {
-					return nil, nil
-				}
-			} else {
-				before = true
-			}
+	if it.active {
+		return nil, newErr("InvalidStateError", "filter is already running")
+	}
+	node, before := it.Reference, it.PointerBeforeReference
+	// A filter can keep adding or moving nodes ahead of the cursor.
+	for range 1 << 22 {
+		if next && !before {
+			node = node.NextInTree(it.root)
+		} else if !next && before {
+			node = node.PrevInTree(it.root)
 		}
-		res, err := it.filter(node)
+		if node == nil {
+			return nil, nil
+		}
+		filtered := node
+		it.candidate, it.candidateBefore = node, !next
+		res, err := it.filter(filtered)
+		node, before = it.candidate, it.candidateBefore
+		it.candidate = nil
 		if err != nil {
 			return nil, err
 		}
 		if res == FilterAccept {
-			break
+			it.Reference, it.PointerBeforeReference = node, before
+			return filtered, nil
 		}
 	}
-	it.Reference = node
-	it.PointerBeforeReference = before
-	return node, nil
+	return nil, newErr("QuotaExceededError", "iterator traversal limit exceeded")
 }
 
 // NextNode implements NodeIterator.nextNode.
@@ -369,26 +368,21 @@ func (d *Document) iteratorsPreRemove(toBeRemoved *Node) {
 		if it == nil {
 			continue
 		}
-		if !toBeRemoved.IsInclusiveAncestorOf(it.Reference) || toBeRemoved == it.root {
-			continue
-		}
-		if it.PointerBeforeReference {
-			// next node following toBeRemoved that is not its descendant
-			next := toBeRemoved.NextSkippingChildren(it.root)
-			if next != nil && it.root.IsInclusiveAncestorOf(next) {
-				it.Reference = next
-				continue
-			}
-			it.PointerBeforeReference = false
-		}
-		if toBeRemoved.PrevSibling == nil {
-			it.Reference = toBeRemoved.Parent
-		} else {
-			p := toBeRemoved.PrevSibling
-			for p.LastChild != nil {
-				p = p.LastChild
-			}
-			it.Reference = p
+		it.Reference, it.PointerBeforeReference = it.preRemove(toBeRemoved, it.Reference, it.PointerBeforeReference)
+		if it.candidate != nil {
+			it.candidate, it.candidateBefore = it.preRemove(toBeRemoved, it.candidate, it.candidateBefore)
 		}
 	}
+}
+
+func (it *NodeIterator) preRemove(removed, node *Node, before bool) (*Node, bool) {
+	if removed == it.root || !removed.IsInclusiveAncestorOf(node) || !it.root.IsInclusiveAncestorOf(removed) {
+		return node, before
+	}
+	if before {
+		if next := removed.NextSkippingChildren(it.root); next != nil {
+			return next, true
+		}
+	}
+	return removed.PrevInTree(it.root), false
 }

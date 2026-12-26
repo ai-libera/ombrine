@@ -545,6 +545,15 @@ func (ds *docState) frameLoaded(child *docState) {
 // frameContentRect returns the content box of frame element el in ds's
 // document coordinates.
 func (ds *docState) frameContentRect(el *dom.Node) (geom.Rect, bool) {
+	r, ok := ds.frameViewportRect(el)
+	if !ok || r.W() <= 0 || r.H() <= 0 {
+		return geom.Rect{}, false
+	}
+	return r, true
+}
+
+// An empty box still determines the child viewport for media queries.
+func (ds *docState) frameViewportRect(el *dom.Node) (geom.Rect, bool) {
 	t := ds.layoutTree()
 	if t == nil {
 		return geom.Rect{}, false
@@ -563,9 +572,6 @@ func (ds *docState) frameContentRect(el *dom.Node) (geom.Rect, bool) {
 		cs.BorderRightWidth+cs.PaddingRight.ResolvePx(w),
 		cs.BorderBottomWidth+cs.PaddingBottom.ResolvePx(w),
 		cs.BorderLeftWidth+cs.PaddingLeft.ResolvePx(w))
-	if r.W() <= 0 || r.H() <= 0 {
-		return geom.Rect{}, false
-	}
 	return r, true
 }
 
@@ -573,7 +579,7 @@ func (ds *docState) frameContentRect(el *dom.Node) (geom.Rect, bool) {
 // element's content box (the child's viewport), recursively.
 func (ds *docState) updateFrameSizes() {
 	for _, child := range ds.childFrames() {
-		if r, ok := ds.frameContentRect(child.frameEl); ok {
+		if r, ok := ds.frameViewportRect(child.frameEl); ok {
 			child.setFrameSize(r.W(), r.H())
 		}
 		if child.parseDone || child.doc.Body() != nil {

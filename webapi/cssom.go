@@ -104,6 +104,10 @@ func ruleDecls(r css.Rule) []css.Declaration {
 }
 
 func (s *styleDecl) computedStyle() *css.ComputedStyle {
+	// A live declaration can outlast changes to its frame's media queries.
+	if h, ok := s.w.host.(interface{ SyncFrameSize() }); ok {
+		h.SyncFrameSize()
+	}
 	r := s.w.host.Resolver()
 	if r == nil || s.el == nil || !s.el.IsConnected() {
 		return nil
