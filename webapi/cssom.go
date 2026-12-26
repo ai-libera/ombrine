@@ -612,7 +612,11 @@ func (h *ruleHost) setDecls(b *css.DeclarationBlock) {
 		}
 		src = r.SelectorText + " { " + b.CssText() + inner + " }"
 	case *css.PageRule:
-		src = "@page " + r.Selector + " { " + b.CssText() + " }"
+		margins := r.MarginsCSSText()
+		if margins != "" {
+			margins = " " + margins
+		}
+		src = "@page " + r.Selector + " { " + b.CssText() + margins + " }"
 	case *css.FontFaceRule:
 		src = "@font-face { " + b.CssText() + " }"
 	case *css.Keyframe:

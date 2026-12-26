@@ -537,19 +537,89 @@ func RuleUsesTreeCounting(r Rule) (sibIndex, sibCount bool) {
 	return false, false
 }
 
-// PageRule is @page (margin boxes are ignored).
+// PageRule is @page, including any CSS Paged Media 3 page-margin boxes
+// (@top-left ... @right-bottom).
 type PageRule struct {
 	Selector string
 	Decls    []Declaration
+	// Margins maps each page-margin box name (without "@", lowercase, e.g.
+	// "top-left", "bottom-center") to its declarations in source order.
+	Margins map[string][]Declaration
+}
+
+// pageMarginBoxes lists the 16 CSS Paged Media 3 §4.2 page-margin box names
+// in canonical order.
+var pageMarginBoxes = [16]string{
+	"top-left-corner", "top-left", "top-center", "top-right", "top-right-corner",
+	"bottom-left-corner", "bottom-left", "bottom-center", "bottom-right", "bottom-right-corner",
+	"left-top", "left-middle", "left-bottom",
+	"right-top", "right-middle", "right-bottom",
+}
+
+func isPageMarginBox(name string) bool {
+	for _, b := range pageMarginBoxes {
+		if b == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *PageRule) writeMargins(b *strings.Builder, leadingSpace bool) {
+	first := true
+	for _, name := range pageMarginBoxes {
+		ds, ok := r.Margins[name]
+		if !ok {
+			continue
+		}
+		if leadingSpace || !first {
+			b.WriteByte(' ')
+		}
+		first = false
+		b.WriteByte('@')
+		b.WriteString(name)
+		b.WriteString(" {")
+		if body := serializeDecls(ds); body != "" {
+			b.WriteByte(' ')
+			b.WriteString(body)
+		}
+		b.WriteString(" }")
+	}
+}
+
+// MarginsCSSText serializes the rule's page-margin boxes in canonical order
+// (empty when the rule has no margin boxes).
+func (r *PageRule) MarginsCSSText() string {
+	if len(r.Margins) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	r.writeMargins(&b, false)
+	return b.String()
 }
 
 func (r *PageRule) Type() RuleType { return PageRuleType }
 func (r *PageRule) CSSText() string {
-	s := "@page "
+	var b strings.Builder
+	b.WriteString("@page ")
 	if r.Selector != "" {
-		s += r.Selector + " "
+		b.WriteString(r.Selector)
+		b.WriteByte(' ')
 	}
-	return s + "{ " + serializeDecls(r.Decls) + " }"
+	if len(r.Margins) == 0 {
+		b.WriteString("{ ")
+		b.WriteString(serializeDecls(r.Decls))
+		b.WriteString(" }")
+		return b.String()
+	}
+	b.WriteByte('{')
+	if body := serializeDecls(r.Decls); body != "" {
+		b.WriteByte(' ')
+		b.WriteString(body)
+	}
+	r.writeMargins(&b, true)
+	b.WriteString(" }")
+	return b.String()
 }
 
 // LayerBlockRule is "@layer name { ... }". Name nil means anonymous.

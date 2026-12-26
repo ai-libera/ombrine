@@ -638,6 +638,7 @@ type pctx struct {
 	depth       int
 	parent      *StyleRule // enclosing style rule (nesting)
 	inKeyframes bool
+	inPage      bool // body of @page (declarations and page-margin boxes)
 	// rulesOnly: the body of a conditional group rule outside any style
 	// rule (top-level @media/@supports/...), a list of rules as in
 	// Chromium: no declarations are tried, and ";" or "--x:" in a prelude
@@ -1055,6 +1056,14 @@ func (p *parser) skipBody(c pctx, hasBlock bool) {
 }
 
 func (p *parser) interpretAtRule(name string, prelude []ComponentValue, hasBlock bool, c pctx) Rule {
+	if c.inPage {
+		if !hasBlock || len(prelude) != 0 || !isPageMarginBox(name) {
+			p.skipBody(c, hasBlock)
+			p.errors++
+			return nil
+		}
+		return &pageMarginItem{name: name, decls: withoutTreeCounting(p.declBody(c))}
+	}
 	switch name {
 	case "media":
 		if !hasBlock {
@@ -1215,7 +1224,7 @@ func (p *parser) interpretAtRule(name string, prelude []ComponentValue, hasBlock
 		if !hasBlock {
 			return nil
 		}
-		return &PageRule{Selector: SerializeValue(prelude), Decls: withoutTreeCounting(p.declBody(c))}
+		return p.parsePageRule(prelude, c)
 	case "property":
 		if !hasBlock || len(prelude) != 1 || prelude[0].Type != IdentToken || !isCustomPropertyName(prelude[0].Value) {
 			p.skipBody(c, hasBlock)
@@ -1274,6 +1283,51 @@ func (p *parser) interpretAtRule(name string, prelude []ComponentValue, hasBlock
 		ur.Block = cv.Children
 	}
 	return ur
+}
+
+// maxPageMarginDecls bounds the declarations retained per page-margin box
+// inside a single @page rule against hostile repeated margin boxes.
+const maxPageMarginDecls = 4096
+
+// pageMarginItem is a temporary Rule carrier for a page-margin box parsed
+// inside an @page block (consumed by parsePageRule, never exposed).
+type pageMarginItem struct {
+	name  string
+	decls []Declaration
+}
+
+func (*pageMarginItem) Type() RuleType  { return UnknownAtRuleType }
+func (*pageMarginItem) CSSText() string { return "" }
+
+func (p *parser) parsePageRule(prelude []ComponentValue, c pctx) *PageRule {
+	items := p.consumeBlock(pctx{depth: c.depth, inPage: true})
+	pr := &PageRule{Selector: SerializeValue(prelude)}
+	for _, it := range items {
+		if len(it.decls) > 0 {
+			pr.Decls = append(pr.Decls, withoutTreeCounting(it.decls)...)
+		}
+		if mr, ok := it.rule.(*pageMarginItem); ok {
+			if pr.Margins == nil {
+				pr.Margins = map[string][]Declaration{}
+			}
+			cur := pr.Margins[mr.name]
+			if len(mr.decls) == 0 {
+				if _, exists := pr.Margins[mr.name]; !exists {
+					pr.Margins[mr.name] = nil
+				}
+				continue
+			}
+			rem := maxPageMarginDecls - len(cur)
+			if rem > 0 {
+				add := mr.decls
+				if len(add) > rem {
+					add = add[:rem]
+				}
+				pr.Margins[mr.name] = append(cur, add...)
+			}
+		}
+	}
+	return pr
 }
 
 func parseLayerNames(v []ComponentValue) ([][]string, bool) {
