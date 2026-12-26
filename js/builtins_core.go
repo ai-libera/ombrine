@@ -922,15 +922,20 @@ func (rt *Runtime) initIteratorHelpers() {
 			// a started helper is resumed (and so running) while it closes
 			h.run = h.started
 			if h.inner != nil {
-				if err := rt.iteratorClose(h.inner.it); err != nil {
+				inner := h.inner
+				h.inner = nil
+				if err := rt.iteratorClose(inner.it); err != nil {
 					h.run = false
-					if isCatchable(err) {
+					if h.src != nil && isCatchable(err) {
 						rt.iteratorCloseQuiet(h.src.it)
 					}
 					return Undefined, err
 				}
 			}
-			err := rt.iteratorClose(h.src.it)
+			var err error
+			if h.src != nil {
+				err = rt.iteratorClose(h.src.it)
+			}
 			h.run = false
 			if err != nil {
 				return Undefined, err
@@ -1309,6 +1314,70 @@ func (rt *Runtime) initIteratorHelpers() {
 		}
 		rt.alloc(allocObject)
 		return (&Object{shape: rt.emptyShape, proto: wrapProto, internal: &wrapped{rec}}).Value(), nil
+	})
+	// Iterator.concat
+	type concatItem struct {
+		openMethod *Object
+		iterable   Value
+	}
+	rt.defineMethod(ctor, "concat", 0, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+		iterables := make([]concatItem, 0, len(args))
+		for _, item := range args {
+			if item.kind != KindObject {
+				return Undefined, rt.typeError("Iterator.concat requires object arguments")
+			}
+			method, err := rt.getMethod(item, SymKey(SymIterator))
+			if err != nil {
+				return Undefined, err
+			}
+			if method == nil {
+				return Undefined, rt.typeError("%s is not iterable", rt.v8Str(item))
+			}
+			iterables = append(iterables, concatItem{openMethod: method, iterable: item})
+		}
+		idx := 0
+		var h *helper
+		hv := newHelper(nil, func() (Value, bool, error) {
+			steps := 0
+			for {
+				if steps&63 == 0 {
+					if err := rt.checkInterrupt(); err != nil {
+						return Undefined, true, err
+					}
+				}
+				steps++
+				if inner := h.inner; inner != nil {
+					v, done, err := rt.iterStepValues(inner.it, inner.next)
+					if err != nil {
+						h.inner = nil
+						return Undefined, true, err
+					}
+					if !done {
+						return v, false, nil
+					}
+					h.inner = nil
+				}
+				if idx >= len(iterables) {
+					return Undefined, true, nil
+				}
+				item := iterables[idx]
+				idx++
+				it, err := rt.call(item.openMethod, item.iterable, nil)
+				if err != nil {
+					return Undefined, true, err
+				}
+				if it.kind != KindObject {
+					return Undefined, true, rt.typeError("Result of the Symbol.iterator method is not an object")
+				}
+				rec, err := rt.getIteratorDirect(it)
+				if err != nil {
+					return Undefined, true, err
+				}
+				h.inner = rec
+			}
+		})
+		h = hv.obj().internal.(*helper)
+		return hv, nil
 	})
 }
 
