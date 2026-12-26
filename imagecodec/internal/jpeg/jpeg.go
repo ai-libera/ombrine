@@ -9,6 +9,7 @@ package jpeg
 import (
 	"image"
 	"image/color"
+	"sync"
 
 	"browser/imagecodec/internal/common"
 )
@@ -80,6 +81,7 @@ type decoder struct {
 
 	w, h        int
 	comps       []component
+	compsBuf    [4]component
 	progressive bool
 	sofSeen     bool
 	hmax, vmax  int
@@ -101,6 +103,11 @@ type decoder struct {
 	eobrun      int32
 	br          bitReader
 	blk         [64]int32
+
+	wantYCbCr bool
+	ycbcrDst  *image.YCbCr
+	ycbcrOut  *image.YCbCr
+	ycbcrSub  image.YCbCrSubsampleRatio
 }
 
 func (d *decoder) errTrunc(what string) error {
@@ -156,7 +163,8 @@ func (d *decoder) parseSOF(seg []byte, m byte) error {
 	if err := common.CheckDims(d.w, d.h, d.opts.Limits); err != nil {
 		return err
 	}
-	d.comps = make([]component, nf)
+	clear(d.compsBuf[:nf])
+	d.comps = d.compsBuf[:nf]
 	d.hmax, d.vmax = 1, 1
 	for i := 0; i < nf; i++ {
 		c := &d.comps[i]
@@ -379,6 +387,16 @@ func (d *decoder) run(configOnly bool) error {
 }
 
 func (d *decoder) allocate() error {
+	if d.wantYCbCr {
+		if d.colorSpace() != csYCbCr {
+			return common.Errorf(common.ErrUnsupported, "jpeg: not a YCbCr image")
+		}
+		ratio, ok := d.ycbcrSubsampleRatio()
+		if !ok {
+			return common.Errorf(common.ErrUnsupported, "jpeg: unsupported YCbCr subsampling")
+		}
+		d.ycbcrSub = ratio
+	}
 	var total int64
 	for i := range d.comps {
 		c := &d.comps[i]
@@ -394,15 +412,25 @@ func (d *decoder) allocate() error {
 	if total > 4*d.opts.Limits.MaxPixels+(1<<20) {
 		return common.Errorf(common.ErrLimit, "jpeg: component planes too large")
 	}
-	for i := range d.comps {
-		c := &d.comps[i]
-		n := c.bpl * c.bpc * 64
-		if d.progressive {
-			c.coef = make([]int16, n)
-		} else {
-			c.plane = make([]byte, n)
-			for j := range c.plane {
-				c.plane[j] = 128
+	if d.wantYCbCr && !d.progressive {
+		out, err := d.prepareYCbCrPlanes()
+		if err != nil {
+			return err
+		}
+		d.ycbcrOut = out
+		for i := range d.comps {
+			c := &d.comps[i]
+			fillPlane128(c.plane, c.stride, c.bpl*8, c.bpc*8)
+		}
+	} else {
+		for i := range d.comps {
+			c := &d.comps[i]
+			n := c.bpl * c.bpc * 64
+			if d.progressive {
+				c.coef = make([]int16, n)
+			} else {
+				c.plane = make([]byte, n)
+				fill128(c.plane)
 			}
 		}
 	}
@@ -847,6 +875,197 @@ func (d *decoder) finish() image.Image {
 func newDecoder(data []byte, o common.Options) *decoder {
 	o = o.Norm()
 	return &decoder{data: data, opts: o}
+}
+
+var decoderPool = sync.Pool{New: func() any { return new(decoder) }}
+
+func getDecoder(data []byte, o common.Options) *decoder {
+	d := decoderPool.Get().(*decoder)
+	d.data = data
+	d.opts = o.Norm()
+	return d
+}
+
+func putDecoder(d *decoder) {
+	d.data = nil
+	d.opts = common.Options{}
+	d.w, d.h = 0, 0
+	d.comps = nil
+	d.compsBuf = [4]component{}
+	d.progressive = false
+	d.sofSeen = false
+	d.hmax, d.vmax = 0, 0
+	d.mcux, d.mcuy = 0, 0
+	d.qtDefined = [4]bool{}
+	for i := range d.dc {
+		d.dc[i].defined = false
+		d.ac[i].defined = false
+	}
+	d.ri = 0
+	d.adobe = false
+	d.adobeTransform = 0
+	d.jfif = false
+	d.allocated = false
+	d.scans = 0
+	d.visits = 0
+	d.visitBudget = 0
+	d.eobrun = 0
+	d.br = bitReader{}
+	d.wantYCbCr = false
+	d.ycbcrDst = nil
+	d.ycbcrOut = nil
+	d.ycbcrSub = 0
+	decoderPool.Put(d)
+}
+
+var block128 = func() [256]byte {
+	var b [256]byte
+	for i := range b {
+		b[i] = 128
+	}
+	return b
+}()
+
+func fill128(b []byte) {
+	if len(b) == 0 {
+		return
+	}
+	n := copy(b, block128[:])
+	for n < len(b) {
+		n += copy(b[n:], b[:n])
+	}
+}
+
+func fillPlane128(p []byte, stride, w, h int) {
+	if stride == w {
+		fill128(p[:w*h])
+		return
+	}
+	for y := 0; y < h; y++ {
+		o := y * stride
+		fill128(p[o : o+w])
+	}
+}
+
+func planeFits(p []byte, stride, w, h int) bool {
+	if w <= 0 || h <= 0 || stride < w || stride > 1<<30 {
+		return false
+	}
+	return int64(len(p)) >= int64(h-1)*int64(stride)+int64(w)
+}
+
+func (d *decoder) ycbcrSubsampleRatio() (image.YCbCrSubsampleRatio, bool) {
+	if len(d.comps) != 3 {
+		return 0, false
+	}
+	c0, c1, c2 := &d.comps[0], &d.comps[1], &d.comps[2]
+	if c1.h != c2.h || c1.v != c2.v || c0.h%c1.h != 0 || c0.v%c1.v != 0 {
+		return 0, false
+	}
+	switch [2]int{c0.h / c1.h, c0.v / c1.v} {
+	case [2]int{1, 1}:
+		return image.YCbCrSubsampleRatio444, true
+	case [2]int{2, 1}:
+		return image.YCbCrSubsampleRatio422, true
+	case [2]int{2, 2}:
+		return image.YCbCrSubsampleRatio420, true
+	case [2]int{1, 2}:
+		return image.YCbCrSubsampleRatio440, true
+	case [2]int{4, 1}:
+		return image.YCbCrSubsampleRatio411, true
+	case [2]int{4, 2}:
+		return image.YCbCrSubsampleRatio410, true
+	}
+	return 0, false
+}
+
+func (d *decoder) prepareYCbCrPlanes() (*image.YCbCr, error) {
+	c0, c1, c2 := &d.comps[0], &d.comps[1], &d.comps[2]
+	yw, yh := c0.bpl*8, c0.bpc*8
+	cw, ch := c1.bpl*8, c1.bpc*8
+	dst := d.ycbcrDst
+	if dst != nil &&
+		planeFits(dst.Y, dst.YStride, yw, yh) &&
+		planeFits(dst.Cb, dst.CStride, cw, ch) &&
+		planeFits(dst.Cr, dst.CStride, cw, ch) {
+		c0.plane, c0.stride = dst.Y, dst.YStride
+		c1.plane, c1.stride = dst.Cb, dst.CStride
+		c2.plane, c2.stride = dst.Cr, dst.CStride
+		dst.SubsampleRatio = d.ycbcrSub
+		dst.Rect = image.Rect(0, 0, d.w, d.h)
+		return dst, nil
+	}
+	yn, ok0 := common.MulSize(yw, yh)
+	cn, ok1 := common.MulSize(cw, ch)
+	if !ok0 || !ok1 {
+		return nil, common.Errorf(common.ErrLimit, "jpeg: plane too large")
+	}
+	out := &image.YCbCr{
+		Y:              make([]byte, yn),
+		Cb:             make([]byte, cn),
+		Cr:             make([]byte, cn),
+		YStride:        yw,
+		CStride:        cw,
+		SubsampleRatio: d.ycbcrSub,
+		Rect:           image.Rect(0, 0, d.w, d.h),
+	}
+	c0.plane, c0.stride = out.Y, out.YStride
+	c1.plane, c1.stride = out.Cb, out.CStride
+	c2.plane, c2.stride = out.Cr, out.CStride
+	return out, nil
+}
+
+func (d *decoder) finishYCbCr() (*image.YCbCr, error) {
+	if !d.progressive {
+		return d.ycbcrOut, nil
+	}
+	out, err := d.prepareYCbCrPlanes()
+	if err != nil {
+		return nil, err
+	}
+	for i := range d.comps {
+		c := &d.comps[i]
+		blk := &d.blk
+		for by := 0; by < c.bpc; by++ {
+			for bx := 0; bx < c.bpl; bx++ {
+				idx := (by*c.bpl + bx) * 64
+				co := c.coef[idx : idx+64 : idx+64]
+				for k := 0; k < 64; k++ {
+					blk[k] = int32(co[k]) * c.quant[k]
+				}
+				off := by*8*c.stride + bx*8
+				idct8x8(blk, c.plane[off:], c.stride)
+			}
+		}
+		c.coef = nil
+	}
+	return out, nil
+}
+
+// DecodeYCbCrInto decodes a YCbCr JPEG directly into planar Y, Cb and Cr
+// buffers without upsampling or RGB conversion. When dst is non-nil and
+// its planes and strides cover the MCU-padded component planes, dst is
+// reused in place (allocating nothing for baseline/sequential frames);
+// otherwise a new *image.YCbCr is allocated and dst is left unchanged.
+// Non-YCbCr JPEGs and unsupported sampling factors return ErrUnsupported.
+func DecodeYCbCrInto(dst *image.YCbCr, data []byte, o common.Options) (*image.YCbCr, error) {
+	d := getDecoder(data, o)
+	d.wantYCbCr = true
+	d.ycbcrDst = dst
+	err := d.run(false)
+	if !d.allocated {
+		if err == nil {
+			err = common.Errorf(common.ErrFormat, "jpeg: no image data")
+		}
+		putDecoder(d)
+		return nil, err
+	}
+	img, ferr := d.finishYCbCr()
+	putDecoder(d)
+	if ferr != nil {
+		return nil, ferr
+	}
+	return img, err
 }
 
 // DecodeConfig parses the header up to the frame header.

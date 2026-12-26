@@ -73,3 +73,51 @@ func TestDefaultHuffmanTables(t *testing.T) {
 		t.Fatalf("progressive without DHT: got %v, want ErrFormat", err)
 	}
 }
+
+func TestDecodeYCbCrZeroAlloc(t *testing.T) {
+	if raceSlowdown != 1 {
+		t.Skip("skipping allocation count under -race")
+	}
+	data := stripDHTSegments(encodeStd(t, synth(320, 240, false), 85))
+	dst, err := DecodeYCbCrInto(nil, data, opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	allocs := testing.AllocsPerRun(20, func() {
+		out, err := DecodeYCbCrInto(dst, data, opts())
+		if err != nil || out != dst {
+			t.Fatalf("unexpected err=%v same=%v", err, out == dst)
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("steady-state DecodeYCbCrInto allocated %.1f times per frame, want 0", allocs)
+	}
+}
+
+func BenchmarkDecodeYCbCr720p(b *testing.B) {
+	data := stripDHTSegments(encodeStd(b, benchImage(b, 1280, 720), 85))
+	dst, err := DecodeYCbCrInto(nil, data, opts())
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.SetBytes(int64(len(data)))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := DecodeYCbCrInto(dst, data, opts()); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkDecodeRGBA720p(b *testing.B) {
+	data := stripDHTSegments(encodeStd(b, benchImage(b, 1280, 720), 85))
+	b.SetBytes(int64(len(data)))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := Decode(data, opts()); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

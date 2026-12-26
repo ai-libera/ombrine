@@ -129,18 +129,12 @@ x/image/webp, x/image/bmp). Stdlib encoders/decoders appear only in
   referencing an undefined table 0 or 1 now install the ITU-T T.81 Annex
   K.3 tables (`internal/jpeg/huffman.go`, `jpeg.go`). `media/codec/video`
   can drop `withDefaultDHT`.
-- **Decode into YCbCr.** The decoder always converts to RGBA (fancy
-  upsampling + YCbCr->RGB), and the video path converts straight back to
-  limited-range I420: ~10 ms per 720p frame on a lab Zen3 core, about
-  5 MB and 8000 allocations a frame. Request: an entry point that returns
-  the planar component data without colour conversion, e.g.
-  `DecodeYCbCr(data []byte, o Options) (*image.YCbCr, error)` for
-  YCbCr JPEGs (4:4:4 / 4:2:2 / 4:2:0 / 4:4:0 / 4:1:1, Rect at (0,0),
-  `ErrUnsupported` for CMYK/RGB/grayscale is fine), ideally decoding into a
-  caller-provided image when its planes are big enough so steady-state
-  capture allocates nothing. `video.convertImage` already handles
-  `*image.YCbCr` (full-range to limited-range mapping, 2x2 chroma
-  averaging per subsampling ratio) and `*image.Gray`.
+- **Decode into YCbCr.** Done (2026-12-25): added `DecodeYCbCr` and
+  `DecodeYCbCrInto` (`imagecodec/ycbcr.go`, `internal/jpeg/jpeg.go`) for
+  YCbCr JPEGs (4:4:4 / 4:2:2 / 4:2:0 / 4:4:0 / 4:1:1 / 4:1:0, Rect at
+  (0,0), `ErrUnsupported` for non-YCbCr/non-JPEG). Reusing a caller
+  `*image.YCbCr` with adequate planes and strides allocates 0 times per
+  baseline MJPEG frame.
 
 ## AVIF decode throughput (dogfix3 shopping stalls, 2026-12-23)
 - Not a main-loop stall (decodes run in engine's off-loop decodeAfter
