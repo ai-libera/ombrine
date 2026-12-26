@@ -1,9 +1,30 @@
 package download
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
+
+	"browser/internal/iosenv"
 )
+
+// DefaultDir returns the absolute Downloads directory, or "" if unknown.
+func DefaultDir() string {
+	if !iosenv.Active() {
+		return systemDownloadsDir()
+	}
+	// The container root is read-only. Keep partial files and originals
+	// beside the profile, publishing only completed copies to Documents.
+	base := iosenv.DataDir()
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil || !filepath.IsAbs(home) {
+			return ""
+		}
+		base = filepath.Join(home, "Library", "Application Support", "Ombrine")
+	}
+	return filepath.Join(base, "Downloads")
+}
 
 // maxUserDirsBytes caps how much of user-dirs.dirs is read.
 const maxUserDirsBytes = 64 << 10

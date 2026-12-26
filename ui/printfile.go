@@ -10,7 +10,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"browser/download"
 	"browser/internal/i18n"
+	"browser/internal/iosenv"
 )
 
 // Saving printed PDFs to the downloads folder.
@@ -90,6 +92,9 @@ func (b *Browser) downloadDir() string {
 // userDownloadsDir is the platform Downloads folder (XDG_DOWNLOAD_DIR
 // on Linux when set in user-dirs.dirs).
 func userDownloadsDir() string {
+	if iosenv.Active() {
+		return download.DefaultDir()
+	}
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
 		return os.TempDir()

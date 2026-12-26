@@ -266,7 +266,24 @@ final class BrowserViewController: UIViewController, UIDocumentPickerDelegate {
         if !text.isEmpty { items.append(text) }
         else if !title.isEmpty { items.append(title) }
         guard !items.isEmpty else { return }
+        presentActivity(items)
+    }
+
+    func shareDownload(_ file: DownloadFile, completion: @escaping () -> Void) -> Bool {
+        guard view.window != nil, presentedViewController == nil,
+              !isBeingDismissed, !isBeingPresented, transitionCoordinator == nil,
+              view.window?.windowScene?.activationState == .foregroundActive else { return false }
+        presentActivity([file.url]) {
+            withExtendedLifetime(file) { completion() }
+        }
+        // UIKit may establish the presenter asynchronously. The activity
+        // closure owns the ticket even before that transition begins.
+        return true
+    }
+
+    private func presentActivity(_ items: [Any], completion: (() -> Void)? = nil) {
         let avc = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        avc.completionWithItemsHandler = { _, _, _, _ in completion?() }
         if let pop = avc.popoverPresentationController {
             pop.sourceView = view
             pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)

@@ -193,6 +193,7 @@ func (w *Window) inProcessHost() *hostsvc.Host {
 	return &hostsvc.Host{
 		Keyring:   keystore{w: w, name: name},
 		Opener:    opener{w},
+		Publisher: publisher{w},
 		Languages: w.opts.Languages,
 	}
 }
@@ -349,8 +350,7 @@ func (o opener) OpenFile(path string) error {
 	return replyErr(r)
 }
 
-// publisher copies finished downloads into MediaStore Downloads (through
-// the shell, which owns the ContentResolver).
+// The shell publishes finished downloads to MediaStore or iOS Documents.
 type publisher struct{ w *Window }
 
 // publishTimeout bounds one copy (a few GB on slow flash).

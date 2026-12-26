@@ -9,12 +9,12 @@ import (
 	"syscall"
 )
 
-// DefaultDir returns the OS Downloads folder (absolute; it may not exist
+// systemDownloadsDir returns the OS Downloads folder (absolute; it may not exist
 // yet): XDG_DOWNLOAD_DIR from $XDG_CONFIG_HOME/user-dirs.dirs (default
 // ~/.config/user-dirs.dirs; only "$HOME/..." and absolute values are
 // accepted, like xdg-user-dirs; at most 64 KiB is read), else
 // $HOME/Downloads. "" if no home directory is known.
-func DefaultDir() string {
+func systemDownloadsDir() string {
 	home := os.Getenv("HOME")
 	if home == "" || !filepath.IsAbs(home) {
 		return ""

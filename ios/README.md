@@ -44,6 +44,11 @@ For installing and self-signing the unsigned `.ipa` on an iPhone or iPad
   hardware keyboard HID usages mapped to `KEY`, and soft keyboard via
   `UITextInput`/`UIKeyInput`/`UITextInputTraits` with a local UTF-16 mirror
   for autocorrect, IME composition, and emoji.
+- **Downloads:** completed downloads (including private-tab downloads) are
+  copied to Files under On My iPhone or On My iPad → Ombrine. Removing or
+  editing this copy leaves the browser’s original unchanged. Open in the
+  downloads list shares a snapshot of the original using the system sheet.
+  Profile data stays in Application Support.
 - **Platform services (`Shell.swift`, `KeychainVault.swift`):** clipboard
   (`UIPasteboard`), password-vault key wrapping (AES-256-GCM under a random
   256-bit key stored in the iOS Keychain), `NWPathMonitor` network change
@@ -89,6 +94,7 @@ Key environment variables: `TARGETS` (`"device sim"`), `STUB` (`0` or `1`),
 
 ```sh
 swiftc -parse-as-library -o ios/out/shell_tests \
+  ios/shell/Sources/DownloadFile.swift \
   ios/shell/Sources/Wire.swift \
   ios/shell/Sources/TextState.swift \
   ios/shell/Sources/KeychainVault.swift \

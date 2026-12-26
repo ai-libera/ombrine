@@ -2,5 +2,5 @@
 
 package download
 
-// DefaultDir: a page-hosted (js/wasm) browser has no Downloads folder.
-func DefaultDir() string { return "" }
+// systemDownloadsDir: a page-hosted (js/wasm) browser has no Downloads folder.
+func systemDownloadsDir() string { return "" }

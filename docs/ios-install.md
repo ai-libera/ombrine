@@ -22,8 +22,11 @@ The first native iOS version is an early preview:
   file uploads, share sheet, content blocker, reader view, and left-edge
   swipe to go back.
 - **Not yet supported:** sound, camera, microphone, system notifications
-  (in-browser toasts are used instead), and saving downloads to the Files
-  app.
+  (in-browser toasts are used instead).
+- **Downloads** appear in Files under On My iPhone or On My iPad → Ombrine.
+  This includes downloads from private tabs. The browser keeps a separate
+  copy. Deleting one copy leaves the other in place. Choose Open in the
+  downloads list to share the browser’s copy.
 - **Graphics and video:** WebGL runs in software (no GPU WebGL); H.264
   and HEVC video do not play.
 

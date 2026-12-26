@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"path/filepath"
+	"runtime"
 	"testing"
 
 	"browser/internal/iosenv"
@@ -32,4 +34,16 @@ func TestIOSMobileHooksAndLifecycle(t *testing.T) {
 			t.Error("vlStopped = true after LifecycleStarted")
 		}
 	})
+}
+
+func TestIOSPrintDownloadDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("iOS requires POSIX container paths")
+	}
+	defer iosenv.SetActiveForTest(true)()
+	data := t.TempDir()
+	iosenv.Configure(data, "", "", 0, 0)
+	if got, want := new(Browser).downloadDir(), filepath.Join(data, "Downloads"); got != want {
+		t.Errorf("PDF directory = %q, want %q", got, want)
+	}
 }

@@ -15,6 +15,10 @@ final class Shell {
     private let bgQueue = DispatchQueue(label: "org.ombrine.browser.bg", qos: .userInitiated)
     private let netQueue = DispatchQueue(label: "org.ombrine.browser.net", qos: .utility)
 
+    private let downloads = DispatchQueue(label: "org.ombrine.browser.downloads", qos: .utility)
+    private let shares = DispatchQueue(label: "org.ombrine.browser.shares", qos: .userInitiated)
+    private let shareSlot = ShareSlot()
+
     private var socket: WireSocket?
     private var started = false
     private var seq: UInt32 = 0
@@ -496,6 +500,13 @@ final class Shell {
     }
 
     private func handleRequest(req: UInt32, kind: UInt32, flags: UInt32, rawItems: [Data], fds: [Int32]) {
+        if (kind == Wire.reqDownload || kind == Wire.reqOpenFile),
+           rawItems.count == 2, fds.count == 1 {
+            let share = kind == Wire.reqOpenFile
+            let name = String(decoding: rawItems[share ? 1 : 0], as: UTF8.self)
+            handleDownload(req: req, fd: fds[0], name: name, share: share)
+            return
+        }
         for fd in fds { Wire.closeQuietly(fd) }
 
         switch kind {
@@ -539,6 +550,44 @@ final class Shell {
 
         default:
             replyError(req: req, status: Wire.replyNotFound, message: "unsupported on iOS")
+        }
+    }
+
+    private func handleDownload(req: UInt32, fd: Int32, name: String, share: Bool) {
+        let ticket = share ? shareSlot.acquire() : nil
+        if share && ticket == nil {
+            Wire.closeQuietly(fd)
+            replyError(req: req, status: Wire.replyCancelled)
+            return
+        }
+        // Open requests expire in ten seconds. Never present a late sheet.
+        let deadline = DispatchTime.now() + .seconds(9)
+        let queue = share ? shares : downloads
+        queue.async {
+            defer { Wire.closeQuietly(fd) }
+            do {
+                let fm = FileManager.default
+                let file = try DownloadFile(fd: fd, name: name, temporary: fm.temporaryDirectory)
+                if let ticket = ticket {
+                    DispatchQueue.main.async {
+                        guard DispatchTime.now() < deadline,
+                              let vc = self.viewController,
+                              vc.shareDownload(file, completion: { self.shareSlot.finish(ticket) }) else {
+                            self.shareSlot.finish(ticket)
+                            self.replyError(req: req, status: Wire.replyCancelled)
+                            return
+                        }
+                        self.reply(req: req, status: Wire.replyOK)
+                    }
+                } else {
+                    let dir = try fm.url(for: .documentDirectory, in: .userDomainMask,
+                                         appropriateFor: nil, create: true)
+                    let saved = try file.publish(in: dir)
+                    self.reply(req: req, status: Wire.replyOK, items: [saved.absoluteString])
+                }
+            } catch {
+                self.replyError(req: req, status: Wire.replyError, message: "file copy failed")
+            }
         }
     }
 

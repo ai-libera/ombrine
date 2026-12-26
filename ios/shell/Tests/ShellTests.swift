@@ -10,7 +10,7 @@ import QuartzCore
 // editable text mirror, Keychain AES-GCM envelope, key mapping, and URL filter.
 // Run on macOS with:
 //   swiftc -o shell_tests ios/shell/Sources/Wire.swift \
-//     ios/shell/Sources/TextState.swift ios/shell/Sources/KeychainVault.swift \
+//     ios/shell/Sources/DownloadFile.swift ios/shell/Sources/TextState.swift ios/shell/Sources/KeychainVault.swift \
 //     ios/shell/Sources/KeyMap.swift ios/shell/Sources/Presenter.swift \
 //     ios/shell/Tests/ShellTests.swift && ./shell_tests
 
@@ -211,6 +211,50 @@ do {
     mirror.setSelection(start: 0, end: 3)
     let selDel = mirror.applyDeleteBackward()
     check(selDel == .deleteSelection && mirror.string == " にほ", "selection delete emits deleteSelection")
+}
+
+do {
+    let fm = FileManager.default
+    let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try fm.createDirectory(at: dir, withIntermediateDirectories: false)
+    defer { try? fm.removeItem(at: dir) }
+    let source = dir.appendingPathComponent("source")
+    let bytes = Data(repeating: 0x41, count: 300000)
+    try bytes.write(to: source)
+    let handle = try FileHandle(forReadingFrom: source)
+    defer { try? handle.close() }
+    let fd = handle.fileDescriptor
+    for name in ["", "..", ".hidden", "../escape", "a/b", "a\\b", "a:b", "a\0b",
+                 "a/\u{301}b", String(repeating: "文", count: 100)] {
+        checkThrows({ try DownloadFile(fd: fd, name: name, temporary: dir) }, "reject invalid name")
+    }
+    let staged = try DownloadFile(fd: fd, name: "文.txt", temporary: dir)
+    let saved = try staged.publish(in: dir)
+    check(saved.lastPathComponent == "文.txt", "preserve display name")
+    check(try Data(contentsOf: saved) == bytes, "publish all chunks")
+    try handle.seek(toOffset: 0)
+    let second = try DownloadFile(fd: fd, name: "文.txt", temporary: dir)
+    let next = try second.publish(in: dir)
+    check(next != saved && next.pathExtension == "txt", "collision keeps extension")
+    try Data("changed".utf8).write(to: source)
+    check(try Data(contentsOf: staged.url) == bytes, "share snapshot independent of original")
+    checkThrows({ try DownloadFile(fd: -1, name: "file", temporary: dir) }, "reject invalid fd")
+}
+
+do {
+    let slot = ShareSlot()
+    withExtendedLifetime(slot.acquire()) { abandoned in
+        check(abandoned != nil && slot.acquire() == nil, "only one pending share")
+    }
+    guard let first = slot.acquire() else { fatalError("dropped presentation blocked next share") }
+    slot.finish(first)
+    guard let second = slot.acquire() else { fatalError("completed presentation blocked next share") }
+    slot.finish(first)
+    withExtendedLifetime(second) {
+        check(slot.acquire() == nil, "late duplicate completion cannot release the next share")
+    }
+    slot.finish(second)
+    check(slot.acquire() != nil, "share available after completion")
 }
 
 // 6. KeychainVault AES-256-GCM envelope

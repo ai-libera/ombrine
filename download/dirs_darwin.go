@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 )
 
-// DefaultDir returns the OS Downloads folder, $HOME/Downloads (absolute; it
+// systemDownloadsDir returns the OS Downloads folder, $HOME/Downloads (absolute; it
 // may not exist yet), or "" if no home directory is known.
-func DefaultDir() string {
+func systemDownloadsDir() string {
 	home := os.Getenv("HOME")
 	if home == "" || !filepath.IsAbs(home) {
 		h, err := os.UserHomeDir()

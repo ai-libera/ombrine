@@ -28,10 +28,10 @@ type winGUID struct {
 var folderIDDownloads = winGUID{0x374DE290, 0x123F, 0x4565,
 	[8]byte{0x91, 0x64, 0x39, 0xC4, 0x92, 0x5E, 0x46, 0x7B}}
 
-// DefaultDir returns the OS Downloads folder (absolute; it may not exist
+// systemDownloadsDir returns the OS Downloads folder (absolute; it may not exist
 // yet): SHGetKnownFolderPath(FOLDERID_Downloads), else
 // %USERPROFILE%\Downloads; "" if nothing is known.
-func DefaultDir() string {
+func systemDownloadsDir() string {
 	if d := knownFolderDownloads(); d != "" && filepath.IsAbs(d) {
 		return filepath.Clean(d)
 	}
