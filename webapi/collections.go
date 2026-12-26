@@ -37,13 +37,21 @@ func (h *ListHooks) protoHas(rt *js.Runtime, key js.PropertyKey) bool {
 	return ok
 }
 
+// supportsIndexed reports whether this ListHooks represents an interface
+// supporting indexed properties (including empty indexed stubs that only
+// provide Length). Named-only maps such as DOMStringMap return false so
+// numeric string keys route to the named property hooks.
+func (h *ListHooks) supportsIndexed() bool {
+	return h.Item != nil || h.SetIndex != nil || (h.Named == nil && h.SetNamed == nil)
+}
+
 // GetOwn implements js.HostHooks.
 func (h *ListHooks) GetOwn(rt *js.Runtime, key js.PropertyKey) (js.Value, bool, error) {
 	if key.IsSymbol() {
 		return js.Undefined, false, nil
 	}
-	if i, ok := key.Index(); ok {
-		if int(i) < h.Length() {
+	if i, ok := key.Index(); ok && h.supportsIndexed() {
+		if h.Item != nil && int(i) < h.Length() {
 			return h.Item(int(i)), true, nil
 		}
 		return js.Undefined, false, nil
@@ -63,7 +71,7 @@ func (h *ListHooks) SetOwn(rt *js.Runtime, key js.PropertyKey, v js.Value) (bool
 	if key.IsSymbol() {
 		return false, nil
 	}
-	if i, ok := key.Index(); ok {
+	if i, ok := key.Index(); ok && h.supportsIndexed() {
 		if h.SetIndex != nil {
 			return true, h.SetIndex(int(i), v)
 		}
@@ -84,12 +92,76 @@ func (h *ListHooks) Delete(rt *js.Runtime, key js.PropertyKey) (bool, error) {
 		return false, nil
 	}
 	if h.DeleteNamed != nil {
-		if _, isIdx := key.Index(); !isIdx {
+		if _, isIdx := key.Index(); !isIdx || !h.supportsIndexed() {
 			return h.DeleteNamed(key.String()), nil
 		}
 	}
 	return false, nil
 }
+
+// DefineOwn implements js.HostDefineHooks following WebIDL §3.9.3
+// (legacy platform object [[DefineOwnProperty]]): indexed and named
+// setters require a data descriptor (ignoring writable, enumerable and
+// configurable), while read-only indexed or supported named properties
+// reject definitions.
+func (h *ListHooks) DefineOwn(rt *js.Runtime, key js.PropertyKey, d js.PropertyDescriptor) (handled, ok bool, err error) {
+	if key.IsSymbol() {
+		return false, false, nil
+	}
+	if i, isIdx := key.Index(); isIdx && h.supportsIndexed() {
+		if h.SetIndex == nil {
+			return true, false, nil
+		}
+		if d.HasGet || d.HasSet || (!d.HasValue && !d.HasWritable) {
+			return true, false, nil
+		}
+		v := js.Undefined
+		if d.HasValue {
+			v = d.Value
+		}
+		if err := h.SetIndex(int(i), v); err != nil {
+			return true, false, err
+		}
+		return true, true, nil
+	}
+	if h.SetNamed != nil {
+		if !h.OverrideBuiltins && h.protoHas(rt, key) {
+			return false, false, nil
+		}
+		if d.HasGet || d.HasSet || (!d.HasValue && !d.HasWritable) {
+			return true, false, nil
+		}
+		v := js.Undefined
+		if d.HasValue {
+			v = d.Value
+		}
+		ok, err := h.SetNamed(key.String(), v)
+		return true, ok, err
+	}
+	if h.Named != nil {
+		if !h.OverrideBuiltins && h.protoHas(rt, key) {
+			return false, false, nil
+		}
+		if _, exists := h.Named(key.String()); exists {
+			return true, false, nil
+		}
+	}
+	return false, false, nil
+}
+
+// PreventExtensions implements js.HostDefineHooks: WebIDL legacy platform
+// objects supporting indexed or named properties always return false.
+func (h *ListHooks) PreventExtensions(rt *js.Runtime) (bool, error) {
+	return false, nil
+}
+
+// SetIntegrity implements js.HostDefineHooks: fails because
+// PreventExtensions returns false.
+func (h *ListHooks) SetIntegrity(rt *js.Runtime, frozen bool) (bool, error) {
+	return false, nil
+}
+
+var _ js.HostDefineHooks = (*ListHooks)(nil)
 
 // OwnKeys implements js.HostHooks.
 func (h *ListHooks) OwnKeys(rt *js.Runtime) []js.PropertyKey {
