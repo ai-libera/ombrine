@@ -719,9 +719,18 @@ func (w *Window) installCanvasElement() {
 			}
 			if s.ctx == nil {
 				opts := c.contextOptions(1)
-				s.syncSize()
-				w.observeCanvasAttrs(n.OwnerDocument)
-				w.newContext(s, opts, false)
+				// Re-check canvas state in case an options getter changed it re-entrantly.
+				if s.transferred != nil {
+					c.DOMError("InvalidStateError", "Cannot get context from a canvas that has transferred its control to offscreen.")
+				}
+				if s.gl != nil || s.bmr != nil {
+					return js.Null
+				}
+				if s.ctx == nil {
+					s.syncSize()
+					w.observeCanvasAttrs(n.OwnerDocument)
+					w.newContext(s, opts, false)
+				}
 			}
 			return s.ctxObj.Value()
 		case "bitmaprenderer":
@@ -868,7 +877,17 @@ func (w *Window) installOffscreenCanvas() {
 				return js.Null
 			}
 			if s.ctx == nil {
-				w.newContext(s, c.contextOptions(1), true)
+				opts := c.contextOptions(1)
+				// Re-check canvas state in case an options getter changed it re-entrantly.
+				if s.detached {
+					c.DOMError("InvalidStateError", "OffscreenCanvas object is detached")
+				}
+				if s.gl != nil || s.bmr != nil {
+					return js.Null
+				}
+				if s.ctx == nil {
+					w.newContext(s, opts, true)
+				}
 			}
 			return s.ctxObj.Value()
 		case "webgl", "webgl2":

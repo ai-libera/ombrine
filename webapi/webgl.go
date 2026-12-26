@@ -106,13 +106,9 @@ func isWebGLID(id string) (webgl.Version, bool) {
 // glAttributes converts WebGLContextAttributes.
 func (c *Call) glAttributes(i int) webgl.ContextAttributes {
 	a := webgl.DefaultAttributes()
-	v := c.Arg(i)
-	if v.IsNullish() {
+	o := c.Arg(i).Object()
+	if o == nil { // getContext: options that are not an object are ignored
 		return a
-	}
-	o := v.Object()
-	if o == nil {
-		c.TypeError("parameter %d is not of type 'WebGLContextAttributes'.", i+1)
 	}
 	b := func(name string, dst *bool) {
 		if x := c.Get(o, name); !x.IsUndefined() {
@@ -164,6 +160,22 @@ func (w *Window) getGLContext(c *Call, s *surface, ver webgl.Version) js.Value {
 		return js.Null
 	}
 	attrs := c.glAttributes(1)
+	// Re-check canvas state in case an options getter changed it re-entrantly.
+	if s.transferred != nil {
+		c.DOMError("InvalidStateError", "Cannot get context from a canvas that has transferred its control to offscreen.")
+	}
+	if s.detached {
+		c.DOMError("InvalidStateError", "OffscreenCanvas object is detached")
+	}
+	if s.ctx != nil || s.bmr != nil {
+		return js.Null
+	}
+	if s.gl != nil {
+		if s.gl.v2 == (ver == webgl.WebGL2) {
+			return s.gl.obj.Value()
+		}
+		return js.Null
+	}
 	if !w.webglEnabled() {
 		w.glCreationError(s, "WebGL is disabled.")
 		return js.Null

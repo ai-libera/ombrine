@@ -1549,10 +1549,11 @@ Open:
   OffscreenCanvas size. Needs layout to ask the provider for a
   placeholder's natural size.
 - getContext option conversion order (WPT
-  getContext-options-reentrancy): options are converted after the
-  placeholder/detached checks and not when the context exists already;
-  glAttributes (webgl.go) still throws a TypeError for a non-object
-  options argument (2d and bitmaprenderer ignore it, per spec).
+  getContext-options-reentrancy): options are still converted after the
+  placeholder/detached/existing-context checks, but re-entrant state changes
+  during option conversion are now re-checked (2026-12-25: canvas.go, webgl.go,
+  canvas_bitmaprenderer.go) and `glAttributes` (webgl.go) now ignores
+  non-object options arguments like 2d and bitmaprenderer.
 - ImageBitmapRenderingContext alpha:false is not applied when the
   canvas is displayed (pixels read back unchanged, as in Chromium).
 - Origin-keyed agent clusters and SharedWorker do not exist, so those

@@ -219,3 +219,31 @@ func TestWebGLUnpackColorSpaceDisplayP3Canvas(t *testing.T) {
 	e.Expect(`poc[0] < 4 && poc[1] > 251 && poc[2] < 4 && poc[3] === 255`, "true")
 	e.Expect(`pgl[0] < 4 && pgl[1] > 251 && pgl[2] < 4 && pgl[3] === 255`, "true")
 }
+
+// TestWebGLGetContextNonObjectOptions verifies that getContext('webgl'|'webgl2', opts)
+// ignores non-object options arguments per HTML/WebGL specs, matching 2d and
+// bitmaprenderer, while still validating dictionary members on objects.
+func TestWebGLGetContextNonObjectOptions(t *testing.T) {
+	e := webapitest.New(t, `<body></body>`)
+	e.Expect(`document.createElement('canvas').getContext('webgl', 42) instanceof WebGLRenderingContext`, "true")
+	e.Expect(`document.createElement('canvas').getContext('webgl2', 'str') instanceof WebGL2RenderingContext`, "true")
+	e.Expect(`document.createElement('canvas').getContext('webgl', true) instanceof WebGLRenderingContext`, "true")
+	e.Expect(`new OffscreenCanvas(4, 4).getContext('webgl2', 42) instanceof WebGL2RenderingContext`, "true")
+	e.Expect(`(() => { try { document.createElement('canvas').getContext('webgl', {powerPreference: 'fast'}); return 'none'; } catch (err) { return err.name; } })()`, "TypeError")
+	// Re-entrant options getters must not create a second context or bypass transfer/detach.
+	e.Expect(`(() => {
+	  var c = document.createElement('canvas');
+	  var inner;
+	  var outer = c.getContext('2d', { get alpha() { inner = c.getContext('webgl'); return false; } });
+	  return (inner instanceof WebGLRenderingContext) + ':' + (outer === null);
+	})()`, "true:true")
+	e.Expect(`(() => {
+	  var c = document.createElement('canvas');
+	  try {
+	    c.getContext('webgl', { get alpha() { c.transferControlToOffscreen(); return false; } });
+	    return 'none';
+	  } catch (err) {
+	    return err.name;
+	  }
+	})()`, "InvalidStateError")
+}

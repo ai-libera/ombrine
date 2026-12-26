@@ -105,9 +105,22 @@ func (w *Window) getBitmapRenderer(c *Call, s *surface) js.Value {
 		return js.Null
 	}
 	if s.bmr == nil {
-		h := &bitmapRenderer{s: s, clean: true, alpha: c.bitmapRendererAlpha(1)}
-		h.obj = w.rt.NewHostObject(w.classes["ImageBitmapRenderingContext"].JS, h)
-		s.bmr = h
+		alpha := c.bitmapRendererAlpha(1)
+		// Re-check canvas state in case an options getter changed it re-entrantly.
+		if s.transferred != nil {
+			c.DOMError("InvalidStateError", "Cannot get context from a canvas that has transferred its control to offscreen.")
+		}
+		if s.detached {
+			c.DOMError("InvalidStateError", "OffscreenCanvas object is detached")
+		}
+		if s.ctx != nil || s.gl != nil {
+			return js.Null
+		}
+		if s.bmr == nil {
+			h := &bitmapRenderer{s: s, clean: true, alpha: alpha}
+			h.obj = w.rt.NewHostObject(w.classes["ImageBitmapRenderingContext"].JS, h)
+			s.bmr = h
+		}
 	}
 	return s.bmr.obj.Value()
 }
