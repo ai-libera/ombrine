@@ -435,9 +435,10 @@ reading, forms, live region) and a fake-bus test client.
 Gaps: no Table/TableCell interfaces (Orca table navigation reads cells as
 lines), no text attributes (font, spelling), the Cache interface answers
 empty, selection across text leaves is clipped to the first leaf, the hub
-is never set inactive when the screen reader quits, x11/wayland windows
-have no ScreenPositioner (window coordinates are reported as screen
-coordinates).
+is never set inactive when the screen reader quits, Wayland windows
+have no ScreenPositioner (Wayland has no global window coordinates).
+Done for X11 (2026-12-25): `*x11.Window` implements `ScreenPositioner`
+via TranslateCoordinates.
 
 ## Image clipboard (featfix, 2026-12-23)
 - platform/x11 `WriteClipboardImage` serves CLIPBOARD as image/png only;

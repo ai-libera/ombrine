@@ -71,6 +71,30 @@ func (w *Window) ScreenInfo() (ptypes.ScreenInfo, bool) {
 	return x11ScreenInfo(s.mons, s.root, s.work, client, ext)
 }
 
+// ScreenPosition implements platform.ScreenPositioner: the client
+// area's top-left corner in root-window (screen) device pixels.
+func (w *Window) ScreenPosition() (int, int, bool) {
+	w.mu.Lock()
+	closed := w.closed
+	w.mu.Unlock()
+	if closed {
+		return 0, 0, false
+	}
+	ck, err := w.c.send(newReq(capOpTranslateCoordinates, 0, 12).u32(w.id).u32(w.c.screen.Root).u16(0).u16(0), nil, true)
+	if err != nil {
+		return 0, 0, false
+	}
+	data, err := capWait(w.c, ck)
+	if err != nil {
+		return 0, 0, false
+	}
+	p, err := parseTranslate(data)
+	if err != nil {
+		return 0, 0, false
+	}
+	return p.X, p.Y, true
+}
+
 // ensureAtoms interns the screen atoms once (s.mu held).
 func (s *screenState) ensureAtoms(c *conn) {
 	if s.atomsOK {

@@ -11,9 +11,10 @@ import (
 )
 
 var (
-	_ platform.Window    = (*x11.Window)(nil)
-	_ platform.Clipboard = (*x11.Window)(nil)
-	_ platform.Window    = (*headless.Window)(nil)
+	_ platform.Window           = (*x11.Window)(nil)
+	_ platform.Clipboard        = (*x11.Window)(nil)
+	_ platform.ScreenPositioner = (*x11.Window)(nil)
+	_ platform.Window           = (*headless.Window)(nil)
 )
 
 // noDisplays clears every variable that could make Open reach a real

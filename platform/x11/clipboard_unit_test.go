@@ -11,31 +11,34 @@ import (
 )
 
 // clipFakeServer is a minimal in-process X11 server over net.Pipe that
-// supports opening a Window, tracking selection ownership, and
-// injecting arbitrary events (such as stale SelectionClear events).
+// supports opening a Window, tracking selection ownership, answering
+// TranslateCoordinates, and injecting arbitrary events (such as stale
+// SelectionClear events).
 type clipFakeServer struct {
 	t   *testing.T
 	srv net.Conn
 
-	mu       sync.Mutex
-	seq      uint16
-	atoms    map[string]uint32
-	nextAtom uint32
-	selOwner map[uint32]uint32
-	onSetSel func(sel, owner uint32, seq uint16)
-	done     chan struct{}
+	mu        sync.Mutex
+	seq       uint16
+	atoms     map[string]uint32
+	nextAtom  uint32
+	selOwner  map[uint32]uint32
+	clientPos [2]int16 // root-relative x, y for TranslateCoordinates
+	onSetSel  func(sel, owner uint32, seq uint16)
+	done      chan struct{}
 }
 
 func startClipFakeServer(t *testing.T) (*clipFakeServer, *Window) {
 	t.Helper()
 	cli, srv := net.Pipe()
 	fs := &clipFakeServer{
-		t:        t,
-		srv:      srv,
-		atoms:    map[string]uint32{},
-		nextAtom: 200,
-		selOwner: map[uint32]uint32{},
-		done:     make(chan struct{}),
+		t:         t,
+		srv:       srv,
+		atoms:     map[string]uint32{},
+		nextAtom:  200,
+		selOwner:  map[uint32]uint32{},
+		clientPos: [2]int16{120, 80},
+		done:      make(chan struct{}),
 	}
 	go fs.serve()
 
@@ -201,6 +204,16 @@ func (fs *clipFakeServer) serve() {
 			le.PutUint32(rep[8:], owner)
 			_, _ = fs.srv.Write(rep[:])
 			fs.mu.Unlock()
+		case capOpTranslateCoordinates:
+			fs.mu.Lock()
+			var rep [32]byte
+			rep[0] = 1
+			rep[1] = 1 // same-screen = true
+			le.PutUint16(rep[2:], seq)
+			le.PutUint16(rep[12:], uint16(fs.clientPos[0]))
+			le.PutUint16(rep[14:], uint16(fs.clientPos[1]))
+			_, _ = fs.srv.Write(rep[:])
+			fs.mu.Unlock()
 		}
 	}
 }
@@ -275,7 +288,7 @@ func TestStaleSelectionClearIgnored(t *testing.T) {
 	t.Fatalf("fresh SelectionClear (seq %d) did not clear ownership", gotSecondSeq)
 }
 
-func TestWindowDisplayName(t *testing.T) {
+func TestWindowDisplayNameAndScreenPosition(t *testing.T) {
 	_, win := startClipFakeServer(t)
 	win.display = ":42.0"
 	if got := win.DisplayName(); got != ":42.0" {
@@ -283,6 +296,14 @@ func TestWindowDisplayName(t *testing.T) {
 	}
 	if got := windowDisplay(win); got != ":42.0" {
 		t.Fatalf("windowDisplay(win) = %q, want %q", got, ":42.0")
+	}
+	sp, ok := any(win).(interface{ ScreenPosition() (int, int, bool) })
+	if !ok {
+		t.Fatal("*x11.Window does not implement ScreenPositioner")
+	}
+	x, y, posOK := sp.ScreenPosition()
+	if !posOK || x != 120 || y != 80 {
+		t.Fatalf("ScreenPosition() = (%d, %d, %v), want (120, 80, true)", x, y, posOK)
 	}
 }
 
