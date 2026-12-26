@@ -1025,14 +1025,13 @@ of the same partition compiled (clone ~0.3-0.7 ms instead of 40-70 ms for a
   calls a page-supplied `then`: streams, Web Locks and WAAPI use the
   original Promise.resolve/then captured before page script runs.
 
-## Request from engine (load-pipeline, 2026-12-23): streamed navigation timing
-The engine now parses top-level documents while they arrive
-(engine/streamparse.go); the navigation's responseEnd is known only when
-the body ends, after the window exists. installPerfTimeline copies
-NavigationTimingHost.NavigationTiming() once, so responseEnd stays at the
-headers' time. Either read the host's timing lazily when the navigation
-entry is first observed, or add a `Window.UpdateNavigationResponseEnd(t)`
-the engine calls at the end of the body.
+## Request from engine (load-pipeline, 2026-12-23): streamed navigation timing — done (2026-12-25)
+Done (2026-12-25): `perf_timeline.go` (`syncNavTiming`, `buildNavResTiming`)
+re-reads `NavigationTimingHost.NavigationTiming()` when navigation timing
+is observed (`PerformanceNavigationTiming`, `toJSON`, `performance.timing`,
+`performance.measure`, `load`), picking up streamed `ResponseEnd` and body
+sizes without clamping earlier milestones when `ResponseEnd` is initially
+zero (`TestStreamedNavigationTimingResponseEnd`).
 
 
 Worker globals vs Chromium (dogfood round 2): workers now get the WebIDL

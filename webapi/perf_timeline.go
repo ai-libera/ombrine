@@ -23,9 +23,11 @@ import (
 
 // NavigationTimingHost is an optional Host extension describing the
 // navigation that created the window's document (Navigation Timing). It
-// is called once, while NewWindow runs. ok=false means no data (webapi
-// then reports a navigation of type "navigate" whose network times all
-// equal the time origin).
+// is called while NewWindow runs and again when navigation timing is
+// observed, so streamed document parses can update ResponseEnd and body
+// sizes after the window exists. ok=false means no data (webapi then
+// reports a navigation of type "navigate" whose network times all equal
+// the time origin).
 type NavigationTimingHost interface {
 	NavigationTiming() (nt NavigationTiming, ok bool)
 }
@@ -348,6 +350,7 @@ func (w *Window) perfLifecycle(name string) func() {
 			return func() {
 				m.loadEnd, m.loadEndSet = w.nowMS(), true
 				if w.perf.nav != nil {
+					w.syncNavTiming()
 					w.queuePerfEntry(w.perf.nav)
 				}
 			}
@@ -359,6 +362,7 @@ func (w *Window) perfLifecycle(name string) func() {
 // legacyRel returns a PerformanceTiming attribute relative to the time
 // origin and whether it is set (unset attributes are 0).
 func (w *Window) legacyRel(name string) (float64, bool) {
+	w.syncNavTiming()
 	ps := &w.perf
 	m := &ps.navT
 	r := &resTiming{}
@@ -512,6 +516,9 @@ func (w *Window) timingConfidence() js.Value {
 
 // resourceJSON adds the resource (and navigation) attributes of e to o.
 func (w *Window) resourceJSON(o *js.Object, e *perfEntry) {
+	if e.typ == "navigation" {
+		w.syncNavTiming()
+	}
 	for _, a := range resAttrs {
 		o.DefineDataProperty(a.name, a.get(w, e.res), true, true, true)
 	}
@@ -539,6 +546,63 @@ type perfObserver struct {
 
 type perfEntryList struct{ entries []*perfEntry }
 
+// buildNavResTiming builds the navigation entry's ResourceTiming snapshot.
+// When ResponseEnd is still zero (streamed body in progress), it falls
+// back to the latest recorded fetch milestone so earlier timestamps
+// (such as ResponseStart) are not clamped down to FetchStart.
+func (w *Window) buildNavResTiming(nt NavigationTiming) *resTiming {
+	fr := nt.Fetch
+	if fr.StartTime.IsZero() && fr.FetchStart.IsZero() {
+		fr.StartTime = w.timeOrigin
+	}
+	if fr.ResponseEnd.IsZero() {
+		for _, t := range []time.Time{fr.ResponseStart, fr.RequestStart, fr.ConnectEnd, fr.DomainLookupEnd, fr.FetchStart, fr.StartTime} {
+			if !t.IsZero() {
+				fr.ResponseEnd = t
+				break
+			}
+		}
+	}
+	fr.CORSSameOrigin = true
+	if fr.ResponseStatus == 0 {
+		fr.ResponseStatus = 200
+	}
+	if fr.ContentType == "" && w.doc != nil {
+		fr.ContentType = w.doc.ContentType
+	}
+	rt, _, _ := w.buildResTiming(fr, true)
+	rt.initiator = "navigation"
+	return rt
+}
+
+// syncNavTiming refreshes the navigation entry's fetch timing from the
+// host when streamed parsing updated ResponseEnd or body sizes after
+// NewWindow ran (engine/streamparse.go).
+func (w *Window) syncNavTiming() {
+	ps := &w.perf
+	if ps.nav == nil {
+		return
+	}
+	th, ok := w.host.(NavigationTimingHost)
+	if !ok {
+		return
+	}
+	nt, ok := th.NavigationTiming()
+	if !ok {
+		return
+	}
+	f, old := &nt.Fetch, &ps.navHost.Fetch
+	if f.ResponseEnd.Equal(old.ResponseEnd) &&
+		f.ResponseStart.Equal(old.ResponseStart) &&
+		f.TransferSize == old.TransferSize &&
+		f.EncodedBodySize == old.EncodedBodySize &&
+		f.DecodedBodySize == old.DecodedBodySize {
+		return
+	}
+	ps.navHost = nt
+	ps.nav.res = w.buildNavResTiming(nt)
+}
+
 func (w *Window) installPerfTimeline() {
 	ps := &w.perf
 	// time origin and navigation entry from the engine
@@ -552,25 +616,7 @@ func (w *Window) installPerfTimeline() {
 		}
 	}
 	ps.navHost = nt
-	fr := nt.Fetch
-	if fr.StartTime.IsZero() && fr.FetchStart.IsZero() {
-		fr.StartTime = w.timeOrigin
-	}
-	if fr.ResponseEnd.IsZero() {
-		fr.ResponseEnd = fr.StartTime
-		if fr.ResponseEnd.IsZero() {
-			fr.ResponseEnd = fr.FetchStart
-		}
-	}
-	fr.CORSSameOrigin = true
-	if fr.ResponseStatus == 0 {
-		fr.ResponseStatus = 200
-	}
-	if fr.ContentType == "" && w.doc != nil {
-		fr.ContentType = w.doc.ContentType
-	}
-	rt, _, _ := w.buildResTiming(fr, true)
-	rt.initiator = "navigation"
+	rt := w.buildNavResTiming(nt)
 	name := "about:blank"
 	if w.doc != nil && w.doc.URL != "" {
 		name = w.doc.URL
@@ -658,7 +704,13 @@ func (w *Window) installPerfCommon() {
 	prt := w.DefineClass("PerformanceResourceTiming", "PerformanceEntry", nil, 0)
 	for _, a := range resAttrs {
 		a := a
-		prt.Getter(a.name, func(c *Call) js.Value { return a.get(w, rh(c).res) })
+		prt.Getter(a.name, func(c *Call) js.Value {
+			e := rh(c)
+			if e.typ == "navigation" {
+				w.syncNavTiming()
+			}
+			return a.get(w, e.res)
+		})
 	}
 	prt.Method("toJSON", 0, func(c *Call) js.Value { return w.entryJSON(rh(c)).Value() })
 	pst := w.DefineClass("PerformanceServerTiming", "", nil, 0)
