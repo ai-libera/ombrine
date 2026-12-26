@@ -99,6 +99,16 @@ func (b *builder) build(src *node) *dom.Node {
 			b.append(f.dst, b.doc.CreateTextNode(s.text))
 			continue
 		}
+		if s.svg != nil {
+			parent := f.dst
+			// Article selection may have lifted a div out of its figure.
+			if !insideFigure(parent) {
+				parent = b.doc.CreateElement("figure")
+				b.append(f.dst, parent)
+			}
+			b.appendSVG(parent, s.svg)
+			continue
+		}
 		tag := s.tag
 		if r, ok := renames[tag]; ok {
 			tag = r

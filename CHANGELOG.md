@@ -50,6 +50,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Keep long JavaScript string searches interruptible.
 - Fix blended backgrounds, background images on images, and missing
   ellipses after truncated text.
+- Keep more links readable in text mode and preserve SVG illustrations
+  in figures.
 
 ## [0.2.0] - 2026-12-26
 

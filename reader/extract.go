@@ -37,7 +37,7 @@ var (
 
 var unlikelyRoles = map[string]bool{"menu": true, "menubar": true, "complementary": true, "navigation": true, "alert": true, "alertdialog": true, "dialog": true}
 
-var divToPElems = map[string]bool{"blockquote": true, "dl": true, "div": true, "img": true, "ol": true, "p": true, "pre": true, "table": true, "ul": true,
+var divToPElems = map[string]bool{"blockquote": true, "dl": true, "div": true, "img": true, "svg": true, "ol": true, "p": true, "pre": true, "table": true, "ul": true,
 	// beyond Readability: block content a <p> must not swallow
 	"figure": true, "section": true, "article": true, "h1": true, "h2": true, "h3": true, "h4": true, "h5": true, "h6": true,
 	"header": true, "footer": true, "aside": true, "nav": true, "hr": true, "details": true, "address": true, "fieldset": true,
@@ -1083,7 +1083,7 @@ func (e *ex) prepArticle(art *node) {
 		if n.tag != "p" {
 			return false
 		}
-		return !e.hasDesc(n, func(x *node) bool { return x.tag == "img" || x.tag == "picture" || x.tag == "iframe" }) && e.textLen(n) == 0
+		return !e.hasDesc(n, func(x *node) bool { return x.tag == "img" || x.svg != nil || x.tag == "picture" || x.tag == "iframe" }) && e.textLen(n) == 0
 	})
 	// <br> before <p>
 	e.removeIf(art, func(n *node) bool {
@@ -1623,7 +1623,7 @@ func (e *ex) shouldRemove(n *node, tag string) bool {
 		return false
 	}
 	p := e.count(n, "p")
-	img := e.count(n, "img")
+	img := e.count(n, "img") + e.count(n, "svg")
 	li := e.count(n, "li") - 100
 	input := e.count(n, "input")
 	headingDensity := e.textDensity(n, headingTags)

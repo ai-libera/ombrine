@@ -444,6 +444,15 @@ func (w *textWriter) inline(b *strings.Builder, n *dom.Node, depth int) {
 	if n.Type != dom.ElementNode {
 		return
 	}
+	if n.Namespace == dom.NamespaceSVG {
+		if label := svgFigureLabel(n); label != "" {
+			if w.md {
+				label = mdEscape(label)
+			}
+			b.WriteString("[" + label + "]")
+		}
+		return
+	}
 	if depth > maxTextDepth {
 		b.WriteString(cutUTF8(n.TextContent(), 1<<16))
 		return

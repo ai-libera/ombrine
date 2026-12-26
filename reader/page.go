@@ -268,7 +268,7 @@ body{margin:0;line-height:1.6;-webkit-text-size-adjust:100%}
 .rd-content h2{font-size:1.35em}.rd-content h3{font-size:1.18em}.rd-content h4,.rd-content h5,.rd-content h6{font-size:1em}
 .rd-content p,.rd-content ul,.rd-content ol,.rd-content dl,.rd-content blockquote,.rd-content pre,.rd-content table,.rd-content figure{margin:0 0 1em}
 .rd-content li{margin:.25em 0}
-.rd-content img,.rd-lead img{max-width:100%;height:auto;display:block;margin:0 auto}
+.rd-content img,.rd-lead img,.rd-content figure svg{max-width:100%;height:auto;display:block;margin:0 auto}
 .rd-content li img,.rd-content p img{display:inline;vertical-align:middle}
 .rd-content figure{margin:1.5em 0}
 .rd-content figcaption{font-size:.82em;opacity:.8;margin-top:.5em;text-align:center}

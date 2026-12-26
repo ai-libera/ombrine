@@ -13,6 +13,8 @@ import (
 // never carries scripts, event handlers or javascript: URLs.
 func FuzzExtract(f *testing.F) {
 	f.Add(newsPage())
+	f.Add(`<article><p>` + para + `</p><figure><svg mask="image-set('x' 1x)"><rect clip-path="src('#x')"/></svg></figure><p>` + para + `</p></article>`)
+	f.Add(`<figure><div class="inner"><svg><rect width="8"/></svg>` + strings.Repeat("<p>"+para+"</p>", 5) + `</div><figcaption>Caption</figcaption></figure>`)
 	f.Add(`<article><p>` + para + `</p><p>` + para + `</p><p>` + para + `</p></article>`)
 	f.Add(`<div>` + strings.Repeat("<div><p>"+para+"</p>", 30) + `</div>`)
 	f.Add(`<p>a<br><br>b<br><br><img data-src="/x.jpg"><picture><source srcset="a 1x, b 2x"></picture></p>`)
@@ -40,17 +42,39 @@ func FuzzExtract(f *testing.F) {
 				return true
 			}
 			switch n.LocalName {
-			case "script", "iframe", "object", "embed", "form", "input", "link", "meta", "base", "frame", "svg", "math":
+			case "script", "iframe", "object", "embed", "form", "input", "link", "meta", "base", "frame", "math":
 				if n.LocalName == "meta" && n.Parent != nil && n.Parent.LocalName == "head" {
 					return true
 				}
 				t.Fatalf("reader page has <%s>", n.LocalName)
+			case "svg":
+				inFig := false
+				for p := n.Parent; p != nil; p = p.Parent {
+					if p.Type == dom.ElementNode && p.LocalName == "figure" {
+						inFig = true
+						break
+					}
+				}
+				if !inFig {
+					t.Fatalf("reader page has <svg> outside <figure>")
+				}
 			case "style":
 				if n.Parent == nil || n.Parent.LocalName != "head" {
 					t.Fatalf("reader page has <style> outside head")
 				}
 			}
+			if n.Namespace == dom.NamespaceSVG {
+				if _, ok := allowSVGTags[strings.ToLower(n.LocalName)]; !ok {
+					t.Fatalf("reader page has disallowed SVG element <%s>", n.LocalName)
+				}
+			}
 			for _, at := range n.Attrs {
+				if n.Namespace == dom.NamespaceSVG {
+					v := strings.ToLower(at.Value)
+					if strings.Contains(v, "src(") || strings.Contains(v, "image-set(") {
+						t.Fatalf("reader SVG has %s=%q", at.Name, at.Value)
+					}
+				}
 				if strings.HasPrefix(at.Name, "on") || at.Name == "style" || at.Name == "srcdoc" || at.Name == "formaction" {
 					t.Fatalf("reader page has %s on <%s>", at.Name, n.LocalName)
 				}

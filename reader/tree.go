@@ -24,6 +24,7 @@ type node struct {
 	// blockified is set for inline elements laid out as block/flex/grid
 	// items (from computed styles).
 	blockified bool
+	svg        *node // isolated from prose scoring and cleanup
 
 	// content signature (dedupe, extract.go): a hash of the subtree's
 	// text and image sources, the base power it carries, its text length
@@ -235,14 +236,15 @@ var skipTags = map[string]bool{
 
 // copier builds the private tree from a DOM subtree.
 type copier struct {
-	lim        Limits
-	nodes      int
-	text       int
-	hidden     func(*dom.Node) bool
-	fixed      func(*dom.Node) bool
-	blockified func(*dom.Node) bool
-	full       bool // a limit was reached
-	visits     int  // source nodes looked at, skipped ones included
+	lim            Limits
+	svgs, svgBytes int
+	nodes          int
+	text           int
+	hidden         func(*dom.Node) bool
+	fixed          func(*dom.Node) bool
+	blockified     func(*dom.Node) bool
+	full           bool // a limit was reached
+	visits         int  // source nodes looked at, skipped ones included
 
 	pend    *node           // text node whose merged text is in pendBuf
 	pendBuf strings.Builder // (see flushText)
@@ -316,7 +318,13 @@ func (c *copier) copyTree(root *dom.Node) *node {
 		switch s.Namespace {
 		case dom.NamespaceHTML:
 		case dom.NamespaceSVG:
-			continue // icons, charts: not article text
+			if tag == "svg" && c.svgs < 32 && (f.dst.tag == "figure" || hasAncestorTag(f.dst, "figure", 128, nil)) {
+				c.svgs++
+				if drawing := c.copySVG(s, f.depth); drawing != nil {
+					f.dst.appendChild(&node{tag: "svg", svg: drawing})
+				}
+			}
+			continue
 		case dom.NamespaceMathML:
 			if tag != "math" {
 				// inside a formula without alttext: its tokens
