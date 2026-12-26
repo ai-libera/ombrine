@@ -54,7 +54,7 @@ func TestIsolationEngineCrossSiteSrcdocSameSiteBypass(t *testing.T) {
 			http.SetCookie(w, &http.Cookie{Name: "strict_sid", Value: "SECRET", Path: "/", SameSite: http.SameSiteStrictMode})
 			http.SetCookie(w, &http.Cookie{Name: "lax_sid", Value: "LAX", Path: "/", SameSite: http.SameSiteLaxMode})
 			w.Header().Set("Content-Type", "text/html")
-			_, _ = w.Write([]byte(`<!doctype html><iframe src="http://attacker.test:` + port + `/frame"></iframe>`))
+			_, _ = w.Write([]byte(`<!doctype html><img src="/beacon?from=control"><iframe src="http://attacker.test:` + port + `/frame"></iframe>`))
 		case host == "attacker.test" && r.URL.Path == "/frame":
 			w.Header().Set("Content-Type", "text/html")
 			_, _ = w.Write([]byte(`<!doctype html>
@@ -78,22 +78,32 @@ func TestIsolationEngineCrossSiteSrcdocSameSiteBypass(t *testing.T) {
 
 	tp := newWebPage(t, withProfile(prof), func(c *Config) { c.Loader = probeLoader(t, prof, cl) })
 	tp.load("http://victim.test:" + port + "/top")
-	deadline := time.Now().Add(4 * time.Second)
+	deadline := time.Now().Add(testTimeout)
 	for time.Now().Before(deadline) {
 		mu.Lock()
 		n := len(seen)
 		mu.Unlock()
-		if n >= 2 {
+		if n >= 3 {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 	mu.Lock()
-	direct, srcdoc := seen["direct"], seen["srcdoc"]
+	control, controlOK := seen["control"]
+	direct, directOK := seen["direct"]
+	srcdoc, srcdocOK := seen["srcdoc"]
 	mu.Unlock()
-	t.Logf("EVIDENCE engine cross-site iframe beacons: direct=%q srcdoc=%q", direct, srcdoc)
-	if strings.Contains(srcdoc, "strict_sid=SECRET") || strings.Contains(srcdoc, "lax_sid=LAX") {
-		t.Errorf("leak: cross-site attacker.test iframe bypassed SameSite=Strict/Lax via nested <iframe srcdoc>: direct=%q srcdoc=%q", direct, srcdoc)
+	if !controlOK || !directOK || !srcdocOK {
+		t.Fatalf("cookie isolation probe did not reach all paths: control=%v direct=%v srcdoc=%v", controlOK, directOK, srcdocOK)
+	}
+	if !strings.Contains(control, "strict_sid=SECRET") || !strings.Contains(control, "lax_sid=LAX") {
+		t.Fatalf("same-site control did not send both cookies: %q", control)
+	}
+	t.Logf("EVIDENCE cookie beacons: same-site=%q direct=%q srcdoc=%q", control, direct, srcdoc)
+	for name, cookies := range map[string]string{"direct": direct, "srcdoc": srcdoc} {
+		if strings.Contains(cookies, "strict_sid=SECRET") || strings.Contains(cookies, "lax_sid=LAX") {
+			t.Errorf("cross-site %s beacon leaked SameSite=Strict/Lax cookies: %q", name, cookies)
+		}
 	}
 }
 
