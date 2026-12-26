@@ -1,0 +1,1995 @@
+{
+  "version": 1,
+  "contracts": [
+    {
+      "id": "EXEC-01",
+      "title": "Native entry points and interpreter architecture",
+      "impact": "P1",
+      "invariant": "Interpreters do not acquire native platform authority; native imports, process entry points and every production unsafe import require explicit review, with stale unsafe admissions rejected.",
+      "paths": [
+        "cmd/browser/ios.go",
+        "platform/helper/helper.go",
+        "js/jsstring.go",
+        "js/memacct.go",
+        "js/vm_ops.go",
+        "wasm/interp.go",
+        "docs/frontier/security-unsafe.json"
+      ],
+      "tests": [
+        {
+          "package": "./cmd/browser",
+          "name": "TestExecutionFrontierArchitecture"
+        },
+        {
+          "package": "./cmd/browser",
+          "name": "TestNoCgoOutsideIOS"
+        },
+        {
+          "package": "./cmd/browser",
+          "name": "TestIOSDepsClean"
+        }
+      ]
+    },
+    {
+      "id": "EXEC-02",
+      "title": "Shared atomic memory bounds",
+      "impact": "P1",
+      "invariant": "Atomic operations stay within published aligned memory and invalid accesses cannot read or modify live or reserved bytes.",
+      "paths": [
+        "internal/sharedmem/sharedmem.go"
+      ],
+      "tests": [
+        {
+          "package": "./internal/sharedmem",
+          "name": "TestSharedMemoryAccessFrontier"
+        },
+        {
+          "package": "./internal/sharedmem",
+          "name": "TestAtomicsConcurrent"
+        }
+      ]
+    },
+    {
+      "id": "EXEC-03",
+      "title": "Wasm instance and host-call ownership",
+      "impact": "P2",
+      "invariant": "Cross-instance calls preserve memory ownership and foreign-store references are rejected.",
+      "paths": [
+        "wasm/interp.go",
+        "wasm/store.go",
+        "wasm/extern.go"
+      ],
+      "tests": [
+        {
+          "package": "./wasm",
+          "name": "TestCrossInstanceTailCallMemory"
+        },
+        {
+          "package": "./wasm",
+          "name": "TestCrossInstanceTailCallSharedGrowth"
+        },
+        {
+          "package": "./wasm",
+          "name": "TestAliasedMemoryGrowRefreshesView"
+        },
+        {
+          "package": "./wasm",
+          "name": "TestSecCrossStoreGCIsolation"
+        },
+        {
+          "package": "./wasm",
+          "name": "TestCrossStoreGlobalImport"
+        }
+      ]
+    },
+    {
+      "id": "EXEC-04",
+      "title": "Sandboxed native helpers and hostile replies",
+      "impact": "P1",
+      "invariant": "Native helper failure must not enable an implicit in-process fallback; confinement and reply validation protect the browser.",
+      "paths": [
+        "platform/helper/helper.go",
+        "platform/helper/spawn_linux.go",
+        "platform/helper/spawn_darwin.go",
+        "platform/helper/spawn_windows.go",
+        "platform/mediahelper/mediahelper.go",
+        "platform/gpu/client/client_linux.go"
+      ],
+      "tests": [
+        {
+          "package": "./platform/helper",
+          "name": "TestParseFlags"
+        },
+        {
+          "package": "./platform/helper",
+          "name": "TestReadyEnvelope"
+        },
+        {
+          "package": "./platform/helper",
+          "name": "TestSeccompDecisions",
+          "goos": [
+            "linux"
+          ]
+        },
+        {
+          "package": "./platform/helper",
+          "name": "TestSeccompHardening",
+          "goos": [
+            "linux"
+          ]
+        },
+        {
+          "package": "./platform/mediahelper",
+          "name": "TestDisableBackendsBlocksInProcessCodecs"
+        },
+        {
+          "package": "./platform/gpu/client",
+          "name": "TestForgedReplyFloodKillsHelper",
+          "goos": [
+            "linux"
+          ]
+        },
+        {
+          "package": "./platform/gpu/client",
+          "name": "TestDownloadAreaZeroedBetweenSites",
+          "goos": [
+            "linux"
+          ]
+        },
+        {
+          "package": "./platform/gpu/client",
+          "name": "TestDownloadSoleOwnerAndIsolation",
+          "goos": [
+            "linux"
+          ]
+        },
+        {
+          "package": "./platform/gpu/client",
+          "name": "TestEscapeProbes",
+          "goos": [
+            "linux"
+          ],
+          "suite": "native"
+        },
+        {
+          "package": "./platform/mediahelper",
+          "name": "TestEscapeProbes",
+          "goos": [
+            "linux",
+            "darwin",
+            "windows"
+          ],
+          "suite": "native"
+        },
+        {
+          "package": "./platform/helper",
+          "name": "TestSpawnEcho",
+          "goos": [
+            "linux",
+            "windows"
+          ],
+          "suite": "native"
+        }
+      ]
+    },
+    {
+      "id": "EXEC-05",
+      "title": "Local MCP authorization before parsing",
+      "impact": "P2",
+      "invariant": "Host, Origin and token checks reject unauthorized requests before RPC body reads or session creation.",
+      "paths": [
+        "mcp/http.go"
+      ],
+      "tests": [
+        {
+          "package": "./mcp",
+          "name": "TestHTTPRejectsBeforeReadingBody"
+        },
+        {
+          "package": "./mcp",
+          "name": "TestHTTPSecurity"
+        },
+        {
+          "package": "./mcp",
+          "name": "TestHTTPGrantBinding"
+        },
+        {
+          "package": "./mcp",
+          "name": "TestListenLoopback"
+        }
+      ]
+    },
+    {
+      "id": "EXEC-06",
+      "title": "Automation and assistant authority",
+      "impact": "P2",
+      "invariant": "Untrusted page text cannot grant tab, upload, password or approval authority.",
+      "paths": [
+        "agent/controller.go",
+        "agent/untrusted.go",
+        "assistant/flow.go"
+      ],
+      "tests": [
+        {
+          "package": "./agent",
+          "name": "TestAttachedTabOwnership"
+        },
+        {
+          "package": "./agent",
+          "name": "TestReviewElevationOnce"
+        },
+        {
+          "package": "./agent",
+          "name": "TestReadUploadsConfined"
+        },
+        {
+          "package": "./agent",
+          "name": "TestSRPrivilegedNetObserverNoCrossTabFallback"
+        },
+        {
+          "package": "./agent",
+          "name": "TestSRPrivilegedSaveHTMLMasksPasswordValue"
+        },
+        {
+          "package": "./assistant",
+          "name": "TestSecApprovalTargetChanges"
+        },
+        {
+          "package": "./assistant",
+          "name": "TestSecUntrustedReadOnlyAsks"
+        },
+        {
+          "package": "./assistant",
+          "name": "TestSecPasswordSelectorOracle"
+        },
+        {
+          "package": "./assistant",
+          "name": "TestSecSecretHeaderRedaction"
+        }
+      ]
+    },
+    {
+      "id": "EXEC-07",
+      "title": "Download and file-write destinations",
+      "impact": "P1",
+      "invariant": "Remote names cannot select protected destinations and executable warnings and web provenance survive completion.",
+      "paths": [
+        "download/target.go",
+        "download/job.go",
+        "download/filename.go",
+        "download/danger.go"
+      ],
+      "tests": [
+        {
+          "package": "./download",
+          "name": "TestReviewPersistBypassesProtectedDirs"
+        },
+        {
+          "package": "./download",
+          "name": "TestReviewProtectedDirSymlinkAndMkdir"
+        },
+        {
+          "package": "./download",
+          "name": "TestSRPrivilegedWarnInsecureDoesNotHideDangerous"
+        },
+        {
+          "package": "./download",
+          "name": "TestSRPrivilegedMarkFromWebBeforeComplete"
+        }
+      ]
+    },
+    {
+      "id": "EXEC-08",
+      "title": "Browser chrome remains authoritative",
+      "impact": "P2",
+      "invariant": "Privileged prompts remain bound to the active tab and current origin with fresh user interaction.",
+      "paths": [
+        "ui/filedialogs.go",
+        "ui/downloads.go",
+        "ui/permission.go"
+      ],
+      "tests": [
+        {
+          "package": "./ui",
+          "name": "TestSRPrivilegedFileChooserActiveTabOriginAndDelay"
+        },
+        {
+          "package": "./ui",
+          "name": "TestSRPrivilegedDownloadPromptDelayOriginAndNav"
+        },
+        {
+          "package": "./ui",
+          "name": "TestSRPrivilegedPermissionPromptExitsFullscreen"
+        },
+        {
+          "package": "./ui",
+          "name": "TestSRPrivilegedDownloadPromptDismissedOnOriginlessNav"
+        }
+      ]
+    },
+    {
+      "id": "EXEC-09",
+      "title": "Hostile media and GPU IPC validation",
+      "impact": "P1",
+      "invariant": "Untrusted helper replies must preserve frame bounds, alignment, token ownership and release lifetime; blocked transports must terminate within deadlines.",
+      "paths": [
+        "media/codec/video/hw/remote/client.go",
+        "media/codec/video/hw/remote/proto.go",
+        "media/codec/video/hw/remote/server.go",
+        "media/codec/video/hw/remote/transport.go",
+        "media/codec/video/hw/remote/arena.go",
+        "platform/gpu/proto/proto.go"
+      ],
+      "tests": [
+        {
+          "package": "./media/codec/video/hw/remote",
+          "name": "TestHostileRepliesKillHelper",
+          "suite": "core"
+        },
+        {
+          "package": "./media/codec/video/hw/remote",
+          "name": "TestUnknownTokenDropped",
+          "suite": "core"
+        },
+        {
+          "package": "./media/codec/video/hw/remote",
+          "name": "TestSecRemoteReadFrameEnforcesMaxVideoPixels",
+          "suite": "core"
+        },
+        {
+          "package": "./media/codec/video/hw/remote",
+          "name": "TestSecRemoteReadSurfaceFramesEnforcesMaxVideoPixels",
+          "suite": "core"
+        },
+        {
+          "package": "./media/codec/video/hw/remote",
+          "name": "TestMisaligned10BitFrameSingleRelease",
+          "suite": "core"
+        },
+        {
+          "package": "./media/codec/video/hw/remote",
+          "name": "TestWatchdogInterruptsNoDeadlineTransport",
+          "suite": "core"
+        },
+        {
+          "package": "./media/codec/video/hw/remote",
+          "name": "TestWatchdogInterruptsContendedSendMutex",
+          "suite": "core"
+        },
+        {
+          "package": "./media/codec/video/hw/remote",
+          "name": "TestBlockedOneWayPresentBounded",
+          "suite": "core"
+        },
+        {
+          "package": "./media/codec/video/hw/remote",
+          "name": "TestBlockedOneWayReleaseBounded",
+          "suite": "core"
+        },
+        {
+          "package": "./media/codec/video/hw/remote",
+          "name": "TestWithheldReplyOverStreamConnHitsDeadline",
+          "suite": "core"
+        },
+        {
+          "package": "./media/codec/video/hw/remote",
+          "name": "FuzzReplies",
+          "suite": "core"
+        },
+        {
+          "package": "./media/codec/video/hw/remote",
+          "name": "FuzzServer",
+          "suite": "core"
+        },
+        {
+          "package": "./platform/gpu/proto",
+          "name": "TestDecoderMalformed",
+          "suite": "core"
+        },
+        {
+          "package": "./platform/gpu/proto",
+          "name": "TestRefValid",
+          "suite": "core"
+        },
+        {
+          "package": "./platform/gpu/proto",
+          "name": "FuzzParseReply",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "AUTH-01",
+      "title": "Effective origin identity",
+      "impact": "P2",
+      "invariant": "Origins compare canonical tuples or opaque identities; identical serialization cannot grant another document authority. URL parsing must agree with origin extraction.",
+      "paths": [
+        "internal/origin/origin.go",
+        "internal/whatwgurl/url.go",
+        "engine/doc.go",
+        "webapi/frames.go"
+      ],
+      "tests": [
+        {
+          "package": "./internal/origin",
+          "name": "TestTupleOrigins"
+        },
+        {
+          "package": "./internal/origin",
+          "name": "TestOpaqueOrigins"
+        },
+        {
+          "package": "./internal/origin",
+          "name": "TestBlobInnerURLParser"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInheritedAndOpaqueOrigins"
+        },
+        {
+          "package": "./engine",
+          "name": "TestPostMessageOpaqueTargets"
+        }
+      ]
+    },
+    {
+      "id": "AUTH-02",
+      "title": "Navigation and document lifetime",
+      "impact": "P2",
+      "invariant": "Page navigation carries the source document and target browsing context; javascript execution and stale window references cannot acquire a replacement document\u2019s origin.",
+      "paths": [
+        "engine/navsec.go",
+        "engine/doc.go",
+        "engine/policy.go",
+        "webapi/frames.go"
+      ],
+      "tests": [
+        {
+          "package": "./engine",
+          "name": "TestJavascriptNavigationEntryPoints"
+        },
+        {
+          "package": "./engine",
+          "name": "TestJavascriptNavigationSameOrigin"
+        },
+        {
+          "package": "./engine",
+          "name": "TestSandboxTopNavigation"
+        },
+        {
+          "package": "./engine",
+          "name": "TestReauditStaleReferencesAfterNavigation"
+        },
+        {
+          "package": "./engine",
+          "name": "TestBFCacheTimersAndTasksFrozen"
+        }
+      ]
+    },
+    {
+      "id": "AUTH-03",
+      "title": "CORS, preflight and redirect credentials",
+      "impact": "P2",
+      "invariant": "Readable cross-origin responses require the applicable CORS grant; unsafe requests require preflight before side effects. Cached grants cannot upgrade anonymous requests to credentialed requests.",
+      "paths": [
+        "internal/secfetch/secfetch.go",
+        "webapi/network_fetch.go",
+        "webapi/network_xhr.go"
+      ],
+      "tests": [
+        {
+          "package": "./internal/secfetch",
+          "name": "TestSameOriginAndNoCORS"
+        },
+        {
+          "package": "./internal/secfetch",
+          "name": "TestOpaqueOriginIsCrossOriginWithItsURL"
+        },
+        {
+          "package": "./internal/secfetch",
+          "name": "TestCredentialsInclude"
+        },
+        {
+          "package": "./internal/secfetch",
+          "name": "TestCrossOriginRedirectTaintsOrigin"
+        },
+        {
+          "package": "./internal/secfetch",
+          "name": "TestPreflightCacheIsolation"
+        },
+        {
+          "package": "./internal/secfetch",
+          "name": "TestFrontierPreflightCredentialEscalation"
+        }
+      ]
+    },
+    {
+      "id": "AUTH-04",
+      "title": "Policy and resource provenance",
+      "impact": "P2",
+      "invariant": "CSP restrictions apply before blocked destinations are contacted; canvas/CSSOM access depends on recorded fetch provenance, and cross-origin isolation requires policy checks. SRI and destination MIME checks must succeed before fetched code or styles are used.",
+      "paths": [
+        "engine/csp.go",
+        "engine/resfetch.go",
+        "engine/coi.go",
+        "webapi/csp.go",
+        "engine/sri.go",
+        "webapi/security.go"
+      ],
+      "tests": [
+        {
+          "package": "./engine",
+          "name": "TestCSPRedirectHopNotContacted"
+        },
+        {
+          "package": "./engine",
+          "name": "TestCSPSandboxDirective"
+        },
+        {
+          "package": "./engine",
+          "name": "TestCanvasCrossOriginAttributeToggle"
+        },
+        {
+          "package": "./engine",
+          "name": "TestStyleSheetProvenance"
+        },
+        {
+          "package": "./engine",
+          "name": "TestCOICORPRedirectBlocked"
+        },
+        {
+          "package": "./engine",
+          "name": "TestSRIScriptsAndStyles"
+        },
+        {
+          "package": "./engine",
+          "name": "TestSRIPreloadReuseAndFailedImport"
+        },
+        {
+          "package": "./engine",
+          "name": "TestStrictClassicScriptMIME"
+        },
+        {
+          "package": "./engine",
+          "name": "TestStrictStyleSheetMIME"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestCSPConnectSrc"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestCSPEval"
+        }
+      ]
+    },
+    {
+      "id": "AUTH-05",
+      "title": "Cookie authority and partitioning",
+      "impact": "P2",
+      "invariant": "Cookie URL scope, SameSite context, HttpOnly/Secure restrictions and the schemeful top-level partition jointly govern cookie reads and writes.",
+      "paths": [
+        "netload/cookies.go",
+        "netload/cookiepartition.go",
+        "webapi/document.go",
+        "engine/host.go"
+      ],
+      "tests": [
+        {
+          "package": "./netload",
+          "name": "TestCookiesPartitionMode"
+        },
+        {
+          "package": "./netload",
+          "name": "TestCookiesAllowModeCHIPS"
+        },
+        {
+          "package": "./netload",
+          "name": "TestCookiesBlockMode"
+        },
+        {
+          "package": "./netload",
+          "name": "TestSecCookiesLeaveSecureAloneAndValidation"
+        },
+        {
+          "package": "./engine",
+          "name": "TestIsolationEngineCrossSiteSrcdocSameSiteBypass"
+        }
+      ]
+    },
+    {
+      "id": "AUTH-06",
+      "title": "Storage, cache and clearing isolation",
+      "impact": "P2",
+      "invariant": "Storage and network caches use trusted origin/top-level/profile keys; clearing a scope revokes its grants and stale work must not resurrect cleared state.",
+      "paths": [
+        "engine/storagekey.go",
+        "profile/buckets.go",
+        "profile/privacy.go",
+        "profile/profile.go",
+        "netload/netstate.go"
+      ],
+      "tests": [
+        {
+          "package": "./engine",
+          "name": "TestStoragePartitioning"
+        },
+        {
+          "package": "./engine",
+          "name": "TestStorageOpaqueOriginsDenied"
+        },
+        {
+          "package": "./profile",
+          "name": "TestContainerIsolation"
+        },
+        {
+          "package": "./profile",
+          "name": "TestContainerClearRevokesStorageAccess"
+        },
+        {
+          "package": "./profile",
+          "name": "TestSRDiskCacheSupersededClearNoResurrection"
+        },
+        {
+          "package": "./netload",
+          "name": "TestSecCachePartitionCrossSiteAndAnon"
+        },
+        {
+          "package": "./netload",
+          "name": "TestDNSCachePartitionsAndClear"
+        }
+      ]
+    },
+    {
+      "id": "AUTH-07",
+      "title": "File and local network access",
+      "impact": "P2",
+      "invariant": "Page-originated requests cannot turn into browser-authorized local file reads or reach prohibited address classes via redirects, cached DNS or pooled connections.",
+      "paths": [
+        "engine/policy.go",
+        "netload/filepolicy.go",
+        "netload/localnet.go"
+      ],
+      "tests": [
+        {
+          "package": "./engine",
+          "name": "TestWebPageCannotNavigateToPrivilegedURLs"
+        },
+        {
+          "package": "./engine",
+          "name": "TestBadPortsAndLocalNetwork"
+        },
+        {
+          "package": "./netload",
+          "name": "TestFileFetchFromFileDocument"
+        },
+        {
+          "package": "./netload",
+          "name": "TestFileProtectedPaths"
+        },
+        {
+          "package": "./netload",
+          "name": "TestLocalNetworkDNSRebinding"
+        },
+        {
+          "package": "./netload",
+          "name": "TestLocalNetworkNoPooledBypass"
+        },
+        {
+          "package": "./netload",
+          "name": "TestStrictEgress"
+        }
+      ]
+    },
+    {
+      "id": "AUTH-08",
+      "title": "Capture permissions and revocation",
+      "impact": "P2",
+      "invariant": "Capture requires a current secure document, embedding permission and a live prompt or grant; navigation and revocation end authority even when the replacement URL is identical.",
+      "paths": [
+        "engine/permissions.go",
+        "engine/capture.go",
+        "engine/capturestate.go",
+        "engine/permpolicy.go"
+      ],
+      "tests": [
+        {
+          "package": "./engine",
+          "name": "TestCaptureNoUIDenies"
+        },
+        {
+          "package": "./engine",
+          "name": "TestCaptureInsecureAndOpaque"
+        },
+        {
+          "package": "./engine",
+          "name": "TestCapturePermissionsPolicyFrames"
+        },
+        {
+          "package": "./engine",
+          "name": "TestCaptureRevokeEndsCapture"
+        },
+        {
+          "package": "./engine",
+          "name": "TestCaptureDocumentGoneBeforeDecision"
+        },
+        {
+          "package": "./engine",
+          "name": "TestFrontierCaptureSameURLReplacement"
+        }
+      ]
+    },
+    {
+      "id": "AUTH-09",
+      "title": "HTTP credential scope",
+      "impact": "P2",
+      "invariant": "HTTP authentication and authenticated cache entries stay bound to the authorized origin, path, context and credentials; redirects must not propagate Authorization across origins.",
+      "paths": [
+        "netload/httpauth_fetch.go",
+        "netload/httpauth_cache.go",
+        "netload/http.go",
+        "engine/httpauth.go"
+      ],
+      "tests": [
+        {
+          "package": "./netload",
+          "name": "TestHTTPAuthStoredCredentialsScope"
+        },
+        {
+          "package": "./netload",
+          "name": "TestHTTPAuthNoPromptCrossOriginFrame"
+        },
+        {
+          "package": "./netload",
+          "name": "TestAuthorizationNonCanonicalCrossOriginRedirect"
+        },
+        {
+          "package": "./netload",
+          "name": "TestHTTPCacheAuthedPerCredentials"
+        },
+        {
+          "package": "./netload",
+          "name": "TestSecHTTPAuthCrossSiteRedirectChain"
+        }
+      ]
+    },
+    {
+      "id": "AUTH-10",
+      "title": "WebAuthn caller and ceremony authority",
+      "impact": "P2",
+      "invariant": "Passkey operations bind the effective secure origin, RP suffix, container, permissions policy and current ceremony; callbacks for closed documents cannot retain authority.",
+      "paths": [
+        "webauthn/rpid.go",
+        "engine/passkey.go",
+        "webapi/credentials.go"
+      ],
+      "tests": [
+        {
+          "package": "./webauthn",
+          "name": "TestRPID"
+        },
+        {
+          "package": "./engine",
+          "name": "TestNeonPasskeyFramesPolicyAndMicrotasks"
+        },
+        {
+          "package": "./engine",
+          "name": "TestNeonPasskeyPageCloseWithdrawsPrompt"
+        },
+        {
+          "package": "./engine",
+          "name": "TestIsolationCrossContainerPasskeySignalMutation"
+        }
+      ]
+    },
+    {
+      "id": "AUTH-11",
+      "title": "RTC network and privacy policy",
+      "impact": "P2",
+      "invariant": "ICE candidates and server addresses obey address policy; proxied-only mode cannot open direct UDP or leak local DNS, and relay-only mode cannot publish direct candidates.",
+      "paths": [
+        "rtc/ice/policy.go",
+        "rtc/ice/sock.go",
+        "rtc/ice/candidate.go",
+        "rtc/policy.go"
+      ],
+      "tests": [
+        {
+          "package": "./rtc/ice",
+          "name": "TestPolicyIPHandling"
+        },
+        {
+          "package": "./rtc/ice",
+          "name": "TestRemoteCandidatePolicy"
+        },
+        {
+          "package": "./rtc/ice",
+          "name": "TestSecProxiedOnlyTURNNoLocalDNSLeak"
+        },
+        {
+          "package": "./rtc/ice",
+          "name": "TestSecProxiedOnlyAndRelayOnlyNoMDNS"
+        },
+        {
+          "package": "./rtc/ice",
+          "name": "TestNoAnswerOutOfScope"
+        }
+      ]
+    },
+    {
+      "id": "AUTH-12",
+      "title": "Service worker script and client authority",
+      "impact": "P2",
+      "invariant": "Registration and scope are bound to a secure origin and storage key; intercepted fetches and worker imports retain CSP/COEP/CORP constraints, and worker lifetime is explicitly owned.",
+      "paths": [
+        "webapi/sw_container.go",
+        "webapi/sw_registry.go",
+        "webapi/sw_scope.go",
+        "webapi/sw_fetch.go",
+        "engine/serviceworker.go"
+      ],
+      "tests": [
+        {
+          "package": "./webapi",
+          "name": "TestSWRegisterActivateFetch"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestSWUpdateAndSkipWaiting"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestSWRegisterErrors"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestSecServiceWorkerRegisterCSPAndTT"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestSecSWInterceptFetchCOEPCORP"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestSecSWImportScriptsRedirectCSPAndCOEP"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestSecSWStorageKeyBroadcastIsolation"
+        },
+        {
+          "package": "./engine",
+          "name": "TestServiceWorkerPrivate"
+        }
+      ]
+    },
+    {
+      "id": "AUTH-13",
+      "title": "Database, cache and messaging scope",
+      "impact": "P2",
+      "invariant": "IndexedDB and Cache API access require valid storage authority; BroadcastChannel routing is partitioned and unambiguous, while MessagePort authority is explicitly transferred and closed.",
+      "paths": [
+        "engine/storagekey.go",
+        "webapi/idb.go",
+        "webapi/cachestorage.go",
+        "webapi/messaging.go"
+      ],
+      "tests": [
+        {
+          "package": "./engine",
+          "name": "TestCacheStoragePartitioning"
+        },
+        {
+          "package": "./engine",
+          "name": "TestCacheStorageWorkerAndSandbox"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestIDBOpaqueOriginDenied"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestIDBWindowCloseReleases"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestCacheStorageOpaqueOrigin"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestMessagePortSemantics"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestBroadcastChannelIsolation"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestStorageNamespaceBroadcastChannel"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestSecBroadcastChannelNULKeyCollision"
+        }
+      ]
+    },
+    {
+      "id": "AUTH-14",
+      "title": "Password autofill origin and user intent",
+      "impact": "P2",
+      "invariant": "Saved logins are offered only to the authorized current origin and eligible visible fields after trusted user interaction; a changed document or hidden/replaced control must be revalidated.",
+      "paths": [
+        "engine/autofill.go",
+        "profile/vault/vault.go",
+        "engine/internalpages_passwords.go"
+      ],
+      "tests": [
+        {
+          "package": "./engine",
+          "name": "TestAutofillNeedsUserGesture"
+        },
+        {
+          "package": "./engine",
+          "name": "TestAutofillOriginRules"
+        },
+        {
+          "package": "./engine",
+          "name": "TestAutofillNotInFrames"
+        },
+        {
+          "package": "./engine",
+          "name": "TestAutofillDropdownRevalidated"
+        },
+        {
+          "package": "./engine",
+          "name": "TestWebPageCannotDrivePasswordsPage"
+        },
+        {
+          "package": "./profile/vault",
+          "name": "TestNormalizeOrigin"
+        },
+        {
+          "package": "./profile/vault",
+          "name": "TestSRNormalizeOriginSecurity"
+        }
+      ]
+    },
+    {
+      "id": "AUTH-15",
+      "title": "Transport trust and downgrade policy",
+      "impact": "P2",
+      "invariant": "HTTPS verifies certificates; HSTS is learned only over verified transport; changed trust invalidates earlier connection authority, and mixed active content is blocked.",
+      "paths": [
+        "netload/tlsconfig.go",
+        "netload/trust.go",
+        "netload/hsts.go",
+        "netload/mixed.go",
+        "netload/pools.go"
+      ],
+      "tests": [
+        {
+          "package": "./netload",
+          "name": "TestTLSVerification"
+        },
+        {
+          "package": "./netload",
+          "name": "TestHSTSStore"
+        },
+        {
+          "package": "./netload",
+          "name": "TestHSTSIgnoredWithoutVerifiedChain"
+        },
+        {
+          "package": "./netload",
+          "name": "TestMixedContentPolicy"
+        },
+        {
+          "package": "./netload",
+          "name": "TestMixedContentLoader"
+        },
+        {
+          "package": "./netload",
+          "name": "TestPreconnectAcrossTrustChangeNotReused"
+        },
+        {
+          "package": "./engine",
+          "name": "TestWebSocketMixedContentBlocked"
+        }
+      ]
+    },
+    {
+      "id": "AUTH-16",
+      "title": "Internal-page actions and browser authority",
+      "impact": "P2",
+      "invariant": "Internal pages have opaque origins and no page scripting; privileged actions require the current trusted internal document plus valid user activation/input delay, never merely an action URL.",
+      "paths": [
+        "engine/internalchannel.go",
+        "engine/policy.go",
+        "engine/internalpages_passwords.go",
+        "engine/doc.go"
+      ],
+      "tests": [
+        {
+          "package": "./engine",
+          "name": "TestInternalPageHasNoScriptsAndOpaqueOrigin"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInternalChannelSecurity"
+        },
+        {
+          "package": "./engine",
+          "name": "TestWebPageCannotDrivePasswordsPage"
+        },
+        {
+          "package": "./engine",
+          "name": "TestSec3BackClickInternalActions"
+        }
+      ]
+    },
+    {
+      "id": "RES-01",
+      "title": "Incremental HTML parsing",
+      "impact": "P3",
+      "paths": [
+        "html/parser.go"
+      ],
+      "invariant": "Input, nesting, attributes and parser reentrancy remain bounded; abandoned document budgets interrupt parsing.",
+      "tests": [
+        {
+          "package": "./html",
+          "name": "TestSecMaxInputSizeStreamingAndReader",
+          "suite": "core"
+        },
+        {
+          "package": "./html",
+          "name": "TestSecDocumentWriteReentrancyAndLimits",
+          "suite": "core"
+        },
+        {
+          "package": "./html",
+          "name": "TestSecTableModesAtMaxDepth",
+          "suite": "core"
+        },
+        {
+          "package": "./html",
+          "name": "TestParseStopsAsInterruptedWhenAbandoned",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-02",
+      "title": "XML entity and parser boundaries",
+      "impact": "P3",
+      "paths": [
+        "xml/xml.go",
+        "xml/dtd.go",
+        "xml/parser.go"
+      ],
+      "invariant": "Bound input, nodes and entity expansion; external entities cause no external fetch; cancellation stops script-free input.",
+      "tests": [
+        {
+          "package": "./xml",
+          "name": "TestLimits",
+          "suite": "core"
+        },
+        {
+          "package": "./xml",
+          "name": "TestEntityBombs",
+          "suite": "core"
+        },
+        {
+          "package": "./xml",
+          "name": "TestExternalEntityNeverExpanded",
+          "suite": "core"
+        },
+        {
+          "package": "./xml",
+          "name": "TestParseAbortAndInterruptWithoutScript",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-03",
+      "title": "DOM aggregate ownership",
+      "impact": "P3",
+      "paths": [
+        "dom/budget.go",
+        "webapi/dombudget.go"
+      ],
+      "invariant": "Account live held trees and text/attributes across document and process budgets; abandonment cannot be undone by stale work.",
+      "tests": [
+        {
+          "package": "./dom",
+          "name": "TestBudgetCountsHeldDetachedTrees",
+          "suite": "core"
+        },
+        {
+          "package": "./dom",
+          "name": "TestBudgetTemplateAndShadowCounted",
+          "suite": "core"
+        },
+        {
+          "package": "./dom",
+          "name": "TestBudgetAbandonAndRestart",
+          "suite": "core"
+        },
+        {
+          "package": "./dom",
+          "name": "TestBudgetStaleExceededClearedByPoll",
+          "suite": "core"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestDOMBudgetTerminatesScript",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-04",
+      "title": "CSS parsing and selector work",
+      "impact": "P3",
+      "paths": [
+        "css/parser.go",
+        "style/style.go"
+      ],
+      "invariant": "Bound recursive rule parsing, expanded values and hostile selector scans.",
+      "tests": [
+        {
+          "package": "./css",
+          "name": "TestSecVarByteLengthExplosion",
+          "suite": "core"
+        },
+        {
+          "package": "./css",
+          "name": "TestSecParseNestedRuleDepthCap",
+          "suite": "core"
+        },
+        {
+          "package": "./css",
+          "name": "TestSecHasAndLangMatchingBounds",
+          "suite": "core"
+        },
+        {
+          "package": "./style",
+          "name": "TestNeonH3ScanBudget",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-05",
+      "title": "Layout and deferred raster work",
+      "impact": "P3",
+      "paths": [
+        "layout/counters.go",
+        "layout/interrupt.go",
+        "gfx/deferred.go"
+      ],
+      "invariant": "Bound generated text and deferred operations/bytes before retained work grows without limit.",
+      "tests": [
+        {
+          "package": "./layout",
+          "name": "TestSecGenContentCountersAndQuotesBounded",
+          "suite": "core"
+        },
+        {
+          "package": "./layout",
+          "name": "TestSecGenContentMultiByteTruncation",
+          "suite": "core"
+        },
+        {
+          "package": "./gfx",
+          "name": "TestDeferredOpLimitAtStateOp",
+          "suite": "core"
+        },
+        {
+          "package": "./gfx",
+          "name": "TestDeferredByteBudget",
+          "suite": "core"
+        },
+        {
+          "package": "./gfx",
+          "name": "TestDashBudgetAcrossSubpaths",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-06",
+      "title": "Image decode reservations",
+      "impact": "P3",
+      "paths": [
+        "imagecodec/imagecodec.go",
+        "imagecodec/internal/common/common.go"
+      ],
+      "invariant": "Header inspection and decode enforce inclusive pixel/input/dimension limits; composed animation totals are checked before full decode.",
+      "tests": [
+        {
+          "package": "./imagecodec",
+          "name": "TestFrontierImageLimitEdges",
+          "suite": "core"
+        },
+        {
+          "package": "./imagecodec",
+          "name": "TestSecICOConfigFallbackBudgetBypass",
+          "suite": "core"
+        },
+        {
+          "package": "./imagecodec",
+          "name": "TestSecDecodeAllMaxTotalFramePixelsBeforeDecode",
+          "suite": "core"
+        },
+        {
+          "package": "./imagecodec",
+          "name": "TestSecWebPStillDecodeAllPrecheckMaxTotalFramePixels",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-07",
+      "title": "PDF cumulative task accounting",
+      "impact": "P3",
+      "paths": [
+        "pdfread/budget.go",
+        "pdfread/filter.go"
+      ],
+      "invariant": "Inclusive cumulative limits must not accept negative refunds or reopen after overflow; concurrent charges respect the cap; cancellation stays set.",
+      "tests": [
+        {
+          "package": "./pdfread",
+          "name": "TestFrontierBudgetChargeBoundaries",
+          "suite": "core"
+        },
+        {
+          "package": "./pdfread",
+          "name": "TestFrontierBudgetConcurrentCharges",
+          "suite": "core"
+        },
+        {
+          "package": "./pdfread",
+          "name": "TestFrontierBudgetCancellationSticky",
+          "suite": "core"
+        },
+        {
+          "package": "./pdfread",
+          "name": "TestASCIIHexObeysBudget",
+          "suite": "core"
+        },
+        {
+          "package": "./pdfread",
+          "name": "TestASCII85ExactCap",
+          "suite": "core"
+        },
+        {
+          "package": "./pdfread",
+          "name": "TestBilevelExhaustedBudget",
+          "suite": "core"
+        },
+        {
+          "package": "./pdfread",
+          "name": "TestFrontierBudgetMaxInt64OverflowSticky",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-08",
+      "title": "PDF rendering and retained objects",
+      "impact": "P3",
+      "paths": [
+        "pdfread/document.go",
+        "pdfrender/render.go",
+        "pdfform/appearance.go",
+        "pdffont/type1.go"
+      ],
+      "invariant": "Bound decoded retained caches, render work and font interpretation; interruption stops rendering.",
+      "tests": [
+        {
+          "package": "./pdfread",
+          "name": "TestSec3ObjStmOversizedNotRetained",
+          "suite": "core"
+        },
+        {
+          "package": "./pdfread",
+          "name": "TestSec3ObjStmCacheBounded",
+          "suite": "core"
+        },
+        {
+          "package": "./pdfrender",
+          "name": "TestSec3FontCacheBytes",
+          "suite": "core"
+        },
+        {
+          "package": "./pdfrender",
+          "name": "TestSec3RenderStopsPromptly",
+          "suite": "core"
+        },
+        {
+          "package": "./pdfrender",
+          "name": "TestSec3PaintBudget",
+          "suite": "core"
+        },
+        {
+          "package": "./pdfform",
+          "name": "TestSec4AppearanceCacheBounded",
+          "suite": "core"
+        },
+        {
+          "package": "./pdffont",
+          "name": "TestType1Limits",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-09",
+      "title": "Font expansion and outlines",
+      "impact": "P3",
+      "paths": [
+        "gfx/text/woff/woff.go",
+        "gfx/text/sfnt/sfnt.go",
+        "gfx/text/otcolor/colr.go"
+      ],
+      "invariant": "Bound decompression work, glyph interpreter depth and graph nodes; cancel font decode before further work.",
+      "tests": [
+        {
+          "package": "./gfx/text/woff",
+          "name": "TestWorkLimit",
+          "suite": "core"
+        },
+        {
+          "package": "./gfx/text/woff",
+          "name": "TestDecodeContextCancel",
+          "suite": "core"
+        },
+        {
+          "package": "./gfx/text/woff",
+          "name": "TestNeonWOFF2TransformedGlyfBudget",
+          "suite": "core"
+        },
+        {
+          "package": "./gfx/text/sfnt",
+          "name": "TestGlyfLimits",
+          "suite": "core"
+        },
+        {
+          "package": "./gfx/text/sfnt",
+          "name": "TestCharstringLimits",
+          "suite": "core"
+        },
+        {
+          "package": "./gfx/text/otcolor",
+          "name": "TestCOLRDepthLimit",
+          "suite": "core"
+        },
+        {
+          "package": "./gfx/text/otcolor",
+          "name": "TestCOLRNodeBudget",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-10",
+      "title": "SVG expansion and raster area",
+      "impact": "P3",
+      "paths": [
+        "svg/api.go",
+        "svg/filter.go",
+        "svg/paint.go"
+      ],
+      "invariant": "Bound recursive references, total rendering work and raster areas.",
+      "tests": [
+        {
+          "package": "./svg",
+          "name": "TestUseCycleAndBomb",
+          "suite": "core"
+        },
+        {
+          "package": "./svg",
+          "name": "TestUseExternalBomb",
+          "suite": "core"
+        },
+        {
+          "package": "./svg",
+          "name": "TestRenderDocumentAreaCap",
+          "suite": "core"
+        },
+        {
+          "package": "./svg",
+          "name": "TestSec4CSSFilterChainBounded",
+          "suite": "core"
+        },
+        {
+          "package": "./svg",
+          "name": "TestAnimationExponentialDAG",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-11",
+      "title": "Reader and archive materialization",
+      "impact": "P3",
+      "paths": [
+        "reader/tree.go",
+        "pagesave/mhtml.go"
+      ],
+      "invariant": "Bound tree traversal and decoded archive parts/bytes, retaining useful partial results within limits.",
+      "tests": [
+        {
+          "package": "./reader",
+          "name": "TestPathological",
+          "suite": "core"
+        },
+        {
+          "package": "./reader",
+          "name": "TestDeepDOM",
+          "suite": "core"
+        },
+        {
+          "package": "./reader",
+          "name": "TestMathAlttextBudget",
+          "suite": "core"
+        },
+        {
+          "package": "./pagesave",
+          "name": "TestParseLimits",
+          "suite": "core"
+        },
+        {
+          "package": "./pagesave",
+          "name": "TestMHTMLRoundTrip",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-12",
+      "title": "Canvas temporary and retained buffers",
+      "impact": "P3",
+      "paths": [
+        "canvas/context.go",
+        "webapi/canvas.go"
+      ],
+      "invariant": "Reserve temporary and retained pixel memory before allocation; return temporary charges after draw and collected buffers after release.",
+      "tests": [
+        {
+          "package": "./canvas",
+          "name": "TestTempBudgetFilterAndShadow",
+          "suite": "core"
+        },
+        {
+          "package": "./canvas",
+          "name": "TestFilterOverMaxPixelsNoAllocation",
+          "suite": "core"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestImageDataMemoryBudget",
+          "suite": "core"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestImageDataBudgetGCRelease",
+          "suite": "core"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestCanvasNormalBudgetUnaffected",
+          "suite": "core"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestImageDataWorkerSharedBudget",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-13",
+      "title": "WebGL work and context lifecycle",
+      "impact": "P3",
+      "paths": [
+        "webgl/budget.go",
+        "webgl/context.go"
+      ],
+      "invariant": "Bound context/page allocations and draw amplification; context loss frees scratch and charges; closed pages reject new contexts.",
+      "tests": [
+        {
+          "package": "./webgl",
+          "name": "TestSecInstancedIndexAmplification",
+          "suite": "core"
+        },
+        {
+          "package": "./webgl",
+          "name": "TestSecLossFreesMachinesAndScratch",
+          "suite": "core"
+        },
+        {
+          "package": "./webgl",
+          "name": "TestSecPageReleaseAll",
+          "suite": "core"
+        },
+        {
+          "package": "./webgl",
+          "name": "TestSecZeroInstanceIndexScan",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-14",
+      "title": "Media container amplification",
+      "impact": "P3",
+      "paths": [
+        "media/container/mp4/table.go",
+        "media/container/webm/block.go"
+      ],
+      "invariant": "Reject or bound metadata-to-sample and decompression amplification before retaining unbounded data.",
+      "tests": [
+        {
+          "package": "./media/container/mp4",
+          "name": "TestZeroSizeDefaultSamplesBounded",
+          "suite": "core"
+        },
+        {
+          "package": "./media/container/mp4",
+          "name": "TestSecMP4EmptyEditOverflow",
+          "suite": "core"
+        },
+        {
+          "package": "./media/container/webm",
+          "name": "TestTrackEntryPrivateBombBounded",
+          "suite": "core"
+        },
+        {
+          "package": "./media/container/webm",
+          "name": "TestPrivateZlibChainBudget",
+          "suite": "core"
+        },
+        {
+          "package": "./media/container/webm",
+          "name": "TestLacedZlibBlockBounded",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-15",
+      "title": "Media Source reservation lifetime",
+      "impact": "P3",
+      "paths": [
+        "media/mse/budget.go"
+      ],
+      "invariant": "Reservations and coded frames share page/process budgets; cancellation and repeated release must not refund a sibling allocation.",
+      "tests": [
+        {
+          "package": "./media/mse",
+          "name": "TestFrontierAppendReservationEdgesAndRelease",
+          "suite": "core"
+        },
+        {
+          "package": "./media/mse",
+          "name": "TestBudgetShared",
+          "suite": "core"
+        },
+        {
+          "package": "./media/mse",
+          "name": "TestBudgetAppendAmplification",
+          "suite": "core"
+        },
+        {
+          "package": "./media/mse",
+          "name": "TestSecMSEAbortSyncsBudgetCharge",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-16",
+      "title": "Media decode and audio binding budgets",
+      "impact": "P3",
+      "paths": [
+        "webapi/webaudio_budget.go",
+        "media/pipeline/player.go"
+      ],
+      "invariant": "Charge in-flight decode and retained audio data; cancellation must preserve busy state until actual completion; close unblocks output.",
+      "tests": [
+        {
+          "package": "./webapi",
+          "name": "TestSecWebAPIImageDecoderAbortKeepsBusyWhileInFlight",
+          "suite": "core"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestSecWebAPIImageDecoderChargesWCBudget",
+          "suite": "core"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestSecWebAudioSetValueCurveCancelRefund",
+          "suite": "core"
+        },
+        {
+          "package": "./media/pipeline",
+          "name": "TestCloseUnblocksStuckAudioOutput",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-17",
+      "title": "RTC hierarchical resource lifetime",
+      "impact": "P3",
+      "paths": [
+        "rtc/budget.go",
+        "rtc/sdp/sdp.go"
+      ],
+      "invariant": "Hierarchy rejects charges when any ancestor is full and returns only owned units; bound descriptions and peer resource counts.",
+      "tests": [
+        {
+          "package": "./rtc",
+          "name": "TestBudgetHierarchy",
+          "suite": "core"
+        },
+        {
+          "package": "./rtc",
+          "name": "TestBudgetConcurrent",
+          "suite": "core"
+        },
+        {
+          "package": "./rtc/sdp",
+          "name": "TestParseLimits",
+          "suite": "core"
+        },
+        {
+          "package": "./rtc/pc",
+          "name": "TestSecBudgetEnforcementDataChannelsAndBuffered",
+          "suite": "core"
+        },
+        {
+          "package": "./rtc/pc",
+          "name": "TestSecBudgetEnforcementEncoderTracks",
+          "suite": "core"
+        },
+        {
+          "package": "./rtc/ice",
+          "name": "TestSecInboxByteCapAndMDNSBudgetRelease",
+          "suite": "core"
+        },
+        {
+          "package": "./rtc/ice",
+          "name": "TestCloseJoinsGoroutines",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-18",
+      "title": "Engine aggregate memory and termination",
+      "impact": "P3",
+      "paths": [
+        "engine/membudget.go",
+        "engine/imagebudget.go",
+        "engine/preloadbudget.go"
+      ],
+      "invariant": "Aggregate image/preload memory is bounded; memory termination preempts queued work and interrupts layout.",
+      "tests": [
+        {
+          "package": "./engine",
+          "name": "TestStopOutOfMemoryPreemptsQueuedTasks",
+          "suite": "core"
+        },
+        {
+          "package": "./engine",
+          "name": "TestStopOutOfMemoryCutsLayout",
+          "suite": "core"
+        },
+        {
+          "package": "./engine",
+          "name": "TestImageBudgetPerImageCap",
+          "suite": "core"
+        },
+        {
+          "package": "./engine",
+          "name": "TestImageBudgetProcessWide",
+          "suite": "core"
+        },
+        {
+          "package": "./engine",
+          "name": "TestPreloadUnusedDropped",
+          "suite": "core"
+        },
+        {
+          "package": "./engine",
+          "name": "TestDocByteCapAtDequeue",
+          "suite": "core"
+        },
+        {
+          "package": "./engine",
+          "name": "TestWebFontDecodeChargedFirst",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-19",
+      "title": "Script-visible queues and network retention",
+      "impact": "P3",
+      "paths": [
+        "webapi/netbudget.go"
+      ],
+      "invariant": "Bound queued and in-flight work and retained bodies; retries/cancellation return reservations without losing accounting.",
+      "tests": [
+        {
+          "package": "./webapi",
+          "name": "TestNetConnectionFlood",
+          "suite": "core"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestNetUnreadBodyFlood",
+          "suite": "core"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestNetReservationRetry",
+          "suite": "core"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestNetWebSocketSendLimit",
+          "suite": "core"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestTimerStormBoundedPasses",
+          "suite": "core"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestEncodedChunkBudget",
+          "suite": "core"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestWorkerNameAndQueueBytes",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-20",
+      "title": "Engine filter cache release",
+      "impact": "P3",
+      "paths": [
+        "engine/paintcache.go"
+      ],
+      "invariant": "Cache storage stays charged through lifetime and concurrent close returns it safely.",
+      "tests": [
+        {
+          "package": "./engine",
+          "name": "TestFilterCacheChargedToPageBudget",
+          "suite": "core"
+        },
+        {
+          "package": "./engine",
+          "name": "TestFilterBudgetConcurrentCloseRace",
+          "suite": "core"
+        },
+        {
+          "package": "./engine",
+          "name": "TestTrimPaintCachesZeroNeedEvictsLayoutCache",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-21",
+      "title": "JS, regexp and Wasm work budgets",
+      "impact": "P3",
+      "paths": [
+        "js/runtime.go",
+        "js/memacct.go",
+        "js/regexp/regexp.go",
+        "js/regexp/vm.go",
+        "wasm/store.go",
+        "wasm/interp.go",
+        "js/jsstring.go",
+        "js/builtins_string.go",
+        "js/realm.go",
+        "js/syntax/lexer.go"
+      ],
+      "invariant": "Compilation and runtime allocations stay charged; recursion, regexp steps/backtracking and Wasm store memory/host reentry are bounded. Selected execution paths honor interrupts; whole-string preprocessing and regexp literal scanning have known polling gaps documented in the resource register.",
+      "tests": [
+        {
+          "package": "./js",
+          "name": "TestCompileMemoryCharged",
+          "suite": "core"
+        },
+        {
+          "package": "./js",
+          "name": "TestStraightLineLiteralsStopAtLimit",
+          "suite": "core"
+        },
+        {
+          "package": "./js",
+          "name": "TestMaxCallDepthSetting",
+          "suite": "core"
+        },
+        {
+          "package": "./js/regexp",
+          "name": "TestStepLimit",
+          "suite": "core"
+        },
+        {
+          "package": "./js/regexp",
+          "name": "TestInterrupt",
+          "suite": "core"
+        },
+        {
+          "package": "./js/regexp",
+          "name": "TestBacktrackStackLimit",
+          "suite": "core"
+        },
+        {
+          "package": "./js/regexp",
+          "name": "TestSecRegexpBackrefStepBudget",
+          "suite": "core"
+        },
+        {
+          "package": "./wasm",
+          "name": "TestStoreMemoryCap",
+          "suite": "core"
+        },
+        {
+          "package": "./wasm",
+          "name": "TestHostReentryBounded",
+          "suite": "core"
+        },
+        {
+          "package": "./wasm",
+          "name": "TestMemoryReleasedByGC",
+          "suite": "core"
+        },
+        {
+          "package": "./wasm",
+          "name": "TestSecValidatorStackBounded",
+          "suite": "core"
+        },
+        {
+          "package": "./wasm",
+          "name": "TestSecBrNullBrCastInterruptible",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-22",
+      "title": "Transport body and decompression bounds",
+      "impact": "P3",
+      "paths": [
+        "netload/decode.go",
+        "netload/stream.go",
+        "internal/brotli/brotli.go",
+        "internal/brotli/reader.go",
+        "internal/zstd/zstd.go",
+        "internal/zstd/reader.go"
+      ],
+      "invariant": "Apply decoded-body ceilings, bounded encoding layers/expansion ratios and decoder output/window bounds before retention; cache/data/stream routes must enforce limits and cancellation too.",
+      "tests": [
+        {
+          "package": "./netload",
+          "name": "TestBrotliZstdContentEncoding",
+          "suite": "core"
+        },
+        {
+          "package": "./netload",
+          "name": "TestBrotliZstdBombs",
+          "suite": "core"
+        },
+        {
+          "package": "./netload",
+          "name": "TestSecNestedDecompressionBombAndBufferCeiling",
+          "suite": "core"
+        },
+        {
+          "package": "./netload",
+          "name": "TestSecDecodeWholeRespectsBufferedCeiling",
+          "suite": "core"
+        },
+        {
+          "package": "./netload",
+          "name": "TestFetchStreamLimits",
+          "suite": "core"
+        },
+        {
+          "package": "./netload",
+          "name": "TestCacheHitsRespectBodyLimit",
+          "suite": "core"
+        },
+        {
+          "package": "./netload",
+          "name": "TestDataBodyStopsAtLimit",
+          "suite": "core"
+        },
+        {
+          "package": "./netload",
+          "name": "TestDataBodyCancelled",
+          "suite": "core"
+        },
+        {
+          "package": "./internal/brotli",
+          "name": "FuzzDecodeLimit",
+          "suite": "core"
+        },
+        {
+          "package": "./internal/zstd",
+          "name": "TestReaderLimits",
+          "suite": "core"
+        },
+        {
+          "package": "./internal/zstd",
+          "name": "FuzzDecodeLimits",
+          "suite": "core"
+        }
+      ]
+    },
+    {
+      "id": "RES-23",
+      "title": "Audio/video parser and decoder bounds",
+      "impact": "P3",
+      "paths": [
+        "media/codec/audio/flac/flac.go",
+        "media/codec/audio/g711/codec.go",
+        "media/codec/video/vp8/decoder.go",
+        "media/codec/video/h264/validate.go",
+        "media/codec/video/h264/limits.go"
+      ],
+      "invariant": "Reject oversized samples and dimensions before unbounded decode/storage; stateful frame/access-unit parsing remains bounded across malformed sequences.",
+      "tests": [
+        {
+          "package": "./media/codec/audio/flac",
+          "name": "TestSecFLACDecodeRejectsOversizeSample",
+          "suite": "core"
+        },
+        {
+          "package": "./media/codec/audio/flac",
+          "name": "FuzzDecodeFrame",
+          "suite": "core"
+        },
+        {
+          "package": "./media/codec/audio/g711",
+          "name": "TestSecG711DecodeRejectsOversizeSample",
+          "suite": "core"
+        },
+        {
+          "package": "./media/codec/video/vp8",
+          "name": "TestLimits",
+          "suite": "core"
+        },
+        {
+          "package": "./media/codec/video/vp8",
+          "name": "FuzzDecodeSequence",
+          "suite": "core"
+        },
+        {
+          "package": "./media/codec/video/h264",
+          "name": "TestLimitsAndRejections",
+          "suite": "core"
+        },
+        {
+          "package": "./media/codec/video/h264",
+          "name": "FuzzH264Validate",
+          "suite": "core"
+        }
+      ]
+    }
+  ]
+}
