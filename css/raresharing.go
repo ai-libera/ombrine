@@ -87,6 +87,15 @@ func (e *Engine) shareKey(ents []matched, inline, hints []Declaration) (uint64, 
 	return h, true
 }
 
+// ClearShareTables drops the engine's style-group sharing tables
+// (inherited, reset sub-groups and rare groups) so a document-level
+// restyle does not keep groups from the previous style generation alive.
+func (e *Engine) ClearShareTables() {
+	e.inhShare = nil
+	e.resShare = nil
+	e.rareShare = nil
+}
+
 // rareEqual reports whether two rare groups hold equal values, field by
 // field as DiffStyles compares them (DiffStyles 0: interchangeable), with
 // the generated comparison; false when that is stale (no sharing then).

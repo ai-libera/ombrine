@@ -414,6 +414,7 @@ func (r *Resolver) InvalidateStyles() {
 	r.hasEval = nil
 	r.restyle = nil
 	r.ruleInval = nil
+	r.Engine.ClearShareTables()
 	r.layoutChanged()
 	r.noteAllChanged()
 }
@@ -427,6 +428,7 @@ func (r *Resolver) Invalidate() {
 	r.hasEval = nil
 	r.restyle = nil
 	r.ruleInval = nil
+	r.Engine.ClearShareTables()
 	r.layoutChanged()
 	r.noteAllChanged()
 	r.version = r.Doc.Version
@@ -483,6 +485,7 @@ func (r *Resolver) sync() {
 	r.hasEval = nil
 	r.restyle = nil
 	r.ruleInval = nil
+	r.Engine.ClearShareTables()
 	r.layoutChanged()
 	r.noteAllChanged()
 	r.version = v
