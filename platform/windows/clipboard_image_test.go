@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/png"
 	"testing"
+	"time"
 )
 
 func TestEncodeClipboardDIB(t *testing.T) {
@@ -66,5 +67,31 @@ func TestEncodeClipboardDIB(t *testing.T) {
 	// Non-PNG bytes fail cleanly without panicking.
 	if _, err := encodeClipboardDIB([]byte("not a png")); err == nil {
 		t.Fatal("non-PNG accepted by encodeClipboardDIB")
+	}
+}
+
+func TestWASAPILowLatencyBufferPlan(t *testing.T) {
+	period := 10 * time.Millisecond
+	// 20 ms real-time call target must stay at ~20 ms total (was 50 ms before).
+	dev20 := wasapiDevBufDuration(20 * time.Millisecond)
+	ring20 := wasapiRingDuration(20*time.Millisecond, dev20, period)
+	if dev20 != 10*time.Millisecond {
+		t.Errorf("20ms target devBuf = %v, want 10ms", dev20)
+	}
+	if dev20+ring20 != 20*time.Millisecond {
+		t.Errorf("20ms target total = %v (dev=%v ring=%v), want 20ms", dev20+ring20, dev20, ring20)
+	}
+	if mf := wasapiMinFill(20*time.Millisecond, period, 48000, 960); mf != 480 {
+		t.Errorf("20ms minFill = %d frames, want 480 (10ms)", mf)
+	}
+
+	// Default 100 ms playback target stays unchanged (~100 ms total).
+	dev100 := wasapiDevBufDuration(100 * time.Millisecond)
+	ring100 := wasapiRingDuration(100*time.Millisecond, dev100, period)
+	if dev100+ring100 != 100*time.Millisecond {
+		t.Errorf("100ms target total = %v (dev=%v ring=%v), want 100ms", dev100+ring100, dev100, ring100)
+	}
+	if mf := wasapiMinFill(100*time.Millisecond, period, 48000, 1600); mf != 960 {
+		t.Errorf("100ms minFill = %d frames, want 960 (20ms)", mf)
 	}
 }

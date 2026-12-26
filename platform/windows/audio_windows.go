@@ -363,9 +363,9 @@ func (w *wasapi) open() error {
 		ChannelMask:    c.ChannelMask,
 		SubFormat:      subtypeIEEEFloat,
 	}
-	// The endpoint buffer holds about a third of the target latency
-	// (30..200 ms); the ring holds the rest.
-	devBuf := min(max(c.TargetLatency/3, 30*time.Millisecond), 200*time.Millisecond)
+	// Size the endpoint buffer from TargetLatency (down to 10 ms for
+	// real-time 20 ms call streams; 30..200 ms for normal playback).
+	devBuf := wasapiDevBufDuration(c.TargetLatency)
 	// The 64-bit durations take two slots on 32-bit Windows, so the
 	// arguments are packed: wf's address is hidden in an integer there,
 	// and only pinning keeps it valid (a stack-allocated wf could move
@@ -392,7 +392,7 @@ func (w *wasapi) open() error {
 	if hr := comCall(w.client, vtClientGetDevicePeriod, uintptr(unsafe.Pointer(&defPeriod)), uintptr(unsafe.Pointer(&minPeriod))); !failed(hr) && defPeriod > 0 {
 		period = time.Duration(defPeriod) * 100
 	}
-	w.minFill = min(audiobuf.Frames(2*period, c.SampleRate), w.bufFr)
+	w.minFill = wasapiMinFill(c.TargetLatency, period, c.SampleRate, w.bufFr)
 	var lat int64
 	if hr := comCall(w.client, vtClientGetStreamLatency, uintptr(unsafe.Pointer(&lat))); !failed(hr) && lat > 0 {
 		w.devLat = time.Duration(lat) * 100
@@ -421,7 +421,8 @@ func (w *wasapi) open() error {
 	}
 	w.notify = registerNotify(w.enum, s, w.devID)
 
-	ringFr := audiobuf.Frames(max(c.TargetLatency-audiobuf.Duration(int64(w.bufFr), c.SampleRate), 20*time.Millisecond), c.SampleRate)
+	ringDur := wasapiRingDuration(c.TargetLatency, audiobuf.Duration(int64(w.bufFr), c.SampleRate), period)
+	ringFr := audiobuf.Frames(ringDur, c.SampleRate)
 	s.ring = audiobuf.NewRing(c.Channels, ringFr)
 	s.devLat = w.devLat
 	s.at = time.Now()
