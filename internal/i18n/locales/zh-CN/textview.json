@@ -1,0 +1,11 @@
+{
+  "textview.raw": {"en": "Raw", "zh-CN": "原文"},
+  "textview.render": {"en": "Rendered", "zh-CN": "渲染"},
+  "textview.images": {"en": "Load images", "zh-CN": "加载图片"},
+  "textview.contents": {"en": "Contents", "zh-CN": "目录"},
+  "textview.wrap": {"en": "Wrap lines", "zh-CN": "自动换行"},
+  "textview.unwrap": {"en": "Disable wrapping", "zh-CN": "关闭自动换行"},
+  "textview.tabs": {"en": "Tab width", "zh-CN": "制表符宽度"},
+  "textview.line": {"en": "Go to line", "zh-CN": "跳转到行"},
+  "textview.partial": {"en": "Preview shortened. Save the original to read the rest.", "zh-CN": "预览已截断。请保存原文件以阅读其余内容。"}
+}

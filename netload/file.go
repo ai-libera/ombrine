@@ -1,6 +1,7 @@
 package netload
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html"
@@ -50,7 +51,7 @@ func filePath(u *url.URL) (string, error) {
 
 const maxDirEntries = 10000
 
-func (l *Loader) fetchFile(req *Request, limit int64) (*Response, error) {
+func (l *Loader) fetchFile(ctx context.Context, req *Request, limit int64) (*Response, error) {
 	p, err := filePath(req.URL)
 	if err != nil {
 		return nil, err
@@ -64,6 +65,11 @@ func (l *Loader) fetchFile(req *Request, limit int64) (*Response, error) {
 	if guarded {
 		if real, err = l.checkProtectedPath(p, l.protectedRoots()); err != nil {
 			return nil, err
+		}
+	}
+	if source, ok := ctx.Value(siblingKey{}).(*url.URL); ok {
+		if !guarded || req.Dest != DestImage || !siblingFile(source, p, real) {
+			return nil, ErrFileNotAllowed
 		}
 	}
 	// O_NONBLOCK: opening a FIFO without a writer (or some devices) would
@@ -112,7 +118,9 @@ func (l *Loader) fetchFile(req *Request, limit int64) (*Response, error) {
 			return nil, err
 		}
 		resp.Body = body
-		if t := typeByExtension(p); t != "" {
+		if req.Dest == DestDocument && sourceFile(p) {
+			resp.Header.Set("Content-Type", "text/plain")
+		} else if t := typeByExtension(p); t != "" {
 			resp.Header.Set("Content-Type", t)
 		}
 	default:

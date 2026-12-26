@@ -1,0 +1,11 @@
+{
+  "textview.raw": {"en": "Raw", "es": "Sin formato"},
+  "textview.render": {"en": "Rendered", "es": "Con formato"},
+  "textview.images": {"en": "Load images", "es": "Cargar imágenes"},
+  "textview.contents": {"en": "Contents", "es": "Contenido"},
+  "textview.wrap": {"en": "Wrap lines", "es": "Ajustar líneas"},
+  "textview.unwrap": {"en": "Disable wrapping", "es": "Desactivar ajuste de líneas"},
+  "textview.tabs": {"en": "Tab width", "es": "Ancho de tabulación"},
+  "textview.line": {"en": "Go to line", "es": "Ir a la línea"},
+  "textview.partial": {"en": "Preview shortened. Save the original to read the rest.", "es": "Vista previa recortada. Guarda el original para leer el resto."}
+}

@@ -54,6 +54,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in figures.
 - Keep search fields wide enough for their submit buttons in text mode.
 - Improve canvas text and SVG rendering, including nested images.
+- Read Markdown with an outline, a raw view, and opt-in images. Browse
+  text, source code, and patches with line numbers, highlighting,
+  wrapping, adjustable tabs, and a line jump.
 
 ## [0.2.0] - 2026-12-26
 

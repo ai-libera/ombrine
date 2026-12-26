@@ -17,6 +17,9 @@ func (ds *docState) activation(target *dom.Node, ev *dom.Event) {
 	if ds.unloaded || target == nil {
 		return
 	}
+	if ds.textView != nil && ev.IsTrusted && ds.textViewClick(target) {
+		return
+	}
 	if ds.pdf != nil && ev.IsTrusted && ds.pdf.onClick(target) { // viewer toolbar (pdfview.go)
 		return
 	}

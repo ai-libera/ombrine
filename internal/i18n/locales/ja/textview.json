@@ -1,0 +1,11 @@
+{
+  "textview.raw": {"en": "Raw", "ja": "ソース"},
+  "textview.render": {"en": "Rendered", "ja": "整形表示"},
+  "textview.images": {"en": "Load images", "ja": "画像を読み込む"},
+  "textview.contents": {"en": "Contents", "ja": "目次"},
+  "textview.wrap": {"en": "Wrap lines", "ja": "行を折り返す"},
+  "textview.unwrap": {"en": "Disable wrapping", "ja": "折り返しを解除"},
+  "textview.tabs": {"en": "Tab width", "ja": "タブ幅"},
+  "textview.line": {"en": "Go to line", "ja": "指定行へ移動"},
+  "textview.partial": {"en": "Preview shortened. Save the original to read the rest.", "ja": "プレビューは省略されています。続きを読むには元のファイルを保存してください。"}
+}

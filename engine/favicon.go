@@ -69,6 +69,9 @@ func (p *Page) checkFavicon() {
 		}
 		return
 	}
+	if ds.textView != nil {
+		return
+	}
 	if ds.bf.errorPage {
 		// the browser's error or interstitial page (neterror.go
 		// historyTitled): no icon fetched from the site that failed, was

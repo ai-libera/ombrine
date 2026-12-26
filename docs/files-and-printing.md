@@ -3,6 +3,36 @@
 This chapter covers downloads, saving pages, printing, making PDF files, and
 reading and filling in PDF files in the built-in viewer.
 
+## Read Markdown, text and patches
+
+Open a local `.md` or `.markdown` file, follow a Markdown link, or open
+a raw README served as plain text with one of those extensions. The
+**Contents** links jump to the first 100 headings. Use **Raw** to check
+the markup and **Rendered** to switch back. Find and print work on the
+current view. Tab to a control and press Enter to activate it.
+
+The preview supports a subset of Markdown including headings, emphasis,
+lists, quotes, fenced code, simple pipe tables, task markers, strikethrough
+and HTTP links. It treats HTML as text. Complex nesting, reference links
+and footnotes may look different from a code hosting site.
+
+Images appear as bracketed descriptions. **Load images** lets the page
+request up to 64 images through the browser's usual filters. Remote
+servers can then see those requests. Local images must be relative files
+in the same directory. Links open as ordinary navigations.
+
+Plain text and source files show line numbers. Use **Wrap lines** or
+**Disable wrapping**, cycle **Tab width** between 4, 8 and 2 spaces, or
+enter a number and activate **Go to line**. Numbers in the margin are
+excluded from copied code. Highlighting is approximate and stops after
+3,000 styled runs. Lines over 4,096 bytes stay plain. Patches show
+additions, deletions and hunk headers. You cannot apply changes here.
+HTML and XML files keep their normal browser views.
+
+Previews stop at 128 KiB or 2,000 lines. Control characters such as
+direction overrides appear as bracketed Unicode values. Use the original
+file or download the link for a complete, unchanged copy.
+
 ## Download files
 
 Click a download link as usual. Ombrine saves the file in your Downloads

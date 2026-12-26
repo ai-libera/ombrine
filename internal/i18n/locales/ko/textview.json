@@ -1,0 +1,11 @@
+{
+  "textview.raw": {"en": "Raw", "ko": "원본"},
+  "textview.render": {"en": "Rendered", "ko": "서식 적용"},
+  "textview.images": {"en": "Load images", "ko": "이미지 불러오기"},
+  "textview.contents": {"en": "Contents", "ko": "목차"},
+  "textview.wrap": {"en": "Wrap lines", "ko": "자동 줄 바꿈"},
+  "textview.unwrap": {"en": "Disable wrapping", "ko": "자동 줄 바꿈 끄기"},
+  "textview.tabs": {"en": "Tab width", "ko": "탭 너비"},
+  "textview.line": {"en": "Go to line", "ko": "줄로 이동"},
+  "textview.partial": {"en": "Preview shortened. Save the original to read the rest.", "ko": "미리보기가 잘렸습니다. 나머지를 읽으려면 원본을 저장하세요."}
+}

@@ -1,0 +1,11 @@
+{
+  "textview.raw": {"en": "Raw", "it": "Sorgente"},
+  "textview.render": {"en": "Rendered", "it": "Formattato"},
+  "textview.images": {"en": "Load images", "it": "Carica immagini"},
+  "textview.contents": {"en": "Contents", "it": "Indice"},
+  "textview.wrap": {"en": "Wrap lines", "it": "A capo automatico"},
+  "textview.unwrap": {"en": "Disable wrapping", "it": "Disattiva a capo automatico"},
+  "textview.tabs": {"en": "Tab width", "it": "Larghezza tabulazione"},
+  "textview.line": {"en": "Go to line", "it": "Vai alla riga"},
+  "textview.partial": {"en": "Preview shortened. Save the original to read the rest.", "it": "Anteprima ridotta. Salva l’originale per leggere il resto."}
+}

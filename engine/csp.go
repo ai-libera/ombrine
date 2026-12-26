@@ -616,6 +616,11 @@ func (ds *docState) cspInstallStyleHooks() {
 // cspStyleDecide decides (once per element and text) whether an inline
 // style must be blocked, reporting the violations when first decided.
 func (ds *docState) cspStyleDecide(m *map[*dom.Node]styleDecision, kind csp.InlineKind, n *dom.Node, text string) bool {
+	// Only the viewer's fixed stylesheet is browser UI. Image loads
+	// still pass through the response's normal policy.
+	if ds.textView != nil && kind == csp.InlineStyle && text == textPreviewStyle {
+		return false
+	}
 	if d, ok := (*m)[n]; ok && d.text == text {
 		return d.blocked
 	}

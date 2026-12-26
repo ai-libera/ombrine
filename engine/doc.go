@@ -86,6 +86,7 @@ type docState struct {
 	inOrder      []*pendingScript // scripts.go: script-inserted, async=false
 	asyncCount   int
 	viewSource   bool
+	textView     *textPreview
 	scriptParser bool // parser created by document.open()
 	loadBlockers int
 	dclFired     bool
@@ -287,6 +288,10 @@ func (p *Page) newChildDoc(u *url.URL, parent *docState, el *dom.Node, sb sandbo
 // from the parent: a frame nested in a sandboxed document is sandboxed
 // at least as strictly.
 func (p *Page) newDocIn(u *url.URL, parent *docState, el *dom.Node, sb sandboxFlags, creator *docState, failed bool) *docState {
+	return p.newDocument(u, parent, el, sb, creator, failed, false)
+}
+
+func (p *Page) newDocument(u *url.URL, parent *docState, el *dom.Node, sb sandboxFlags, creator *docState, failed, preview bool) *docState {
 	if parent != nil && parent.sandbox.on {
 		sb = inheritSandbox(parent.sandbox, sb)
 	}
@@ -342,7 +347,7 @@ func (p *Page) newDocIn(u *url.URL, parent *docState, el *dom.Node, sb sandboxFl
 	if arc != nil {
 		ctx = withArchive(ctx, arc)
 	}
-	scripting := p.cfg.ScriptingEnabled && windowFactory != nil
+	scripting := !preview && p.cfg.ScriptingEnabled && windowFactory != nil
 	// realm: the document gets a script window. A sandboxed frame without
 	// allow-scripts still has one (as in browsers: a same-origin parent
 	// may use iframe.contentWindow.eval, its builtins and its document),
@@ -395,6 +400,9 @@ func (p *Page) newDocIn(u *url.URL, parent *docState, el *dom.Node, sb sandboxFl
 	if !internal && !failed {
 		ds.cspSet(cspl)
 		ds.csp.precursor = cspPrecursor
+	}
+	if preview && u.Scheme == "file" {
+		ds.ctx = netload.WithSiblingImages(ds.ctx, u)
 	}
 	ds.ctx = withCSPDoc(ds.ctx, ds) // the fetch gate's document (csp.go)
 	ds.jsoffInit()                  // script-free page fix-ups (jsoff.go)
@@ -701,6 +709,10 @@ func (ds *docState) loadResponse(resp *netload.Response) {
 	if ds.viewSource {
 		src, _ := resp.Text()
 		ds.loadString(plainTextPage("view-source:"+ds.url.String(), src), ds.url)
+		return
+	}
+	if ds.textView != nil {
+		ds.loadTextPreview(resp)
 		return
 	}
 	header := resp.ContentTypeHeader()

@@ -651,7 +651,7 @@ func (l *Loader) fetch(ctx context.Context, req Request) (*Response, error) {
 		if !l.fileAllowed(&req) {
 			return nil, ErrFileNotAllowed
 		}
-		resp, err := l.fetchFile(&req, limit)
+		resp, err := l.fetchFile(ctx, &req, limit)
 		if resp != nil {
 			resp.URLList = []*url.URL{resp.URL}
 		}

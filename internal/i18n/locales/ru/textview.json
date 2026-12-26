@@ -1,0 +1,11 @@
+{
+  "textview.raw": {"en": "Raw", "ru": "Исходный текст"},
+  "textview.render": {"en": "Rendered", "ru": "С форматированием"},
+  "textview.images": {"en": "Load images", "ru": "Загрузить изображения"},
+  "textview.contents": {"en": "Contents", "ru": "Содержание"},
+  "textview.wrap": {"en": "Wrap lines", "ru": "Переносить строки"},
+  "textview.unwrap": {"en": "Disable wrapping", "ru": "Отключить перенос строк"},
+  "textview.tabs": {"en": "Tab width", "ru": "Ширина табуляции"},
+  "textview.line": {"en": "Go to line", "ru": "Перейти к строке"},
+  "textview.partial": {"en": "Preview shortened. Save the original to read the rest.", "ru": "Предпросмотр сокращён. Сохраните оригинал, чтобы прочитать остальное."}
+}

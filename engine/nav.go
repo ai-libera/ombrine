@@ -603,7 +603,11 @@ func (p *Page) commit(nav *pendingNav, resp *netload.Response, err error) {
 		p.cspNext = cspForCommit(resp, finalURL, req.viewSource) // csp.go
 		err = p.coiPrepareTop(resp, finalURL, sb)                // coi.go: COOP/COEP
 	}
-	ds := p.newDocIn(finalURL, nil, nil, sb, req.source, err != nil)
+	preview := err == nil && !req.viewSource && isTextPreview(finalURL, resp)
+	ds := p.newDocument(finalURL, nil, nil, sb, req.source, err != nil, preview)
+	if preview {
+		ds.textView = &textPreview{}
+	}
 	ds.carryActivation(p.cur)     // autoplay after a same-origin navigation (activation.go)
 	ds.refCommit(&req, resp, err) // referrer policy, document.referrer (referrer.go)
 	if err == nil && resp != nil {
