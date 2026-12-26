@@ -88,10 +88,12 @@ func textOf(n *dom.Node, max int) string {
 }
 
 type textWriter struct {
-	md   bool
-	b    strings.Builder
-	max  int
-	full bool
+	md       bool
+	b        strings.Builder
+	max      int
+	full     bool
+	inLink   bool
+	repeated int // bytes spent repeating destinations across explicit breaks
 }
 
 func newTextWriter(md bool, max int) *textWriter {
@@ -428,7 +430,12 @@ func (w *textWriter) inline(b *strings.Builder, n *dom.Node, depth int) {
 	}
 	if n.Type == dom.TextNode {
 		if w.md {
-			b.WriteString(mdEscape(n.Data))
+			data := n.Data
+			if w.inLink {
+				// Only br contributes a line break to a link label.
+				data = strings.ReplaceAll(data, "\n", " ")
+			}
+			b.WriteString(mdEscape(data))
 		} else {
 			b.WriteString(n.Data)
 		}
@@ -451,18 +458,34 @@ func (w *textWriter) inline(b *strings.Builder, n *dom.Node, depth int) {
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			w.inline(&s, c, depth+1)
 		}
-		t := s.String()
-		inner := strings.TrimSpace(t)
-		if inner == "" {
-			b.WriteString(t)
+		emit := func(t string) {
+			inner := strings.TrimSpace(t)
+			if inner == "" {
+				b.WriteString(t)
+				return
+			}
+			if t[0] == ' ' || t[0] == '\n' {
+				b.WriteByte(' ')
+			}
+			b.WriteString(m + inner + m)
+			if l := t[len(t)-1]; l == ' ' || l == '\n' {
+				b.WriteByte(' ')
+			}
+		}
+		if !w.inLink {
+			emit(s.String())
 			return
 		}
-		if t[0] == ' ' || t[0] == '\n' {
-			b.WriteByte(' ')
-		}
-		b.WriteString(m + inner + m)
-		if l := t[len(t)-1]; l == ' ' || l == '\n' {
-			b.WriteByte(' ')
+		// Close emphasis before each link boundary.
+		t := s.String()
+		for {
+			line, rest, more := strings.Cut(t, "\n")
+			emit(line)
+			if !more || b.Len() > w.max {
+				break
+			}
+			b.WriteByte('\n')
+			t = rest
 		}
 	}
 	switch n.LocalName {
@@ -475,21 +498,48 @@ func (w *textWriter) inline(b *strings.Builder, n *dom.Node, depth int) {
 			b.WriteString("[" + alt + "]")
 		}
 	case "a":
-		if !w.md {
+		if !w.md || w.inLink {
 			kids()
 			return
 		}
 		var s strings.Builder
+		w.inLink = true
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			w.inline(&s, c, depth+1)
 		}
-		t := strings.Join(strings.Fields(s.String()), " ")
+		w.inLink = false
 		h := n.GetAttr("href")
-		if t == "" || h == "" || h[0] == '#' {
-			b.WriteString(t)
-			return
+		dest := ""
+		if h != "" && h[0] != '#' {
+			dest = mdURL(h)
 		}
-		b.WriteString("[" + t + "](" + mdURL(h) + ")")
+		first := true
+		for line := range strings.SplitSeq(s.String(), "\n") {
+			if b.Len() > w.max {
+				break
+			}
+			t := strings.Join(strings.Fields(line), " ")
+			if t == "" {
+				continue
+			}
+			if !first {
+				b.WriteByte('\n')
+				// Bound expansion even across separate temporary inline buffers.
+				if dest != "" {
+					if len(dest)+4 > w.max-w.repeated {
+						dest = ""
+					} else {
+						w.repeated += len(dest) + 4
+					}
+				}
+			}
+			first = false
+			if dest == "" {
+				b.WriteString(t)
+			} else {
+				b.WriteString("[" + t + "](" + dest + ")")
+			}
+		}
 	case "code", "kbd", "samp":
 		if !w.md {
 			kids()
