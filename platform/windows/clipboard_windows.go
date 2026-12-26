@@ -108,3 +108,62 @@ func (w *Window) WriteClipboard(text string) error {
 	}
 	return nil
 }
+
+var _ interface{ WriteClipboardImage([]byte) error } = (*Window)(nil)
+
+func setClipboardBytes(format uintptr, data []byte) error {
+	h, _, err := procGlobalAlloc.Call(gmemMoveable, uintptr(len(data)))
+	if h == 0 {
+		return fmt.Errorf("windows: GlobalAlloc: %v", err)
+	}
+	p, _, err := procGlobalLock.Call(h)
+	if p == 0 {
+		procGlobalFree.Call(h)
+		return fmt.Errorf("windows: GlobalLock: %v", err)
+	}
+	copy(unsafe.Slice((*byte)(ptrFromUintptr(p)), len(data)), data)
+	procGlobalUnlock.Call(h)
+	if r, _, err := procSetClipboardData.Call(format, h); r == 0 {
+		procGlobalFree.Call(h)
+		return fmt.Errorf("windows: SetClipboardData: %v", err)
+	}
+	return nil
+}
+
+// WriteClipboardImage replaces the clipboard contents with a PNG image,
+// publishing both the registered "PNG" format and (when the PNG decodes
+// cleanly within bounds) CF_DIB for classic Win32 applications.
+func (w *Window) WriteClipboardImage(png []byte) error {
+	if err := validateClipboardImage(png); err != nil {
+		return err
+	}
+	// Decode CF_DIB before acquiring the clipboard so the system clipboard
+	// is never held open during decoding.
+	dib, _ := encodeClipboardDIB(png)
+
+	clipMu.Lock()
+	defer clipMu.Unlock()
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if err := w.openClipboard(); err != nil {
+		return err
+	}
+	defer procCloseClipboard.Call()
+	if r, _, err := procEmptyClipboard.Call(); r == 0 {
+		return fmt.Errorf("windows: EmptyClipboard: %v", err)
+	}
+	pngFmt, _, _ := procRegisterClipboardFormatW.Call(uintptr(unsafe.Pointer(utf16Ptr("PNG", 16))))
+	var pngErr, dibErr error
+	if pngFmt != 0 {
+		pngErr = setClipboardBytes(pngFmt, png)
+	} else {
+		pngErr = errors.New("windows: RegisterClipboardFormatW(PNG) failed")
+	}
+	if len(dib) > 0 {
+		dibErr = setClipboardBytes(cfDIB, dib)
+	}
+	if pngErr != nil && (len(dib) == 0 || dibErr != nil) {
+		return pngErr
+	}
+	return nil
+}
