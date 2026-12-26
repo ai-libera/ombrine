@@ -1017,6 +1017,9 @@ func (r *SWRegistry) scriptFetch(ctx context.Context, reg *swRegistration, u *ur
 		Mode: secfetch.SameOrigin, Credentials: secfetch.CredSameOrigin, Origin: org,
 		Initiator: clientURL, TopLevel: swTopURL(reg.key, u), CrossSiteAncestor: crossSite,
 		Cache: cache, MaxBodySize: swstore.MaxScriptSize + 1}
+	if top || module {
+		req.MetadataDest = "serviceworker"
+	}
 	cspBase := csp.Request{Directive: csp.ScriptSrcElem}
 	if !top {
 		req.Header = nil

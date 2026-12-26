@@ -400,3 +400,31 @@ func TestFetchStreamTainting(t *testing.T) {
 		t.Fatalf("same->cross->same cors stream without ACAO: %v", err)
 	}
 }
+
+func TestFetchMetadataModeForwarded(t *testing.T) {
+	a := newSite(t, func(s *site, w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Mode", r.Header.Get("Sec-Fetch-Mode"))
+		w.Header().Set("X-Dest", r.Header.Get("Sec-Fetch-Dest"))
+		w.Write([]byte("ok"))
+	})
+	l := netload.NewLoader()
+	for _, tc := range []struct {
+		path               string
+		mode               Mode
+		header             http.Header
+		wantMode, wantDest string
+	}{
+		{"/worker", SameOrigin, nil, "same-origin", "script"},
+		{"/module", CORS, nil, "cors", "script"},
+		{"/override", SameOrigin, http.Header{"Sec-Fetch-Mode": {"navigate"}, "Sec-Fetch-Dest": {"worker"}}, "navigate", "worker"},
+	} {
+		r, err := fetch(t, l, Request{URL: mustURL(t, a.URL+tc.path), Dest: netload.DestScript, Mode: tc.mode, Header: tc.header,
+			Origin: originOf(t, a.URL), Initiator: mustURL(t, a.URL+"/")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Header.Get("X-Mode") != tc.wantMode || r.Header.Get("X-Dest") != tc.wantDest {
+			t.Errorf("%s unexpected metadata: %v", tc.path, r.Header)
+		}
+	}
+}

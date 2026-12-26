@@ -290,10 +290,20 @@ func effectivePort(u *url.URL) string {
 // and Upgrade-Insecure-Requests with no client hints, and the
 // command-line tools and other custom strings get neither. Headers the
 // caller already set (for example the real Sec-Fetch-Mode of a fetch())
-// are kept.
+// are kept only on eligible hops.
 func (l *Loader) setClientHintHeaders(h http.Header, req *Request, earlier []*url.URL, u *url.URL) {
 	ua := h.Get("User-Agent") // the loader's, or the fetch's (WithUserAgent)
 	p := UAProfileOf(ua)
+	trusted := IsPotentiallyTrustworthy(u)
+	// A redirect can change both trustworthiness and the selected identity.
+	if !p.FetchMetadata || !trusted {
+		const prefix = "Sec-Fetch-"
+		for k := range h {
+			if len(k) >= len(prefix) && strings.EqualFold(k[:len(prefix)], prefix) {
+				delete(h, k)
+			}
+		}
+	}
 	if !p.FetchMetadata {
 		return
 	}
@@ -305,7 +315,7 @@ func (l *Loader) setClientHintHeaders(h http.Header, req *Request, earlier []*ur
 	if req.Dest.isNavigation() {
 		set("Upgrade-Insecure-Requests", "1")
 	}
-	if !IsPotentiallyTrustworthy(u) {
+	if !trusted {
 		return
 	}
 	if p.ClientHints {
@@ -322,6 +332,11 @@ func (l *Loader) setClientHintHeaders(h http.Header, req *Request, earlier []*ur
 	set("Sec-Fetch-Site", site)
 	set("Sec-Fetch-Mode", fetchMetadataMode(req.Dest))
 	set("Sec-Fetch-Dest", fetchMetadataDest(req.Dest))
+	// Firefox uses worker for service worker module dependencies.
+	// The same-origin entry script keeps serviceworker in both profiles.
+	if p.Family == UAFamilyGecko && h.Get("Sec-Fetch-Mode") == "cors" && h.Get("Sec-Fetch-Dest") == "serviceworker" {
+		h.Set("Sec-Fetch-Dest", "worker")
+	}
 	if req.Dest.isNavigation() && req.Initiator == nil && (len(earlier) == 0 || site == "same-origin") {
 		set("Sec-Fetch-User", "?1")
 	}

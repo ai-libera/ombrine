@@ -125,3 +125,38 @@ func TestFetchMetadataSite(t *testing.T) {
 		t.Error("browser-initiated: want none")
 	}
 }
+
+func TestFetchMetadataTrustGate(t *testing.T) {
+	l := NewLoader()
+	for _, ua := range []string{DefaultUserAgent, ChromeUA("linux"), "curl/8.24.0"} {
+		for _, target := range []string{"http://example.test/", "https://example.test/", "http://127.0.0.1/"} {
+			u, _ := url.Parse(target)
+			h := http.Header{"User-Agent": {ua}, "Sec-Fetch-Mode": {"same-origin"}, "Sec-Fetch-Dest": {"worker"}}
+			prev, _ := url.Parse("https://example.test/")
+			l.setClientHintHeaders(h, &Request{Dest: DestScript, Initiator: prev}, []*url.URL{prev}, u)
+			if strings.HasPrefix(ua, "curl") || target == "http://example.test/" {
+				for k := range h {
+					if strings.HasPrefix(strings.ToLower(k), "sec-fetch-") {
+						t.Errorf("%s %s leaked %s", ua, target, k)
+					}
+				}
+			} else if h.Get("Sec-Fetch-Mode") != "same-origin" || h.Get("Sec-Fetch-Dest") != "worker" || h.Get("Sec-Fetch-Site") == "" || h.Get("Sec-Fetch-User") != "" {
+				t.Errorf("%s %s: %v", ua, target, h)
+			}
+		}
+	}
+}
+
+func TestServiceWorkerModuleMetadata(t *testing.T) {
+	l := NewLoader()
+	u := mustURL(t, "https://example.test/module.js")
+	for ua, dep := range map[string]string{DefaultUserAgent: "worker", ChromeUA("linux"): "serviceworker"} {
+		for mode, want := range map[string]string{"same-origin": "serviceworker", "cors": dep} {
+			h := http.Header{"User-Agent": {ua}, "Sec-Fetch-Mode": {mode}, "Sec-Fetch-Dest": {"serviceworker"}}
+			l.setClientHintHeaders(h, &Request{Dest: DestScript, Initiator: u}, nil, u)
+			if got := h.Get("Sec-Fetch-Dest"); got != want {
+				t.Errorf("%s %s destination = %s, want %s", ua, mode, got, want)
+			}
+		}
+	}
+}

@@ -85,6 +85,9 @@ func (w *Window) scriptFetcherCSP(u *url.URL, module bool, cors CORSSetting, bas
 		referrer: refURL, noReferrer: noRef,
 		allow: w.opts.ScriptURLAllowed, crossSite: w.crossSiteAncestor(),
 		coep: w.opts.EmbedderPolicy, coiReport: w.coiReporter()} // coi.go
+	if module && w.wk != nil {
+		sc.moduleDest = w.wk.moduleDest
+	}
 	if u != nil { // the script element's referrer policy, inherited by imports (referrer.go)
 		sc.refPolicy = w.refPolicyOr(w.scriptOpts[u.String()].refPolicy)
 	}
@@ -105,6 +108,7 @@ func (w *Window) scriptFetcherCSP(u *url.URL, module bool, cors CORSSetting, bas
 
 // scriptFetchCtx is the window state a script fetch uses.
 type scriptFetchCtx struct {
+	moduleDest     string
 	ld             *netload.Loader
 	org            origin.Origin
 	blob           blobClient // the global's storage identity (blob: URLs, network_blob.go)
@@ -229,7 +233,7 @@ func (sc scriptFetchCtx) fetch(ctx context.Context, u *url.URL, module bool, cor
 		text, err := netload.DecodeText(e.blob.data, "")
 		return &scriptFetch{text: text, url: u.String()}, err
 	}
-	sr := secfetch.Request{URL: u, Dest: netload.DestScript, Mode: secfetch.NoCORS, Origin: org,
+	sr := secfetch.Request{URL: u, MetadataDest: sc.moduleDest, Dest: netload.DestScript, Mode: secfetch.NoCORS, Origin: org,
 		Initiator: sc.initiator, TopLevel: sc.top, InitiatorAddressSpace: sc.space, CrossSiteAncestor: sc.crossSite,
 		Referrer: sc.referrer, ReferrerPolicy: sc.refPolicy, NoReferrer: sc.noReferrer || org.IsOpaque()}
 	if module || cors != CORSNone {

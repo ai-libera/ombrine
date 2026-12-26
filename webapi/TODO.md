@@ -1480,9 +1480,6 @@ fix belongs in `secureContext()` (it gates other [SecureContext] APIs too).
 
 ## Service Workers (sw, 2026-12-24)
 
-- netload has no `DestServiceWorker`: worker scripts are fetched as
-  `DestScript` with a `Service-Worker: script` header (Sec-Fetch-Dest is
-  "script", Chromium sends "serviceworker").
 - Dedicated workers of a controlled page are not clients: their fetches
   go to the network (Chromium routes them through the page's worker).
   No SharedWorker clients.
@@ -1567,15 +1564,6 @@ RTCRtpScriptTransform, RTCRtpScriptTransformer, RTCTransformEvent and RTCEncoded
 - Open: no transferable ReadableStream/WritableStream in clone.go (only needed for the removed
   createEncodedStreams pattern `worker.postMessage({readable, writable}, [readable, writable])`);
   no structured clone of RTCEncoded*Frame (Chromium clones them within an agent cluster).
-- Fetch Metadata of worker scripts (2026-12-24, from netload echo-server
-  comparison): new Worker('/w.js') sends Sec-Fetch-Dest: script and
-  Sec-Fetch-Mode: no-cors; Chromium sends Sec-Fetch-Dest: worker (or
-  sharedworker / serviceworker) and Sec-Fetch-Mode: same-origin.
-  worker_scope.go passes Mode secfetch.SameOrigin but internal/secfetch
-  does not forward the mode as Sec-Fetch-Mode, and netload derives
-  Sec-Fetch-Dest from DestScript. Fix: set both headers on the worker
-  script request (netload keeps caller-set Sec-Fetch-* values), or add
-  worker destinations to netload.Destination.
 - (timer throttling, 2026-12-24; timerthrottle.go) Not done from
   Chromium's policy: (1) a same-origin frame that changes the page title
   or favicon while intensively throttled gets 1 s wake-ups for 3 s

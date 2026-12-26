@@ -79,6 +79,8 @@ type Request struct {
 	Header http.Header
 	Body   []byte
 	Dest   netload.Destination
+	// MetadataDest refines DestScript for worker and worklet script graphs.
+	MetadataDest string
 
 	Mode        Mode
 	Credentials Credentials
@@ -205,6 +207,13 @@ func doFetch(ctx context.Context, l *netload.Loader, req Request, stream bool) (
 	header := req.Header.Clone()
 	if header == nil {
 		header = http.Header{}
+	}
+	// netload applies the identity and trust checks to each network hop.
+	if header.Get("Sec-Fetch-Mode") == "" {
+		header.Set("Sec-Fetch-Mode", req.Mode.String())
+	}
+	if req.MetadataDest != "" {
+		header.Set("Sec-Fetch-Dest", req.MetadataDest)
 	}
 	body := req.Body
 	refPolicy := req.ReferrerPolicy

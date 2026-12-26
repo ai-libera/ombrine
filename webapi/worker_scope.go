@@ -53,6 +53,7 @@ type workerScope struct {
 	partition    string
 	name         string
 	module       bool
+	moduleDest   string // destination inherited by module dependencies
 	secure       bool
 	closing      bool // self.close() was called
 	loop         *workerLoop
@@ -344,7 +345,7 @@ func newWorkerWindow(h *workerHandle) *Window {
 	cfg := &h.cfg
 	u := *cfg.url
 	wk := &workerScope{h: h, url: &u, topURL: cfg.topURL, siteCookies: cfg.siteCookies, crossSite: cfg.crossSite, partition: cfg.partition, name: cfg.name,
-		module: cfg.module, secure: cfg.secure, loop: h.loop, creatorSpace: cfg.creatorSpace}
+		moduleDest: "worker", module: cfg.module, secure: cfg.secure, loop: h.loop, creatorSpace: cfg.creatorSpace}
 	host := &workerHost{wk: wk, loader: cfg.loader, fonts: cfg.fonts, parent: h.parent}
 	w := newWindowCore(host, cfg.opts)
 	w.wk, wk.w = wk, w
@@ -400,7 +401,7 @@ func (w *Window) fetchWorkerScript() (string, *url.URL, error) {
 	}
 	ctx, cancel := context.WithTimeout(w.ctx, workerFetchTimeout)
 	defer cancel()
-	wsr := secfetch.Request{URL: u, Dest: netload.DestScript, Mode: secfetch.SameOrigin,
+	wsr := secfetch.Request{URL: u, MetadataDest: "worker", Dest: netload.DestScript, Mode: secfetch.SameOrigin,
 		Credentials: cfg.credentials, Origin: cfg.creatorOrigin, Initiator: cfg.creatorURL, TopLevel: cfg.topURL,
 		Referrer: cfg.creatorRefURL, NoReferrer: cfg.creatorNoRef,
 		InitiatorAddressSpace: cfg.creatorSpace, CrossSiteAncestor: cfg.crossSite || cfg.siteCookies == nil || cfg.siteCookies.Scheme == "data",

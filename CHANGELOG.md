@@ -20,6 +20,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   media queries when embedded frames resize.
 - Reuse shadows and rounded backgrounds across boxes of different sizes
   to speed up painting.
+- Improve compatibility with pages that insert scripts during loading
+  and XML documents with default attributes.
 
 ## [0.2.0] - 2026-12-26
 

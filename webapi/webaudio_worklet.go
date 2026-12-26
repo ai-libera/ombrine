@@ -361,7 +361,7 @@ func (w *Window) waAddModule(a *audioWorkletObj, u *url.URL, cred secfetch.Crede
 	if strings.EqualFold(u.Scheme, "blob") {
 		blob = lookupBlobURLFor(u.String(), w.blobClient()) // network_blob.go (FF-1)
 	}
-	req := secfetch.Request{URL: u, Dest: netload.DestScript, Mode: secfetch.CORS, Credentials: cred,
+	req := secfetch.Request{URL: u, MetadataDest: "audioworklet", Dest: netload.DestScript, Mode: secfetch.CORS, Credentials: cred,
 		Origin: creator, Initiator: w.docURL(), TopLevel: w.topDocURL(), InitiatorAddressSpace: w.addrSpace(),
 		CrossSiteAncestor: w.crossSiteAncestor(), ReferrerPolicy: w.docReferrerPolicy(),
 		NoReferrer: creator.IsOpaque()}
@@ -763,7 +763,7 @@ func (r *workletRealm) newWindow() *Window {
 	cfg := &r.h.cfg
 	u := *cfg.url
 	wk := &workerScope{h: r.h, url: &u, topURL: cfg.topURL, siteCookies: crossSiteForCookies(), crossSite: cfg.crossSite,
-		partition: cfg.partition, module: true, secure: true, loop: r.loop, creatorSpace: cfg.creatorSpace}
+		partition: cfg.partition, moduleDest: "audioworklet", module: true, secure: true, loop: r.loop, creatorSpace: cfg.creatorSpace}
 	host := &workerHost{wk: wk, loader: cfg.loader, fonts: cfg.fonts, parent: r.parent}
 	w := newWindowCore(host, cfg.opts)
 	w.wk, wk.w = wk, w
