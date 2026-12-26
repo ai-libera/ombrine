@@ -418,6 +418,25 @@ func (r *Resolver) beginFeatures() {
 
 func (r *Resolver) endFeatures() { r.oldFeat = nil }
 
+// ensureFeatures builds the invalidation feature sets from the sheets
+// collected by collectSheets when they were deferred on a cold load.
+func (r *Resolver) ensureFeatures() {
+	if !r.featsDirty {
+		return
+	}
+	r.featsDirty = false
+	r.beginFeatures()
+	for _, s := range r.sheetDiff.doc {
+		r.addSheetFeatures(s)
+	}
+	for _, sheets := range r.sheetDiff.scopes {
+		for _, s := range sheets {
+			r.addSheetFeatures(s)
+		}
+	}
+	r.endFeatures()
+}
+
 // addSheetFeatures adds the features of s (once per collection).
 func (r *Resolver) addSheetFeatures(s *css.Stylesheet) {
 	if s == nil {
@@ -529,8 +548,13 @@ func (r *Resolver) NoteMutation(rec dom.MutationRecord) {
 	if !r.clean {
 		return
 	}
-	if r.Doc.UnrecordedVersion() != r.unrec || r.feat.full || r.fs.full {
+	if r.Doc.UnrecordedVersion() != r.unrec {
 		r.clean = false // unexplained changes in between: full flush
+		return
+	}
+	r.ensureFeatures()
+	if r.feat.full || r.fs.full {
+		r.clean = false
 		return
 	}
 	switch rec.Type {
@@ -1329,7 +1353,12 @@ func (r *Resolver) NoteState(n *dom.Node, changed dom.ElementState) {
 	if !r.clean {
 		return
 	}
-	if r.Doc.UnrecordedVersion() != r.unrec || r.feat.full || r.fs.full {
+	if r.Doc.UnrecordedVersion() != r.unrec {
+		r.clean = false
+		return
+	}
+	r.ensureFeatures()
+	if r.feat.full || r.fs.full {
 		r.clean = false
 		return
 	}
@@ -1997,6 +2026,7 @@ func (r *Resolver) noteHasEval(anchor, styled css.Element, arg *css.Selector) {
 		}
 		m.self = true
 	} else {
+		r.ensureFeatures()
 		b, known := r.fs.hasBits[arg]
 		if !known {
 			b = allHasBits // (a sheet whose groups are not kept)

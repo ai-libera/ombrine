@@ -177,6 +177,7 @@ type Resolver struct {
 	clean       bool        // every Version bump since the last sync was handled by a record
 	unrec       uint64      // Doc.UnrecordedVersion() at the last full flush
 	sheetsDirty bool        // a record touched a style sheet node
+	featsDirty  bool        // invalidation features need building from sheetDiff (lazy on cold load)
 	feat        selFeatures // selector features of the sheets in effect
 	fs          featSets    // invalidation sets of the sheets in effect (one per sheet)
 	featCache   map[*css.Stylesheet]*sheetFeat
@@ -624,12 +625,10 @@ func (r *Resolver) collectSheets() {
 	r.sheetDiff.valid = true
 	r.Engine.SetSheets(sheets)
 	r.Engine.SetQuirks(r.Doc.Mode == dom.Quirks)
-	r.beginFeatures()
-	for _, s := range sheets {
-		r.addSheetFeatures(s)
-	}
 	r.collectScopeSheets()
-	r.endFeatures()
+	// Defer invalidation-feature scanning until a mutation, state change,
+	// CSSOM rule edit or cross-element :has() evaluation needs them.
+	r.featsDirty = true
 }
 
 // media on <link> is carried by the sheet itself (the engine sets Stylesheet.Media).

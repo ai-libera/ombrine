@@ -52,8 +52,13 @@ func (r *Resolver) noteFormState(n *dom.Node) {
 	if !r.clean {
 		return
 	}
-	if r.Doc.UnrecordedVersion() != r.unrec+1 || r.feat.full || r.fs.full {
+	if r.Doc.UnrecordedVersion() != r.unrec+1 {
 		r.clean = false // other unrecorded changes since the last flush
+		return
+	}
+	r.ensureFeatures()
+	if r.feat.full || r.fs.full {
+		r.clean = false
 		return
 	}
 	// this bump is accounted for by the restyles below

@@ -1,6 +1,8 @@
 package style
 
 import (
+	"slices"
+
 	"browser/css"
 	"browser/dom"
 )
@@ -49,8 +51,11 @@ type sheetDiffState struct {
 // tracking reports whether the cache follows the document incrementally
 // right now (every change since the last full flush was accounted for).
 func (r *Resolver) tracking() bool {
-	return r.incr && r.clean && r.sheetsVersion != 0 && r.Doc.UnrecordedVersion() == r.unrec &&
-		!r.feat.full && !r.fs.full && !r.postPass()
+	if !r.incr || !r.clean || r.sheetsVersion == 0 || r.Doc.UnrecordedVersion() != r.unrec || r.postPass() {
+		return false
+	}
+	r.ensureFeatures()
+	return !r.feat.full && !r.fs.full
 }
 
 // NoteRulesChanged must be called right after rules were inserted into or
@@ -388,6 +393,20 @@ func diffSheets(old, cur, changed []*css.Stylesheet) ([]*css.Stylesheet, bool) {
 // shadow tree, not imported ones) collected for the document at the last
 // sync.
 func (r *Resolver) SheetInEffect(s *css.Stylesheet) bool {
-	_, ok := r.featCache[s]
-	return ok
+	if s == nil {
+		return false
+	}
+	if !r.featsDirty {
+		_, ok := r.featCache[s]
+		return ok
+	}
+	if slices.Contains(r.sheetDiff.doc, s) {
+		return true
+	}
+	for _, sheets := range r.sheetDiff.scopes {
+		if slices.Contains(sheets, s) {
+			return true
+		}
+	}
+	return false
 }

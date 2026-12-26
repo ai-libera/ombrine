@@ -256,11 +256,6 @@ func (r *Resolver) collectScopeSheets() {
 		sheets = append(sheets, r.adopted[root]...)
 		if len(sheets) > 0 {
 			live[root] = true
-		}
-		for _, s := range sheets {
-			r.addSheetFeatures(s)
-		}
-		if len(sheets) > 0 {
 			if r.sheetDiff.scopes == nil {
 				r.sheetDiff.scopes = map[any][]*css.Stylesheet{}
 			}
