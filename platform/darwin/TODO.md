@@ -9,9 +9,8 @@ See README.md for status, the unverified list and known gaps.
 - platform/internal/ptypes — Done (2026-12-25): added `WheelPhase` and
   `WheelEvent.Phase` (plus `Precise`), wired in `view_darwin.go`,
   `queue.go` and Wayland `input.go`.
-- platform: `ErrNoDisplay`'s message names $WAYLAND_DISPLAY/$DISPLAY; on
-  macOS `platform.Open` joins it with `darwin.ErrNoGUI`, so the text reads
-  oddly. A neutral message ("no display available") would fit all OSes.
+- platform — Done (2026-12-25): `ErrNoDisplay` now uses the neutral
+  message `"platform: no display available"`.
 - platform/cmd/windemo: calls `platform.Open` from `main` without
   `platform.RunMain`, so on macOS it fails with ErrNoMainLoop; wrap its body
   in `platform.RunMain` (see platform/darwin/cmd/macdemo).

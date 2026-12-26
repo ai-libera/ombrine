@@ -70,3 +70,9 @@ func TestCursorFromCSS(t *testing.T) {
 		t.Fatal("String")
 	}
 }
+
+func TestErrNoDisplayNeutral(t *testing.T) {
+	if got, want := platform.ErrNoDisplay.Error(), "platform: no display available"; got != want {
+		t.Fatalf("ErrNoDisplay = %q, want %q", got, want)
+	}
+}

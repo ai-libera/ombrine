@@ -162,4 +162,4 @@ func CursorFromCSS(s string) Cursor { return ptypes.CursorFromCSS(s) }
 
 // ErrNoDisplay is returned by Open when no window system is available.
 // Open itself lives in a per-OS file (open_unix.go for X11/Wayland).
-var ErrNoDisplay = errors.New("platform: no display available ($WAYLAND_DISPLAY and $DISPLAY not set)")
+var ErrNoDisplay = errors.New("platform: no display available")
