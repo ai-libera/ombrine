@@ -40,6 +40,9 @@ func (b *NameBloom) Add(name string) {
 	b[i] |= m
 }
 
+// Or merges o into b.
+func (b *NameBloom) Or(o *NameBloom) { b.or(o) }
+
 func (b *NameBloom) or(o *NameBloom) {
 	b[0] |= o[0]
 	b[1] |= o[1]
@@ -341,6 +344,93 @@ func (cs *ComputedStyle) animates() bool {
 	return false
 }
 
+// RegisteredCustomConflict reports whether any @property-registered
+// custom property may be in names.
+func (e *Engine) RegisteredCustomConflict(names *NameBloom) bool {
+	for name := range e.registered {
+		if names.Has(name) {
+			return true
+		}
+	}
+	return false
+}
+
+const (
+	maxUserStyleScanDepth = 64
+	maxUserStyleScanRules = 1 << 20
+)
+
+// UserStyleQueryConflict reports whether any @container style() query in
+// the engine's user stylesheets may depend on a custom property in names.
+func (e *Engine) UserStyleQueryConflict(names *NameBloom) bool {
+	if len(e.user) == 0 || names == nil || names.IsZero() {
+		return false
+	}
+	var bloom NameBloom
+	if !e.dirty && e.userStyleGen == e.rulesGen+1 {
+		bloom = e.userStyleBloom
+	} else {
+		bloom = collectSheetsStyleQueryNames(e.user)
+		if !e.dirty {
+			e.userStyleBloom = bloom
+			e.userStyleGen = e.rulesGen + 1
+		}
+	}
+	return bloom.Intersects(names)
+}
+
+func collectSheetsStyleQueryNames(sheets []*Stylesheet) NameBloom {
+	var out NameBloom
+	seen := make(map[*Stylesheet]bool, len(sheets))
+	budget := maxUserStyleScanRules
+	var walkSheet func(s *Stylesheet, depth int)
+	var walkRules func(rules []Rule, depth int)
+	walkSheet = func(s *Stylesheet, depth int) {
+		if s == nil || seen[s] {
+			return
+		}
+		seen[s] = true
+		walkRules(s.Rules, depth)
+	}
+	walkRules = func(rules []Rule, depth int) {
+		if depth > maxUserStyleScanDepth {
+			out = NameBloom{^uint64(0), ^uint64(0), ^uint64(0), ^uint64(0)}
+			return
+		}
+		for _, r := range rules {
+			if budget--; budget < 0 {
+				out = NameBloom{^uint64(0), ^uint64(0), ^uint64(0), ^uint64(0)}
+				return
+			}
+			switch r := r.(type) {
+			case *ContainerRule:
+				CollectStyleQueryNames(r.Condition, &out)
+				walkRules(r.Rules, depth+1)
+			case *StyleRule:
+				if len(r.Rules) > 0 {
+					walkRules(r.Rules, depth+1)
+				}
+			case *MediaRule:
+				walkRules(r.Rules, depth+1)
+			case *SupportsRule:
+				walkRules(r.Rules, depth+1)
+			case *LayerBlockRule:
+				walkRules(r.Rules, depth+1)
+			case *ScopeRule:
+				walkRules(r.Rules, depth+1)
+			case *StartingStyleRule:
+				walkRules(r.Rules, depth+1)
+			case *ImportRule:
+				walkSheet(r.Sheet, depth+1)
+			}
+		}
+	}
+	for _, s := range sheets {
+		walkSheet(s, 0)
+	}
+	return out
+}
+
 // CustomRebaseSafe reports whether inherited-only custom-property
 // restyles (RebaseCustom) are valid for a change of the custom properties
 // names with this engine's sheets: a changed registered custom property
@@ -351,12 +441,7 @@ func (e *Engine) CustomRebaseSafe(names *NameBloom) bool {
 	if e.styleQueries {
 		return false
 	}
-	for name := range e.registered {
-		if names.Has(name) {
-			return false
-		}
-	}
-	return true
+	return !e.RegisteredCustomConflict(names)
 }
 
 // Has reports whether name may be in b.

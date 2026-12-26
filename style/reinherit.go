@@ -110,7 +110,7 @@ func (r *Resolver) reinheritOne(c *dom.Node, parent *css.ComputedStyle, oldC, ne
 	delete(r.pseudo, c)
 	r.cache[c] = ncs
 	r.noteChanged(c)
-	if n2, ok := css.CustomOnlyChange(cs, ncs); ok && r.Engine.CustomRebaseSafe(&n2) {
+	if n2, ok := css.CustomOnlyChange(cs, ncs); ok && r.customRebaseSafe(&n2) {
 		r.reinheritKids(c, cs.Custom, ncs.Custom, &n2, depth, w)
 	} else if ch&css.StyleInherited != 0 || r.postPass() {
 		r.dropDescendants(c)

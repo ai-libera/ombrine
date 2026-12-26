@@ -158,6 +158,10 @@ type Engine struct {
 	usesContainers   bool
 	containerPending bool
 	styleQueries     bool // a container style() query was evaluated (CustomRebaseSafe)
+	// userStyleBloom caches custom properties queried by @container style()
+	// rules in e.user for rulesGen == userStyleGen-1 (customdep.go).
+	userStyleBloom NameBloom
+	userStyleGen   uint64
 }
 
 // MediaEnv returns the current media environment.

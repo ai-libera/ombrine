@@ -56,6 +56,43 @@ const (
 	needStyle
 )
 
+// CollectStyleQueryNames adds to out the custom property names that
+// style() queries inside cond depend on (both the queried property name
+// and any var() references in the query value). If a query value uses
+// if() or exceeds nesting bounds, every bit of out is set conservatively.
+func CollectStyleQueryNames(cond *MediaCondition, out *NameBloom) {
+	collectStyleQueryNames(cond, out, 0)
+}
+
+func collectStyleQueryNames(c *MediaCondition, out *NameBloom, depth int) {
+	if c == nil || out == nil {
+		return
+	}
+	if depth > maxCVDepth {
+		*out = NameBloom{^uint64(0), ^uint64(0), ^uint64(0), ^uint64(0)}
+		return
+	}
+	if c.Kind == MCStyle && c.Style != nil {
+		sf := c.Style
+		if isCustomPropertyName(sf.Name) {
+			out.Add(sf.Name)
+		}
+		if len(sf.Value) > 0 {
+			if containsFunc(sf.Value, "if", 0) {
+				*out = NameBloom{^uint64(0), ^uint64(0), ^uint64(0), ^uint64(0)}
+				return
+			}
+			for _, n := range varRefs(sf.Value, nil, 0) {
+				out.Add(n)
+			}
+		}
+		return
+	}
+	for _, a := range c.Args {
+		collectStyleQueryNames(a, out, depth+1)
+	}
+}
+
 // containerNeeds reports which axes / style information a condition uses.
 func containerNeeds(c *MediaCondition, depth int) int {
 	if c == nil || depth > maxCVDepth {

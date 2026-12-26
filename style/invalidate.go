@@ -87,6 +87,10 @@ type selFeatures struct {
 	// sibling-index() or sibling-count() (CSS Values 5 tree counting).
 	sibIndex bool
 	sibCount bool
+	// styleQueries: bloom of custom properties referenced by @container
+	// style() queries (both queried names and var() references in values),
+	// so unrelated custom-property changes can keep the rebase fast path.
+	styleQueries css.NameBloom
 	// nth: what the S lists of :nth-child(An+B of S) test (nthOf is set
 	// whenever nth.Any is; nth.All when the text scan saw an nth-of the
 	// selector walk did not summarize)
@@ -107,6 +111,7 @@ func (f *selFeatures) or(o selFeatures) {
 	f.checked = f.checked || o.checked
 	f.sibIndex = f.sibIndex || o.sibIndex
 	f.sibCount = f.sibCount || o.sibCount
+	f.styleQueries.Or(&o.styleQueries)
 	f.nth = f.nth.Merge(o.nth)
 }
 
@@ -240,6 +245,7 @@ func (sc *featScan) rules(rules []css.Rule, depth int) {
 				f.sibIndex = f.sibIndex || si
 				f.sibCount = f.sibCount || sc
 			}
+			css.CollectStyleQueryNames(r.Condition, &f.styleQueries)
 			sc.rules(r.Rules, depth+1)
 		case *css.ScopeRule:
 			f.scanSelector(r.RootText)
@@ -435,6 +441,24 @@ func (r *Resolver) ensureFeatures() {
 		}
 	}
 	r.endFeatures()
+}
+
+// customRebaseSafe reports whether descendants can take a custom-property-only
+// change in place (reinheritCustom): registered properties and custom
+// properties referenced by active @container style() queries require a
+// full descendant restyle, while unrelated custom properties keep the fast path.
+func (r *Resolver) customRebaseSafe(names *css.NameBloom) bool {
+	if r.Engine.RegisteredCustomConflict(names) {
+		return false
+	}
+	if r.Engine.CustomRebaseSafe(names) {
+		return true
+	}
+	if r.Engine.UserStyleQueryConflict(names) {
+		return false
+	}
+	r.ensureFeatures()
+	return !r.feat.full && !r.feat.styleQueries.Intersects(names)
 }
 
 // addSheetFeatures adds the features of s (once per collection).
@@ -2360,7 +2384,7 @@ func (r *Resolver) flushRestyle() {
 		r.cache[e] = cs
 		r.noteChanged(e)
 		if ch&css.StyleInherited != 0 || r.postPass() && parent == nil {
-			if names, ok := css.CustomOnlyChange(old, cs); ok && !r.postPass() && r.Engine.CustomRebaseSafe(&names) {
+			if names, ok := css.CustomOnlyChange(old, cs); ok && !r.postPass() && r.customRebaseSafe(&names) {
 				r.reinheritCustom(e, old.Custom, cs.Custom, &names) // reinherit.go
 			} else {
 				r.dropDescendants(e)
