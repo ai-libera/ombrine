@@ -160,6 +160,14 @@ func TestStage2RejectsInheritedFD(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer devnull.Close()
+	// Stage 1 marks every other descriptor close-on-exec before it execs
+	// stage 2; this test starts stage 2 directly, so do the same here.
+	// Otherwise a descriptor the test binary itself inherited without
+	// close-on-exec (CI runners leak some) reaches stage 2 first and is
+	// reported instead of fd 5.
+	if err := markExtraFDsCloexecProc(3); err != nil {
+		t.Fatal(err)
+	}
 	f := Flags{Role: "echo", Stage: 2, Mode: ModeLandlockOnly, Shm: 4096}
 	argv := append([]string{"ombrine-echo", Marker}, f.Args()...)
 	p, err := os.StartProcess("/proc/self/exe", argv, &os.ProcAttr{

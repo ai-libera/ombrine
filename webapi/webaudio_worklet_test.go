@@ -265,7 +265,6 @@ func TestAudioWorkletMicDemo(t *testing.T) {
 	noErrors(t, e)
 }
 
-
 // TestAudioWorkletRealtimeRunaway: a runaway process() in a real-time
 // context is stopped by the watchdog; the context keeps rendering.
 func TestAudioWorkletRealtimeRunaway(t *testing.T) {

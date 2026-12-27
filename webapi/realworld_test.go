@@ -25,7 +25,9 @@ func TestJQuery(t *testing.T) {
 	e.W.ExecuteScript(nil, src, "http://example.test/jquery.js")
 	noErrors(t, e)
 	check(t, e,
-		`typeof jQuery + typeof $ + jQuery.fn.jquery`, "functionfunction3.6.1",
+		// The system copy's version varies by distribution (3.6.1 on
+		// Debian 12, 3.7.1 on newer Ubuntu): accept any 3.x release.
+		`typeof jQuery + typeof $ + /^3\.\d+\.\d+$/.test(jQuery.fn.jquery)`, "functionfunctiontrue",
 		`$('li').length`, "3",
 		`$('li.sel').text()`, "two",
 		`$('ul > li:first-child').text() + $('li:last').text() + $('li:eq(1)').text()`, "onethreetwo",
