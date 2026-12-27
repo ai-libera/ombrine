@@ -243,7 +243,7 @@ func decodeSessionState(b []byte) SessionState {
 // is not a session file of this version.
 func decodeSessionStateOK(b []byte) (_ SessionState, ok bool) {
 	var f sessionFile
-	if len(b) > maxSessionFile {
+	if len(b) > maxSessionFile || !sessionShapeOK(b) {
 		return SessionState{}, false
 	}
 	// a value of the wrong type (a window width of 1e400, a string)
@@ -268,22 +268,33 @@ func decodeSessionStateOK(b []byte) (_ SessionState, ok bool) {
 // windows, and the running mark (no-op in private profiles). A state
 // without windows clears the saved session.
 func (p *Profile) SaveSessionState(st SessionState) error {
+	_, err := p.SaveSessionStateIfChanged(st, nil)
+	return err
+}
+
+// SaveSessionStateIfChanged skips an identical periodic snapshot. Pass
+// the returned encoding to the next call for the same window, or nil to
+// force a write. Compare only after applying all session limits.
+func (p *Profile) SaveSessionStateIfChanged(st SessionState, previous []byte) ([]byte, error) {
 	if p.dir == "" && p.store == nil {
-		return nil
+		return nil, nil
 	}
 	b, err := encodeSessionState(st)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	if bytes.Equal(b, previous) {
+		return previous, nil
 	}
 	p.sessionMu.Lock()
 	defer p.sessionMu.Unlock()
 	if p.closed {
-		return nil // nothing is written after Close
+		return nil, nil
 	}
 	if p.store != nil {
-		return p.store.Put("session.json", b)
+		return b, p.store.Put("session.json", b)
 	}
-	return writeFileAtomic(p.sessionPath(), b)
+	return b, writeFileAtomic(p.sessionPath(), b)
 }
 
 // LoadSessionState returns the saved state (empty if none, unreadable or

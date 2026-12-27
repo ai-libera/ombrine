@@ -11,7 +11,7 @@ import "strings"
 
 // Session limits.
 const (
-	MaxSessionTabs  = 500
+	MaxSessionTabs  = 6000
 	maxSessionURL   = 8 << 10
 	maxSessionTitle = 1 << 10
 	// MaxSessionHistory bounds the back/forward entries kept per tab
