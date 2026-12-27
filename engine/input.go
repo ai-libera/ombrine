@@ -993,6 +993,9 @@ func (ds *docState) handleKey(k platform.KeyEvent) {
 		return
 	}
 	f := ds.doc.Focused()
+	if ds.preview != nil && ds.preview.View != nil && ds.previewKey(f, k) {
+		return
+	}
 	if k.Key == "ArrowDown" && f != nil && f == in.editNode && !f.IsHTMLElement("textarea") && !k.Mods.Ctrl() && !k.Mods.Alt() && ds.afKeyOpen(f) {
 		return // autofill suggestions (autofill.go)
 	}

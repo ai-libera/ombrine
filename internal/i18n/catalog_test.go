@@ -23,7 +23,7 @@ import (
 
 // scanRoots are the directories (relative to the repository root) that
 // hold user-facing strings.
-var scanRoots = []string{"ui", "engine", "tui", "platform", "cmd/browser", "internal/i18n", "internal/androidenv", "internal/textview"}
+var scanRoots = []string{"ui", "engine", "tui", "platform", "cmd/browser", "internal/i18n", "internal/androidenv", "internal/textview", "internal/dataview"}
 
 type srcMsg struct {
 	ID, Src string

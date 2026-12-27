@@ -601,6 +601,9 @@ func (d *docState) bfRuntime() *js.Runtime {
 // bfHostBytes is bfBytes without the JS heap.
 func (d *docState) bfHostBytes() int64 {
 	n := d.mem.img.held() + d.mem.font.held()
+	if d.preview != nil {
+		n += d.preview.weight
+	}
 	nodes := 0
 	for c := &d.doc.Node; c != nil && nodes < 1<<22; c = c.NextInTree(&d.doc.Node) {
 		nodes++

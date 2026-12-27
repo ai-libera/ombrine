@@ -55,7 +55,7 @@ func (p *Page) checkFavicon() {
 			p.cfg.OnFavicon(nil)
 		}
 	}
-	if ds.unloaded || !ds.loadFired || ds.doc.Version == st.favVer {
+	if ds.preview != nil || ds.unloaded || !ds.loadFired || ds.doc.Version == st.favVer {
 		return
 	}
 	st.favVer = ds.doc.Version

@@ -121,6 +121,41 @@ never opened from the browser, and other risky types ask first (**Open
 anyway?**). Downloaded files carry your system's "downloaded from the
 internet" mark, so your OS can warn you too.
 
+## Inspect data
+
+Open a JSON file or navigate directly to a JSON response. **Tree** keeps
+fields in source order and flags duplicate keys. Select a row to expand
+or collapse it. Use Up and Down to move, Left and Right to close or open
+a branch, and Home and End to jump. Enter a level and choose **Expand to
+depth**, or enter text and press **Filter** to list matching keys and
+values. Clear the filter and press Enter to restore the tree.
+
+**Copy value** copies the selected JSON value including quotes and escapes.
+**Copy path** gives a path such as `$.items[3].name`. Duplicate keys can
+share a path. **Save** downloads the original bytes. **Headers** shows the
+response headers. **Indented** starts automatically in text mode.
+
+**Raw** shows the wrapped source in pages. Invalid input and XSSI prefixes
+open here. Previews also switch to source above 4 MiB, at 64 nesting
+levels, above 32,000 values or when a token exceeds 128 KiB. Long labels
+end in an ellipsis. Use Raw or Save to inspect the full content.
+If open previews reach the memory limit, new files open in Raw with
+**Save** still available. The normal download and navigation size limits
+still apply.
+
+CSV and TSV open as a table. **Toggle header row** changes whether the
+first record supplies headings. Select a cell, then sort its column as
+text or numbers. Repeat to reverse the order. The − and + buttons change
+column width. Arrows page across wide tables. Uneven rows show a warning.
+Sorting leaves the source alone. Copying keeps leading zeros and formula
+prefixes. A spreadsheet may interpret pasted text as a formula.
+
+Plain XML also opens in the tree. Expand elements to see attributes,
+namespace declarations, text, comments and CDATA. Indentation is for
+reading. Use Save for the original whitespace and encoding. Documents
+with a DTD fall back to source. XHTML, SVG, feeds and styled XML keep
+their usual handling.
+
 ## Save a page
 
 Press Ctrl+S or choose ☰ › **Save page as…**, then pick a format. In your

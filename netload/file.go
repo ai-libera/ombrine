@@ -24,6 +24,8 @@ var (
 var extTypes = map[string]string{
 	".html": "text/html", ".htm": "text/html", ".xhtml": "application/xhtml+xml",
 	".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript",
+	".csv": "text/csv", ".tsv": "text/tab-separated-values",
+	".jsonl": "application/jsonl", ".ndjson": "application/x-ndjson",
 	".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png",
 	".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
 	".bmp": "image/bmp", ".ico": "image/x-icon", ".txt": "text/plain", ".xml": "text/xml",

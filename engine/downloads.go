@@ -8,6 +8,7 @@ import (
 
 	"browser/dom"
 	"browser/download"
+	"browser/internal/dataview"
 	"browser/internal/origin"
 	"browser/netload"
 )
@@ -68,8 +69,8 @@ func canRender(ct string) bool {
 		return renderableImages[ct]
 	case strings.HasPrefix(ct, "text/"):
 		return !unsupportedText[ct]
-	case ct == "application/json" || ct == "application/javascript" || ct == "application/x-javascript" ||
-		ct == "application/ecmascript" || ct == "application/xml" || strings.HasSuffix(ct, "+json") ||
+	case dataview.JSON(ct) || ct == "application/javascript" || ct == "application/x-javascript" ||
+		ct == "application/ecmascript" || ct == "application/xml" ||
 		strings.HasSuffix(ct, "+xml"):
 		return true
 	}

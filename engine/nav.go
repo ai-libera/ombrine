@@ -473,7 +473,7 @@ func (p *Page) navigate(req navRequest) {
 			}
 		}()
 		resp, st, err := p.swNavFetch(nav, loader, ctx, nreq) // through a service worker (serviceworker.go)
-		if err == nil && downloads && mustDownload(resp) {
+		if err == nil && downloads && mustDownload(resp) && !inlineTable(resp) {
 			// a download: the response continues there (downloads.go)
 			if !p.post("networking", func() { p.navDownload(nav, resp, st) }) && st != nil {
 				st.Close()
@@ -614,9 +614,13 @@ func (p *Page) commit(nav *pendingNav, resp *netload.Response, err error) {
 		p.cspNext = cspForCommit(resp, finalURL, req.viewSource) // csp.go
 		err = p.coiPrepareTop(resp, finalURL, sb)                // coi.go: COOP/COEP
 	}
-	preview := err == nil && !req.viewSource && isTextPreview(finalURL, resp)
-	ds := p.newDocument(finalURL, nil, nil, sb, req.source, err != nil, preview)
-	if preview {
+	var preview string
+	if err == nil && !req.viewSource && !isMHTMLFile(resp) {
+		preview = previewType(resp)
+	}
+	textPrev := err == nil && !req.viewSource && preview == "" && isTextPreview(finalURL, resp)
+	ds := p.newDocument(finalURL, nil, nil, sb, req.source, err != nil || preview != "", textPrev)
+	if textPrev {
 		ds.textView = &textPreview{}
 	}
 	ds.carryActivation(p.cur)     // autoplay after a same-origin navigation (activation.go)
@@ -702,6 +706,10 @@ func (p *Page) commit(nav *pendingNav, resp *netload.Response, err error) {
 		return
 	}
 	p.recordVisit(req, nav.u, finalURL)
+	if preview != "" {
+		ds.loadPreview(resp, preview)
+		return
+	}
 	if ds.rd.req != nil && ds.loadReader(resp) { // reader.go
 		return
 	}

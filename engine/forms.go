@@ -20,6 +20,9 @@ func (ds *docState) activation(target *dom.Node, ev *dom.Event) {
 	if ds.textView != nil && ev.IsTrusted && ds.textViewClick(target) {
 		return
 	}
+	if ds.preview != nil && ds.preview.View != nil && ev.IsTrusted && ds.previewAction(target.GetAttr("data-action")) {
+		return
+	}
 	if ds.pdf != nil && ev.IsTrusted && ds.pdf.onClick(target) { // viewer toolbar (pdfview.go)
 		return
 	}

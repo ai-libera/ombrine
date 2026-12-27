@@ -142,6 +142,9 @@ func (p *Page) noteJSWeight(now time.Time) {
 	p.jsWeightAt = now
 	var sum int64
 	for _, ds := range p.allDocs() {
+		if ds.preview != nil {
+			sum += ds.preview.weight
+		}
 		if r, ok := ds.win.(interface{ MemoryUsageEstimate() int64 }); ok {
 			sum += r.MemoryUsageEstimate()
 		}

@@ -15,6 +15,7 @@ import (
 	"browser/dom"
 	htmlp "browser/html"
 	"browser/internal/csp"
+	"browser/internal/dataview"
 	"browser/internal/geom"
 	"browser/internal/i18n"
 	"browser/internal/origin"
@@ -167,9 +168,10 @@ type docState struct {
 	fontFamsAll  bool     // a change of unknown or too many families: lay out from scratch
 	treeFont     uint64
 
-	pdf *pdfViewer // the built-in PDF viewer of this document (pdfview.go)
-	rd  docReader  // reader view: article probe, reader document (reader.go)
-	xl  xlDoc      // in-page translation (translate.go)
+	preview *dataPreview
+	pdf     *pdfViewer // the built-in PDF viewer of this document (pdfview.go)
+	rd      docReader  // reader view: article probe, reader document (reader.go)
+	xl      xlDoc      // in-page translation (translate.go)
 
 	// animated images
 	anims       []*imgEntry
@@ -709,7 +711,11 @@ func (ds *docState) destroy() {
 	ds.smoothScrolls = nil
 	ds.in.scrollEvents = nil
 	ds.in.scrollEndEvents = nil
-	docGone(ds)             // livecount.go
+	docGone(ds) // livecount.go
+	if ds.preview != nil {
+		previewBytes.Add(-ds.preview.reserved)
+		ds.preview = nil
+	}
 	ds.pdf.close()          // pdfview.go (nil-safe)
 	ds.imedia.close()       // internalmedia.go (nil-safe)
 	ds.p.captureDocGone(ds) // capture.go: end its captures and prompts
@@ -800,10 +806,10 @@ func (ds *docState) loadResponse(resp *netload.Response) {
 		ds.loadString(`<!DOCTYPE html><html><head><title>`+html.EscapeString(lastPathSegment(ds.url))+
 			`</title><style>body{margin:0;background:#222;min-height:100vh;display:flex;align-items:center;justify-content:center}img{max-width:100%}</style></head><body><img src="`+
 			html.EscapeString(ds.url.String())+`"></body></html>`, ds.url)
-	case strings.HasPrefix(ct, "text/") || ct == "application/json" || ct == "application/javascript" ||
-		ct == "application/xml" || strings.HasSuffix(ct, "+json") || strings.HasSuffix(ct, "+xml"):
+	case strings.HasPrefix(ct, "text/") || dataview.JSON(ct) || ct == "application/javascript" ||
+		ct == "application/xml" || strings.HasSuffix(ct, "+xml"):
 		var src string
-		if ct == "application/json" || ct == "text/json" || strings.HasSuffix(ct, "+json") {
+		if dataview.JSON(ct) {
 			// JSON is always UTF-8, whatever the charset parameter says
 			src = netload.DecodeUTF8(bytes.TrimPrefix(resp.Body, []byte("\xef\xbb\xbf")))
 		} else if ct == "text/css" {
