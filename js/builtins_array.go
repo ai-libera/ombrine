@@ -674,6 +674,12 @@ func (rt *Runtime) initArray() {
 		if err != nil {
 			return Undefined, err
 		}
+		if a, err := rt.concatDense(o, args); a != nil || err != nil {
+			if err != nil {
+				return Undefined, err
+			}
+			return a.Value(), nil
+		}
 		a, err := rt.arraySpeciesCreate(o, 0)
 		if err != nil {
 			return Undefined, err
