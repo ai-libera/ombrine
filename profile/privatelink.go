@@ -21,6 +21,8 @@ import "sort"
 // state or bookkeeping rather than settings: a private profile keeps its
 // own (starting empty) and never takes the regular profile's.
 var privateLocalSections = map[string]bool{
+	"localDevicePermissions":  true,
+	"clearOnLeave":            true,
 	"notificationPermissions": true, // engine/notifications.go
 	"mediaPermissions":        true, // engine/permissions.go
 	"clipboardPermissions":    true, // engine/clipboard_perm.go
@@ -65,7 +67,9 @@ func (p *Profile) followRegular(from *Profile, c PrefsChange) {
 	ps := p.prefs
 	switch {
 	case c.Extra != "":
-		if !privateLocalSections[c.Extra] {
+		// Autoplay exceptions start from the regular profile at link time.
+		// Later writes replace the whole list and would erase private choices.
+		if !privateLocalSections[c.Extra] && c.Extra != "autoplaySites" {
 			_ = ps.SetExtra(c.Extra, from.prefs.Extra(c.Extra))
 		}
 	case c.Site != "":

@@ -20,6 +20,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -419,6 +420,7 @@ type Loader struct {
 	// (test harnesses with loopback servers and public-looking document
 	// URLs). Bad ports and cloud metadata stay blocked.
 	AllowPrivateNetwork bool
+	localDevices        atomic.Pointer[func(initiator, top *url.URL) bool]
 	// StrictEgress holds every request to the rules of a public page,
 	// whatever its initiator: browser-initiated navigations (a headless
 	// or MCP operator's URL) and their redirects can then reach neither

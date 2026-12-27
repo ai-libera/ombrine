@@ -607,6 +607,9 @@ func NewPage(cfg Config) *Page {
 			cfg.Profile.ConfigureLoader(l)
 		}
 	}
+	if cfg.Profile != nil {
+		cfg.Loader.SetLocalDevicePolicy(localDevicePolicy(cfg.Profile.PermissionPrefs()))
+	}
 	if cfg.UserAgent != "" && cfg.Loader.UserAgent == "" {
 		cfg.Loader.UserAgent = cfg.UserAgent
 	}

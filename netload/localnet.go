@@ -422,11 +422,34 @@ func (l *Loader) initiatorSpace(req *Request) AddressSpace {
 	return AddressPublic
 }
 
+// SetLocalDevicePolicy installs an additional restriction for page
+// requests. Loaders may already be serving other tabs of the profile.
+func (l *Loader) SetLocalDevicePolicy(block func(initiator, top *url.URL) bool) {
+	if block == nil {
+		l.localDevices.Store(nil)
+		return
+	}
+	l.localDevices.Store(&block)
+}
+
 // netClassFor decides the network class of a request to target.
 // redirected is set for the hops after a redirect: a server's redirect
 // is never a browser-initiated request (a typed URL may name a cloud
 // metadata address, a redirect to one is refused).
 func (l *Loader) netClassFor(req *Request, target *url.URL, method string, redirected bool) netClass {
+	class := l.defaultNetClass(req, method, redirected)
+	if class == classPublic || req.Initiator == nil {
+		return class
+	}
+	// Use the public pool and cache partition even for local pages and
+	// page-initiated navigations. A policy can only tighten the rules.
+	if block := l.localDevices.Load(); block != nil && (*block)(req.Initiator, req.TopLevel) {
+		return classPublic
+	}
+	return class
+}
+
+func (l *Loader) defaultNetClass(req *Request, method string, redirected bool) netClass {
 	if l.strictEgress() {
 		return classPublic // the operator's own URLs too (EMBED-02)
 	}
