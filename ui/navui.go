@@ -86,6 +86,9 @@ func (b *Browser) applyURL(t *tab, s string) {
 // ticker).
 func (b *Browser) syncURL() {
 	for _, t := range b.tabs {
+		if t.x.disc != nil {
+			continue
+		}
 		t.mu.Lock()
 		s, seq := t.engURL, t.engSeq
 		bk, fw := t.engBack, t.engFwd
@@ -132,6 +135,11 @@ func (b *Browser) userAction(t *tab) *engine.Page {
 // SameSite=Strict cookies are not sent cross-site, and Sec-Fetch-Site and
 // Referer describe the opener.
 func (b *Browser) openTabFromPage(r engine.NewTabRequest) {
+	// A site allowed automatic popups must not fill a large session.
+	if r.WithoutActivation && b.liveTabs() >= liveTabTarget {
+		r.Popup.Discard()
+		return
+	}
 	t := b.newTabWith("", r.Sandbox)
 	if t == nil {
 		r.Popup.Discard() // window.open's proxy reads closed (popup.go)

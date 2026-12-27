@@ -104,15 +104,16 @@ type Config struct {
 
 // Chrome geometry in UI px.
 const (
-	tabH    = 30.0
-	toolH   = 40.0
-	chromeH = tabH + toolH
-	btnW    = 32.0
-	starW   = 30.0 // bookmark star right of the address bar
-	tabMaxW = 220.0
-	tabMinW = 60.0
-	statusH = 22.0
-	maxTabs = 32
+	tabH          = 30.0
+	toolH         = 40.0
+	chromeH       = tabH + toolH
+	btnW          = 32.0
+	starW         = 30.0 // bookmark star right of the address bar
+	tabMaxW       = 220.0
+	tabMinW       = 60.0
+	statusH       = 22.0
+	maxTabs       = profile.MaxSessionTabs + 1 // room for the crash recovery page
+	liveTabTarget = 32                         // soft target for resident pages per window
 )
 
 type tab struct {
@@ -367,6 +368,10 @@ func run(cfg Config, started func(*Browser)) error {
 		b.showProfileInUse() // profilelocked.go: the profile is held by another instance
 	}
 	b.loop()
+	// The UI can no longer acknowledge a pending discard.
+	for _, t := range b.tabs {
+		t.cancelDiscard()
+	}
 	// inspect.go: the console state of the window's tabs
 	b.inspectWindowClosed()
 	b.closeAgent()  // agent_ctl.go
@@ -382,7 +387,7 @@ func run(cfg Config, started func(*Browser)) error {
 	b.stopWebProfile() // webprofile.go
 	pages := make([]*engine.Page, 0, len(b.tabs))
 	for _, t := range b.tabs {
-		if t.page != nil {
+		if t.page != nil && t.x.disc == nil {
 			pages = append(pages, t.page)
 		}
 	}
@@ -414,7 +419,7 @@ const pageCloseWait = 3 * time.Second
 // closePage shuts a page down without blocking the UI goroutine; Run
 // waits for every page closed this way (closeAllPages).
 func (b *Browser) closePage(p *engine.Page) {
-	if p == nil {
+	if p == nil || p == b.tx.placeholder {
 		return
 	}
 	b.closing.Add(1)
@@ -541,7 +546,7 @@ func (b *Browser) newTab(u string) *tab { return b.newTabWith(u, engine.Sandbox{
 // sandboxing flags sb (a popup of a sandboxed frame keeps its sandbox:
 // engine.Config.OnOpenSandboxedTab).
 func (b *Browser) newTabWith(u string, sb engine.Sandbox) *tab {
-	if len(b.tabs) >= maxTabs {
+	if len(b.tabs) >= maxTabs || b.tx.testLimit > 0 && len(b.tabs) >= b.tx.testLimit {
 		return nil
 	}
 	t := &tab{zoom: b.defaultZoom(), title: "New Tab"} // i18n:ignore: stored placeholder, translated when shown (tabTitle)
@@ -718,6 +723,10 @@ func (b *Browser) closeTab(i int) {
 	if len(b.tabs) == 1 && iosenv.Active() {
 		b.loadNewTabPage(b.newTab(""))
 	}
+	backgroundPlaceholder := i != b.active && t.x.disc != nil && !t.priv
+	if len(b.tabs) == 1 && b.prof != nil && b.prof.Persistent() {
+		b.set.snap = b.sessionState(false)
+	}
 	b.answerDialog(t, engine.DialogResult{Abort: true})
 	b.forgetPrint(t)
 	b.rememberClosed(t, i) // closedtabs.go
@@ -743,6 +752,10 @@ func (b *Browser) closeTab(i int) {
 	}
 	if b.active >= len(b.tabs) {
 		b.active = len(b.tabs) - 1
+	}
+	if backgroundPlaceholder {
+		b.tx.follow, b.vt.follow = true, true
+		return
 	}
 	b.switchTab(b.active)
 }

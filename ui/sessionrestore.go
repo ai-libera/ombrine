@@ -132,8 +132,9 @@ func (b *Browser) restoreWindowTabs(sw profile.SessionWindow, crashed bool) {
 func (b *Browser) restoreTabsInto(sw profile.SessionWindow) *tab {
 	made := map[int]*tabGroup{}
 	var active *tab
+	zoom := b.defaultZoom()
 	for i, st := range sw.Tabs {
-		t := b.newRestoredTab(st)
+		t := b.newRestoredTab(st, zoom)
 		if t == nil {
 			break
 		}
@@ -149,11 +150,11 @@ func (b *Browser) restoreTabsInto(sw profile.SessionWindow) *tab {
 // favicon stored for its site, its URL and back/forward list; its page
 // loads when the tab is first activated (restoreDiscarded). The tab is
 // not activated. Nil when the window has maxTabs tabs.
-func (b *Browser) newRestoredTab(st profile.SessionTab) *tab {
+func (b *Browser) newRestoredTab(st profile.SessionTab, zoom float64) *tab {
 	if len(b.tabs) >= maxTabs {
 		return nil
 	}
-	t := &tab{zoom: b.defaultZoom(), title: "New Tab"} // i18n:ignore: stored placeholder, translated when shown (tabTitle)
+	t := &tab{zoom: zoom, title: "New Tab"} // i18n:ignore: stored placeholder, translated when shown (tabTitle)
 	t.x.host.Store(b)
 	t.ctr.id = b.validContainer(st.Container) // containers.go
 	if st.Title != "" {

@@ -37,16 +37,18 @@ type tabSwitcher struct {
 	scroll float64 // chrome px
 	press  swHit   // target of the pending press
 	// drag: the current wheel gesture (axis locked by its first event)
-	dragAxis  int // 0 none, 1 horizontal (swipe a card), 2 vertical (scroll)
-	dragTab   *tab
-	dragDX    float64 // horizontal offset of dragTab's card (chrome px)
-	lastWheel time.Time
-	thumbs    map[*tab]*swThumb
-	dirty     bool
-	menu      bool // the ⋮ menu is open (phone_chrome.go)
+	dragAxis   int // 0 none, 1 horizontal (swipe a card), 2 vertical (scroll)
+	dragTab    *tab
+	dragDX     float64 // horizontal offset of dragTab's card (chrome px)
+	lastWheel  time.Time
+	thumbs     map[*tab]*swThumb
+	thumbClock uint64
+	dirty      bool
+	menu       bool // the ⋮ menu is open (phone_chrome.go)
 }
 
 type swThumb struct {
+	used uint64
 	src  *image.RGBA // frame it was made from
 	w, h int
 	img  *image.RGBA
@@ -85,7 +87,7 @@ func (b *Browser) openTabSwitcher() {
 	}
 	b.hideTextInput() // mobile.go
 	sw := &b.ph.sw
-	*sw = tabSwitcher{open: true, dirty: true, thumbs: sw.thumbs}
+	*sw = tabSwitcher{open: true, dirty: true, thumbs: sw.thumbs, thumbClock: sw.thumbClock}
 	if sw.thumbs == nil {
 		sw.thumbs = map[*tab]*swThumb{}
 	}
@@ -147,6 +149,15 @@ func (b *Browser) swLayout() swLayout {
 	return L
 }
 
+// Include the partially visible rows on both edges. A swipe moves
+// cards horizontally, so the same range works for painting and hits.
+func (b *Browser) swVisible(L swLayout) (int, int) {
+	stride := L.cardH + swPad
+	first := max(0, int(b.ph.sw.scroll/stride))
+	last := max(first, 1+int((b.ph.sw.scroll+math.Max(0, b.uiH()-swHeadH))/stride))
+	return min(len(b.tabs), first*L.cols), min(len(b.tabs), last*L.cols)
+}
+
 // swCardRect is the card of tab index i (chrome px, scrolled).
 func (b *Browser) swCardRect(L swLayout, i int) geom.Rect {
 	col, row := i%L.cols, i/L.cols
@@ -198,7 +209,8 @@ func (b *Browser) swHitAt(pt geom.Point) swHit {
 		}
 		return swHit{}
 	}
-	for i, t := range b.tabs {
+	for i, end := b.swVisible(L); i < end; i++ {
+		t := b.tabs[i]
 		r := b.swCardRect(L, i)
 		if !r.Contains(pt) {
 			continue
@@ -425,7 +437,8 @@ func (b *Browser) paintTabSwitcher(dirty image.Rectangle) image.Rectangle {
 	p.c.Save()
 	p.c.ClipRect(geom.RectXYWH(0, swHeadH, W, math.Max(0, H-swHeadH)))
 	cur := b.cur()
-	for i, t := range b.tabs {
+	for i, end := b.swVisible(L); i < end; i++ {
+		t := b.tabs[i]
 		r := b.swCardRect(L, i)
 		if r.Max.Y < swHeadH || r.Min.Y > H {
 			continue
@@ -525,6 +538,10 @@ func (b *Browser) swThumb(t *tab, tr geom.Rect) *swThumb {
 	if sw.thumbs == nil {
 		sw.thumbs = map[*tab]*swThumb{}
 	}
+	sw.thumbClock++
+	if th := sw.thumbs[t]; th != nil {
+		th.used = sw.thumbClock
+	}
 	dw := min(swMaxThumb, max(1, int(math.Round(tr.W()*b.scale))))
 	dh := min(swMaxThumb, max(1, int(math.Round(tr.H()*b.scale))))
 	t.mu.Lock()
@@ -543,7 +560,17 @@ func (b *Browser) swThumb(t *tab, tr geom.Rect) *swThumb {
 	c := gfx.NewCanvas(img)
 	c.DrawImage(src, geom.RectXYWH(float64(sr.Min.X), float64(sr.Min.Y), float64(sr.Dx()), sh),
 		geom.RectXYWH(0, 0, float64(dw), float64(dw)*sh/float64(sr.Dx())), true)
-	th := &swThumb{src: src, w: dw, h: dh, img: img}
+	th := &swThumb{used: sw.thumbClock, src: src, w: dw, h: dh, img: img}
+	// Retain a small working set even after scrolling through every row.
+	if sw.thumbs[t] == nil && len(sw.thumbs) >= liveTabTarget {
+		var oldest *tab
+		for old, cached := range sw.thumbs {
+			if oldest == nil || cached.used < sw.thumbs[oldest].used {
+				oldest = old
+			}
+		}
+		delete(sw.thumbs, oldest)
+	}
 	sw.thumbs[t] = th
 	return th
 }

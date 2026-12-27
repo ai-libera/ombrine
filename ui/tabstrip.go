@@ -41,6 +41,7 @@ type groupChip struct {
 
 type stripLayout struct {
 	tabs      []geom.Rect // per tab index; empty: hidden (collapsed group)
+	fixed     int         // pinned tabs that fit before the scroller
 	chips     []groupChip
 	plus      geom.Rect
 	search    geom.Rect
@@ -67,13 +68,15 @@ func (b *Browser) layoutStrip() stripLayout {
 	x := stripX0
 	np := 0
 	for i, t := range b.tabs {
-		if !t.x.pinned {
+		// Excess pins scroll too, leaving room to reach every tab.
+		if !t.x.pinned || x+pinnedW+stripMinW > right-plusW {
 			break
 		}
 		L.tabs[i] = geom.RectXYWH(x, 4, pinnedW-2, tabH-4)
 		x += pinnedW
 		np++
 	}
+	L.fixed = np
 	unX := x
 	// unpinned: chips + tabs
 	chipsW, visible := 0.0, 0
@@ -217,7 +220,7 @@ func (b *Browser) stripHit(pt geom.Point) string {
 			continue
 		}
 		t := b.tabs[i]
-		if !t.x.pinned && !inArea(r) {
+		if i >= L.fixed && !inArea(r) {
 			continue
 		}
 		show := b.tabShowsClose(i, r)
@@ -544,7 +547,7 @@ func (b *Browser) paintTabStrip(p *painter) {
 	L := b.layoutStrip()
 	drag := b.tx.drag
 	clipped := false
-	np := b.pinnedCount()
+	np := L.fixed
 	for i, r := range L.tabs {
 		if r.Empty() || (drag != nil && b.tabs[i] == drag.t) {
 			continue
@@ -554,6 +557,10 @@ func (b *Browser) paintTabStrip(p *painter) {
 			p.c.ClipRect(geom.RectXYWH(L.area.Min.X, 0, L.area.W(), chromeH))
 			clipped = true
 			b.paintGroupDecor(p, L)
+		}
+		// A canvas clip still builds paths and shapes labels offscreen.
+		if i >= np && (r.Max.X+4 < L.area.Min.X || r.Min.X-4 > L.area.Max.X) {
+			continue
 		}
 		b.paintTab(p, i, r)
 	}

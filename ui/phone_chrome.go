@@ -511,7 +511,9 @@ func (b *Browser) swPaintMenu(p *painter) {
 func (b *Browser) swCloseAll() {
 	sw := &b.ph.sw
 	sw.menu = false
-	for _, t := range append([]*tab(nil), b.tabs...) {
+	victims := append([]*tab(nil), b.tabs...)
+	b.closeActiveLast(victims)
+	for _, t := range victims {
 		if !sw.open {
 			return // a page asks before closing (beforeunload)
 		}

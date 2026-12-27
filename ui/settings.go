@@ -1,11 +1,10 @@
 package ui
 
 import (
-	"bytes"
-	"encoding/json"
 	"math"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"browser/engine"
@@ -24,10 +23,10 @@ type settingsState struct {
 	cancel func()
 	last   profile.Prefs // settings last applied
 
-	snap       profile.SessionState // the windows' state at the last tick with tabs (tabsession.go)
-	sessLast   []byte               // last session written (skip identical writes)
+	snap       profile.SessionState // the windows' state at the last save or last tab close (tabsession.go)
+	sessLast   *[]byte              // last session written (skip identical writes)
 	sessAt     time.Time            // last periodic write
-	sessMu     sync.Mutex           // serializes session writes
+	sessBusy   atomic.Bool          // skip periodic writes while the disk is busy
 	sessWriter sync.WaitGroup
 	// openRatio converts the window size (device px) to the units the
 	// window was opened in (Config.Width: device px on some window
@@ -253,7 +252,7 @@ func (b *Browser) openStartupTabs() {
 // sessionSnapshot encodes the window's open tabs (URLs, titles,
 // back/forward lists, pinned state and groups).
 func (b *Browser) sessionSnapshot() profile.Session {
-	var s profile.Session
+	s := profile.Session{Tabs: make([]profile.SessionTab, 0, len(b.tabs))}
 	groups := map[*tabGroup]int{}
 	for i, t := range b.tabs {
 		if t.priv || isNewTabURL(t.url) { // privatetabs.go, newtab.go
@@ -284,6 +283,9 @@ func (b *Browser) saveSession(final bool) {
 	if b.prof == nil || !b.prof.Persistent() {
 		return
 	}
+	if !final && !b.set.sessBusy.CompareAndSwap(false, true) {
+		return
+	}
 	if len(b.tabs) > 0 {
 		b.set.snap = b.sessionState(true)
 	}
@@ -291,15 +293,14 @@ func (b *Browser) saveSession(final bool) {
 	// a clean exit: the last window of the run writes the state unmarked
 	// (a file still marked running at the next start means a crash)
 	s.Running = !final || (b.app != nil && b.app.count() > 1)
-	enc, _ := json.Marshal(s)
-	if bytes.Equal(enc, b.set.sessLast) {
-		return
+	if b.set.sessLast == nil {
+		b.set.sessLast = new([]byte)
 	}
-	b.set.sessLast = enc
+	last := b.set.sessLast
 	write := func() {
-		b.set.sessMu.Lock()
-		defer b.set.sessMu.Unlock()
-		_ = b.prof.SaveSessionState(s)
+		if enc, err := b.prof.SaveSessionStateIfChanged(s, *last); err == nil {
+			*last = enc
+		}
 	}
 	if final {
 		b.set.sessWriter.Wait()
@@ -309,16 +310,13 @@ func (b *Browser) saveSession(final bool) {
 	b.set.sessWriter.Add(1)
 	go func() {
 		defer b.set.sessWriter.Done()
+		defer b.set.sessBusy.Store(false)
 		write()
 	}()
 }
 
-// tickSettings runs on the UI ticker: session snapshot (kept every
-// tick, written every sessionSaveEvery).
+// Build snapshots at save time. closeTab captures the last nonempty window.
 func (b *Browser) tickSettings() {
-	if len(b.tabs) > 0 && b.prof != nil && b.prof.Persistent() {
-		b.set.snap = b.sessionState(false)
-	}
 	if time.Since(b.set.sessAt) < sessionSaveEvery {
 		return
 	}

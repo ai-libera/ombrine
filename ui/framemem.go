@@ -49,6 +49,7 @@ func (b *Browser) snapTab(t *tab) {
 		}
 	})
 	if snap != nil {
+		b.limitTabSnapshots(t)
 		b.videoLayerSnap(snap) // videolayer.go
 		t.mu.Lock()
 		t.snap = snap // (a new image: swThumb caches by pointer)
@@ -106,4 +107,29 @@ func tabHasFrame(t *tab) bool {
 	ok := false
 	t.page.ReadFrame(func(img *image.RGBA, _ image.Rectangle) { ok = img != nil })
 	return ok
+}
+
+// Keep the old 32-tab window's preview budget even after thousands of
+// activations. Only the UI goroutine replaces a snapshot.
+func (b *Browser) limitTabSnapshots(next *tab) {
+	if len(b.tabs) <= liveTabTarget {
+		return
+	}
+	var oldest *tab
+	count := 0
+	for _, t := range b.tabs {
+		if t == next || t.snap == nil {
+			continue
+		}
+		count++
+		if oldest == nil || t.x.lastActive.Before(oldest.x.lastActive) {
+			oldest = t
+		}
+	}
+	if count >= liveTabTarget {
+		oldest.mu.Lock()
+		oldest.snap = nil
+		oldest.mu.Unlock()
+		delete(b.ph.sw.thumbs, oldest)
+	}
 }

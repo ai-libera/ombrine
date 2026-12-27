@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"slices"
 	"time"
 
 	"browser/engine"
@@ -71,11 +72,11 @@ func (b *Browser) reopenClosed(i int) {
 		return
 	}
 	c := b.fx.closed[i]
-	b.fx.closed = append(b.fx.closed[:i], b.fx.closed[i+1:]...)
 	t := b.newTabIn("", c.ctr) // containers.go
 	if t == nil {
 		return
 	}
+	b.fx.closed = slices.Delete(b.fx.closed, i, i+1)
 	t.title, t.icon = c.title, c.icon
 	b.moveTabTo(t, c.index)
 	if b.addrFocus {

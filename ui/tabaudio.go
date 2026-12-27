@@ -117,6 +117,9 @@ func (b *Browser) toggleTabMute(t *tab) {
 
 // syncMute sends t's mute state to its page when it changed.
 func (b *Browser) syncMute(t *tab) {
+	if t.x.disc != nil {
+		return
+	}
 	want := int8(1)
 	if b.tabMuted(t) {
 		want = 2

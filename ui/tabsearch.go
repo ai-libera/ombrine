@@ -2,6 +2,7 @@ package ui
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -48,7 +49,7 @@ func (b *Browser) openTabSearch() {
 func (b *Browser) searchResults() []*tab {
 	s := b.tx.search
 	q := strings.ToLower(strings.TrimSpace(string(s.text)))
-	var out []*tab
+	out := make([]*tab, 0, len(b.tabs))
 	curPriv := b.curPrivate()
 	for _, t := range b.tabs {
 		if b.isTabPrivate(t) != curPriv {
@@ -64,29 +65,29 @@ func (b *Browser) searchResults() []*tab {
 	}
 	// most recently active first (the active tab first)
 	cur := b.cur()
-	for i := 1; i < len(out); i++ {
-		for j := i; j > 0 && searchBefore(out[j], out[j-1], cur); j-- {
-			out[j], out[j-1] = out[j-1], out[j]
+	slices.SortStableFunc(out, func(a, c *tab) int {
+		switch {
+		case a == c:
+			return 0
+		case a == cur:
+			return -1
+		case c == cur:
+			return 1
+		default:
+			return c.x.lastActive.Compare(a.x.lastActive)
 		}
-	}
+	})
 	return out
-}
-
-func searchBefore(a, c, cur *tab) bool {
-	if a == cur {
-		return true
-	}
-	if c == cur {
-		return false
-	}
-	return a.x.lastActive.After(c.x.lastActive)
 }
 
 func (b *Browser) searchRect() geom.Rect {
 	if b.tx.search == nil {
 		return geom.Rect{}
 	}
-	n := len(b.searchResults())
+	return b.searchBounds(len(b.searchResults()))
+}
+
+func (b *Browser) searchBounds(n int) geom.Rect {
 	rows := max(1, min(n, searchRows))
 	h := searchFieldH + 1 + float64(rows)*searchRowH + 8
 	w := math.Min(searchPanelW, b.uiW()-8)
@@ -100,7 +101,8 @@ func (b *Browser) searchRowRect(r geom.Rect, k int) geom.Rect {
 
 func (b *Browser) paintSearch(p *painter) {
 	s := b.tx.search
-	r := b.searchRect()
+	res := b.searchResults()
+	r := b.searchBounds(len(res))
 	p.panel(r, 8)
 	field := geom.RectXYWH(r.Min.X+10, r.Min.Y+6, r.W()-20, searchFieldH-12)
 	base := p.baseline(field.Min.Y, field.H())
@@ -121,7 +123,6 @@ func (b *Browser) paintSearch(p *painter) {
 		p.rect(geom.RectXYWH(cx, field.Min.Y+5, 1.2, field.H()-10), colText)
 	}
 	p.rect(geom.RectXYWH(r.Min.X+1, r.Min.Y+searchFieldH, r.W()-2, 1), colBorder)
-	res := b.searchResults()
 	if len(res) == 0 {
 		p.text(i18n.T("tabsearch.no_results", "No tabs found"), r.Min.X+16, p.baseline(r.Min.Y+searchFieldH+5, searchRowH), 0, colTextDim)
 		return
@@ -172,8 +173,8 @@ func searchCloseRect(row geom.Rect) geom.Rect {
 
 func (b *Browser) searchMouse(e platform.MouseEvent, pt geom.Point) {
 	s := b.tx.search
-	r := b.searchRect()
 	res := b.searchResults()
+	r := b.searchBounds(len(res))
 	hover, hoverX := -1, false
 	for k := 0; k < searchRows && s.scroll+k < len(res); k++ {
 		row := b.searchRowRect(r, k)

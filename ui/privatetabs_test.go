@@ -825,19 +825,21 @@ func TestClosePrivateTabsAtMaxTabs(t *testing.T) {
 	var nTabs, privCount int
 	var firstPriv bool
 	h.call(func() {
-		// Open maxTabs-1 private tabs, close the initial regular tab, then open
-		// one more private tab so every single slot (maxTabs) is private.
-		for len(h.b.tabs) < maxTabs {
+		const limit = 8
+		h.b.tx.testLimit = limit
+		// Open limit-1 private tabs, close the initial regular tab, then open
+		// one more private tab so every single slot (limit) is private.
+		for len(h.b.tabs) < limit {
 			if h.b.newPrivateTab("") == nil {
 				t.Fatalf("failed to open private tab at count %d", len(h.b.tabs))
 			}
 		}
 		h.b.closeTab(0) // close initial regular tab
 		if h.b.newPrivateTab("") == nil {
-			t.Fatal("failed to fill final maxTabs slot with private tab")
+			t.Fatal("failed to fill final limit slot with private tab")
 		}
-		if len(h.b.tabs) != maxTabs || h.b.privTabs.count != maxTabs {
-			t.Fatalf("setup: tabs=%d priv=%d want %d", len(h.b.tabs), h.b.privTabs.count, maxTabs)
+		if len(h.b.tabs) != limit || h.b.privTabs.count != limit {
+			t.Fatalf("setup: tabs=%d priv=%d want %d", len(h.b.tabs), h.b.privTabs.count, limit)
 		}
 		h.b.closePrivateTabs()
 		quit = h.b.quit
@@ -849,7 +851,7 @@ func TestClosePrivateTabsAtMaxTabs(t *testing.T) {
 	})
 
 	if quit {
-		t.Fatal("closePrivateTabs quit the browser when all maxTabs tabs were private")
+		t.Fatal("closePrivateTabs quit the browser when all tabs were private")
 	}
 	if nTabs != 1 || privCount != 0 || firstPriv {
 		t.Fatalf("after closePrivateTabs: nTabs=%d privCount=%d firstPriv=%v", nTabs, privCount, firstPriv)

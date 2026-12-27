@@ -236,9 +236,22 @@ func (b *Browser) closeTabsWhere(f func(*tab) bool) {
 			victims = append(victims, t)
 		}
 	}
+	b.closeActiveLast(victims)
 	for _, t := range victims {
 		if i := b.tabIndex(t); i >= 0 && !b.quit {
 			b.closeTab(i)
+		}
+	}
+}
+
+// Closing the active tab first would activate and load each adjacent
+// placeholder just before it too is closed.
+func (b *Browser) closeActiveLast(ts []*tab) {
+	for i, t := range ts {
+		if t == b.cur() {
+			copy(ts[i:], ts[i+1:])
+			ts[len(ts)-1] = t
+			return
 		}
 	}
 }

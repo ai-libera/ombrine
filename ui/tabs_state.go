@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"image"
 	"sync/atomic"
 	"time"
@@ -42,12 +43,15 @@ type tabExt struct {
 	lastActive time.Time     // last time the tab was the active tab (discard.go)
 	disc       *discardState // non-nil while discarded
 	checking   bool          // a discard check is running for the tab
+	stopCheck  context.CancelFunc
+	retryAfter time.Time // avoid repeatedly inspecting protected edits
 }
 
 // tabStrip is a window's tab-strip interaction state.
 type tabStrip struct {
-	scroll float64 // horizontal scroll of the unpinned tabs (chrome px)
-	follow bool    // bring the active tab into view at the next layout
+	placeholder *engine.Page // closed, shared by unloaded tabs
+	scroll      float64      // horizontal scroll of the unpinned tabs (chrome px)
+	follow      bool         // bring the active tab into view at the next layout
 
 	press     pressState
 	drag      *tabDrag
@@ -63,6 +67,8 @@ type tabStrip struct {
 	ovDirty bool
 	ovSize  image.Point // window size the overlays were laid out for
 
+	testLimit int // smaller window capacity in saturation tests
+	nextTrim  time.Time
 	lastCheck time.Time     // last memory-saver check
 	blink     time.Duration // caret blink phase of the tab overlays
 
@@ -124,6 +130,16 @@ func (t *tab) postUserN(fn func(b *Browser), hops int) {
 	})
 }
 
+func (b *Browser) liveTabs() int {
+	live := 0
+	for _, t := range b.tabs {
+		if t.x.disc == nil {
+			live++
+		}
+	}
+	return live
+}
+
 // tabIndex returns the index of t in b.tabs, -1 if absent.
 func (b *Browser) tabIndex(t *tab) int {
 	for i, x := range b.tabs {
@@ -139,13 +155,15 @@ func (b *Browser) tabIndex(t *tab) int {
 func (b *Browser) fixTabOrder() {
 	cur := b.cur()
 	out := make([]*tab, 0, len(b.tabs))
+	groups := map[*tabGroup][]*tab{}
 	for _, t := range b.tabs {
 		if t.x.pinned {
 			t.x.group = nil
 			out = append(out, t)
+		} else if g := t.x.group; g != nil {
+			groups[g] = append(groups[g], t)
 		}
 	}
-	done := map[*tabGroup]bool{}
 	for _, t := range b.tabs {
 		if t.x.pinned {
 			continue
@@ -155,15 +173,8 @@ func (b *Browser) fixTabOrder() {
 			out = append(out, t)
 			continue
 		}
-		if done[g] {
-			continue
-		}
-		done[g] = true
-		for _, u := range b.tabs {
-			if !u.x.pinned && u.x.group == g {
-				out = append(out, u)
-			}
-		}
+		out = append(out, groups[g]...)
+		delete(groups, g)
 	}
 	b.tabs = out
 	if i := b.tabIndex(cur); i >= 0 {
@@ -307,6 +318,9 @@ func (b *Browser) tabActivated(old, t *tab) {
 	if t.x.disc != nil {
 		b.restoreDiscarded(t)
 	}
+	if len(b.tabs) > liveTabTarget {
+		b.trimLiveTabs(now)
+	}
 	b.tx.follow = true
 	b.vt.follow = true // vtabs.go
 	b.tx.ovDirty = true
@@ -315,6 +329,7 @@ func (b *Browser) tabActivated(old, t *tab) {
 // tabRemoved runs after t left b.tabs (closed or moved to another
 // window): drop references to it.
 func (b *Browser) tabRemoved(t *tab) {
+	t.cancelDiscard()
 	if b.tx.press.tab == t {
 		b.tx.press = pressState{}
 	}
