@@ -505,6 +505,14 @@ func combineCalcSize(a, b Length, wa, wb float64, allowKeywords bool) (Length, b
 	default:
 		return Length{}, false
 	}
+	// A fixed endpoint no longer depends on the intrinsic basis. Keep
+	// its ordinary length so layout need not measure the other endpoint.
+	if wa == 1 && wb == 0 && !a.IsKeyword() && !a.IsCalcSize() {
+		return a, true
+	}
+	if wa == 0 && wb == 1 && !b.IsKeyword() && !b.IsCalcSize() {
+		return b, true
+	}
 	var terms []*CalcNode
 	terms = scaledCalcTerms(terms, pa.Args[1], wa, 0)
 	terms = scaledCalcTerms(terms, pb.Args[1], wb, 0)
