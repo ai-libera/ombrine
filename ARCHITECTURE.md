@@ -1282,8 +1282,9 @@ Background timer throttling (webapi/timerthrottle.go, Chromium's
 policy): in a hidden document script timers run at 1 s wake-ups, under
 a CPU budget from 10 s (1% of the time, 1 s initial, 3 s cap) and, for
 chained timers (nesting level > 5), at 1 min wake-ups after a grace of
-1 min (5 min if the page was loading when hidden); idle periods end 10 s
-after hiding. `NextTimerDeadline`/`RunDueTimers` apply it, so hosts need
+1 min (5 min if the page was loading when hidden). After 30 min hidden
+(`throttleLongHidden`), minute batching also covers unchained delayed
+script timers. Idle periods end 10 s after hiding. `NextTimerDeadline`/`RunDueTimers` apply it, so hosts need
 nothing else. Embedder inputs: `Options.Hidden`/`HiddenSince` (a
 document created in a hidden tab), `Options.TimerThrottleExempt`
 (internal pages) and the optional `ThrottleHost.ThrottleActivity()
@@ -1440,6 +1441,24 @@ func (p *Page) ReadFrame(fn func(img *image.RGBA, changed image.Rectangle)) // t
 func (p *Page) Close()
 func (p *Page) ConfirmClose(done func(ok bool))     // beforeunload + "Leave site?" prompt before the UI closes a tab (beforeunload.go)
 ```
+**Tab discard and restore** (ui/discard.go, engine/discard.go,
+webapi/discard.go). Dormant tabs share a closed placeholder per window.
+Activation creates a page. Above 32 live pages, the UI checks the least
+recently used eligible background tabs for discard independently of idle
+expiry. Protected tabs can keep the window above target. Only automatic
+popups (`NewTabRequest.WithoutActivation`) are refused at that threshold.
+
+On the page loop, `Doc.CaptureDiscard` checks a settled document and its
+frames and returns an in-memory `DiscardState` or nil. The UI checks edits
+and saves bounded controls and media positions. `Page.RestoreDiscard`
+binds the snapshot to one successful, unredirected traversal to the same
+URL. Private and opaque documents get scroll only. The webapi window's
+`DiscardHistory` and `RestoreDiscardHistory` transfer small tree-shaped
+history state before the first script. `DiscardMedia` and
+`RestoreDiscardMedia` match the selected resource and defer seeking until
+metadata arrives if necessary. None of this extra state enters the session
+file.
+
 Default actions handled by the engine: link navigation, focus, text editing
 in input/textarea, checkbox/radio toggling, select popups (simple), `<select multiple>`/size>1
 list boxes (mouse, keyboard, wheel; engine/listbox.go, drawn by

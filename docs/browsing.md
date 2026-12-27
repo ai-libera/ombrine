@@ -108,10 +108,20 @@ rests on it. To go back to the tab strip, right-click the list and choose
 
 ### Keep memory use down
 
-Memory Saver frees the memory of tabs you haven't used for a while. They
-keep their title and icon, and reload when you go back to them. Tabs playing
-sound or holding text you typed into a form are kept. It's on by default,
-after one hour. Change it in Settings › Advanced › Performance.
+Memory Saver frees memory by unloading background tabs. It waits one
+hour by default. Change the idle timer in Settings › Advanced › Performance.
+When a window has more than 32 loaded tabs or memory runs low, Ombrine
+can unload tabs sooner, even with the idle timer off. It starts with the
+least recently used eligible tabs. Tabs playing sound or holding sensitive
+or unsupported edits stay loaded.
+
+Unloaded tabs keep their title and icon. When you return, Ombrine reloads
+the page and tries to restore your scroll position. On the same page it
+can also restore small amounts of page history state, form choices and
+playback positions. Press Play to resume deferred media. Named text and
+search fields and text areas can recover drafts when the site explicitly
+enables autocomplete. Private tabs restore only the scroll position.
+This extra state stays in memory and is lost when you quit.
 
 The pages you leave also stay in memory for a while, so that Back and
 Forward show them at once. How much is kept follows your device's memory,
@@ -133,6 +143,8 @@ way Chrome does:
 - After 1 minute (5 minutes for a page that was still loading when you left
   it), chained timers (a timer that sets the next one, repeated more than
   five times) run at most once a minute.
+- After 30 minutes, delayed timers also run together once a minute,
+  even when they aren't chained.
 
 When you go back to the tab, everything that was waiting runs right away.
 Some tabs keep running normally:
