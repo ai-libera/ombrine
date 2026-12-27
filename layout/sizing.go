@@ -171,6 +171,18 @@ func autoMargins(cs *css.ComputedStyle) (top, right, bottom, left bool) {
 	return cs.MarginTop.IsAuto(), cs.MarginRight.IsAuto(), cs.MarginBottom.IsAuto(), cs.MarginLeft.IsAuto()
 }
 
+// Layout measures keywords as border boxes. Resolve the calculation in
+// the specified sizing box before applying min/max constraints.
+func calcSizeBox(v css.Length, size, bp, base float64, cs *css.ComputedStyle) float64 {
+	if !v.IsCalcSize() || !v.IsKeyword() {
+		return size
+	}
+	if cs.BoxSizing == css.BoxSizingBorderBox {
+		return math.Max(bp, v.ResolveCalcSize(size, math.Max(0, base)))
+	}
+	return bp + v.ResolveCalcSize(math.Max(0, size-bp), math.Max(0, base))
+}
+
 // specW returns the specified border-box width of b (ok=false when auto).
 func (l *lctx) specW(b *Box, cbW float64) (float64, bool) {
 	cs := b.Style
@@ -178,16 +190,13 @@ func (l *lctx) specW(b *Box, cbW float64) (float64, bool) {
 	switch cs.Width.Unit {
 	case css.UnitMinContent, css.UnitMaxContent, css.UnitFitContent:
 		mn, mx := l.contentWidths(b, cbW)
-		switch cs.Width.Unit {
-		case css.UnitMinContent:
-			return mn, true
-		case css.UnitMaxContent:
-			return mx, true
+		w := mx
+		if cs.Width.Unit == css.UnitMinContent {
+			w = mn
+		} else if cs.Width.Unit == css.UnitFitContent && cbW >= 0 {
+			w = math.Max(mn, math.Min(mx, cbW-b.margin.H()))
 		}
-		if cbW < 0 {
-			return mx, true
-		}
-		return math.Max(mn, math.Min(mx, cbW-b.margin.H())), true
+		return calcSizeBox(cs.Width, w, bp, cbW, cs), true
 	}
 	if cbW < 0 && cs.Width.HasPercent() {
 		return 0, false
@@ -330,6 +339,7 @@ func (l *lctx) blockWidthCB(b *Box, cbW, avail, cbH float64) float64 {
 		}
 		w = avail - b.margin.H()
 		w = math.Max(w, b.border.H()+b.padding.H())
+		w = calcSizeBox(cs.Width, w, b.border.H()+b.padding.H()-b.contentBoxGutterW(), cbW, cs)
 		lo, hi = transferredMinMaxW(b, cbH, lo, hi)
 		w = fc.ClampSize(w, lo, hi)
 		if w != avail-b.margin.H() {
@@ -738,6 +748,7 @@ func (l *lctx) usedHeight(b *Box, contentH, cbH, forcedH float64) float64 {
 			}
 		}
 	}
+	h = calcSizeBox(b.Style.Height, h, bp-b.contentBoxGutterH(), cbH, b.Style)
 	lo, hi := l.minMaxH(b, cbH)
 	if isIntrinsicHeightKeyword(b.Style.MinHeight) {
 		lo = contentH + bp
