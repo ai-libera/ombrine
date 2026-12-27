@@ -885,10 +885,34 @@ type BandItem struct {
 // painted with can repaint only what changed: items present in one list
 // but not matched, in order, in the other (DiffBandItems).
 func (t *Tree) BandItemsFor(bandHeight float64, bands []int) ([]uint64, [][]BandItem) {
+	return t.bandItemsFor(bandHeight, bands, nil, true)
+}
+
+func (t *Tree) bandItemsFor(bandHeight float64, bands []int, sel []bool, primary bool) ([]uint64, [][]BandItem) {
 	items := make([][]BandItem, len(bands))
-	hs := t.bandScan(bandHeight, bands, items)
+	// Paint-only animations often scan the same bands every frame.
+	// Limit speculative storage to 16 bands of 512 items each.
+	if m := t.bmemo; primary && m != nil && m.lastDL == t.dl && m.lastBH == bandHeight {
+		for i, b := range bands[:min(len(bands), len(m.counts))] {
+			if hint := m.counts[i]; hint.band == b && hint.n > 0 {
+				items[i] = make([]BandItem, 0, hint.n)
+			}
+		}
+	}
+	hs := t.bandScanSel(bandHeight, bands, items, sel)
 	if hs == nil {
 		return nil, nil
+	}
+	if !primary {
+		return hs, items
+	}
+	m := t.bmemo
+	for i, b := range bands[:min(len(bands), len(m.counts))] {
+		m.counts[i].band = b
+		m.counts[i].n = min(len(items[i]), 512)
+		if len(items[i]) == 0 {
+			items[i] = nil
+		}
 	}
 	return hs, items
 }

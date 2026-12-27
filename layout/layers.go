@@ -199,12 +199,7 @@ func (t *Tree) LayerBandItemsFor(l PaintLayer, bandHeight float64, bands []int) 
 	if p == nil || l.Viewport {
 		return nil, nil
 	}
-	items := make([][]BandItem, len(bands))
-	hs := t.bandScanSel(bandHeight, bands, items, p.in[l.Index])
-	if hs == nil {
-		return nil, nil
-	}
-	return hs, items
+	return t.bandItemsFor(bandHeight, bands, p.in[l.Index], l.Index == 0)
 }
 
 // LayerBackdrops returns the backdrops of the backdrop-filter groups of

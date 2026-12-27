@@ -28,6 +28,12 @@ import (
 // hash is not stable (filters past the hashing budget get a nonce) are
 // hashed on every scan, as before.
 type bandMemo struct {
+	// Capacity hints only. Never retain the lists owned by the tile cache.
+	counts [16]struct {
+		band int
+		n    int
+	}
+
 	dl     *displayList // the list ents describe (nil: no entries)
 	gen    int          // dl.gen the entries describe
 	logLen int          // len(dl.patchLog) at gen
