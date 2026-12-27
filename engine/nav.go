@@ -21,11 +21,13 @@ import (
 
 // navRequest describes a navigation.
 type navRequest struct {
+	discard     *DiscardState
 	url         string
 	method      string // "" = GET
 	body        []byte
 	contentType string
 	replace     bool
+	restore     bool // first load of a restored history
 	traversal   bool // history traversal to entry histIdx
 	histIdx     int
 	initiator   *url.URL
@@ -233,8 +235,16 @@ func isWindowsPathInput(s string) bool {
 }
 
 func (p *Page) setLoading(v bool) {
+	// The initial about:blank can finish after RestoreHistory has
+	// started the fetch. Only the restored document can release its slot.
+	if !v && p.restoreDone != nil && p.nav != nil {
+		return
+	}
 	if p.loading == v {
 		return
+	}
+	if !v {
+		p.endRestore()
 	}
 	p.loading = v
 	gcBoost(v) // gcboost.go
@@ -470,12 +480,32 @@ func (p *Page) navigate(req navRequest) {
 	// (headless, embedders): navDownload refuses it then, like Chromium's
 	// headless default download behaviour "deny" (fable-sec3 DL-7)
 	downloads := !req.viewSource
+	var restored chan struct{}
+	if req.restore {
+		restored = make(chan struct{})
+		p.restoreDone = restored
+	}
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
 				p.post("networking", func() { p.navDone(nav, nil, fmt.Errorf("internal error: %v", r)) })
 			}
 		}()
+		if restored != nil {
+			select {
+			case restoreLoads <- struct{}{}:
+				go func() {
+					select {
+					case <-restored:
+					case <-p.quit:
+					}
+					<-restoreLoads
+				}()
+			case <-ctx.Done():
+				p.post("networking", func() { p.navDone(nav, nil, ctx.Err()) })
+				return
+			}
+		}
 		resp, st, err := p.swNavFetch(nav, loader, ctx, nreq) // through a service worker (serviceworker.go)
 		// Only the scriptless raster viewer accepts these navigations.
 		if (dataImage || u.Scheme == "blob" && !req.viewSource) && (err != nil || resp == nil || !galleryRaster(resp.ContentType)) {
@@ -509,6 +539,7 @@ func (p *Page) navigate(req navRequest) {
 }
 
 func (p *Page) cancelNav() {
+	p.endRestore()
 	p.mu.Lock()
 	nav := p.nav
 	p.nav = nil
@@ -685,6 +716,9 @@ func (p *Page) commit(nav *pendingNav, resp *netload.Response, err error) {
 		old.size = histEntrySize(old)
 		p.histIdx = req.histIdx
 		ds.restoreScroll = &[2]float64{old.scrollX, old.scrollY}
+		if req.discard != nil && err == nil && resp != nil && !resp.Redirected && resp.Status >= 200 && resp.Status < 300 {
+			ds.beginDiscardRestore(req.discard, old)
+		}
 	case req.reload && p.histIdx >= 0 && p.histIdx < len(p.hist):
 		old := p.hist[p.histIdx]
 		old.docGen = ds.gen

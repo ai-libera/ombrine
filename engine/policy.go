@@ -212,7 +212,8 @@ func (ds *docState) openTabRef(href, refPolicy string) {
 	if !p.agentAllowEffect(AgentEffect{Kind: AgentEffectNewTab, URL: u.String()}) { // agentapi_guard.go
 		return
 	}
-	if !ds.consumeActivation() && !ds.popupsWithoutGesture() { // the site's pop-ups setting (popups.go)
+	activated := ds.consumeActivation()
+	if !activated && !ds.popupsWithoutGesture() { // the site's pop-ups setting (popups.go)
 		p.console("error", "Blocked opening '"+redactURL(u)+"' in a new window: popup blocked (no user activation)")
 		return
 	}
@@ -227,6 +228,7 @@ func (ds *docState) openTabRef(href, refPolicy string) {
 			pol = netload.PolicyNoReferrer
 		}
 		r := NewTabRequest{URL: u.String(), Initiator: initURL, ReferrerPolicy: pol}
+		r.WithoutActivation = !activated
 		r.Popup = p.takePopupLink() // window.open's context (popup.go)
 		if sb != nil {
 			r.Sandbox = *sb

@@ -491,6 +491,7 @@ type Page struct {
 	lastFrame           time.Time
 	sched               renderSched // rendering-step scheduling (render.go)
 	loading             bool
+	restoreDone         chan struct{} // on the loop, sessionhist.go
 	title               string
 	urlStr              string
 	cursor              platform.Cursor

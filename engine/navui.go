@@ -170,6 +170,8 @@ type NewTabRequest struct {
 	URL       string  // absolute URL that passed the top-level navigation policy
 	Initiator string  // URL of the opener document (pass to Page.NavigateFrom)
 	Sandbox   Sandbox // sandboxing flags the new top-level context inherits (On=false: none)
+	// WithoutActivation marks popups allowed by site permission alone.
+	WithoutActivation bool
 	// Popup is the browsing context window.open created (nil for links
 	// and forms): start the tab with Page.NavigateNewTab (popup.go).
 	Popup *PopupLink

@@ -134,6 +134,10 @@ func (p *Page) RestoreHistory(entries []SessionEntry, current int) {
 // current entry, restored natively through docState.restoreScroll without
 // requiring JavaScript (e.g. reactivating a discarded tab).
 func (p *Page) RestoreHistoryAt(entries []SessionEntry, current int, scrollX, scrollY float64) {
+	p.restoreHistory(entries, current, scrollX, scrollY, nil)
+}
+
+func (p *Page) restoreHistory(entries []SessionEntry, current int, scrollX, scrollY float64, discard *DiscardState) {
 	if len(entries) > maxHistEntries {
 		lo := min(max(0, current-maxHistEntries/2), len(entries)-maxHistEntries)
 		entries, current = entries[lo:lo+maxHistEntries], current-lo
@@ -144,6 +148,9 @@ func (p *Page) RestoreHistoryAt(entries []SessionEntry, current int, scrollX, sc
 		var hist []*histEntry
 		cur := 0
 		for i, e := range es {
+			if discard != nil && e.Post {
+				continue
+			}
 			u, err := netload.ParseURL(e.URL)
 			if err != nil || u == nil || !restorableURL(u.Scheme) {
 				continue
@@ -168,7 +175,7 @@ func (p *Page) RestoreHistoryAt(entries []SessionEntry, current int, scrollX, sc
 		p.trimHist()
 		p.notifyHistory()
 		e := p.hist[p.histIdx]
-		p.navigate(navRequest{url: e.url.String(), histIdx: p.histIdx, traversal: true})
+		p.navigate(navRequest{url: e.url.String(), histIdx: p.histIdx, traversal: true, restore: true, discard: discard})
 		p.notifyURL(true)
 	})
 }
@@ -187,4 +194,16 @@ func restorableURL(scheme string) bool {
 		return true
 	}
 	return false
+}
+
+// Rapid switches and multiple restored windows can leave earlier loads
+// running in the background. Wait in the fetch goroutine so Stop, Close
+// and replacement navigations can always run on the page loop.
+var restoreLoads = make(chan struct{}, 4)
+
+func (p *Page) endRestore() {
+	if p.restoreDone != nil {
+		close(p.restoreDone)
+		p.restoreDone = nil
+	}
 }

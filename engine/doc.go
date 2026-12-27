@@ -220,6 +220,7 @@ type docState struct {
 	restoreScroll        *[2]float64                   // persisted scroll position still to restore (traversal, reload)
 	restoreDone          bool                          // restoreScroll was applied or cancelled
 	traversal            *histEntry                    // same-document traversal in progress (fireTraversal)
+	discardApply         func(*Doc)                    // one-shot restoration before load, cleared on same-document navigation
 	traversalFragChanged bool
 	emptyFrag            bool // url has an empty fragment (setURLFrag)
 	fragmentPending      bool
@@ -631,6 +632,7 @@ func (ds *docState) setURL(u *url.URL) { ds.setURLFrag(u, false) }
 // (non-null) fragment, a bare trailing "#", which *url.URL cannot carry:
 // the document URL string keeps the "#".
 func (ds *docState) setURLFrag(u *url.URL, emptyFrag bool) {
+	ds.discardApply = nil
 	ds.url = u
 	ds.emptyFrag = emptyFrag && u.Fragment == ""
 	ds.doc.URL = ds.urlString()
@@ -1061,6 +1063,12 @@ func (ds *docState) checkLoad() {
 	ds.loadFiredAtomic.Store(true)
 	ds.fontsEnvironmentReady()
 	ds.setReadyState("complete")
+	if apply := ds.discardApply; apply != nil {
+		ds.discardApply = nil
+		if ds.current() && ds.p.nav == nil && !ds.scriptParser {
+			apply(&Doc{ds: ds})
+		}
+	}
 	ds.win.FireLifecycle("load")
 	ds.checkpoint()
 	ds.schedulePreloadSweep() // unconsumed preloads expire (preloadbudget.go)
