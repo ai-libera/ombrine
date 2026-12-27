@@ -8,8 +8,8 @@
     "it": "Verifica i certificati pubblici con una lista di registri a tua scelta. Le verifiche vengono sospese dopo dieci settimane senza una lista recente."
   },
   "ct.list": {
-    "en": "Log list (v3 JSON, HTTPS)",
-    "it": "Lista dei registri (JSON v3, HTTPS)"
+    "en": "Log list (JSON, HTTPS)",
+    "it": "Lista dei registri (JSON, HTTPS)"
   },
   "ct.sig": {
     "en": "Detached signature (optional, HTTPS)",

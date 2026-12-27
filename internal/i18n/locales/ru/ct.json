@@ -8,8 +8,8 @@
     "ru": "Проверять общедоступные сертификаты по выбранному списку журналов. Через десять недель без свежего списка проверки приостанавливаются."
   },
   "ct.list": {
-    "en": "Log list (v3 JSON, HTTPS)",
-    "ru": "Список журналов (JSON v3, HTTPS)"
+    "en": "Log list (JSON, HTTPS)",
+    "ru": "Список журналов (JSON, HTTPS)"
   },
   "ct.sig": {
     "en": "Detached signature (optional, HTTPS)",

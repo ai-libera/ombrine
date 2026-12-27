@@ -8,8 +8,8 @@
     "ja": "選択したログリストで公開証明書を確認します。新しいリストがないまま10週間経過すると確認を一時停止します。"
   },
   "ct.list": {
-    "en": "Log list (v3 JSON, HTTPS)",
-    "ja": "ログリスト（JSON v3、HTTPS）"
+    "en": "Log list (JSON, HTTPS)",
+    "ja": "ログリスト（JSON、HTTPS）"
   },
   "ct.sig": {
     "en": "Detached signature (optional, HTTPS)",

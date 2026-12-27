@@ -17,23 +17,25 @@ var ctSettings = htmltemplate.Must(htmltemplate.New("ct").Funcs(i18n.Funcs()).Pa
 {{if .S.Stale}}<p class="warn">{{T "ct.stale" "Certificate Transparency list is out of date"}}</p>{{end}}
 {{if .S.Busy}}<form action="about:settings" method="get">{{.C.Hidden}}<button type="submit">{{T "ct.busy" "Downloading… Check status"}}</button></form>
 {{else if .CForm}}
+<div class="modal"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ct-title" style="overflow-wrap:anywhere">
+<h2 id="ct-title">{{T "ct.title" "Certificate Transparency"}}</h2>
 <form action="about:settings" method="get">{{.C.Hidden}}
 {{if .Review}}
-<p>{{T "ct.list" "Log list (v3 JSON, HTTPS)"}}<br><bdi>{{.CForm.List}}</bdi></p>
+<p>{{T "ct.list" "Log list (JSON, HTTPS)"}}<br><bdi>{{.CForm.List}}</bdi></p>
 <input type="hidden" name="list" value="{{.CForm.List}}">
 {{if .CForm.Signature}}<p>{{T "ct.sig" "Detached signature (optional, HTTPS)"}}<br><bdi>{{.CForm.Signature}}</bdi></p>
 <input type="hidden" name="sig" value="{{.CForm.Signature}}">
 <input type="hidden" name="key" value="{{.CForm.Key}}">
 {{else}}<p class="warn">{{T "ct.warning" "This list is authenticated only by HTTPS. Download without a signature?"}}</p>{{end}}
 <label><input type="checkbox" name="auto"{{if .CForm.Auto}} checked{{end}}> {{T "ct.auto" "Keep the list up to date"}}</label>
-<div class="btns"><button type="submit" name="op" value="download">{{T "ct.download" "Download"}}</button>
+<div class="acts2"><button type="submit" name="op" value="download" class="primary" data-guard>{{T "ct.download" "Download"}}</button>
 {{else}}
-<label>{{T "ct.list" "Log list (v3 JSON, HTTPS)"}}<input class="wide" type="text" name="list" value="{{.CForm.List}}" maxlength="2048"></label>
-<label>{{T "ct.sig" "Detached signature (optional, HTTPS)"}}<input class="wide" type="text" name="sig" value="{{.CForm.Signature}}" maxlength="2048"></label>
-<label>{{T "ct.key" "Public key for the signature (PEM)"}}<textarea class="wide" name="key" rows="4" spellcheck="false">{{.CForm.Key}}</textarea></label>
-<div class="btns"><button type="submit" name="op" value="review">{{T "common.continue" "Continue"}}</button>
+<label class="f">{{T "ct.list" "Log list (JSON, HTTPS)"}}<input class="wide" type="text" name="list" autofocus value="{{.CForm.List}}" maxlength="2048"></label>
+<label class="f">{{T "ct.sig" "Detached signature (optional, HTTPS)"}}<input class="wide" type="text" name="sig" value="{{.CForm.Signature}}" maxlength="2048"></label>
+<label class="f">{{T "ct.key" "Public key for the signature (PEM)"}}<textarea class="wide" name="key" rows="4" maxlength="8192" spellcheck="false">{{.CForm.Key}}</textarea></label>
+<div class="acts2"><button type="submit" name="op" value="review">{{T "common.continue" "Continue"}}</button>
 {{end}}
-<button type="submit" name="op" value="cancel">{{T "common.cancel" "Cancel"}}</button></div></form>
+<button type="submit" name="op" value="cancel" data-cancel>{{T "common.cancel" "Cancel"}}</button></div></form></div></div>
 {{else if .S.List}}
 <p><bdi>{{.S.List}}</bdi> {{.Date}}<br><bdi>{{.S.Signature}}</bdi></p>
 {{if not .S.Signature}}<p>{{T "ct.warning" "This list is authenticated only by HTTPS. Download without a signature?"}}</p>{{end}}
@@ -99,5 +101,23 @@ func ctAction(c *SettingsContext, f url.Values) string {
 }
 
 func init() {
-	RegisterSettingsSection(SettingsSection{ID: "ct", Title: "Certificate Transparency", TitleMsg: i18n.M("ct.title", "Certificate Transparency"), Group: SettingsGroupPrivacy, Order: 216, Render: renderCT, Action: ctAction})
+	RegisterSettingsSection(SettingsSection{ID: "ct", Title: "Certificate Transparency", TitleMsg: i18n.M("ct.title", "Certificate Transparency"), Group: SettingsGroupPrivacy, Order: 216, Render: renderCT, Action: ctAction,
+		Live: func(p *profile.Profile) uint64 {
+			if p == nil {
+				return 0
+			}
+			s := p.CTStatus()
+			v := uint64(s.Published.Unix()) << 3
+			if s.Busy {
+				v |= 1
+			}
+			if s.Stale {
+				v |= 2
+			}
+			if s.Failed {
+				v |= 4
+			}
+			return v
+		},
+	})
 }

@@ -8,8 +8,8 @@
     "zh-CN": "使用您选择的日志列表检查公共证书。如果十周内没有新列表，将暂停检查。"
   },
   "ct.list": {
-    "en": "Log list (v3 JSON, HTTPS)",
-    "zh-CN": "日志列表（JSON v3，HTTPS）"
+    "en": "Log list (JSON, HTTPS)",
+    "zh-CN": "日志列表（JSON，HTTPS）"
   },
   "ct.sig": {
     "en": "Detached signature (optional, HTTPS)",

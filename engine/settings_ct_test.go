@@ -17,12 +17,12 @@ func TestCTConsent(t *testing.T) {
 		t.Fatal(h)
 	}
 	ctAction(c, url.Values{"op": {"mode"}, "ct": {"on"}})
-	if h := render(); !strings.Contains(h, `name="key"`) || strings.Contains(h, `value="download"`) {
+	if h := render(); !strings.Contains(h, `class="modal"`) || !strings.Contains(h, `name="key"`) || strings.Contains(h, `value="download"`) {
 		t.Fatal(h)
 	}
 	f := url.Values{"op": {"review"}, "list": {"https://example.test/list"}}
 	ctAction(c, f)
-	if h := render(); !strings.Contains(h, `value="download"`) || !strings.Contains(h, "example.test/list") || !strings.Contains(h, `class="warn"`) || strings.Contains(h, `name="auto" checked`) {
+	if h := render(); !strings.Contains(h, `data-guard`) || !strings.Contains(h, `value="download"`) || !strings.Contains(h, "example.test/list") || !strings.Contains(h, `class="warn"`) || strings.Contains(h, `name="auto" checked`) {
 		t.Fatal(h)
 	}
 	f.Set("sig", "https://example.test/sig")

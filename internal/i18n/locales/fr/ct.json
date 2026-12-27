@@ -8,8 +8,8 @@
     "fr": "Vérifier les certificats publics avec une liste de journaux de votre choix. Les vérifications sont suspendues après dix semaines sans liste récente."
   },
   "ct.list": {
-    "en": "Log list (v3 JSON, HTTPS)",
-    "fr": "Liste de journaux (JSON v3, HTTPS)"
+    "en": "Log list (JSON, HTTPS)",
+    "fr": "Liste de journaux (JSON, HTTPS)"
   },
   "ct.sig": {
     "en": "Detached signature (optional, HTTPS)",

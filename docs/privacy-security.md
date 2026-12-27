@@ -551,8 +551,11 @@ Ombrine can require signed promises from independent log operators on new
 connections to public sites. This check is off in every starting point.
 
 1. Open **Settings › Privacy and security › Certificate Transparency** and
-   turn on the switch. Enter the direct HTTPS address of a v3 JSON log
+   turn on the switch. Enter the direct HTTPS address of a JSON log
    list from a source you trust. Check its terms before downloading.
+   Ombrine detects the format from the document. It reads v3 operator
+   groups and lists with an operator on each log, including tiled logs.
+   It does not contact the logs themselves.
 2. For a signed list, enter the HTTPS address of the detached signature
    and paste the public key in PEM format (PUBLIC KEY). Obtain the key
    independently. Ombrine supports binary SHA-256 signatures using RSA

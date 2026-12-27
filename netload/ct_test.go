@@ -16,8 +16,6 @@ import (
 	"encoding/json"
 	"math/big"
 	"net"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -261,18 +259,33 @@ func TestCTTLS(t *testing.T) {
 		if good {
 			cert.SignedCertificateTimestamps = [][]byte{f.sign(t, 0, false, f.leaf, f.now), f.sign(t, 1, false, f.leaf, f.now)}
 		}
-		srv := httptest.NewUnstartedServer(http.NotFoundHandler())
-		srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
-		srv.StartTLS()
+		client, server := net.Pipe()
+		deadline := time.Now().Add(5 * time.Second)
+		client.SetDeadline(deadline)
+		server.SetDeadline(deadline)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			defer server.Close()
+			_ = tls.Server(server, &tls.Config{Certificates: []tls.Certificate{cert}, SessionTicketsDisabled: true}).Handshake()
+		}()
 		cfg := ctConfig(f.policy)
 		cfg.ServerName = f.leaf.DNSNames[0]
 		cfg.RootCAs = x509.NewCertPool()
 		cfg.RootCAs.AddCert(f.ca.cert)
-		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", srv.Listener.Addr().String(), cfg)
-		if conn != nil {
-			conn.Close()
+		// A synchronous pipe cannot send an alert while the server is
+		// still writing its Finished message.
+		verify := cfg.VerifyConnection
+		cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+			err := verify(cs)
+			if err != nil {
+				client.Close()
+			}
+			return err
 		}
-		srv.Close()
+		err := tls.Client(client, cfg).Handshake()
+		client.Close()
+		<-done
 		if good && err != nil || !good && err != errCT {
 			t.Errorf("with SCTs %v: %v", good, err)
 		}
@@ -341,4 +354,58 @@ func TestCTStandardList(t *testing.T) {
 			t.Fatal("invalid feed accepted")
 		}
 	}
+}
+
+func TestCTStaticList(t *testing.T) {
+	f := newCTFixture(t)
+	leaf := f.embedded(t, 90*24*time.Hour, 0, 1)
+	logEntry := func(i int, state string) map[string]any {
+		der, _ := x509.MarshalPKIXPublicKey(f.signers[i].Public())
+		return map[string]any{
+			"log_id": f.ids[i][:], "key": der,
+			"state":             map[string]any{state: map[string]any{"timestamp": f.now.Add(-time.Hour)}},
+			"temporal_interval": map[string]any{"start_inclusive": f.now, "end_exclusive": f.now.Add(180 * 24 * time.Hour)},
+		}
+	}
+	a, b := logEntry(0, "usable"), logEntry(1, "qualified")
+	b["submission_url"] = "https://submit.example.test/"
+	b["monitoring_url"] = "https://tiles.example.test/"
+	doc := map[string]any{"timestamp": f.now, "operators": []any{
+		map[string]any{"name": "east", "logs": []any{a}},
+		map[string]any{"name": "west", "static_logs": []any{b}},
+	}}
+	check := func(want bool) {
+		t.Helper()
+		data, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := ParseCT(data, nil, "", nil)
+		if !want {
+			if err == nil {
+				t.Fatal("accepted invalid list")
+			}
+			return
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		log := p.logs[f.ids[1]]
+		if !p.Published().Equal(f.now) || log.operator != "west" || log.state != "qualified" || !log.start.Equal(f.now) || !log.end.Equal(f.now.Add(180*24*time.Hour)) || !p.complies(leaf, f.ca.cert, nil, asn1.RawValue{}, f.now) {
+			t.Fatal("lost static log metadata or signature")
+		}
+	}
+	check(true)
+	doc["log_list_timestamp"] = f.now.Add(time.Hour)
+	check(false)
+	delete(doc, "log_list_timestamp")
+	delete(doc, "operators")
+	a["operator"], b["operator"] = "east", "west"
+	doc["logs"], doc["tiled_logs"] = []any{a}, []any{b}
+	check(true)
+	b["operator"] = "east"
+	check(false)
+	b["operator"] = "west"
+	b["state"] = map[string]any{"pending": map[string]any{"timestamp": f.now}}
+	check(false)
 }

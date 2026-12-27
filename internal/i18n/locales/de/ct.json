@@ -8,8 +8,8 @@
     "de": "Öffentliche Zertifikate anhand einer Protokollliste Ihrer Wahl prüfen. Nach zehn Wochen ohne aktuelle Liste pausiert die Prüfung."
   },
   "ct.list": {
-    "en": "Log list (v3 JSON, HTTPS)",
-    "de": "Protokollliste (JSON v3, HTTPS)"
+    "en": "Log list (JSON, HTTPS)",
+    "de": "Protokollliste (JSON, HTTPS)"
   },
   "ct.sig": {
     "en": "Detached signature (optional, HTTPS)",

@@ -108,6 +108,7 @@ func (p *CTPolicy) Fresh(now time.Time) bool {
 }
 
 type ctListEntry struct {
+	Operator string
 	Previous []ctPreviousOperator `json:"previous_operators"`
 	ID       []byte               `json:"log_id"`
 	Key      []byte
@@ -120,41 +121,84 @@ type ctListEntry struct {
 
 var errCTList = errors.New("missing or invalid certificate transparency list")
 
-// Keep feed-specific interpretation out of the verifier. Static tiles
-// and RFC 6962 logs use the same v1 SCT signature format.
-func parseCTList(data []byte) (*CTPolicy, error) {
+type ctLogGroups struct {
+	Logs   []ctListEntry
+	Tiled  []ctListEntry `json:"tiled_logs"`
+	Static []ctListEntry `json:"static_logs"`
+}
+
+type ctOperator struct {
+	Name string
+	ctLogGroups
+}
+
+// Normalize grouped and per-log operators before checking quorum. The
+// submission and monitoring endpoints are irrelevant to SCT verification.
+func decodeCTList(data []byte) (time.Time, []ctOperator, error) {
 	var list struct {
-		LogListTimestamp time.Time `json:"log_list_timestamp"`
-		Operators        []struct {
-			Name  string
-			Logs  []ctListEntry
-			Tiled []ctListEntry `json:"tiled_logs"`
-		}
+		LogListTimestamp *time.Time `json:"log_list_timestamp"`
+		Timestamp        *time.Time
+		Operators        []ctOperator
+		ctLogGroups
 	}
 	// Cap container and field counts before allocating decoded slices.
 	if len(data) > 4<<20 {
-		return nil, errCTList
+		return time.Time{}, nil, errCTList
 	}
 	count := 0
 	for _, b := range data {
 		if b == '{' || b == '[' || b == ',' {
 			count++
 			if count > 100000 {
-				return nil, errCTList
+				return time.Time{}, nil, errCTList
 			}
 		}
 	}
-	if json.Unmarshal(data, &list) != nil || list.LogListTimestamp.IsZero() || len(list.Operators) > 2048 {
-		return nil, errCTList
+	if json.Unmarshal(data, &list) != nil || (list.LogListTimestamp == nil) == (list.Timestamp == nil) {
+		return time.Time{}, nil, errCTList
 	}
-	p := &CTPolicy{published: list.LogListTimestamp, roots: ctPublicRoots, logs: make(map[[32]byte]ctLog)}
+	stamp := list.LogListTimestamp
+	if stamp == nil {
+		stamp = list.Timestamp
+	}
+	ops := list.Operators
+	for _, group := range [][]ctListEntry{list.Logs, list.Tiled, list.Static} {
+		if len(group) != 0 && list.Operators != nil {
+			return time.Time{}, nil, errCTList
+		}
+		for _, entry := range group {
+			if len(ops) >= 2048 {
+				return time.Time{}, nil, errCTList
+			}
+			ops = append(ops, ctOperator{Name: entry.Operator, ctLogGroups: ctLogGroups{Logs: []ctListEntry{entry}}})
+		}
+	}
+	if stamp.IsZero() || len(ops) > 2048 {
+		return time.Time{}, nil, errCTList
+	}
+	return *stamp, ops, nil
+}
+
+// Static tiles and RFC 6962 logs use the same v1 SCT signature format.
+func parseCTList(data []byte) (*CTPolicy, error) {
+	published, operators, err := decodeCTList(data)
+	if err != nil {
+		return nil, err
+	}
+	p := &CTPolicy{published: published, roots: ctPublicRoots, logs: make(map[[32]byte]ctLog)}
 	seen := map[[32]byte]bool{}
 	live := map[string]bool{}
-	for _, op := range list.Operators {
+	for _, op := range operators {
 		if len(op.Name) > 512 || op.Name == "" {
 			return nil, errCTList
 		}
-		for _, entry := range append(op.Logs, op.Tiled...) {
+		if len(op.Logs)+len(op.Tiled)+len(op.Static) > 2048-len(seen) {
+			return nil, errCTList
+		}
+		for _, entry := range append(append(op.Logs, op.Tiled...), op.Static...) {
+			if entry.Operator != "" && entry.Operator != op.Name {
+				return nil, errCTList
+			}
 			id := sha256.Sum256(entry.Key)
 			if len(entry.ID) != 32 || id != [32]byte(entry.ID) || len(entry.State) != 1 || len(entry.Key) > 1024 || len(seen) >= 2048 {
 				return nil, errCTList

@@ -8,8 +8,8 @@
     "ko": "선택한 로그 목록으로 공개 인증서를 확인합니다. 새 목록 없이 10주가 지나면 확인을 일시 중지합니다."
   },
   "ct.list": {
-    "en": "Log list (v3 JSON, HTTPS)",
-    "ko": "로그 목록(JSON v3, HTTPS)"
+    "en": "Log list (JSON, HTTPS)",
+    "ko": "로그 목록(JSON, HTTPS)"
   },
   "ct.sig": {
     "en": "Detached signature (optional, HTTPS)",
