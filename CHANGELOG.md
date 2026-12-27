@@ -9,6 +9,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Explore web pages and edit text with TalkBack on Android.
 - Choose approximate or precise location access for sites while browsing
   in the foreground.
 - Keep information bars and permission prompts readable on narrow

@@ -17,6 +17,7 @@ const (
 
 // DocState is the document-level state of a tree.
 type DocState struct {
+	Epoch            uint64 // changes on reset, before a new document can reuse node IDs
 	Root             NodeID
 	Focus            NodeID
 	Caret            Position
@@ -106,6 +107,7 @@ func (m *Mirror) Apply(u *Update) {
 	var grafts []graft
 	m.mu.Lock()
 	if u.Reset || m.nodes == nil {
+		m.doc.Epoch++
 		for _, n := range m.nodes {
 			if n.ChildTree != 0 {
 				grafts = append(grafts, graft{child: n.ChildTree})

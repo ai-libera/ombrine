@@ -276,7 +276,7 @@ func (w *Window) handle(m msg) {
 		if len(m.fds) == 0 {
 			w.locations.receive(m.typ, m.p)
 		}
-	case sAccessibility, sAXAction:
+	case sAccessibility, sAXAction, sAXAck:
 		w.ax.receive(m)
 	case sHello:
 		if w.inProcess {
@@ -881,6 +881,10 @@ func (w *Window) tapAgain(y float64) {
 	if y < float64(w.edState.Rect.Min.Y)-band || y > float64(w.edState.Rect.Max.Y)+band {
 		return
 	}
+	w.reopenEditorLocked()
+}
+
+func (w *Window) reopenEditorLocked() {
 	at := w.edAt
 	time.AfterFunc(150*time.Millisecond, func() {
 		w.mu.Lock()

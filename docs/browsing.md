@@ -286,6 +286,22 @@ Press Enter or F3 for the next match, and Shift+Enter or Shift+F3 for the
 previous one. Press Esc to close the find bar. Find also searches PDF files
 open in the viewer.
 
+## Use TalkBack on Android
+
+With TalkBack on, swipe right or left to move between controls and
+double-tap to activate one. Explore the address bar, **Tabs** and the
+menu at the top of the phone screen. In **Tabs**, activate a card to
+switch pages or use its close button. Choose **Done** to return.
+Double-tap the address bar or **New Tab** to bring up the keyboard.
+Page scroll actions leave some overlap so you can keep your place.
+
+Android accessibility services can read the visible page and browser
+controls, including in private tabs. Password values and selections are
+withheld. Scroll to bring more content into view. Very dense or deeply
+nested pages can exceed the number of items available at once.
+Editable fields support character and word movement within the first
+8192 bytes of text.
+
 ## Scroll pages
 
 By default, each notch of the mouse wheel scrolls the page right away,

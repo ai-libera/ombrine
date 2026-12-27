@@ -634,8 +634,12 @@ final class Shell {
                 }
                 return;
             case Wire.G_HELLO:
+                ui(new ActRunnable() { void run(MainActivity a) { a.view.access.connected(); } });
                 main.post(new Runnable() { public void run() { if (openDownloadsPending) openDownloads(); } });
                 Log.i(TAG, "browser protocol " + d.u32() + ", pid " + d.u32());
+                break;
+            case Wire.G_AX_UPDATE:
+                ui(new ActRunnable() { void run(MainActivity a) { a.view.access.update(m.payload); } });
                 break;
             case Wire.G_BUFFERS: {
                 int w = d.u32(), h = d.u32(), stride = d.u32(), gen = d.u32(), nbuf = d.u32(), size = d.u32();

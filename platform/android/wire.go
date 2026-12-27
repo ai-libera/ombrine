@@ -49,31 +49,35 @@ const (
 	sNotifyEv       = 19 // id u32, event u32 (hostsvc.Notify*)
 	sLocales        = 20 // str (comma-separated BCP 47)
 	sOOMAdj         = 21 // adj i32: the shell's oom_score_adj
+	sAccessibility  = 23
+	sAXAction       = 24
+	sAXAck          = 25
 	sDownloadAction = 28 // private u32, action u32, id str
 	sDebug          = 22 // kind u32; 1 fd (a pipe the browser writes the dump into)
 )
 
 // Message types, Go to shell.
 const (
-	gHello       = 101 // version u32, pid u32
-	gBuffers     = 102 // Android: w, h, stride, gen, nbuf, size + 1 fd (memfd); iOS: w, h, stride, gen, nbuf, size + nbuf × {addr u64, bufSize u64} (0 fds)
-	gFrame       = 103 // gen, buf, x0, y0, x1, y1, seq, renderMicros
-	gTitle       = 104 // str
-	gTextInput   = 105 // see textInputPayload
-	gClipSet     = 106 // str
-	gRequest     = 107 // req u32, kind u32, flags u32, n u32, n × str
-	gOpenURI     = 108 // str
-	gShare       = 109 // title str, text str
-	gNotify      = 110 // id u32, flags u32, title str, body str, source str
-	gNotifyDone  = 111 // id u32
-	gFullscreen  = 112 // on u32
-	gLog         = 113 // str
-	gMoveToBack  = 114 //
-	gHaptic      = 115 // kind u32 (1 long press)
-	gOpenFile    = 116 // mime str; 1 fd (superseded by reqOpenFile, which answers; the shell still accepts it)
-	gVideoLayers = 117 // count u32 (0..4), then count × {id, dst(4), clip(4), flags, z}
-	gDownloads   = 121 // status JSON str
-	gSecure      = 118 // on u32 (1 sets FLAG_SECURE, 0 clears it)
+	gHello         = 101 // version u32, pid u32
+	gBuffers       = 102 // Android: w, h, stride, gen, nbuf, size + 1 fd (memfd); iOS: w, h, stride, gen, nbuf, size + nbuf × {addr u64, bufSize u64} (0 fds)
+	gFrame         = 103 // gen, buf, x0, y0, x1, y1, seq, renderMicros
+	gTitle         = 104 // str
+	gTextInput     = 105 // see textInputPayload
+	gClipSet       = 106 // str
+	gRequest       = 107 // req u32, kind u32, flags u32, n u32, n × str
+	gOpenURI       = 108 // str
+	gShare         = 109 // title str, text str
+	gNotify        = 110 // id u32, flags u32, title str, body str, source str
+	gNotifyDone    = 111 // id u32
+	gFullscreen    = 112 // on u32
+	gLog           = 113 // str
+	gMoveToBack    = 114 //
+	gHaptic        = 115 // kind u32 (1 long press)
+	gOpenFile      = 116 // mime str; 1 fd (superseded by reqOpenFile, which answers; the shell still accepts it)
+	gVideoLayers   = 117 // count u32 (0..4), then count × {id, dst(4), clip(4), flags, z}
+	gAccessibility = 119
+	gDownloads     = 121 // status JSON str
+	gSecure        = 118 // on u32 (1 sets FLAG_SECURE, 0 clears it)
 )
 
 // Request kinds (gRequest), answered by sReply with the same req id.

@@ -215,7 +215,7 @@ final class PageAccessibility: NSObject {
         }
         let on = UIApplication.shared.applicationState != .background && (listening || lease != nil)
         guard enabled != on,
-              shell.send(type: 23, payload: WireEnc().u32(1).u32(on ? 1 : 0).done()) else { return }
+              shell.send(type: Wire.sAccessibility, payload: WireEnc().u32(1).u32(on ? 1 : 0).done()) else { return }
         enabled = on
         if !on {
             elements = []
@@ -279,7 +279,7 @@ final class PageAccessibility: NSObject {
 
     fileprivate func send(_ item: PageElement, _ op: UInt32) -> Bool {
         enabled && !item.record.flags.contains(.disabled) && elements.contains { $0 === item } &&
-            shell.send(type: 24, payload: item.record.action(op))
+            shell.send(type: Wire.sAXAction, payload: item.record.action(op))
     }
 
     func scroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
@@ -293,7 +293,7 @@ final class PageAccessibility: NSObject {
         default: return false
         }
         let payload = WireEnc().u32(1).u32(0).u64(0).u32(op).done()
-        guard shell.send(type: 24, payload: payload) else { return false }
+        guard shell.send(type: Wire.sAXAction, payload: payload) else { return false }
         UIAccessibility.post(notification: .pageScrolled, argument: nil)
         return true
     }

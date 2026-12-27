@@ -404,7 +404,7 @@ final class Shell {
                 #endif
             }
 
-        case 119:
+        case Wire.gAccessibility:
             if let update = try? AXWindow(msg.payload) { axInbox.enqueue(update, shell: self) }
 
         case Wire.gBuffers:

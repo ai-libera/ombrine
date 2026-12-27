@@ -47,9 +47,9 @@ func TestProtocolMessageIDsUnique(t *testing.T) {
 					seen[id] = label
 				}
 			}
-			for _, id := range []int{26, 27, 120} {
+			for _, id := range []int{26, 27, 28, 120, 121} {
 				if seen[id] == "" {
-					t.Errorf("missing allocated location ID %d", id)
+					t.Errorf("missing allocated message ID %d", id)
 				}
 			}
 		})

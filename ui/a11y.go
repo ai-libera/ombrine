@@ -143,8 +143,17 @@ func (b *Browser) a11ySync() {
 	if !active {
 		if ax.active {
 			// stop every page tree
-			for t := range ax.trees {
+			for t, m := range ax.trees {
 				t.page.SetAccessibility(nil)
+				if b.ph.touch {
+					ax.hub.RemoveTree(m)
+					delete(ax.trees, t)
+					delete(ax.tabIDs, t)
+				}
+			}
+			if b.ph.touch {
+				// A newly enabled service must not read the previous session.
+				ax.root.Apply(&a11y.Update{Reset: true})
 			}
 			ax.active = false
 			ax.last = nil
@@ -582,6 +591,17 @@ func (b *Browser) buildChrome() ([]a11y.Node, a11y.NodeID) {
 		if focus == axWebView || focus == axMenuBtn || focus == axSite || focus == axJS {
 			focus = axMenu
 		}
+		if b.phoneLayout() {
+			// The bottom sheet takes input over the whole surface.
+			win.Children = []a11y.NodeID{axMenu}
+			add(win)
+			add(menu)
+			for _, row := range rowNodes {
+				add(row)
+			}
+			ax.names = names
+			return nodes, focus
+		}
 		winKids = append(winKids, axMenu)
 		rest = append(rest, menu)
 		rest = append(rest, rowNodes...)
@@ -622,15 +642,18 @@ const (
 func (b *Browser) switcherAX(win a11y.Node) ([]a11y.Node, a11y.NodeID) {
 	hits := make(map[a11y.NodeID]swHit)
 	b.acc.ax.switcher = hits
-	nodes := []a11y.Node{win}
+	win.Name = brand.Name
+	win.Children = []a11y.NodeID{axTabList}
+	list := a11y.Node{ID: axTabList, Parent: axWindow, Role: a11y.RoleTabList, Bounds: win.Bounds, States: a11y.StateShowing, Name: i18n.T("a11y.tabs", "Tabs")}
+	nodes := []a11y.Node{win, list}
 	focus := axPhoneDone
 	add := func(id a11y.NodeID, title string, r geom.Rect, hit swHit) {
 		if r.Empty() {
 			return
 		}
 		hits[id] = hit
-		nodes[0].Children = append(nodes[0].Children, id)
-		n := a11y.Node{ID: id, Parent: axWindow, Role: a11y.RoleButton, Name: title, NameFrom: a11y.NameFromAttribute,
+		nodes[1].Children = append(nodes[1].Children, id)
+		n := a11y.Node{ID: id, Parent: axTabList, Role: a11y.RoleButton, Name: title, NameFrom: a11y.NameFromAttribute,
 			Bounds: b.dev(r), States: a11y.StateShowing, Actions: a11y.ActDefault, SelStart: -1, SelEnd: -1}
 		if hit.kind == swCard && hit.t == b.cur() {
 			n.States |= a11y.StateSelected
@@ -659,7 +682,11 @@ func (b *Browser) switcherAX(win a11y.Node) ([]a11y.Node, a11y.NodeID) {
 		id := b.acc.ax.tabIDs[t]
 		closeRect := swCloseRect(r)
 		r.Max.X = closeRect.Min.X
-		add(id, tabTitle(t), r.Intersect(clip), swHit{kind: swCard, t: t})
+		title := tabTitle(t)
+		if b.isTabPrivate(t) {
+			title = i18n.T("tabswitcher.private_card", "Private tab")
+		}
+		add(id, title, r.Intersect(clip), swHit{kind: swCard, t: t})
 		add(id+1, i18n.T("common.close", "Close"), closeRect.Intersect(clip), swHit{kind: swClose, t: t})
 	}
 	return nodes, focus
@@ -923,7 +950,12 @@ func (b *Browser) addrAction(a a11y.Action) {
 	clamp := func(i int) int { return max(0, min(i, len(b.addr))) }
 	switch a.Kind {
 	case a11y.DoDefault, a11y.DoFocus:
+		alreadyFocused := b.addrFocus
 		b.setChromeFocus("addr")
+		if alreadyFocused && a.Kind == a11y.DoDefault {
+			// Back can dismiss the soft keyboard without moving focus.
+			b.updateTextInputRect()
+		}
 		return
 	case a11y.DoBlur:
 		b.focusPage(0)

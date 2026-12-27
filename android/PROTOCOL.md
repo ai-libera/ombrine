@@ -435,9 +435,13 @@ big-endian):
 
 ## Accessibility
 
-Optional extension version 1. No file descriptors. Each payload starts
+Optional extension of protocol 1. No file descriptors. Each payload starts
 with its own u32 version. Unsupported versions are ignored. The shell
 requests a snapshot stream only while serving accessibility clients.
+The subscription (23) selects the payload version for actions (24)
+and updates (119). Only version 2 uses acknowledgments (25).
+
+### Version 1 (iOS)
 
 | Type | Direction | Payload after version |
 | --- | --- | --- |
@@ -461,6 +465,49 @@ element identity by the pair (tree, node). Actions target a published
 pair. Surface scrolling uses tree and node zero. Operations 1–7 respectively activate, increment, decrement, scroll
 up, down, left and right. Editing continues over TEXT_INPUT and the
 existing input messages. Older shells need no changes.
+
+### Version 2 (Android)
+
+The virtual node encoder is in `platform/android/accessibility_wire.go`. No descriptors.
+All messages start with extension version 2 and session ID (two u32s).
+The shell chooses a fresh nonzero session for each new subscription.
+Ignore stale sessions and unknown versions. All numbers below are 32-bit
+integers except where marked, with signed coordinates and offsets.
+
+| Type | Direction | Name | After the prefix |
+|---|---|---|---|
+| 23 | shell → Go | AX_ENABLE | empty, session 0 disables |
+| 24 | shell → Go | AX_ACTION | id, operation, start, end, value str |
+| 25 | shell → Go | AX_ACK | empty |
+| 119 | Go → shell | AX_UPDATE | focus ID (0 none), count, IDs, change count, records, notice count, notices |
+
+AX_ENABLE discards the old snapshot. ACK each applied update before
+Go sends another. Re-enable with a new session to recover from a bad
+delta. IDs are positive and session-local. The ID list gives the entire
+current window in parent-before-child order. Drop unlisted IDs, keep
+unchanged records and derive children in list order by parent ID.
+
+    record = id, parent (0 host), role str, name str, description str,
+             value str, states u64, actions, left, top, right, bottom,
+             selectionStart, selectionEnd, rows, columns, row, column,
+             rowSpan, columnSpan, password, hasRange, min f32, max f32, now f32
+    notice = id, scrolled (1 scroll, 0 announcement), text str
+
+Roles use a11y.Role.String(), states and actions use the a11y.State
+and ActionSet bits at version 2. Bounds are clipped surface pixels.
+Add the view's current screen origin when queried. Selection uses rune
+offsets (-1 absent). Passwords omit value, description and selection.
+Operations use the a11y.ActionKind values 1 click, 2 focus, 4 set text,
+5 set selection, 7 reveal, 9 expand, 10 collapse, 13 context menu,
+plus 101 forward and 102 backward for scroll or range adjustment.
+Page scrolling uses 80% of the CSS viewport in either direction.
+A click counts as a tap for soft keyboard requests. Accessibility
+focus belongs to the shell and may request reveal.
+
+At most 1024 IDs and 768 KiB of records per window, eight notices,
+64 bytes per role, 1024 per label, description or notice and 8192 per
+value (including actions). The outer 1 MiB limit still applies. Traversal
+visits at most 65536 entries across 32 trees and 96 levels per pass.
 
 
 ### Foreground location (extension version 1)

@@ -111,8 +111,8 @@ func TestAXSubscriptionAndAction(t *testing.T) {
 	root.SetHandler(make(axHandler, 2), nil)
 	ch := make(axHandler, 2)
 	page.SetHandler(ch, nil)
-	w.handle(msg{typ: 23, p: new(enc).u32(2).u32(1).b})
-	if w.ax.enabled {
+	w.handle(msg{typ: 23, p: new(enc).u32(3).u32(1).b})
+	if w.ax.session != 0 {
 		t.Fatal("accepted unsupported version")
 	}
 	w.handle(msg{typ: 23, p: new(enc).u32(1).u32(1).b})

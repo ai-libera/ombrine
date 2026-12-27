@@ -21,13 +21,34 @@ import java.nio.charset.StandardCharsets;
  */
 final class GoView extends SurfaceView {
     private final Shell shell;
+    final BrowserAccessibility access;
     private TextState state; // the focused editable, null when none
 
     GoView(Context c, Shell shell) {
         super(c);
         this.shell = shell;
+        access = new BrowserAccessibility(this, shell);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         setFocusable(true);
         setFocusableInTouchMode(true);
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        access.attach();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        access.detach();
+        super.onDetachedFromWindow();
+    }
+
+    @Override public android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider() {
+        return access != null && access.enabled() ? access : null;
+    }
+
+    @Override protected boolean dispatchHoverEvent(MotionEvent event) {
+        return access.hover(event) || super.dispatchHoverEvent(event);
     }
 
     // ---- touch -------------------------------------------------------------

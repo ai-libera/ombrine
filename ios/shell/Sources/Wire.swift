@@ -34,6 +34,9 @@ enum Wire {
     static let sNotifyEvent: UInt32 = 19
     static let sLocales: UInt32 = 20
     static let sOOMAdj: UInt32 = 21
+    static let sAccessibility: UInt32 = 23
+    static let sAXAction: UInt32 = 24
+
     static let sDownloadAction: UInt32 = 28
     static let sDebug: UInt32 = 22
 
@@ -55,6 +58,8 @@ enum Wire {
     static let gHaptic: UInt32 = 115
     static let gOpenFile: UInt32 = 116
     static let gVideoLayers: UInt32 = 117
+    static let gAccessibility: UInt32 = 119
+
     static let gDownloads: UInt32 = 121
     static let gSecure: UInt32 = 118
 
