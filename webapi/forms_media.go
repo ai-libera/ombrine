@@ -134,14 +134,14 @@ func (w *Window) formsImgComplete(n *dom.Node) bool {
 	if !formsImgHasSource(n) {
 		return true
 	}
-	if w.host.ImageFor(n) != nil {
-		return true
-	}
 	switch w.imageState(n) {
 	case ImageBroken, ImageAvailable:
 		return true
 	case ImageLoading:
 		return false
+	}
+	if w.host.ImageFor(n) != nil {
+		return true
 	}
 	if st := w.formsImgStateOf(n, false); st != nil && st.listening {
 		return !st.pending
@@ -192,20 +192,27 @@ func (w *Window) formsImgDim(n *dom.Node, horiz bool) int {
 	return nh
 }
 
-func (w *Window) formsNatural(n *dom.Node) (int, int) {
-	img := w.host.ImageFor(n)
-	if img == nil {
-		return 0, 0
+func (w *Window) imageMetadata(n *dom.Node) (int, int, bool) {
+	if h, ok := w.host.(ImageMetadataHost); ok {
+		return h.ImageMetadata(n)
 	}
-	b := img.Bounds()
+	if img := w.host.ImageFor(n); img != nil {
+		b := img.Bounds()
+		return b.Dx(), b.Dy(), true
+	}
+	return 0, 0, false
+}
+
+func (w *Window) formsNatural(n *dom.Node) (int, int) {
+	width, height, _ := w.imageMetadata(n)
 	if dh, ok := w.host.(ImageDensityHost); ok {
 		// density-corrected natural size of a srcset candidate
 		if d := dh.ImageDensity(n); d > 0 && d != 1 && !math.IsInf(d, 0) {
 			// float arithmetic, as Chromium (320w at sizes 300px: 299)
-			return int(float32(b.Dx()) / float32(d)), int(float32(b.Dy()) / float32(d))
+			return int(float32(width) / float32(d)), int(float32(height) / float32(d))
 		}
 	}
-	return b.Dx(), b.Dy()
+	return width, height
 }
 
 // ImageDensityHost is an optional Host extension reporting the current
@@ -279,21 +286,32 @@ func (w *Window) installFormsImage() {
 		n := c.Node()
 		p, resolve, reject := w.NewPromise()
 		fail := func() { reject(w.newDOMException("EncodingError", "The source image cannot be decoded.")) }
-		switch {
-		case !w.fullyActive():
-			fail()
-		case w.host.ImageFor(n) != nil:
-			// settled in a task, rejecting if the document stopped being
-			// fully active meanwhile (its frame was removed)
+		settle := func(ok bool) {
+			// Never run script inside paint, even if a snapshot joined the worker.
 			w.host.PostTask("decode", func() {
-				if w.fullyActive() {
+				if ok && w.fullyActive() {
 					resolve(js.Undefined)
 				} else {
 					fail()
 				}
 				w.enter()
-				w.exit() // runs the reactions, also in a closed realm
+				w.exit()
 			})
+		}
+		decode := func() bool {
+			if h, ok := w.host.(ImageDecodeHost); ok && h.DecodeImage(n, settle) {
+				return true
+			}
+			if w.host.ImageFor(n) != nil {
+				settle(true)
+				return true
+			}
+			return false
+		}
+		switch {
+		case !w.fullyActive():
+			fail()
+		case decode():
 		case !formsImgHasSource(n) || w.imageState(n) == ImageBroken:
 			fail()
 		default:
@@ -303,11 +321,9 @@ func (w *Window) installFormsImage() {
 				w.formsImageRequested(n)
 				st = w.formsImgStateOf(n, false)
 			}
-			if st != nil && st.listening && st.pending {
+			if st != nil && st.listening && st.pending && len(st.waiters) < 1024 {
 				st.waiters = append(st.waiters, func(ok bool) {
-					if ok || w.host.ImageFor(n) != nil {
-						resolve(js.Undefined)
-					} else {
+					if !ok || !w.fullyActive() || !decode() {
 						fail()
 					}
 				})

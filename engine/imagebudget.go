@@ -28,8 +28,8 @@ import (
 //
 // Still raster images keep their encoded bytes, so their bitmaps can be
 // discarded and decoded again: the bitmap handed to layout is a stable
-// *image.RGBA whose pixel buffer is swapped. An image that does not fit
-// when it arrives, or that was discarded, holds a one-row placeholder
+// *image.RGBA whose pixel buffer is swapped. A large, over-budget or
+// discarded image holds a one-row placeholder
 // (Stride 0: transparent, same size, so layout does not change) until it
 // is about to be painted. Right before painting, images in the painted
 // region are decoded again (prepareImages); room is made by discarding
@@ -314,9 +314,9 @@ func toRGBA(m image.Image) *image.RGBA {
 }
 
 // decodeBudgeted decodes image bytes on a worker goroutine within ds's
-// budgets. A still raster image that does not fit is returned deferred:
-// its size is known, its bitmap is decoded when it is painted.
-func (ds *docState) decodeBudgeted(resp *netload.Response) decoded {
+// budgets. Eligible large stills and over-budget bitmaps can retain
+// only their dimensions and encoded data until paint.
+func (ds *docState) decodeBudgeted(resp *netload.Response, deferStill bool) decoded {
 	if resp == nil || !resp.OK() || len(resp.Body) == 0 {
 		return decoded{}
 	}
@@ -372,13 +372,13 @@ func (ds *docState) decodeBudgeted(resp *netload.Response) decoded {
 			ds.releaseImageBytes(res)
 		}
 	}
-	// the bitmap and the decoder's own copy of it are charged to the
-	// page while the decoder runs, and its whole working memory to the
-	// process-wide decode admission (decodesched.go), so concurrent
-	// decodes stay within both; an image that does not fit is decoded
-	// when it is painted; so is every still image that arrives in a
-	// background tab that was trimmed (hiddentrim.go)
-	if ds.p.hidTrimmed.Load() || !ds.reserveImageBytes(2*size) {
+	// Small bitmaps are cheap to keep and often used in groups. Leave
+	// large <img> sources to prepareImages and backgrounds to paint. ICO
+	// may fall back to a differently sized entry during decode.
+	const speculativeImageBytes = 256 << 10
+	deferPixels := deferStill && size > speculativeImageBytes && format != imagecodec.FormatICO
+	// Charge both the bitmap and the decoder's copy during eager decode.
+	if deferPixels || ds.p.hidTrimmed.Load() || !ds.reserveImageBytes(2*size) {
 		return decoded{ok: true, deferred: true, w: w, h: h, full: size, enc: b, work: work, format: format}
 	}
 	t, admitted := acquireDecode(&ds.p.mem, work, ds.decodeStop(true))
@@ -557,16 +557,37 @@ func (ds *docState) redecodeIn(e *imgEntry, precise, now, room, allowPrev, pin b
 	if e.rgba == nil || !e.evicted {
 		return e.rgba != nil
 	}
-	if e.decodeBroken {
+	if e.decodeBroken || !ds.p.captureUntil.IsZero() && time.Now().After(ds.p.captureUntil) {
 		return false
 	}
-	// a decode already runs on a worker (redecodeAsync): its bitmap is
-	// waited for, unless this one is shown in the frame and is short;
-	// the worker's result is then dropped (finishRedecode)
+	// A synchronous consumer can take the reserved result directly.
+	// The worker never needs the event loop to publish it.
+	if e.decoding {
+		if !now {
+			return false
+		}
+		wait := snapshotTimeout
+		if until := ds.p.captureUntil; !until.IsZero() {
+			wait = time.Until(until)
+			if wait <= 0 {
+				return false
+			}
+		}
+		select {
+		case install, ok := <-e.decodeResult:
+			if !ok {
+				return false
+			}
+			install()
+			if pin {
+				e.lastUse = ds.p.mem.tick
+			}
+			return !e.evicted && !e.decodeBroken
+		case <-time.After(wait):
+			return false
+		}
+	}
 	sync := now || e.cheapDecode() && ds.p.mem.syncRoom()
-	if e.decoding && !(sync && room) {
-		return false
-	}
 	if e.failed && e.failRel == ds.p.mem.relGen && e.failTick == ds.p.mem.tick && (e.failPrev || !allowPrev) {
 		return false // already failed in this paint pass, nothing released since
 	}
@@ -596,6 +617,8 @@ func (ds *docState) redecodeIn(e *imgEntry, precise, now, room, allowPrev, pin b
 // and installs the bitmap from a task of the document.
 func (ds *docState) redecodeAsync(e *imgEntry, need int64, pin bool) {
 	e.decoding = true
+	result := make(chan func(), 1)
+	e.decodeResult = result
 	enc, work := e.enc, e.work
 	pm := &ds.p.mem
 	stop := ds.decodeStop(false)
@@ -610,20 +633,40 @@ func (ds *docState) redecodeAsync(e *imgEntry, need int64, pin bool) {
 			t.release()
 			stopped = m == nil && stop()
 		}
-		install := func() {
+		result <- func() {
 			e.decoding = false
+			e.decodeResult = nil
+			ok := false
 			if stopped || ds.unloaded {
 				ds.releaseImageBytes(need)
-				return
+			} else {
+				e.decodeDur = dur
+				ok = ds.finishRedecode(e, m, need, true, pin)
 			}
-			e.decodeDur = dur
-			ds.finishRedecode(e, m, need, true, pin)
+			waiters := e.decodeWaiters
+			e.decodeWaiters = nil
+			for _, done := range waiters {
+				done(ok)
+			}
+		}
+		install := func() {
+			select {
+			case take := <-result:
+				take()
+			default: // already consumed synchronously
+			}
 		}
 		// the task of a frozen (back/forward cached) document waits; one
 		// that cannot be queued (a flooded queue) is retried for a while
 		for i := 0; !ds.post("networking", install); i++ {
 			if i >= 100 || stop() {
-				ds.releaseImageBytes(need)
+				select {
+				case <-result:
+					close(result)
+					ds.releaseImageBytes(need)
+				default:
+				}
+
 				return
 			}
 			time.Sleep(50 * time.Millisecond)
@@ -639,21 +682,27 @@ func (ds *docState) finishRedecode(e *imgEntry, m *image.RGBA, need int64, preci
 		ds.releaseImageBytes(need)
 		return e.rgba != nil
 	}
+	e.evicted = false
+	ds.mem.evicted--
+	ds.p.mem.evicted--
 	if m == nil || m.Rect.Dx() != e.rgba.Rect.Dx() || m.Rect.Dy() != e.rgba.Rect.Dy() || int64(len(m.Pix)) > need {
 		ds.releaseImageBytes(need)
 		e.decodeBroken = true
+		e.state = imgBroken
+		ds.imageArrived(e)
 		return false
 	}
 	ds.releaseImageBytes(need - int64(len(m.Pix)))
 	e.rgba.Pix, e.rgba.Stride = m.Pix, m.Stride
 	e.cost = int64(len(m.Pix))
-	e.evicted, e.failed, e.failPrev = false, false, false
-	ds.mem.evicted--
-	ds.p.mem.evicted--
+	e.failed, e.failPrev = false, false
 	if pin {
 		e.lastUse = ds.p.mem.tick
 	}
 	ds.syncUnoriented(e)
+	if w, ok := ds.win.(interface{ ImageReady() }); ok {
+		w.ImageReady()
+	}
 	ds.imageRedecoded(e, precise)
 	return true
 }
@@ -856,14 +905,14 @@ func (ds *docState) prepareImages(region geom.Rect) {
 	m := vp.H / 2
 	lo, hi := region.Min.Y-m, region.Max.Y+m
 	coreLo, coreHi := max(lo, ds.scrollY-m), min(hi, ds.scrollY+vp.H+m)
-	// a region that reaches further from the viewport than the bitmaps
-	// the quiet-time trim keeps is not a frame but a capture of the
-	// document (a full-page snapshot): its bitmaps are decoded for it,
-	// whatever a decode takes
-	capture := region.Min.Y < ds.scrollY-imageFarViewports*vp.H || region.Max.Y > ds.scrollY+(1+imageFarViewports)*vp.H
+	// Captures must include slow images even in a small viewport or frame.
+	capture := !p.captureUntil.IsZero()
 	vpLo, vpHi := ds.scrollY, ds.scrollY+vp.H
 	visLo, visHi := max(coreLo, vpLo), min(coreHi, vpHi)
 	if capture {
+		// Do not pin a margin image ahead of captured pixels.
+		lo, hi = region.Min.Y, region.Max.Y
+		coreLo, coreHi = lo, hi
 		visLo, visHi = lo, hi
 	}
 	coversVP := vp.H > 0 && visLo <= vpLo && visHi >= vpHi
@@ -909,6 +958,9 @@ func (ds *docState) prepareImages(region geom.Rect) {
 		// images elsewhere in the viewport pinned at tick.
 		if !coversVP && !e.evicted && r.Max.Y >= vpLo && r.Min.Y <= vpHi {
 			e.lastUse = tick
+		}
+		if capture && (r.Max.Y <= lo || r.Min.Y >= hi) {
+			return
 		}
 		if r.Max.Y < farLo || r.Min.Y > farHi {
 			return
@@ -1018,11 +1070,6 @@ func (ds *docState) prepareImages(region geom.Rect) {
 		ds.redecodeIn(e, true, false, markedVisible, false, false)
 	}
 	for _, e := range ahead {
-		if capture {
-			e.lastUse = tick // (not discarded for the rest of the capture)
-			ds.redecode(e, true, true)
-			continue
-		}
 		ds.redecodeIn(e, true, false, false, false, false)
 	}
 	for _, e := range far {
@@ -1068,22 +1115,24 @@ func (w *wantSort) Len() int           { return len(w.e) }
 func (w *wantSort) Less(i, j int) bool { return w.y[i] < w.y[j] }
 func (w *wantSort) Swap(i, j int)      { w.e[i], w.e[j] = w.e[j], w.e[i]; w.y[i], w.y[j] = w.y[j], w.y[i] }
 
-// useImage is called when e's bitmap is requested outside layout (paint
-// of CSS/SVG images, canvas): it records the use and decodes a discarded
-// bitmap (now: right away, for canvas, see redecode). It reports whether e
-// holds its pixels.
-func (ds *docState) useImage(e *imgEntry, now bool) bool {
+// useImage records a synchronous consumer. Layout only needs sizes.
+// A saved print job keeps print media active even during capture.
+func (ds *docState) useImage(e *imgEntry) bool {
 	if e.rgba == nil {
 		return true
 	}
 	ds.noteMipSource(e)
-	if ds.layoutBusy {
-		// layout only needs the size (prefetch, box building)
+	capture := !ds.p.captureUntil.IsZero()
+	if ds.layoutBusy || ds.printMedia != nil && !capture {
 		return !e.evicted
 	}
 	e.lastUse = ds.p.mem.tick
 	if e.evicted {
-		return ds.redecode(e, false, now)
+		ok := ds.redecode(e, false, true)
+		if capture && !ok && e.evicted {
+			ds.p.captureErr = errCaptureImage
+		}
+		return ok
 	}
 	return true
 }

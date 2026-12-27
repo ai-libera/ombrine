@@ -823,6 +823,16 @@ func previewKey(s PrintSettings) PrintSettings {
 	return k
 }
 
+// Do not return incomplete pages when a deadline or memory limit
+// prevents decoding a requested bitmap.
+var errCaptureImage = errors.New("engine: image unavailable within capture limits")
+
+// Skip both ticks protected by pinned. Screen pixels and completed
+// pages can yield their space to the page about to be drawn.
+func (p *Page) nextPrintPage() {
+	p.mem.tick = max(2, p.mem.tick+2)
+}
+
 func (p *Page) printImages(ctx context.Context, ds *docState, s PrintSettings, scale float64, maxPages int) ([]*image.RGBA, PrintInfo, error) {
 	job, err := p.layoutForPrint(ds, s)
 	if err != nil {
@@ -841,6 +851,7 @@ func (p *Page) printImages(ctx context.Context, ds *docState, s PrintSettings, s
 	if w < 1 || h < 1 || w*h > maxPreviewPixels+2*(w+h) {
 		return nil, info, errors.New("engine: preview too large")
 	}
+	defer p.beginCapture(ctx)()
 	var out []*image.RGBA
 	total := 0
 	for k, i := range job.selected {
@@ -854,6 +865,7 @@ func (p *Page) printImages(ctx context.Context, ds *docState, s PrintSettings, s
 			info.Truncated = true
 			break
 		}
+		p.nextPrintPage()
 		img := image.NewRGBA(image.Rect(0, 0, w, h))
 		fillWhite(img)
 		c := gfx.NewCanvas(img)
@@ -861,6 +873,9 @@ func (p *Page) printImages(ctx context.Context, ds *docState, s PrintSettings, s
 		c.SetTransform(geom.Scale(scale, scale))
 		ds.framesPainted = map[*dom.Node]bool{}
 		p.safely("paint", func() { job.drawPage(c, i, k+1, len(job.selected)) })
+		if p.captureErr != nil {
+			return nil, info, p.captureErr
+		}
 		out = append(out, img)
 	}
 	return out, info, nil

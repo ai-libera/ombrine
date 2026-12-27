@@ -193,6 +193,9 @@ func (w *webWindow) FireScroll(n *dom.Node) { w.Window.FireScroll(n) }
 // webHost adapts *host to webapi.Host and its optional extensions.
 type webHost struct{ *host }
 
+var _ webapi.ImageMetadataHost = webHost{}
+var _ webapi.ImageDecodeHost = webHost{}
+
 // RestorePersistedState implements webapi.TraversalRestoreHost: called
 // from Window.PopState between popstate and hashchange.
 // (The window cannot see the fragment change: the engine sets the

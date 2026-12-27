@@ -117,7 +117,7 @@ func TestHiddenPageTrim(t *testing.T) {
 	u := imgServer(t, `<!doctype html><style>body{margin:0}img{display:block}</style><img id=a src="/i/a.png">`,
 		map[string][]byte{
 			"/i/a.png": solidPNG(t, budgetImgSide, budgetImgSide, c),
-			"/i/b.png": solidPNG(t, budgetImgSide, budgetImgSide, budgetColors[2]),
+			"/i/b.png": solidPNG(t, 128, 128, budgetColors[2]),
 		})
 	tp := newTestPage(t, false)
 	tp.load(u + "/p")

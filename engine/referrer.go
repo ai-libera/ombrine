@@ -192,7 +192,7 @@ func (ds *docState) recordCSSImageRef(imgURL string, sr sheetRef) {
 // referrer policy.
 func (ds *docState) startImageRef(n *dom.Node, raw string, mode webapi.CORSSetting) *imgEntry {
 	defer ds.pushRefPolicy(elemRefPolicy(n))()
-	return ds.startImageMode(raw, mode)
+	return ds.startImageMode(raw, mode, true)
 }
 
 // preloadRefOK reports whether a preloaded future may serve a consumer

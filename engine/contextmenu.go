@@ -249,6 +249,14 @@ func (ds *docState) ctxImage(n *dom.Node) image.Image {
 	if !ok || img == nil {
 		return nil
 	}
+	key, _ := ds.imgCurrent(n)
+	e := ds.images[key]
+	if e != nil && e.state == imgLoading {
+		_, e, _ = ds.heldImage(n)
+	}
+	if e == nil || !ds.useImage(e) {
+		return nil
+	}
 	return img
 }
 

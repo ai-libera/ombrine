@@ -17,7 +17,7 @@ type Image struct {
 	// Pix holds the picture of Rect at the requested cell size
 	// (Rect.C1-C0 x CellW wide, ...), possibly smaller when the picture
 	// was too large (see the limits). nil: no pixels (Options.ImagePixels
-	// off, or over the budget of one render).
+	// off, source pending, or over the budget of one render).
 	Pix *image.RGBA
 	// ID identifies the pixels across renders: the same source, part and
 	// size give the same ID with the same Options.Cache (0: no cache).
@@ -136,6 +136,11 @@ func overlaps(ims []Image, c Rect) bool {
 // scaled returns the source rectangle (x0, y0)-(x1, y1) of src (pixels,
 // fractional) scaled to tw x th, from the cache when possible.
 func (r *renderer) scaled(src image.Image, x0, y0, x1, y1 float64, tw, th int) (*image.RGBA, uint64) {
+	// A deferred bitmap keeps its address when its pixels arrive.
+	// Never scale or cache the transparent placeholder under that key.
+	if m, ok := src.(*image.RGBA); ok && m.Stride == 0 {
+		return nil, 0
+	}
 	b := src.Bounds()
 	if b.Empty() || b.Dx() > 1<<15 || b.Dy() > 1<<15 || !(x1 > x0) || !(y1 > y0) {
 		return nil, 0

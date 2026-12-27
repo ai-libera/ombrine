@@ -64,6 +64,20 @@ func (p *painter) replSVGRaster(doc *dom.Document, dst geom.Rect) *image.RGBA {
 	return RenderSVGDocument(doc, w, h, p.t.res)
 }
 
+// A retained box may still point at an evicted bitmap. Give the
+// provider a chance to restore it and pin it for this page.
+func (p *painter) drawReplacedImage(img image.Image, dst geom.Rect, smooth bool) {
+	if m, ok := img.(*image.RGBA); ok {
+		if pr, ok := p.t.res.(interface{ PrepareImage(*Tree, *image.RGBA) }); ok {
+			pr.PrepareImage(p.t, m)
+		}
+		if m.Stride == 0 {
+			return
+		}
+	}
+	p.c.DrawImage(img, imgRect(img), dst, smooth)
+}
+
 // paintReplaced paints the content of a replaced box.
 func (p *painter) paintReplaced(b *Box) {
 	r := b.repl
@@ -81,7 +95,7 @@ func (p *painter) paintReplaced(b *Box) {
 		if r.img != nil {
 			p.clipContent(g)
 			dst := objectRect(cs, content, r.natW, r.natH)
-			p.c.DrawImage(r.img, imgRect(r.img), dst, smooth)
+			p.drawReplacedImage(r.img, dst, smooth)
 			return
 		}
 		if r.svgDoc != nil && RenderSVGDocument != nil {
@@ -157,7 +171,7 @@ func (p *painter) paintReplaced(b *Box) {
 			}
 			p.c.DrawImage(frame, fr, dst, smooth)
 		} else if r.img != nil {
-			p.c.DrawImage(r.img, imgRect(r.img), dst, smooth)
+			p.drawReplacedImage(r.img, dst, smooth)
 		} else if r.svgDoc != nil && RenderSVGDocument != nil {
 			if img := p.replSVGRaster(r.svgDoc, dst); img != nil {
 				p.c.DrawImage(img, imgRect(img), dst, true)

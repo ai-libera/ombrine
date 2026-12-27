@@ -239,9 +239,9 @@ const (
 // band, frame and compositor buffers, its layout (laid out again when it
 // is shown or asked about: hiddenlayout.go), and with images the decoded
 // bitmaps of its own documents too (decoded again when painted); on a
-// visible page the bands away from the viewport. Safe from any
-// goroutine (it runs on the page's loop). The back/forward cache budget
-// of the process is also halved for the next ten minutes on desktops
+// visible page the bands and (with images) bitmaps far from the viewport.
+// Safe from any goroutine (it runs on the page's loop). The back/forward
+// cache budget is also halved for the next ten minutes on desktops
 // (bfbudget.go).
 func (p *Page) TrimMemory(images bool) {
 	bfNotePressure() // bfbudget.go: a smaller cache for a while
@@ -254,6 +254,9 @@ func (p *Page) TrimMemory(images bool) {
 		} else {
 			p.tiles.trim.last = time.Time{} // trim now, as after tileTrimQuiet
 			p.trimTiles()
+			if images && p.cur != nil && p.printDoc == nil {
+				p.cur.evictFarStills(imageFarViewports)
+			}
 		}
 		for _, d := range p.allDocs() {
 			for i := 0; i < paintCacheEntries && d.pcache.evictLRU(d, ^uint64(0)); i++ {

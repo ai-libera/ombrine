@@ -86,8 +86,10 @@ type imgEntry struct {
 	decodeDur time.Duration
 	// broken: decoding enc failed (corrupt or hostile data, or over a
 	// limit); it is never tried again (the result would be the same)
-	decodeBroken bool
-	decoding     bool // a re-decode runs on a worker goroutine
+	decodeBroken  bool
+	decoding      bool // a re-decode runs on a worker goroutine
+	decodeResult  chan func()
+	decodeWaiters []func(bool)
 
 	// EXIF orientation (imgorient.go): orient is the orientation the
 	// decode applied (0: not read yet); unorient the bitmap without it,
@@ -111,7 +113,7 @@ type decoded struct {
 	cost     int64       // bytes charged
 	full     int64       // size of the decoded bitmap
 	enc      []byte      // encoded bytes (re-decode)
-	deferred bool        // did not fit: size only (w, h), decode at paint
+	deferred bool        // size only (w, h), decode at paint
 	w, h     int
 	work     int64         // admitted decode working memory
 	format   string        // imagecodec format name
@@ -161,11 +163,13 @@ func decodeStill(resp *netload.Response) (image.Image, *dom.Document, bool) {
 
 // startImage starts loading url (absolute, no-cors) if it is not known
 // yet.
-func (ds *docState) startImage(u string) *imgEntry { return ds.startImageMode(u, webapi.CORSNone) }
+func (ds *docState) startImage(u string) *imgEntry {
+	return ds.startImageMode(u, webapi.CORSNone, false)
+}
 
 // startImageMode starts loading url with the CORS mode of a crossorigin
 // attribute (CORSNone: no-cors) if it is not known yet.
-func (ds *docState) startImageMode(rawURL string, mode webapi.CORSSetting) *imgEntry {
+func (ds *docState) startImageMode(rawURL string, mode webapi.CORSSetting, deferStill bool) *imgEntry {
 	u := imageKey(rawURL, mode)
 	if e := ds.images[u]; e != nil {
 		return e
@@ -195,7 +199,7 @@ func (ds *docState) startImageMode(rawURL string, mode webapi.CORSSetting) *imgE
 				res = decoded{}
 			}
 		}()
-		res = ds.decodeBudgeted(f.resp)
+		res = ds.decodeBudgeted(f.resp, deferStill)
 		if res.svg != nil && pu.Fragment != "" {
 			// sprite.svg#icon: the entry is keyed by the whole URL, so
 			// its document is its own (svg/fragment.go)
@@ -967,6 +971,13 @@ type provider struct{ ds *docState }
 // ImageDensity implements resource.ImageDensityProvider.
 func (pr provider) ImageDensity(n *dom.Node) float64 { return pr.ds.imageDensity(n) }
 
+// PrefetchBackground starts a resolved CSS background request. Its
+// painter looks up the URL again when it needs pixels.
+func (pr provider) PrefetchBackground(u string) {
+	e := pr.ds.startImageMode(u, webapi.CORSNone, true)
+	e.bgUse = true
+}
+
 func (pr provider) Image(n *dom.Node, u string) (image.Image, bool) {
 	ds := pr.ds
 	if n != nil && ds.isSVGImageDoc(n.OwnerDocument) {
@@ -982,7 +993,7 @@ func (pr provider) Image(n *dom.Node, u string) (image.Image, bool) {
 			sel, _ = ds.imgCurrent(n)
 		}
 		if e := ds.images[sel]; e != nil && e.state == imgOK && e.img != nil {
-			ds.useImage(e, false)
+			ds.useImage(e)
 			return e.img, true
 		}
 		return nil, false
@@ -1017,7 +1028,7 @@ func (pr provider) Image(n *dom.Node, u string) (image.Image, bool) {
 		}
 	}
 	if e.state == imgOK && e.img != nil {
-		ds.useImage(e, false) // a discarded bitmap is decoded again when painted
+		ds.useImage(e) // a discarded bitmap is decoded again when painted
 		return e.img, true
 	}
 	return nil, false
@@ -1181,6 +1192,67 @@ func (ds *docState) imageState(n *dom.Node) imgState {
 	return -1
 }
 
+// DecodeImage joins a paint decode or starts a worker for img.decode().
+// A false return leaves already resident images and SVG to ImageFor.
+func (h *host) DecodeImage(n *dom.Node, done func(bool)) bool {
+	ds := h.ds
+	if n == nil {
+		return false
+	}
+	u, ok := ds.imgCurrent(n)
+	e := ds.images[u]
+	if !ok || e == nil || e.state != imgOK || !e.evicted {
+		return false
+	}
+	if len(e.decodeWaiters) >= 1024 {
+		done(false)
+		return true
+	}
+	if !e.decoding {
+		if !ds.reserveImageBytes(e.full) && !(ds.p.makeImageRoom(e.full, e) && ds.reserveImageBytes(e.full)) {
+			done(false)
+			return true
+		}
+		ds.redecodeAsync(e, e.full, true)
+	}
+	e.decodeWaiters = append(e.decodeWaiters, func(ok bool) {
+		current, _ := ds.imgCurrent(n)
+		done(ok && current == u)
+	})
+	return true
+}
+
+// ImageMetadata reports the upright size and paint readiness without
+// bringing discarded pixels back for DOM getters or paint timing.
+func (h *host) ImageMetadata(n *dom.Node) (width, height int, ready bool) {
+	if n == nil {
+		return 0, 0, false
+	}
+	u, ok := h.ds.imgCurrent(n)
+	e := h.ds.images[u]
+	if !ok || e == nil || e.state != imgOK || e.decodeBroken {
+		return 0, 0, false
+	}
+	if e.img != nil {
+		b := e.img.Bounds()
+		return b.Dx(), b.Dy(), !e.evicted
+	}
+	if e.svg != nil {
+		w, h := e.svgRasterSize()
+		return w, h, true
+	}
+	return 0, 0, false
+}
+
+func (e *imgEntry) svgRasterSize() (int, int) {
+	if root := e.svg.DocumentElement(); root != nil {
+		if iw, ih, _, ok := svg.IntrinsicSize(root, nil); ok && iw > 0 && ih > 0 {
+			return int(math.Min(iw, 4096)), int(math.Min(ih, 4096))
+		}
+	}
+	return 300, 150
+}
+
 // imageFor returns the decoded image of an <img> (for canvas drawImage).
 func (ds *docState) imageFor(n *dom.Node) image.Image {
 	if n == nil {
@@ -1196,7 +1268,7 @@ func (ds *docState) imageFor(n *dom.Node) image.Image {
 	}
 	if e.rgba != nil {
 		// decoded again if discarded; the caller keeps the pixels it got
-		if !ds.useImage(e, true) {
+		if !ds.useImage(e) {
 			return nil
 		}
 		return rgbaSnapshot(e.rgba)
@@ -1209,12 +1281,7 @@ func (ds *docState) imageFor(n *dom.Node) image.Image {
 	}
 	if e.svg != nil {
 		if e.raster == nil || e.rasterGen != ds.loadGen || ds.svgImageClock(e.svg).animated {
-			w, h := 300, 150
-			if root := e.svg.DocumentElement(); root != nil {
-				if iw, ih, _, ok := svg.IntrinsicSize(root, nil); ok && iw > 0 && ih > 0 {
-					w, h = int(math.Min(iw, 4096)), int(math.Min(ih, 4096))
-				}
-			}
+			w, h := e.svgRasterSize()
 			if img := ds.animatedSVGRaster(e.svg, w, h); img != nil {
 				return img // animated SVG: current frame (smil.go)
 			}

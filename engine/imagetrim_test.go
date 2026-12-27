@@ -37,6 +37,18 @@ func decodedSet(t *testing.T, d *Doc) (set [12]bool, n int) {
 	return
 }
 
+// Warm the whole gallery before testing what a quiet viewport discards.
+// The initial load alone now leaves distant bitmaps undecoded.
+func warmGallery(tp *testPage) {
+	tp.do(func(d *Doc) {
+		for _, e := range d.ds.images {
+			if !d.ds.useImage(e) {
+				tp.t.Error("could not warm gallery image")
+			}
+		}
+	})
+}
+
 // TestImageFarTrim: the viewport of a visible page stays where it is:
 // the bitmaps further than two viewports away are discarded (and their
 // bytes given back), the others are untouched; scrolling brings them
@@ -47,6 +59,7 @@ func TestImageFarTrim(t *testing.T) {
 	u := budgetPage(t) // image i at y = 600*i, viewport 800x600
 	tp := newTestPage(t, false)
 	tp.load(u + "/p")
+	warmGallery(tp)
 	if got := tp.pixel(200, 200); got != rgbaOf(budgetColors[0]) {
 		t.Fatalf("pixel %v before the trim", got)
 	}
@@ -62,8 +75,21 @@ func TestImageFarTrim(t *testing.T) {
 				t.Errorf("at the top: i%d decoded=%v", i, ok)
 			}
 		}
-		if pg, _, _ := d.ds.p.imageBudgetStats(); pg != 4*one {
-			t.Errorf("at the top: %d bytes charged, want %d", pg, 4*one)
+		// Prepainting can also charge reductions and resampled rows of
+		// the retained images. No cached paint may outlive its source.
+		pc := &d.ds.pcache
+		for k := range pc.mips {
+			if e := pc.srcs[k.Src]; e == nil || e.evicted {
+				t.Error("discarded bitmap kept a reduction")
+			}
+		}
+		for k := range pc.scaled {
+			if e := pc.srcs[k.Src]; e == nil || e.evicted {
+				t.Error("discarded bitmap kept resampled rows")
+			}
+		}
+		if pg, _, _ := d.ds.p.imageBudgetStats(); pg != 4*one+pc.bytes {
+			t.Errorf("at the top: %d bytes charged, want %d plus %d cached", pg, 4*one, pc.bytes)
 		}
 		if e := entryOf(d, "i8"); e.rgba.Rect.Dx() != budgetImgSide || len(e.enc) == 0 {
 			t.Errorf("discarded bitmap lost its size or its encoded bytes")
@@ -118,6 +144,7 @@ func TestImageFarTrimCapture(t *testing.T) {
 	u := budgetPage(t)
 	tp := newTestPage(t, false)
 	tp.load(u + "/p")
+	warmGallery(tp)
 	trimmed := func(d *Doc) bool {
 		_, n := decodedSet(t, d)
 		return n == 4

@@ -66,15 +66,20 @@ func (p *Page) renderPDF(ctx context.Context, ds *docState, job *printJob) ([]by
 		outIdx[i] = k
 	}
 	base := ds.url
+	defer p.beginCapture(ctx)()
 	dests := map[string]bool{}
 	for k, i := range job.selected {
 		if ctx != nil && ctx.Err() != nil {
 			return nil, job.info(), ctx.Err()
 		}
+		p.nextPrintPage()
 		pg := doc.BeginPage(job.paperW*0.75, job.paperH*0.75)
 		c := pg.Canvas()
 		ds.framesPainted = map[*dom.Node]bool{}
 		p.safely("print", func() { job.drawPage(c, i, k+1, len(job.selected)) })
+		if p.captureErr != nil {
+			return nil, job.info(), p.captureErr
+		}
 		for _, l := range job.pageLinks(i) {
 			frag, same := sameDocFragment(base, l.href)
 			for _, r := range l.rects {
@@ -153,7 +158,7 @@ func (job *printJob) addDestination(ds *docState, doc *pdf.Document, frag string
 // images (PDF passthrough), when it is safe: a baseline file whose
 // pixels are exactly the decoded image (no EXIF rotation).
 func (ds *docState) jpegSource() func(image.Image) []byte {
-	m := map[image.Image][]byte{}
+	m := map[image.Image]*imgEntry{}
 	for _, e := range ds.images {
 		if e == nil || e.state != imgOK || e.anim != nil || len(e.enc) < 4 || e.enc[0] != 0xff || e.enc[1] != 0xd8 {
 			continue
@@ -167,11 +172,17 @@ func (ds *docState) jpegSource() func(image.Image) []byte {
 				continue
 			}
 			if b := im.Bounds(); b.Dx() == w && b.Dy() == h {
-				m[im] = e.enc
+				m[im] = e
 			}
 		}
 	}
-	return func(im image.Image) []byte { return m[im] }
+	// Header admission precedes full validation. Check at draw time.
+	return func(im image.Image) []byte {
+		if e := m[im]; e != nil && e.state == imgOK && !e.evicted && !e.decodeBroken {
+			return e.enc
+		}
+		return nil
+	}
 }
 
 // jpegGeometry reads the frame size of a JPEG file; ok is false when the

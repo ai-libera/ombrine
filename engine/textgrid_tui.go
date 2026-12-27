@@ -17,6 +17,10 @@ func (d *Doc) TextGridWith(o textgrid.Options) *textgrid.Grid {
 	}
 	o.Images = !ds.noImages
 	tree := ds.textTallCheck(ds.layoutTree()) // textgrid_fixed.go
+	if o.Images && o.ImagePixels {
+		defer ds.p.beginCapture(nil)()
+		o.PrepareImages = ds.prepareImages
+	}
 	return textgrid.Render(tree, ds.doc, ds.res, o)
 }
 

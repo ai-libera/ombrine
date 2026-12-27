@@ -64,21 +64,22 @@ var renderEntryTypes = []string{"event", "first-input", "largest-contentful-pain
 type perfRender struct {
 	on bool // a window (workers have no rendering)
 
-	paint     []*perfEntry
-	fcp       bool
-	lcp       []*perfEntry
-	lcpSize   float64
-	lcpDone   bool
-	shifts    []*perfEntry
-	pos       map[*dom.Node]geom.Rect // layout rects at the previous walk
-	walks     int
-	lastVer   uint64
-	lastWalk  time.Time
-	lastInput float64 // ms; 0 = none
-	events    []*perfEntry
-	first     *perfEntry
-	longtasks []*perfEntry
-	interID   int
+	paint      []*perfEntry
+	fcp        bool
+	lcp        []*perfEntry
+	lcpSize    float64
+	lcpDone    bool
+	shifts     []*perfEntry
+	pos        map[*dom.Node]geom.Rect // layout rects at the previous walk
+	walks      int
+	imageReady bool
+	lastVer    uint64
+	lastWalk   time.Time
+	lastInput  float64 // ms; 0 = none
+	events     []*perfEntry
+	first      *perfEntry
+	longtasks  []*perfEntry
+	interID    int
 
 	entryStart time.Time // start of the current outermost JS entry
 }
@@ -445,6 +446,10 @@ func (w *Window) eventTimingEnd(ev *dom.Event, target *dom.Node, procStart float
 // ---------------------------------------------------------------------------
 // render walks: paint timing, LCP, layout shifts
 
+// ImageReady requests one fresh walk even when pixels arrived without
+// a DOM mutation. Multiple completions in one frame share the walk.
+func (w *Window) ImageReady() { w.perf.rend.imageReady = true }
+
 // updateRenderTiming runs before each paint (UpdateRenderingObservers).
 func (w *Window) updateRenderTiming() {
 	r := &w.perf.rend
@@ -453,10 +458,10 @@ func (w *Window) updateRenderTiming() {
 	}
 	now := w.host.Now()
 	ver := w.doc.Version
-	if r.fcp && now.Sub(r.lastWalk) < renderWalkMinGap {
+	if !r.imageReady && r.fcp && now.Sub(r.lastWalk) < renderWalkMinGap {
 		return // after first contentful paint at most one walk per 50 ms
 	}
-	if r.walks > 0 && ver == r.lastVer {
+	if !r.imageReady && r.walks > 0 && ver == r.lastVer {
 		// nothing in the DOM changed: images may still load and move
 		// content, so look again from time to time early on
 		if now.Sub(r.lastWalk) < renderWalkIdle || now.Sub(w.timeOrigin) > renderIdleWindow {
@@ -467,6 +472,7 @@ func (w *Window) updateRenderTiming() {
 	if t == nil || t.Root == nil {
 		return
 	}
+	r.imageReady = false
 	r.walks++
 	r.lastVer, r.lastWalk = ver, now
 	w.renderWalk(t)
@@ -626,7 +632,8 @@ func (w *Window) renderWalk(t *layout.Tree) {
 func (w *Window) contentfulElement(n *dom.Node) bool {
 	switch {
 	case n.IsHTMLElement("img"):
-		return w.host.ImageFor(n) != nil
+		_, _, ready := w.imageMetadata(n)
+		return ready
 	case n.IsHTMLElement("canvas"), n.IsHTMLElement("video"):
 		return true
 	case n.Is(dom.NamespaceSVG, "svg"):

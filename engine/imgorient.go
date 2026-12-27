@@ -117,6 +117,11 @@ func (ds *docState) unorientedOf(e *imgEntry) *image.RGBA {
 			return nil
 		}
 		e.unorient = placeholderRGBA(w, h)
+		// PrepareImage must also recognize the alternate layout bitmap.
+		ds.noteMipSource(e)
+		if ds.pcache.srcs[e.rgba] == e && len(ds.pcache.srcs) < 4*maxResourcesPerDoc {
+			ds.pcache.srcs[e.unorient] = e
+		}
 	}
 	ds.syncUnoriented(e)
 	return e.unorient

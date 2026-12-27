@@ -509,6 +509,11 @@ func (p *Page) renderStep() {
 	}
 	for _, d := range p.allDocs() {
 		if ro, ok := d.win.(renderingObserver); ok && !d.unloaded && d.tree != nil {
+			// Headless pages have no paint pass to request visible pixels.
+			if p.cfg.OnFrame == nil && !p.hidden && d.mem.evicted > 0 {
+				vp := d.viewport()
+				d.prepareImages(geom.RectXYWH(d.scrollX, d.scrollY, vp.W, vp.H))
+			}
 			// ResizeObserver, IntersectionObserver and matchMedia change
 			// events, once per rendering step after layout; callbacks may
 			// change the DOM, so layout is brought up to date again
@@ -872,6 +877,7 @@ func (p *Page) ScreenshotFull(ctx context.Context) (*image.RGBA, error) {
 const (
 	// lazyCaptureWait bounds how long a full-page capture waits for
 	// loading="lazy" images in the captured area to finish loading.
+	snapshotTimeout      = 15 * time.Second
 	lazyCaptureWait      = 5 * time.Second
 	maxLazyCaptureRounds = 4
 )
@@ -901,7 +907,7 @@ func (p *Page) snapshotWith(ctx context.Context, full bool) (*image.RGBA, error)
 	}) {
 		return nil, ErrClosed
 	}
-	t := time.NewTimer(15 * time.Second)
+	t := time.NewTimer(snapshotTimeout)
 	defer t.Stop()
 	select {
 	case img := <-ch:
@@ -1007,7 +1013,26 @@ func (p *Page) prepareForFullCapture(ctx context.Context) {
 	}
 }
 
+// beginCapture makes pixel requests synchronous across all frames of a
+// one-shot render. A nested render must respect the outer deadline.
+func (p *Page) beginCapture(ctx context.Context) func() {
+	prev := p.captureUntil
+	until := time.Now().Add(snapshotTimeout)
+	if !prev.IsZero() && prev.Before(until) {
+		until = prev
+	}
+	if ctx != nil {
+		if deadline, ok := ctx.Deadline(); ok && deadline.Before(until) {
+			until = deadline
+		}
+	}
+	prevErr := p.captureErr
+	p.captureUntil, p.captureErr = until, nil
+	return func() { p.captureUntil, p.captureErr = prev, prevErr }
+}
+
 func (p *Page) snapshot(full bool) *image.RGBA {
+	defer p.beginCapture(nil)()
 	ds := p.cur
 	w, h := p.devW, p.devH
 	if ds == nil {

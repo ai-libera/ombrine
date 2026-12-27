@@ -948,8 +948,8 @@ func (t *Tree) prefetchImages(only []*Box) {
 		return
 	}
 	seen := map[string]bool{}
-	var touch func(n *dom.Node, im css.Image, depth int)
-	touch = func(n *dom.Node, im css.Image, depth int) {
+	var touch func(im css.Image, depth int, background bool)
+	touch = func(im css.Image, depth int, background bool) {
 		switch v := im.(type) {
 		case *css.URLImage:
 			if v.URL == "" || strings.HasPrefix(v.URL, "#") || len(seen) > 4096 {
@@ -960,7 +960,11 @@ func (t *Tree) prefetchImages(only []*Box) {
 				return
 			}
 			seen[u] = true
-			if _, ok := t.res.Image(n, u); !ok {
+			if pr, ok := t.res.(interface{ PrefetchBackground(string) }); ok && background {
+				pr.PrefetchBackground(u)
+				return
+			}
+			if _, ok := t.res.Image(nil, u); !ok {
 				t.res.SVGImage(u)
 			}
 		case *css.ImageSet:
@@ -971,7 +975,7 @@ func (t *Tree) prefetchImages(only []*Box) {
 						best = i
 					}
 				}
-				touch(n, v.Options[best].Image, depth+1)
+				touch(v.Options[best].Image, depth+1, background)
 			}
 		}
 	}
@@ -984,10 +988,10 @@ func (t *Tree) prefetchImages(only []*Box) {
 			return false
 		}
 		for _, im := range cs.BackgroundImage {
-			touch(nil, im, 0)
+			touch(im, 0, true)
 		}
 		for _, im := range cs.MaskImage {
-			touch(nil, im, 0)
+			touch(im, 0, false)
 		}
 		return true
 	}

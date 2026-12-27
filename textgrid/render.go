@@ -33,6 +33,9 @@ type Options struct {
 	ImagePixels            bool
 	ImageCellW, ImageCellH int
 	Cache                  *ImageCache
+	// PrepareImages, if set, brings deferred pixels into memory for
+	// the grid's bounded paint area before painting.
+	PrepareImages func(geom.Rect)
 }
 
 type renderer struct {
@@ -119,5 +122,9 @@ func (r *renderer) paint(dw, dh float64) {
 	img := &image.RGBA{Pix: make([]uint8, 4*w), Stride: 0, Rect: image.Rect(0, 0, w, h)}
 	c := gfx.NewCanvas(img)
 	c.SetVectorSink(r.p)
-	r.tree.Paint(c, geom.Rect{Max: geom.Pt(float64(w), float64(h))})
+	area := geom.Rect{Max: geom.Pt(float64(w), float64(h))}
+	if r.opts.Images && r.opts.ImagePixels && r.opts.PrepareImages != nil {
+		r.opts.PrepareImages(area)
+	}
+	r.tree.Paint(c, area)
 }

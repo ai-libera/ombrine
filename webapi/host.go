@@ -189,6 +189,17 @@ type SmoothScroller interface {
 	ScrollElement(n *dom.Node, x, y float64, hasX, hasY, rel bool, b ScrollBehavior)
 }
 
+// ImageMetadataHost reports upright dimensions without requesting pixels.
+type ImageMetadataHost interface {
+	ImageMetadata(n *dom.Node) (width, height int, ready bool)
+}
+
+// ImageDecodeHost handles deferred pixels. If accepted, done is called
+// on the document loop. Other images use Host.ImageFor.
+type ImageDecodeHost interface {
+	DecodeImage(n *dom.Node, done func(bool)) bool
+}
+
 // ImageState is the state of an <img> element's current request.
 type ImageState int
 
@@ -196,7 +207,7 @@ type ImageState int
 const (
 	ImageUnknown   ImageState = iota // the host does not track the element
 	ImageLoading                     // a fetch or decode is in progress
-	ImageAvailable                   // decoded; Host.ImageFor returns it
+	ImageAvailable                   // loaded, possibly awaiting pixel decode
 	ImageBroken                      // the request failed (network or decode error)
 )
 

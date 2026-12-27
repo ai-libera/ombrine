@@ -499,6 +499,8 @@ type Page struct {
 	rnotice             pageReloadNotice // pending "reload to apply" notices (reloadpolicy.go)
 	hwv                 pageHWV          // hardware video policy state (hwvpolicy.go)
 	prefersDark         bool             // prefers-color-scheme: dark (colorscheme.go)
+	captureErr          error            // a deferred bitmap was unavailable during capture
+	captureUntil        time.Time        // shared deadline for capture decodes, including child frames
 	captureNoScrollbars bool             // hides viewport scrollbars during full-page capture (render.go)
 	caretBrowse         bool             // caret browsing (F7, caretbrowse.go)
 	mediaPrefs          MediaPrefs       // accessibility media preferences (mediaprefs.go)

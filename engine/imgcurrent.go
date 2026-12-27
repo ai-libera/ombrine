@@ -52,6 +52,27 @@ func (pr provider) ElementImage(n *dom.Node) (image.Image, *dom.Document, bool) 
 	return nil, e.svg, true
 }
 
+// PrepareImage restores a bitmap retained by layout. A preview job can
+// outlive its pixels, and foreignObject builds its own tree during paint.
+// Use the original source even if the element has since changed its URL.
+func (pr provider) PrepareImage(tree *layout.Tree, src *image.RGBA) {
+	ds := pr.ds
+	if e := ds.pcache.srcs[src]; e != nil && e.state == imgOK {
+		capture := !ds.p.captureUntil.IsZero()
+		// Only ordinary screen images participate in prepareImages.
+		// Another consumer can share their URL or retain an evicted box.
+		if !capture && tree == ds.tree && !e.bgUse {
+			return
+		}
+		if ds.useImage(e) && src == e.unorient {
+			ds.syncUnoriented(e)
+			if capture && src.Stride == 0 {
+				ds.p.captureErr = errCaptureImage
+			}
+		}
+	}
+}
+
 // ElementImageLoading implements layout.ElementImageLoadingProvider: n's
 // current request is still loading, or its lazy load is deferred (it has
 // no image yet but is not broken). Layout then gives it no room and does

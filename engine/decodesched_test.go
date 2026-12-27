@@ -129,9 +129,7 @@ func TestBrokenImageNotRedecodedPerPaint(t *testing.T) {
 	tp.load(u + "/p")
 	var e *imgEntry
 	tp.do(func(d *Doc) { e = entryOf(d, "b") })
-	if e == nil || e.state != imgOK || !e.evicted {
-		t.Fatalf("not deferred on arrival: state %v evicted %v", e.state, e.evicted)
-	}
+
 	for i := 0; i < 4; i++ {
 		tp.pixel(10, 10)
 		scrollDoc(tp, float64(i%2))
@@ -141,8 +139,8 @@ func TestBrokenImageNotRedecodedPerPaint(t *testing.T) {
 		t.Errorf("%d decodes over the load and 4 paints, want 1", n)
 	}
 	tp.do(func(d *Doc) {
-		if !e.decodeBroken || e.decoding {
-			t.Errorf("entry broken=%v decoding=%v", e.decodeBroken, e.decoding)
+		if e == nil || e.state != imgBroken || !e.decodeBroken || e.decoding {
+			t.Error("expected a settled broken request")
 		}
 		if pg, _, _ := d.ds.p.imageBudgetStats(); pg != 0 {
 			t.Errorf("%d image bytes still charged", pg)
@@ -169,12 +167,13 @@ func TestSlowDecodeOffLoop(t *testing.T) {
 		e = entryOf(d, "a")
 		e.lastUse = 0
 		d.ds.evictImage(e)
+		ds := d.ds
+		ds.prepareImages(geom.RectXYWH(0, 0, 800, 600))
+		if !e.decoding || !e.evicted {
+			t.Error("ordinary paint did not defer slow decode")
+		}
 	})
-	// the paint starts the decode on a worker and shows the placeholder;
-	// a later task installs the pixels
-	if got := tp.pixel(10, 10); got == rgbaOf(c) {
-		t.Errorf("first paint after discarding shows the image: decoded on the event loop")
-	}
+	tp.waitFor("worker", func(*Doc) bool { return !e.decoding })
 	tp.waitPixel("decoded image", 10, 10, rgbaOf(c))
 	tp.do(func(d *Doc) {
 		if e.evicted || e.decoding || e.decodeBroken {

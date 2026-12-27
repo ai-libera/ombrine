@@ -89,7 +89,7 @@ func TestTrimMemoryHidden(t *testing.T) {
 	tp := newTestPage(t, false)
 	tp.load(u + "/p")
 	tp.waitPixel("image", 10, 10, rgbaOf(c))
-	tp.TrimMemory(true) // visible: bands away from the viewport only
+	tp.TrimMemory(true) // visible: only distant bands and bitmaps
 	tp.do(func(d *Doc) {
 		if e := entryOf(d, "a"); e.evicted {
 			t.Error("visible page lost its decoded image")
