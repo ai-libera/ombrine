@@ -224,7 +224,7 @@ func (vm *vm) declareGlobals(gd *globalDecls) error {
 	}
 	if len(gd.lets)+len(gd.consts) > 0 {
 		g.ensureDict()
-		g.shape.version++
+		g.shape.changed()
 	}
 	return nil
 }
@@ -2581,11 +2581,11 @@ type forInIter struct {
 // (Shape.version). Its keys are never nil, which tells it apart from the
 // key-less caches Object.keys leaves on dictionaries.
 func dictEnumKeys(sh *Shape) *enumCache {
-	if e := sh.enum; e != nil && sh.enumVer == sh.version && e.keys != nil && len(e.keys) == len(e.vals) {
+	if e := sh.enum; e != nil && e.keys != nil && len(e.keys) == len(e.vals) {
 		return e
 	}
 	e := buildEnumCache(sh)
-	sh.enum, sh.enumVer = e, sh.version
+	sh.enum = e
 	return e
 }
 

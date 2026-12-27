@@ -36,7 +36,7 @@ func (rt *Runtime) setIntegrity(o *Object, frozen bool) (bool, error) {
 				p.flags &^= pWritable // data property (a lazy one included)
 			}
 		}
-		o.shape.version++
+		o.shape.changed()
 		if o.class == classArray && frozen {
 			o.flags |= ofLengthRO
 		}
@@ -105,8 +105,7 @@ func (rt *Runtime) testIntegrity(o *Object, frozen bool) (bool, error) {
 	return true, nil
 }
 
-// dictListed marks a dictionary shape listed once at its version
-// (Shape.enumVer) without caching its keys yet.
+// dictListed marks a dictionary shape listed once without caching its keys yet.
 var dictListed = &enumCache{}
 
 // enumerableDict is enumerableOwn for a dictionary-shaped ordinary object
@@ -118,7 +117,7 @@ func (rt *Runtime) enumerableDict(o *Object, kind int) (out []Value, ok bool) {
 		// keys of a dictionary that did not change since the last call
 		// (objects used as maps are listed over and over): its cached
 		// key strings
-		if e := sh.enum; e != nil && sh.enumVer == sh.version {
+		if e := sh.enum; e != nil {
 			if e != dictListed {
 				return append([]Value(nil), e.vals...), true
 			}
@@ -127,7 +126,7 @@ func (rt *Runtime) enumerableDict(o *Object, kind int) (out []Value, ok bool) {
 				sh.enum = &enumCache{vals: append([]Value(nil), out...)}
 			}()
 		} else {
-			sh.enum, sh.enumVer = dictListed, sh.version
+			sh.enum = dictListed
 		}
 	}
 	props := sh.props

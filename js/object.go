@@ -162,11 +162,6 @@ type shapeProp struct {
 	flags propFlags
 }
 
-type transKey struct {
-	key   PropertyKey
-	flags propFlags
-}
-
 // Shape describes the layout of an object's named properties.
 //
 // Shapes along a transition chain share one props backing array (like
@@ -179,17 +174,16 @@ type transKey struct {
 // always own their array and index.
 type Shape struct {
 	props []shapeProp
-	lin   *shapeLineage
-	// trans1 is the first transition (most shapes have one): its key and
-	// flags are those of the property it added, trans1.props[len(props)].
-	trans1  *Shape
-	trans   map[transKey]*Shape // further transitions
-	enum    *enumCache
+	// Cache hits read the version, even when they skip the lookup.
 	version uint32
-	enumVer uint32 // dictionary shapes: the version enum was built at
-	own     int32  // props entries this shape added to the backing array
+	idxKeys int32 // array-index keys in props
+	lin     *shapeLineage
+	// A live leaf keeps its path reusable, but parents never pin children.
+	parent  *Shape
+	trans1  weak.Pointer[Shape]
+	trans   map[uint64]weak.Pointer[Shape]
+	enum    *enumCache
 	deleted int32
-	idxKeys int32 // number of array-index keys stored in the shape
 	dict    bool
 	tail    bool // props[len:len+1] of the backing array belongs to a child
 }
@@ -434,26 +428,34 @@ func (s *Shape) indexed() *shapeLineage {
 	return l
 }
 
-// withProp returns the shape after adding key (non-dict shapes).
-func (s *Shape) withProp(k PropertyKey, f propFlags) *Shape {
+// A hash alone cannot retain a dead child's string or symbol. Always
+// verify the full property, including flags, even on a hash hit.
+func (s *Shape) transition(k PropertyKey, f propFlags) *Shape {
+	want := shapeProp{k, f}
 	n := len(s.props)
-	if c := s.trans1; c != nil {
-		if p := &c.props[n]; p.flags == f && p.key.name == k.name && p.key.sym == k.sym {
+	if c := s.trans1.Value(); c != nil && c.props[n] == want {
+		return c
+	}
+	if s.trans != nil {
+		if c := s.trans[keyHash(k)^uint64(f)].Value(); c != nil && c.props[n] == want {
 			return c
 		}
-		if s.trans != nil {
-			if ns, ok := s.trans[transKey{k, f}]; ok {
-				return ns
-			}
-		}
 	}
-	ns := &Shape{idxKeys: s.idxKeys}
+	return nil
+}
+
+// withProp returns the shape after adding key (non-dict shapes).
+func (s *Shape) withProp(k PropertyKey, f propFlags) *Shape {
+	if c := s.transition(k, f); c != nil {
+		return c
+	}
+	n := len(s.props)
+	ns := &Shape{parent: s, idxKeys: s.idxKeys}
 	if !s.tail && n < cap(s.props) {
 		// extend the shared backing array in place
 		s.tail = true
 		ns.props = s.props[:n+1]
 		ns.lin = s.lin
-		ns.own = 1
 	} else {
 		c := n + 1
 		if n >= 4 {
@@ -463,7 +465,6 @@ func (s *Shape) withProp(k PropertyKey, f propFlags) *Shape {
 		}
 		ns.props = make([]shapeProp, n+1, c)
 		copy(ns.props, s.props)
-		ns.own = int32(n + 1)
 	}
 	ns.props[n] = shapeProp{k, f}
 	if k.sym == nil && maybeIndex(k.name) {
@@ -471,30 +472,25 @@ func (s *Shape) withProp(k PropertyKey, f propFlags) *Shape {
 			ns.idxKeys++
 		}
 	}
-	if s.trans1 == nil {
-		s.trans1 = ns
+	if s.trans1.Value() == nil {
+		s.trans1 = weak.Make(ns)
 	} else {
 		if s.trans == nil {
-			s.trans = make(map[transKey]*Shape)
+			s.trans = make(map[uint64]weak.Pointer[Shape])
 		}
 		if len(s.trans) < 255 {
-			s.trans[transKey{k, f}] = ns
+			s.trans[keyHash(k)^uint64(f)] = weak.Make(ns)
 		}
 	}
 	return ns
 }
 
-// hasTransition reports whether adding k with flags f to s leads to a
-// shape that exists already.
-func (s *Shape) hasTransition(k PropertyKey, f propFlags) bool {
-	c := s.trans1
-	if c == nil {
-		return false
-	}
-	if p := &c.props[len(s.props)]; p.flags == f && p.key.name == k.name && p.key.sym == k.sym {
-		return true
-	}
-	return s.trans[transKey{k, f}] != nil
+func (s *Shape) hasTransition(k PropertyKey, f propFlags) bool { return s.transition(k, f) != nil }
+
+// A dictionary mutation invalidates both property and enumeration caches.
+func (s *Shape) changed() {
+	s.version++
+	s.enum = nil
 }
 
 func (s *Shape) toDict() *Shape {
@@ -504,7 +500,7 @@ func (s *Shape) toDict() *Shape {
 			ns.props = append(ns.props, p)
 		}
 	}
-	ns.own = int32(cap(ns.props))
+
 	return ns
 }
 
@@ -834,8 +830,7 @@ func (o *Object) addSlot(k PropertyKey, f propFlags, v Value) {
 	if sh.dict {
 		// (the lookup index, if there is one, catches up at the next lookup)
 		sh.props = append(sh.props, shapeProp{k, f})
-		sh.own = int32(cap(sh.props))
-		sh.version++
+		sh.changed()
 		if k.sym == nil && maybeIndex(k.name) {
 			if _, ok := arrayIndex(k.name); ok {
 				sh.idxKeys++
@@ -898,7 +893,7 @@ func (o *Object) setSlotFlags(s int, f propFlags) {
 	}
 	o.ensureDict()
 	o.shape.props[s].flags = f
-	o.shape.version++
+	o.shape.changed()
 }
 
 func (o *Object) removeSlot(s int) {
@@ -915,7 +910,7 @@ func (o *Object) removeSlot(s int) {
 	sh.props[s].key = PropertyKey{}
 	o.slots[s] = Undefined
 	sh.deleted++
-	sh.version++
+	sh.changed()
 	if sh.deleted > 16 && int(sh.deleted) > len(sh.props)/2 {
 		// compact
 		np := make([]shapeProp, 0, len(sh.props)-int(sh.deleted))
@@ -926,7 +921,7 @@ func (o *Object) removeSlot(s int) {
 				ns = append(ns, o.slots[i])
 			}
 		}
-		nsh := &Shape{dict: true, props: np, idxKeys: sh.idxKeys, version: sh.version + 1, own: int32(cap(np))}
+		nsh := &Shape{dict: true, props: np, idxKeys: sh.idxKeys, version: sh.version + 1}
 		o.shape = nsh
 		o.slots = ns
 	}

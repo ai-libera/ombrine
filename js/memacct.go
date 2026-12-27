@@ -1383,33 +1383,23 @@ func (w *memWalker) walkEnv(e *Env) {
 }
 
 func (w *memWalker) walkShape(s *Shape) {
-	// a props backing array is shared along a transition chain: count the
-	// entries this shape added (and the shared index once, with the
-	// shape that indexed its last entry)
-	own := int(s.own)
-	if own > len(s.props) {
-		w.total += int64(own-len(s.props)) * sizeShapeProp // spare capacity
-		own = len(s.props)
-	}
-	w.total += sizeShape + int64(own)*sizeShapeProp
-	for i := len(s.props) - own; i < len(s.props); i++ {
-		k := s.props[i].key
-		w.total += int64(len(k.name))
-		if k.sym != nil {
-			w.sym(k.sym)
+	w.total += sizeShape
+	w.shape(s.parent)
+	// A short prefix also retains keys in the shared array's unused tail.
+	if cap(s.props) > 0 && w.mark(unsafe.Pointer(unsafe.SliceData(s.props))) {
+		w.total += int64(cap(s.props)) * sizeShapeProp
+		for _, p := range s.props[:cap(s.props)] {
+			w.total += int64(len(p.key.name))
+			if p.key.sym != nil {
+				w.sym(p.key.sym)
+			}
 		}
 	}
-	if l := s.lin; l != nil && l.tab != nil && (s.dict || int(l.n) == len(s.props)) {
+	if l := s.lin; l != nil && w.mark(unsafe.Pointer(l)) {
 		w.total += int64(unsafe.Sizeof(shapeLineage{})) + int64(cap(l.tab))*4
 	}
-	if s.trans1 != nil {
-		w.shape(s.trans1)
-	}
 	if s.trans != nil {
-		w.total += mapBytes(int64(len(s.trans)), sizeKey+8+8)
-		for _, c := range s.trans {
-			w.shape(c)
-		}
+		w.total += mapBytes(int64(len(s.trans)), 16)
 	}
 }
 
