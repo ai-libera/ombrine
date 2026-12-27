@@ -44,6 +44,7 @@ New to Ombrine? Start with [Getting started](getting-started.md).
 |---|---|
 | [Troubleshooting](troubleshooting.md) | Pages that don't work, slow scripts, memory, fonts, the camera, certificate errors, the console, your profile folder, resetting, and reporting bugs. |
 | [FAQ](faq.md) | Short answers to common questions. |
+| [Other independent browsers](other-browsers.md) | How other engines render pages and run scripts. |
 | [Roadmap](roadmap.md) | What we plan to work on next. |
 
 ## For developers

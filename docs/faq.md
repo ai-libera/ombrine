@@ -20,6 +20,7 @@ V8's date parsing rules; each is credited in
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). Ombrine follows the same web
 standards and often copies Chromium's behavior where the standards leave a
 choice, so that sites work as they expect.
+See [Other independent browsers](other-browsers.md) for a comparison.
 
 ### Is it free?
 
