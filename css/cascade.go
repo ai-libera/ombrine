@@ -59,6 +59,7 @@ type Engine struct {
 	calc       calcMemo          // stable computed calc nodes (values.go absolutize)
 	matchedBuf []matched         // collect result scratch (Compute; taken while in use)
 	rankBuf    []int32           // buildCustom scratch
+	buildBuf   *buildScratch
 	inhScratch []*InheritedStyle // scratch inherited groups (inhshare.go)
 	resScratch []*resetGroups    // scratch reset sub-groups (resetshare.go)
 	uaSet      *indexSet         // UA and user rules only (for elements in shadow trees)
@@ -1364,6 +1365,12 @@ func (e *Engine) build(el Element, parent *ComputedStyle, pseudo PseudoElement, 
 	return e.buildCustom(el, parent, pseudo, customWin, customCacheVal{}, false, nil)
 }
 
+// Only the cascade needs both contexts. Keep one cleared pair per engine.
+type buildScratch struct {
+	cx computeCtx
+	cq cqCtx
+}
+
 // buildCustom is build; with useCached the computed custom-property set
 // (before typed registered properties are computed) and the names the
 // element declares are cached, otherwise they are computed from customWin
@@ -1403,13 +1410,22 @@ func (e *Engine) buildCustom(el Element, parent *ComputedStyle, pseudo PseudoEle
 			e.customCachePut(*store, customCacheVal{cs.Custom, cs.customDecl})
 		}
 	}
-	cx := &computeCtx{cs: cs, parent: parent, env: &e.media, baseURL: e.BaseURL, isRoot: isRoot, el: el}
+	// Container lookups can reenter the cascade. Take the scratch out
+	// of circulation until all property computations have finished.
+	buf := e.buildBuf
+	e.buildBuf = nil
+	if buf == nil {
+		buf = new(buildScratch)
+	}
+	cx := &buf.cx
+	*cx = computeCtx{cs: cs, parent: parent, env: &e.media, baseURL: e.BaseURL, isRoot: isRoot, el: el}
 	rfs := parent.RootFontSize()
 	rlh := parent.rootLineHeightPx()
 	cx.lc = lengthCtx{fontSize: parent.FontSize, rootFontSize: rfs, lineHeight: parent.LineHeightPx(), rootLineHeight: rlh,
 		vw: e.media.Width, vh: e.media.Height, el: el, sib: &e.bloom.sib, calcMemo: &e.calc}
 	if e.Containers != nil && !isRoot {
-		cx.lc.cq = &cqCtx{e: e, el: el, pseudo: pseudo}
+		buf.cq = cqCtx{e: e, el: el, pseudo: pseudo}
+		cx.lc.cq = &buf.cq
 	}
 	if e.FontRatios != nil {
 		cx.fu = fontUnits{e: e, cs: parent}
@@ -1485,6 +1501,8 @@ func (e *Engine) buildCustom(el Element, parent *ComputedStyle, pseudo PseudoEle
 	advance(4)
 	fixup(cs, parent, isRoot, pseudo)
 	e.computeRegisteredTyped(cs, parent, cx)
+	*buf = buildScratch{} // release element and style references
+	e.buildBuf = buf
 	e.endInherited(cs, parent)
 	e.endReset(cs, rg)
 	return cs
