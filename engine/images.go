@@ -161,10 +161,12 @@ func decodeStill(resp *netload.Response) (image.Image, *dom.Document, bool) {
 	return img, nil, true
 }
 
-// startImage starts loading url (absolute, no-cors) if it is not known
-// yet.
-func (ds *docState) startImage(u string) *imgEntry {
-	return ds.startImageMode(u, webapi.CORSNone, false)
+// The first request fixes the referrer even when decoding waits for paint.
+func (ds *docState) startStyleImage(u string, deferStill bool) *imgEntry {
+	if sr, ok := ds.ref.cssImg[u]; ok {
+		defer ds.pushRefSource(sr.url, sr.policy)()
+	}
+	return ds.startImageMode(u, webapi.CORSNone, deferStill)
 }
 
 // startImageMode starts loading url with the CORS mode of a crossorigin
@@ -982,7 +984,7 @@ func (pr provider) ImageDensity(n *dom.Node) float64 { return pr.ds.imageDensity
 // PrefetchBackground starts a resolved CSS background request. Its
 // painter looks up the URL again when it needs pixels.
 func (pr provider) PrefetchBackground(u string) {
-	e := pr.ds.startImageMode(u, webapi.CORSNone, true)
+	e := pr.ds.startStyleImage(u, true)
 	e.bgUse = true
 }
 
@@ -1015,15 +1017,7 @@ func (pr provider) Image(n *dom.Node, u string) (image.Image, bool) {
 			abs = r.String()
 		}
 	}
-	var e *imgEntry
-	if sr, ok := ds.ref.cssImg[abs]; ok {
-		func() {
-			defer ds.pushRefSource(sr.url, sr.policy)()
-			e = ds.startImage(abs)
-		}()
-	} else {
-		e = ds.startImage(abs)
-	}
+	e := ds.startStyleImage(abs, false)
 	e.bgUse = true
 	if n != nil && !e.bgMany && !e.bgNodes[n] {
 		if len(e.bgNodes) >= maxBgNodes {
@@ -1054,15 +1048,7 @@ func (pr provider) SVGImage(u string) (*dom.Document, bool) {
 		if e := ds.images[r.String()]; e != nil {
 			return e.svg, e.state == imgOK && e.svg != nil
 		}
-		var e *imgEntry
-		if sr, ok := ds.ref.cssImg[r.String()]; ok {
-			func() {
-				defer ds.pushRefSource(sr.url, sr.policy)()
-				e = ds.startImage(r.String())
-			}()
-		} else {
-			e = ds.startImage(r.String())
-		}
+		e := ds.startStyleImage(r.String(), false)
 		return e.svg, e.state == imgOK && e.svg != nil
 	}
 	return nil, false
