@@ -693,10 +693,11 @@ type funcState struct {
 	*stateSites
 }
 
-// stateSites holds the literal sites of a funcState.
+// stateSites holds literal sites and runtime-specific switch indexes.
 type stateSites struct {
-	templates []*templateSite
-	regexps   []*regexpSite
+	templates   []*templateSite
+	regexps     []*regexpSite
+	globalCases map[*switchTable]map[any]int32
 }
 
 // noBody and noState are the body and state of every function that is

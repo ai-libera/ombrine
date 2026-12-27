@@ -1651,8 +1651,8 @@ func (c *compiler) switchStmt(s *syntax.SwitchStmt, labels []string) {
 	// (vm_switch.go); the generic tests follow it
 	var sb *switchTableBuilder
 	scanAt := -1
-	if c.switchScanWorthIt(s.Cases) {
-		sb = &switchTableBuilder{allConst: true}
+	if globals := c.globalSwitch(s.Cases); globals || c.switchScanWorthIt(s.Cases) {
+		sb = &switchTableBuilder{allConst: true, globals: globals}
 		scanAt = c.emit(opSwitchScan, int32(r), 0)
 	}
 	for i, cs := range s.Cases {
@@ -1671,7 +1671,7 @@ func (c *compiler) switchStmt(s *syntax.SwitchStmt, labels []string) {
 		// obfuscated code dispatches through switches of hundreds of cases
 		c.expr(cs.Test)
 		c.emitJumpOp(opCaseJump, caseLabels[i], int32(r))
-		if sb != nil {
+		if sb != nil && !sb.globals {
 			// back to the table scan with the next case
 			c.emit(opSwitchResume, int32(r), 0, int32(len(sb.cases)))
 			sb.resumes = append(sb.resumes, len(c.code)-2)

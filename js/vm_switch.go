@@ -121,6 +121,7 @@ func switchElem(f *frame, stack []Value, a Value, k *switchKey) (Value, bool) {
 type switchTable struct {
 	cases   []switchCase // every non-default case, in order
 	noMatch int32        // the default clause, or the end
+	globals bool         // all cases are simple global identifiers
 	// every case constant (at least minSwitchConstMap of them): body pc
 	// by value, first occurrence; -0 is stored as 0 and NaN left out
 	strs map[string]int32
@@ -131,6 +132,9 @@ type switchTable struct {
 // before from were tested without a match: a case body, the no-match
 // target, or the generic test of the first case the table cannot decide.
 func (vm *vm) switchTarget(f *frame, t *switchTable, stack []Value, disc Value, from int) int {
+	if t.globals {
+		return vm.globalSwitchTarget(f.code, t, disc)
+	}
 	if from == 0 && (t.strs != nil || t.nums != nil) {
 		switch disc.kind {
 		case KindString:
@@ -321,12 +325,20 @@ type switchTableBuilder struct {
 	nums       []float64
 	isNum      []bool
 	allConst   bool
+	globals    bool
 	constCount int
 	resumes    []int // code positions of the opSwitchResume table operands
 }
 
 // add records non-default case i (its generic test starts at testL).
 func (sb *switchTableBuilder) add(c *compiler, i int, test syntax.Expr, testL *label) {
+	if sb.globals {
+		id := unparenExpr(test).(*syntax.Identifier)
+		sb.cases = append(sb.cases, switchCase{idx: c.name(id.Name)})
+		sb.tests = append(sb.tests, testL)
+		sb.bodies = append(sb.bodies, i)
+		return
+	}
 	sc, num, str, isNum, isStr := c.switchCaseKind(test)
 	if sc.kind == scConst {
 		if isStr {
@@ -365,7 +377,7 @@ func (c *compiler) switchScanWorthIt(cases []*syntax.SwitchCase) bool {
 
 // finish resolves the table once every label is bound.
 func (sb *switchTableBuilder) finish(caseLabels []*label, noMatch *label) *switchTable {
-	t := &switchTable{cases: sb.cases, noMatch: int32(noMatch.pos)}
+	t := &switchTable{cases: sb.cases, noMatch: int32(noMatch.pos), globals: sb.globals}
 	for k := range t.cases {
 		t.cases[k].test = int32(sb.tests[k].pos)
 		t.cases[k].body = int32(caseLabels[sb.bodies[k]].pos)
@@ -524,4 +536,97 @@ func (c *compiler) switchVarCase(name string) switchCase {
 		return switchCase{kind: scEnv, depth: c.envDepth(b), idx: int32(b.index)}
 	}
 	return switchCase{}
+}
+
+// globalSwitch admits only a sequence of ordinary GetGlobal tests. There
+// are no resume points. A guard miss resumes at the first original test.
+func (c *compiler) globalSwitch(cases []*syntax.SwitchCase) bool {
+	// Bound the one-time index build between interrupt checks.
+	if len(cases) < minSwitchConstMap || len(cases) > 4096 {
+		return false
+	}
+	n := 0
+	for _, cs := range cases {
+		if cs.Test == nil {
+			continue
+		}
+		id, ok := unparenExpr(cs.Test).(*syntax.Identifier)
+		if !ok || id.Name == "undefined" { // compiler_expr can emit opUndef
+			return false
+		}
+		r := c.resolve(id.Name)
+		if r.dynamic || !r.global || r.b != nil && c.paramTDZ[r.b] {
+			return false
+		}
+		n++
+	}
+	return n >= minSwitchConstMap
+}
+
+// Global const cells cannot be redeclared or written after initialization.
+// Looking up those cells never runs script. If even one case is unresolved,
+// still in the TDZ, mutable or a property, leave the original ordered tests
+// in charge, including their short circuits and errors.
+func (vm *vm) globalSwitchTarget(fc *FuncCode, t *switchTable, disc Value) int {
+	index, known := fc.globalCases[t]
+	if !known {
+		// The body may be shared between runtimes. Only the FuncCode's
+		// own state can retain these keys, including Symbol identities.
+		if fc.globalCases == nil {
+			fc.sites().globalCases = make(map[*switchTable]map[any]int32)
+		}
+		index = vm.globalSwitchIndex(fc, t)
+		fc.globalCases[t] = index // nil also remembers a failed attempt
+	}
+	if index != nil {
+		if k, ok := switchIndexKey(disc); ok {
+			if pc, ok := index[k]; ok {
+				return int(pc)
+			}
+			return int(t.noMatch)
+		}
+	}
+	return int(t.cases[0].test)
+}
+
+func (vm *vm) globalSwitchIndex(fc *FuncCode, t *switchTable) map[any]int32 {
+	var index map[any]int32
+	for _, c := range t.cases {
+		b := vm.rt.globalLex[fc.names[c.idx].name]
+		if b == nil || !b.isConst {
+			return nil
+		}
+		k, ok := switchIndexKey(b.v)
+		if !ok {
+			return nil
+		}
+		if index == nil {
+			vm.rt.alloc(64 * len(t.cases))
+			index = make(map[any]int32, len(t.cases))
+		}
+		if _, dup := index[k]; !dup {
+			index[k] = c.body
+		}
+	}
+	return index
+}
+
+// Equality of these Go keys agrees with ===, including object and Symbol
+// identity, signed zero, and NaN. Ropes and BigInts need the general path.
+func switchIndexKey(v Value) (any, bool) {
+	switch v.kind {
+	case KindUndefined, KindNull:
+		return v.kind, true
+	case KindBool:
+		return v.num != 0, true
+	case KindNumber:
+		return v.num, true
+	case KindObject, KindSymbol:
+		return v.ref, true
+	case KindString:
+		if s := v.str(); s.left == nil {
+			return s.s, true
+		}
+	}
+	return nil, false
 }
