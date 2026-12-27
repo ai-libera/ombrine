@@ -9,6 +9,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Unlock saved passkeys directly from a passkey-only sign-in field.
 - Explore web pages and edit text with TalkBack on Android.
 - Choose approximate or precise location access for sites while browsing
   in the foreground.
