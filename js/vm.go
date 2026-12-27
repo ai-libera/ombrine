@@ -946,6 +946,12 @@ outer:
 					pc += 2
 					continue
 				}
+			case opObjectLit:
+				if rt.interruptFlag.Load() == 0 {
+					sp = vm.doObjectLit(f.code, pc, sp)
+					pc += 4
+					continue
+				}
 			case opArrayLit:
 				if rt.interruptFlag.Load() == 0 {
 					sp = vm.doArrayLit(sp, int(insns[pc+1]))
@@ -2206,6 +2212,14 @@ redispatch:
 		rt.alloc(allocObject + 32*n)
 		vm.push(rt.newArray(n).Value())
 		pc += 2
+	case opObjectLit:
+		if rt.interruptFlag.Load() != 0 {
+			if err = rt.checkInterrupt(); err != nil {
+				goto throw
+			}
+		}
+		vm.sp = vm.doObjectLit(code, pc, vm.sp)
+		pc += 4
 	case opArrayLit:
 		if rt.interruptFlag.Load() != 0 {
 			if err = rt.checkInterrupt(); err != nil {
@@ -3750,6 +3764,30 @@ func (vm *vm) returnEntry(sp int) Value {
 	*f = frame{}
 	vm.frames = vm.frames[:len(vm.frames)-1]
 	return v
+}
+
+// Cache only the final shape in this runtime's IC. The shared bytecode
+// carries names, never realm objects or initializer values.
+func (vm *vm) doObjectLit(code *FuncCode, pc, sp int) int {
+	ins := code.code[pc : pc+4]
+	n := int(ins[1])
+	ic := &code.ics[ins[3]]
+	rt := vm.rt
+	rt.alloc(allocObject + 32*n)
+	sh := ic.shape
+	if sh == nil {
+		sh = rt.emptyShape
+		first := int(ins[2])
+		for _, k := range code.names[first : first+n] {
+			sh = sh.withProp(k, pDefault)
+		}
+		ic.shape = sh
+	}
+	o := newObjectSlots(sh, rt.objectProto, n)
+	o.slots = append(o.slots, vm.stack[sp-n:sp]...)
+	vm.stack[sp-n] = objVal(o)
+	clear(vm.stack[sp-n+1 : sp])
+	return sp - n + 1
 }
 
 // doArrayLit builds an array literal from the top n stack slots out of

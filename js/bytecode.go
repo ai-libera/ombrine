@@ -49,6 +49,7 @@ const (
 	opNew  // argc
 	opReturn
 	opNewObject // n: expected property count (slots presizing)
+	opObjectLit // n firstName ic : v1..vn -> object, names[firstName:firstName+n] in slot order
 	opArrayLit  // n : v1..vn -> array (literal without holes or spreads, 1 <= n <= maxArrayLit)
 	opArrayPush // arr v -> arr
 	opClosure   // funcK
@@ -362,6 +363,7 @@ var opInfo = [numOps]opDesc{
 	opFLocalLeLocalJumpF: {"f:getlocal+getlocal+le+jf", 1},
 	opFLocalIntLtJumpF:   {"f:getlocal+int+lt+jf", 1},
 	opFIncLocal:          {"f:inc+local", 1},
+	opObjectLit:          {"objectlit", 3},
 	opFDecLocal:          {"f:dec+local", 1},
 }
 

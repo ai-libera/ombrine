@@ -17,7 +17,7 @@ func TestOpcodeAndStructLayout(t *testing.T) {
 		opGetLocal, opSetLocal, opPutLocal, opGetArg, opPutArg,
 		opGetEnv, opPutEnv, opGetEnvChk, opGetGlobal, opPutGlobal, opThis,
 		opGetProp, opGetMethod, opPutProp, opGetElem, opPutElem, opDefineFieldName,
-		opCall, opNew, opReturn, opNewObject, opArrayLit, opArrayPush, opClosure,
+		opCall, opNew, opReturn, opNewObject, opObjectLit, opArrayLit, opArrayPush, opClosure,
 		opAdd, opSub, opMul, opDiv, opMod, opNeg, opBitNot,
 		opBitAnd, opBitOr, opBitXor, opShl, opSar, opShr, opNot, opInc, opDec, opTypeof,
 		opEq, opNe, opSeq, opSne, opLt, opGt, opLe, opGe,

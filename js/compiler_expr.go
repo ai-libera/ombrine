@@ -359,7 +359,43 @@ func propKeyString(k syntax.Expr) (string, bool) {
 	return "", false
 }
 
+// Keep the temporary operand stack and duplicate check small. The object
+// cannot escape during these initializers. Methods, computed keys, spreads
+// and prototype setters still need incremental definitions.
+func (c *compiler) plainLiteral(x *syntax.ObjectLiteral) bool {
+	var keys [8]PropertyKey
+	n := len(x.Props)
+	if n < 2 || n > len(keys) {
+		return false
+	}
+	for i, p := range x.Props {
+		if p.Kind != syntax.PropInit || p.Computed {
+			return false
+		}
+		name, ok := propKeyString(p.Key)
+		if !ok || maybeIndex(name) {
+			return false
+		}
+		keys[i] = wkey(name)
+		for _, prev := range keys[:i] {
+			if prev == keys[i] {
+				return false
+			}
+		}
+	}
+	for i, p := range x.Props {
+		c.exprNamed(p.Value, keys[i].name)
+	}
+	first := len(c.fc.names)
+	c.fc.names = append(c.fc.names, keys[:n]...)
+	c.emit(opObjectLit, int32(n), int32(first), c.ic())
+	return true
+}
+
 func (c *compiler) objectLiteral(x *syntax.ObjectLiteral) {
+	if c.plainLiteral(x) {
+		return
+	}
 	n := 0
 	for _, p := range x.Props {
 		if p.Kind != syntax.PropSpread && p.Kind != syntax.PropProto {
