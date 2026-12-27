@@ -975,6 +975,20 @@ func (o *Object) elemsOK(i uint32) bool {
 
 const maxDenseElems = 1 << 27
 
+// replaceElems installs a dense backing slice after any copy is complete.
+// An inline array owns its original storage as long as it lives, even
+// after growth. Release references that would otherwise stay hidden from
+// both script and the heap walker in the abandoned inline cells.
+func (o *Object) replaceElems(next []Value) {
+	old := o.elems
+	if o.flags&(ofInline2|ofInline4) != 0 && cap(old) != 0 &&
+		unsafe.SliceData(old) != unsafe.SliceData(next) &&
+		uintptr(unsafe.Pointer(unsafe.SliceData(old))) == uintptr(unsafe.Pointer(o))+unsafe.Sizeof(Object{}) {
+		clear(old[:cap(old)])
+	}
+	o.elems = next
+}
+
 // setElem stores a value densely (caller checked elemsOK).
 func (rt *Runtime) setElem(o *Object, i uint32, v Value) error {
 	if o.flags&ofProtoWatched != 0 {
@@ -995,7 +1009,7 @@ func (rt *Runtime) setElem(o *Object, i uint32, v Value) error {
 		}
 		ne := make([]Value, n, newCap)
 		copy(ne, o.elems)
-		o.elems = ne
+		o.replaceElems(ne)
 	}
 	o.elems = o.elems[:i+1]
 	for j := n; j < i; j++ {
@@ -1017,7 +1031,6 @@ func (o *Object) moveElemsToShape() {
 		return
 	}
 	elems := o.elems
-	o.elems = nil
 	o.ensureDict()
 	// index keys must come first in key order; ownKeys sorts them anyway
 	for i, v := range elems {
@@ -1025,6 +1038,7 @@ func (o *Object) moveElemsToShape() {
 			o.addSlot(idxKey(uint32(i)), pDefault, v)
 		}
 	}
+	o.replaceElems(nil)
 }
 
 // ---------------------------------------------------------------------------
@@ -1219,6 +1233,7 @@ func (o *Object) preventExtensions(rt *Runtime) (bool, error) {
 func (o *Object) ordinaryDelete(k PropertyKey) bool {
 	if i, ok := o.findElem(k); ok {
 		if i == len(o.elems)-1 {
+			o.elems[i] = Undefined
 			o.elems = o.elems[:i]
 		} else {
 			o.elems[i] = empty

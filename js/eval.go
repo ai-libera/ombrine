@@ -28,11 +28,13 @@ func (rt *Runtime) convertCompileError(err error) error {
 	return err
 }
 
+func sourceCharge(text string) int { return len(text)*8 + 512 }
+
 // newSource creates a source whose parsing and compilation stop when the
 // runtime is interrupted (Interrupt, time limit, memory limit).
 func (rt *Runtime) newSource(name, src string) *syntax.Source {
 	// compiled code (bytecode, constants, line tables) is charged ahead
-	rt.alloc(len(src)*8 + 512)
+	rt.alloc(sourceCharge(src))
 	source := syntax.NewSource(name, src)
 	source.Interrupt = rt.compilePoll
 	return source
@@ -199,17 +201,23 @@ type evalKey struct {
 	strict, inFunction, inMethod, inDerivedCtor, inFieldInit bool
 }
 
+func (ctx *evalContext) bodyKey(text string) (evalKey, bool) {
+	if !ctx.direct || len(text) > 128 || ctx.paramNames != nil || ctx.privateNames != nil {
+		return evalKey{}, false
+	}
+	return evalKey{text, ctx.strict, ctx.inFunction, ctx.inMethod, ctx.inDerivedCtor, ctx.inFieldInit}, true
+}
+
 // Short direct evals can repeat in one script. The caller still checks
 // host policy and supplies a fresh source, tag, referrer and eval origin
 // on every invocation. Use the script cache's cloning machinery to keep
 // inline caches and literal sites private to each execution.
 func (rt *Runtime) evalBody(source *syntax.Source, ctx *evalContext) (*FuncCode, error) {
-	cache := ctx.direct && len(source.Text) <= 128 && ctx.paramNames == nil && ctx.privateNames == nil && rt.interruptFlag.Load() == 0
-	var key evalKey
+	key, cache := ctx.bodyKey(source.Text)
+	cache = cache && rt.interruptFlag.Load() == 0
 	if cache {
-		key = evalKey{source.Text, ctx.strict, ctx.inFunction, ctx.inMethod, ctx.inDerivedCtor, ctx.inFieldInit}
-		if body := rt.vm.evalBodies[key]; body != nil {
-			return newInstance(body, source, &codeUnit{}), nil
+		if e := rt.vm.evalBodies[key]; e.body != nil {
+			return newInstance(e.body, source, &codeUnit{}), nil
 		}
 		cache = len(rt.vm.evalBodies) < maxEvalBodies
 		if cache {
@@ -238,11 +246,11 @@ func (rt *Runtime) evalBody(source *syntax.Source, ctx *evalContext) (*FuncCode,
 	// Keep lazy nested compilations out of the per-entry cache.
 	if cache && len(code.funcs) == 0 && len(code.code) <= 128 {
 		if rt.vm.evalBodies == nil {
-			rt.alloc(8192)
-			rt.vm.evalBodies = make(map[evalKey]*funcBody)
+			rt.alloc(8192 + 8*maxEvalBodies)
+			rt.vm.evalBodies = make(map[evalKey]cachedEval)
 		}
 		shareCode(code, nil, false)
-		rt.vm.evalBodies[key] = code.funcBody
+		rt.vm.evalBodies[key] = cacheEval(code.funcBody)
 	}
 	return code, nil
 }

@@ -113,10 +113,12 @@ type memStats struct {
 
 // Charges for the common allocations of the VM (approximate Go sizes).
 const (
-	allocObject  = 240
-	allocClosure = 400 // function object, funcData, length/name slots
-	allocEnv     = 80
-	allocRope    = 64
+	allocObject      = 240
+	allocClosure     = 400 // function object, funcData, length/name slots
+	allocEnv         = 80
+	allocRope        = 64
+	allocShortJoins  = int(unsafe.Sizeof(shortJoins{}))
+	allocNumberJoins = int(unsafe.Sizeof(numberJoins{}))
 )
 
 const (
@@ -201,6 +203,16 @@ func (rt *Runtime) MeasureMemory() int64 {
 	}
 	rt.setTrigger(total)
 	return total
+}
+
+// canChargeFast is a conservative check for operations that skip a VM
+// frame or a stack publication. No collector may observe a partial step.
+func (rt *Runtime) canChargeFast(n int) bool {
+	if rt.memLimit <= 0 {
+		return true
+	}
+	m := &rt.mem
+	return m.trigger-m.alloc >= int64(n) && rt.memLimit-m.live-m.alloc >= int64(n)
 }
 
 // alloc charges n bytes for an allocation that cannot fail on the spot
@@ -480,8 +492,7 @@ func (rt *Runtime) memCheck(extra int64) bool {
 		// pressure so cached prototypes/shapes do not pin dead objects.
 		if rt.vm != nil {
 			rt.vm.pcache = nil
-			rt.vm.appends = nil
-			rt.vm.evalBodies = nil
+			rt.vm.dropEntryCaches()
 			rt.vm.trapKeys = nil
 		}
 		m.pw = newMemWalker(rt)

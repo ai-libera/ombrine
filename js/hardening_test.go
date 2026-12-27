@@ -48,6 +48,7 @@ func TestInterruptInfiniteLoop(t *testing.T) {
 		`while (true) { try { } finally { } }`,
 		`for (;;) { try { for(;;){} } catch (e) {} finally { continue; } }`,
 		`function f() { for(;;){} } f()`,
+		`function f(n) { for (let i=0,k=0; i<n; i++,k++) {} } f(Infinity)`,
 		`function* g() { for(;;) yield 1 } for (const x of g()) {}`,
 		`(async () => { for (;;) await null })()`,
 		`function p() { Promise.resolve().then(p) } p()`,

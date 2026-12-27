@@ -61,7 +61,7 @@ func (rt *Runtime) NewConstructor(name string, length int, fn ConstructorFunc) *
 				vm.truncateFrames(frames)
 				rt.truncateNatives(natives)
 				vm.sp = sp
-				vm.handlers = vm.handlers[:handlers]
+				vm.truncateHandlers(handlers)
 				rt.callDepth = depth
 				vm.reentry = reentry
 				v = Undefined
@@ -243,7 +243,7 @@ func (o *Object) storeNewPropNoCheck(k PropertyKey, f propFlags, v Value) {
 			o.invalidateWatchedProto()
 		}
 		if f == pDefault && o.flags&ofNoElems == 0 && int(i) == len(o.elems) && i < maxDenseElems {
-			o.elems = append(o.elems, v)
+			o.replaceElems(append(o.elems, v))
 			return
 		}
 		if len(o.elems) > 0 {
@@ -425,7 +425,7 @@ func (rt *Runtime) wrapNative(fn NativeFunc) nativeFn {
 				vm.truncateFrames(frames)
 				rt.truncateNatives(natives)
 				vm.sp = sp
-				vm.handlers = vm.handlers[:handlers]
+				vm.truncateHandlers(handlers)
 				rt.callDepth = depth
 				vm.reentry = reentry
 				v = Undefined

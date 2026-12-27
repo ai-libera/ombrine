@@ -223,7 +223,18 @@ test/built-ins pass) and the remaining failure groups are documented in
       keys on typed arrays / mapped arguments objects use the ICs too;
     - for-of and array destructuring over plain arrays (unmodified
       %ArrayIteratorPrototype%.next) use a virtual iterator
-      (`opGetIteratorV`, `virtIterTag`): no iterator object;
+      (`opGetIteratorV`, `virtIterTag`). The fast dispatcher reads each
+      live dense cell and maintains exception handlers. Iterator close
+      still honors a dynamically installed return method.
+    - short calls to the original Array.prototype.push can append
+      directly to an ordinary dense receiver. A single packed spread
+      uses its current elements after the same iterator guards, including
+      the source array's own @@iterator. Array holes, indexed prototypes,
+      depth or memory pressure use ordinary dispatch.
+    - a small first push prompts a bounded run of empty array literals
+      with four inline cells. Two-element entries allocate their header
+      and cells together. Growth drops abandoned inline references after
+      copying the live elements.
     - shapes share their property list along transition chains (the first
       child extends the parent's backing array; `shapeLineage` holds one
       lazily built index for the whole chain); single transitions need no
@@ -266,6 +277,25 @@ test/built-ins pass) and the remaining failure groups are documented in
     - typed-array element reads and writes of fixed-length arrays are
       inline in `run1` (little-endian loads without the `ByteOrder`
       interface);
+    - postfix expressions on a primitive Number keep the old value
+      on the operand stack and forward the new Number directly to a
+      local or argument register. The original instructions remain at
+      their source positions for BigInt and effectful conversions.
+    - [Ignition's register and accumulator design](https://v8.dev/blog/ignition-interpreter)
+      suggests keeping intermediate operands in their current slots.
+      For small numeric returns, `seal` records a single immutable
+      selector in `funcShape`. After the ordinary call guards, the VM
+      can evaluate a binary expression against live argument and
+      immediate environment slots without creating a callee frame.
+      A missing argument, uninitialized slot or non-Number leaves
+      the caller intact for ordinary frame setup. Neither captured
+      values nor inline caches are stored in the shared selector.
+    - simple numeric comparison chains use the same return mechanism.
+      A short-circuit target must be the final return or the following
+      keep jump of the same kind. The evaluator visits only reached
+      fields and accepts only own data-slot hits. A failed guard can
+      replay the complete method because every earlier load and Number
+      comparison was effect-free.
     - a mapped arguments object with no parameter mapped is created as
       an unmapped one (no exotic).
     Interleaved rounds against the previous build (a quiet lab host,

@@ -1872,7 +1872,7 @@ func (vm *vm) createClass(f *frame, ctorCode *FuncCode, flags int32) error {
 	return nil
 }
 
-// createArguments builds an (unmapped) arguments object for the frame.
+// createArguments builds an arguments object for the frame.
 func (vm *vm) createArguments(f *frame) *Object {
 	if f.argsObj == nil {
 		vm.rt.alloc(allocObject)
@@ -1882,26 +1882,43 @@ func (vm *vm) createArguments(f *frame) *Object {
 
 // materializeArguments uses the original prologue's allocation charge.
 func (vm *vm) materializeArguments(f *frame) *Object {
+	return vm.materializeArgumentsAt(f, f.env)
+}
+
+func (vm *vm) materializeArgumentsAt(f *frame, root *Env) *Object {
 	if f.argsObj != nil {
 		return f.argsObj
 	}
 	rt := vm.rt
 	base, argc := int(f.base), int(f.argc)
 	elems := append([]Value(nil), vm.stack[base:base+argc]...)
-	o := newObjectSlots(rt.emptyShape, rt.objectProto, 3) // length, @@iterator, callee
+	// Cache only the ordinary transitions. The argument values, the
+	// callee, the accessor pair and any parameter map are fresh here.
+	sh := rt.closureShapes()
+	if sh.args == nil {
+		sh.argsBase = rt.emptyShape.withProp(wkey("length"), pWritable|pConfigurable).
+			withProp(SymKey(SymIterator), pWritable|pConfigurable)
+		sh.args = sh.argsBase.withProp(wkey("callee"), pWritable|pConfigurable)
+		sh.argsThrow = sh.argsBase.withProp(wkey("callee"), pAccessor)
+	}
+	o := newObjectSlots(sh.args, rt.objectProto, 3)
 	o.class, o.elems = classArguments, elems
-	o.addSlot(wkey("length"), pWritable|pConfigurable, Int(argc))
-	o.addSlot(SymKey(SymIterator), pWritable|pConfigurable, rt.arrayProtoValues.Value())
+	o.slots = o.slots[:3]
+	o.slots[0], o.slots[1] = Int(argc), rt.arrayProtoValues.Value()
 	if f.code.strict || !f.code.simpleParams {
-		o.addSlot(wkey("callee"), pAccessor, accessorVal(&accessor{get: rt.throwTypeErrorFn, set: rt.throwTypeErrorFn}))
+		o.shape = sh.argsThrow
+		o.slots[2] = accessorVal(&accessor{get: rt.throwTypeErrorFn, set: rt.throwTypeErrorFn})
 	} else if f.fn != nil {
-		o.addSlot(wkey("callee"), pWritable|pConfigurable, f.fn.Value())
+		o.slots[2] = f.fn.Value()
+	} else {
+		o.shape = sh.argsBase
+		o.slots = o.slots[:2]
 	}
 	if am := f.code.argMap; am != nil && anyMapped(am[:min(argc, len(am))]) {
 		// (with no argument mapped to a parameter, a mapped arguments
 		// object behaves as an unmapped one)
 		n := min(argc, len(am))
-		x := &argsExoticInline{argsExotic: argsExotic{env: f.env}}
+		x := &argsExoticInline{argsExotic: argsExotic{env: root}}
 		m := x.a[:0]
 		if n > len(x.a) {
 			m = make([]int32, 0, n)
@@ -1924,12 +1941,8 @@ func anyMapped(m []int32) bool {
 
 // ---- eval ----
 
-func (vm *vm) directEval(f *frame, args []Value, inParams bool) (Value, error) {
+func (vm *vm) directEval(f *frame, arg0 Value, inParams bool) (Value, error) {
 	rt := vm.rt
-	if len(args) == 0 {
-		return Undefined, nil
-	}
-	arg0 := args[0]
 	var src string
 	if arg0.kind == KindString {
 		s := arg0.str()
@@ -1970,7 +1983,18 @@ func (vm *vm) directEval(f *frame, args []Value, inParams bool) (Value, error) {
 			}
 		}
 	}
-	code, err := rt.compileEval(src, arg0, ctx)
+	if vm.evalBodies != nil && arg0.kind == KindString {
+		if v, ok := vm.evalAccess(f.env, ctx, src); ok {
+			return v, nil
+		}
+	}
+	if f.code.evalArgSlot != 0 && f.argsObj == nil {
+		vm.publishEvalArgs(f)
+	}
+	// Only the compiler may retain this context. Keep it on the Go
+	// stack when a cached expression can run in the current activation.
+	slow := *ctx
+	code, err := rt.compileEval(src, arg0, &slow)
 	if err != nil {
 		return Undefined, err
 	}
@@ -3006,4 +3030,77 @@ func (s *Shape) ownDataAt(slot int32, k PropertyKey) bool {
 	}
 	p := &s.props[slot]
 	return p.flags&(pDeleted|pAccessor) == 0 && p.key.sym == k.sym && p.key.name == k.name
+}
+
+// fastRead accepts only a guarded data value or a guarded absence.
+func (pc *polyIC) fastRead(o *Object) (Value, bool) {
+	for i := range pc.e {
+		e := &pc.e[i]
+		if e.shape != o.shape || e.version != o.shape.version {
+			continue
+		}
+		h, ok := e.holder(o)
+		if !ok {
+			continue
+		}
+		if e.slot < 0 {
+			return Undefined, true
+		}
+		if h == nil {
+			h = o
+		}
+		v := h.slots[e.slot]
+		return v, v.kind != kindAccessor
+	}
+	return Value{}, false
+}
+
+// indexedArgument handles receiver[i] and receiver[i ± offset] after
+// loading a function argument and a local. No guard can invoke JS.
+// A miss resumes before the offset expression with both operands live.
+func indexedArgument(o *Object, x float64, code []int32, locals []Value) (Value, int) {
+	n := 1
+	if len(code) == 0 {
+		return Value{}, 0
+	}
+	if code[0] != opGetElem {
+		if len(code) < 4 || code[3] != opGetElem || code[2] != opAdd && code[2] != opSub {
+			return Value{}, 0
+		}
+		var delta float64
+		switch code[0] {
+		case opInt:
+			delta = float64(code[1])
+		case opGetLocal:
+			v := locals[code[1]]
+			if v.kind != KindNumber {
+				return Value{}, 0
+			}
+			delta = v.num
+		default:
+			return Value{}, 0
+		}
+		if code[2] == opAdd {
+			x += delta
+		} else {
+			x -= delta
+		}
+		n = 4
+	}
+	i := int(x)
+	if i < 0 || float64(i) != x {
+		return Value{}, 0
+	}
+	if o.flags&ofExotic == 0 {
+		if i < len(o.elems) && o.elems[i].kind != kindEmpty {
+			return o.elems[i], n
+		}
+	} else if o.class == classTypedArray {
+		if ta, ok := o.internal.(*typedArray); ok {
+			if v, ok := ta.fastGet(i); ok {
+				return v, n
+			}
+		}
+	}
+	return Value{}, 0
 }

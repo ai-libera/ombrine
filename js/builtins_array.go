@@ -765,7 +765,7 @@ func (rt *Runtime) initArray() {
 						return Undefined, err
 					}
 					if k < int64(len(eo.elems)) && eo.elems[k].kind != kindEmpty {
-						a.elems = append(a.elems, eo.elems[k])
+						a.replaceElems(append(a.elems, eo.elems[k]))
 						a.alen = uint32(len(a.elems))
 						continue
 					}
@@ -793,7 +793,7 @@ func (rt *Runtime) initArray() {
 						k++
 						break
 					}
-					a.elems = append(a.elems, v)
+					a.replaceElems(append(a.elems, v))
 					a.alen = uint32(len(a.elems))
 				}
 				n = base + k
@@ -1365,7 +1365,7 @@ func (rt *Runtime) initArray() {
 					return Undefined, err
 				}
 			}
-			o.elems = append(o.elems, args...)
+			o.replaceElems(append(o.elems, args...))
 			o.alen += uint32(len(args))
 			return Number(float64(o.alen)), nil
 		}
@@ -1572,7 +1572,7 @@ func (rt *Runtime) initArray() {
 				ne := make([]Value, 0, n+c)
 				ne = append(ne, args...)
 				ne = append(ne, o.elems...)
-				o.elems = ne
+				o.replaceElems(ne)
 				o.alen = uint32(n + c)
 				return Number(float64(n + c)), nil
 			}
@@ -1879,7 +1879,7 @@ func (rt *Runtime) initArray() {
 				ne = append(ne, o.elems[:start]...)
 				ne = append(ne, items...)
 				ne = append(ne, o.elems[start+delCount:]...)
-				o.elems = ne
+				o.replaceElems(ne)
 				o.alen = uint32(len(ne))
 				return removed.Value(), nil
 			}

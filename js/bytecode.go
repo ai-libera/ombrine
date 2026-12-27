@@ -204,6 +204,7 @@ const (
 	opExp
 	opPos
 	opToNumeric
+	opFLocalFold // [getlocal r] followed by arithmetic and one local assignment
 	opInstanceOf
 	opToString
 	opVoid
@@ -323,7 +324,7 @@ var opInfo = [numOps]opDesc{
 	opAdd: {"add", 0}, opSub: {"sub", 0}, opMul: {"mul", 0}, opDiv: {"div", 0}, opMod: {"mod", 0}, opExp: {"exp", 0},
 	opNeg: {"neg", 0}, opPos: {"pos", 0}, opBitNot: {"bitnot", 0}, opBitAnd: {"bitand", 0}, opBitOr: {"bitor", 0},
 	opBitXor: {"bitxor", 0}, opShl: {"shl", 0}, opSar: {"sar", 0}, opShr: {"shr", 0}, opNot: {"not", 0},
-	opInc: {"inc", 0}, opDec: {"dec", 0}, opToNumeric: {"tonumeric", 0},
+	opInc: {"inc", 0}, opDec: {"dec", 0}, opToNumeric: {"tonumeric", 0}, opFLocalFold: {"f:local+number", 1},
 	opEq: {"eq", 0}, opNe: {"ne", 0}, opSeq: {"seq", 0}, opSne: {"sne", 0}, opLt: {"lt", 0}, opGt: {"gt", 0},
 	opLe: {"le", 0}, opGe: {"ge", 0}, opInstanceOf: {"instanceof", 0}, opTypeof: {"typeof", 0}, opToString: {"tostring", 0},
 	opVoid: {"void", 0},
@@ -390,12 +391,15 @@ var fuseNext = func() (t [numOps][]fusePair) {
 
 type fusePair struct{ second, fused int32 }
 
-// multiFuse checks whether code[p:] starts a 3- or 4-instruction
+// multiFuse checks whether code[p:] starts a longer
 // superinstruction sequence (leaving operands and subsequent instructions
 // intact so mid-sequence jumps and fallbacks remain valid).
 func multiFuse(code []int32, p int) (int32, bool) {
 	if p >= len(code) || code[p] != opGetLocal {
 		return 0, false
+	}
+	if numberFold(code[p:]) {
+		return opFLocalFold, true
 	}
 	q := p + 2
 	if q >= len(code) {
@@ -630,6 +634,8 @@ type funcShape struct {
 	nparams  int // formal parameter slots (args area size)
 	kind     syntax.FuncKind
 	shapeFlags
+	evalArgSlot uint8 // one-based environment slot for arguments observed only by eval
+	inlineOp    uint8 // optional interpreter operation for a direct ordinary call
 }
 
 // shapeFlags are the flags of a funcShape (a FuncCode header has a copy).
@@ -735,6 +741,7 @@ func (fc *FuncCode) seal() {
 	b, sh := fc.funcBody, fc.funcShape
 	b.code, b.nlocals, b.maxStack = fc.code, fc.nlocals, fc.maxStack
 	sh.nparams, sh.shapeFlags = fc.nparams, fc.shapeFlags
+	sh.inlineOp = inlineClosure(fc)
 }
 
 // headerStale reports which copy in fc's header differs from the body or

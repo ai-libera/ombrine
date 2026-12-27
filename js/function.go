@@ -114,11 +114,12 @@ func (rt *Runtime) defineAccessorPair(o *Object, name string, get, set nativeFn)
 // makeClosure instantiates a compiled function.
 // closureShapeSet holds the shapes every closure starts with.
 type closureShapeSet struct {
-	lenName   *Shape // length, name
-	withProto *Shape // length, name, prototype
-	protoLazy *Shape // length, name, prototype not created yet (lazyProto)
-	protoObj  *Shape // a constructor's prototype object: constructor
-	lazy      Value  // the protoLazy placeholder of this Runtime
+	argsBase, args, argsThrow *Shape // arguments with a data or restricted callee
+	lenName                   *Shape // length, name
+	withProto                 *Shape // length, name, prototype
+	protoLazy                 *Shape // length, name, prototype not created yet (lazyProto)
+	protoObj                  *Shape // a constructor's prototype object: constructor
+	lazy                      Value  // the protoLazy placeholder of this Runtime
 }
 
 func (rt *Runtime) closureShapes() *closureShapeSet {

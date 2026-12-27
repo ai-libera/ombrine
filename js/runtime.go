@@ -46,7 +46,8 @@ type Runtime struct {
 	// (own slot, prototype holder, deep, add-property transition) then
 	// cannot replay a lookup made on an ordinary object for an Array.
 	arrayShape     *Shape
-	noIndexedProto bool // true while Array.prototype & Object.prototype have no indexed properties, exotic hooks, or altered prototypes
+	noIndexedProto bool  // true while Array.prototype & Object.prototype have no indexed properties, exotic hooks, or altered prototypes
+	arrayReserve   uint8 // remaining empty literals to preallocate after a small push
 	aiCache        arrayIterCache
 	clShapes       *closureShapeSet
 	nNative        int            // native function objects created (NativeFunctionCount)
@@ -555,7 +556,7 @@ func (rt *Runtime) guard(f func() (Value, error)) (v Value, err error) {
 			// restore VM state
 			rt.vm.truncateFrames(frames)
 			rt.vm.sp = sp
-			rt.vm.handlers = rt.vm.handlers[:handlers]
+			rt.vm.truncateHandlers(handlers)
 			rt.callDepth = depth
 			rt.vm.reentry = reentry
 			if ie, ok := r.(*InterruptedError); ok {
@@ -679,6 +680,9 @@ func (rt *Runtime) NewObject() *Object { return rt.newObjectProto(rt.objectProto
 
 // NewArray creates an array with the given elements.
 func (rt *Runtime) NewArray(vals ...Value) *Object {
+	if len(vals) == 2 {
+		return rt.newArrayPair(vals[0], vals[1])
+	}
 	elems := make([]Value, len(vals))
 	copy(elems, vals)
 	return rt.newArrayFromSlice(elems)

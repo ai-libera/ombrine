@@ -471,6 +471,9 @@ func (c *compiler) finish() {
 	if len(c.code) > 0 && c.code[0] == opArguments {
 		c.forwardLocalArguments()
 	}
+	if c.fs.hasEval && c.fs.argsB != nil && c.fs.argsB.loc == locEnv {
+		c.fc.evalArgSlot = privateEvalArgs(c.fc, c.code)
+	}
 	fuse(c.code)
 	c.fc.code = append(make([]int32, 0, len(c.code)), c.code...)
 	if cap(c.code) <= 1<<16 {
@@ -570,13 +573,9 @@ func (c *compiler) allocScope(s *scope) {
 	desc.size = len(desc.names)
 	desc.isFuncScope = s.kind == scFunction
 	s.desc = desc
-	s.hasEnv = desc.size > 0 || s.dynamic && (s.kind != scScript) || s.kind == scWith
-	if s.kind == scScript && !s.dynamic {
-		s.hasEnv = desc.size > 0
-	}
-	if s.kind == scScript && s.dynamic && desc.size == 0 {
-		s.hasEnv = false
-	}
+	// A slotless block cannot answer a lookup or be the target of an
+	// eval var declaration. Resolve names in the enclosing environment.
+	s.hasEnv = desc.size > 0 || s.kind == scWith || s.dynamic && s.kind != scScript && s.kind != scBlock
 }
 
 // allocBinding gives b of scope s its location (allocScope).

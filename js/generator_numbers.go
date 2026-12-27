@@ -42,7 +42,7 @@ func (g *generator) resumeNumbers(rt *Runtime) (Value, bool) {
 	for fuel := 24; fuel > 0; fuel-- {
 		op := code[pc]
 		switch op {
-		case opGetLocal, opFLocalLocal, opFLocalInt, opFLocalArg,
+		case opGetLocal, opFLocalFold, opFLocalLocal, opFLocalInt, opFLocalArg,
 			opFLocalLtLocalJumpF, opFLocalLeLocalJumpF, opFLocalIntLtJumpF,
 			opFIncLocal, opFDecLocal, opGetArg, opFArgLocal, opFArgArg, opFArgInt:
 			r := int(code[pc+1])

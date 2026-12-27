@@ -80,7 +80,7 @@ func (vm *vm) suspend(f *frame, op int32) {
 		h.sp -= base
 		g.handlers = append(g.handlers, h)
 	}
-	vm.handlers = vm.handlers[:f.hbase]
+	vm.truncateHandlers(int(f.hbase))
 	for i := base; i < vm.sp; i++ {
 		vm.stack[i] = Undefined
 	}
@@ -131,6 +131,7 @@ func (g *generator) resume(rt *Runtime, v Value, mode int) (Value, error) {
 		h.sp += base
 		vm.handlers = append(vm.handlers, h)
 	}
+	clear(g.handlers)
 	g.handlers = g.handlers[:0]
 	if g.state == genSuspendedYield {
 		vm.stack[vm.sp] = v

@@ -5,6 +5,15 @@ All notable changes to Ombrine are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Changed
+
+- JavaScript runs faster again, about 15% on average in game logic and
+  small scripts: small numeric functions run without a call frame,
+  counted loops, property and element updates, array pushes, string
+  joins and short eval bodies take shorter paths.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

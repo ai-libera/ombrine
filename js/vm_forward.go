@@ -61,7 +61,7 @@ func (vm *vm) applyArguments(f *frame) (bool, error) {
 	}
 	stack := vm.stack
 	apply, target := stack[at], stack[at+1]
-	if apply.kind != KindObject || target.kind != KindObject {
+	if apply.kind != KindObject || target.kind != KindObject || nativeHostReceiver(target) {
 		return false, nil
 	}
 	if fd := apply.obj().fn; fd == nil || fd.kind != fkNative || fd.fast != fastFnApply || apply.obj().flags&ofCallable == 0 {
@@ -75,6 +75,18 @@ func (vm *vm) applyArguments(f *frame) (bool, error) {
 	for _, v := range args {
 		if v.kind == kindEmpty {
 			return false, nil
+		}
+	}
+	// A forwarded call can use the same shortcut as an ordinary
+	// opCall. Keep the forwarding frame live. Neither the callee nor
+	// the original arguments object is exposed on a hit.
+	if fo.fn.code.inlineOp != inlineNone {
+		if result, ok := vm.quickResult(fo.fn, stack[at+2], args, at+2+argc); ok {
+			clear(stack[at+1 : vm.sp])
+			stack[at] = result
+			vm.sp = at + 1
+			f.pc += 4 // opApplyArguments r, opCall 2
+			return true, nil
 		}
 	}
 	stack[at], stack[at+1] = target, stack[at+2]

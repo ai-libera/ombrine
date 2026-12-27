@@ -43,8 +43,12 @@ type vm struct {
 	kics       *[keyedICs]keyedIC             // getelem with string keys (see keyedGet)
 	pcache     *[propCacheSize]propCacheEntry // direct-mapped megamorphic property cache
 	appends    *[128]*jsString                // short, flat ASCII concatenations for this entry
-	evalBodies map[evalKey]*funcBody          // short direct eval bodies for this VM entry
+	evalBodies map[evalKey]cachedEval         // short direct eval bodies for this VM entry
 	trapKeys   *[64]*jsString                 // short proxy trap keys for this entry
+	textJoins  *shortJoins
+	textWarm   uint8
+	joins      *numberJoins
+	joinWarm   uint8
 }
 
 func newVM(rt *Runtime) *vm {
@@ -56,13 +60,23 @@ func newVM(rt *Runtime) *vm {
 	}
 }
 
+// Keep these bounded caches local to a running entry and release them
+// before measuring the heap under pressure.
+func (vm *vm) dropEntryCaches() {
+	vm.appends = nil
+	vm.textJoins = nil
+	vm.textWarm = 0
+	vm.joins = nil
+	vm.joinWarm = 0
+	vm.evalBodies = nil
+}
+
 func (vm *vm) resetIfIdle() {
 	if len(vm.frames) == 0 {
-		vm.appends = nil
+		vm.dropEntryCaches()
 		vm.trapKeys = nil
-		vm.evalBodies = nil
 		vm.sp = 0
-		vm.handlers = vm.handlers[:0]
+		vm.truncateHandlers(0)
 		vm.reentry = 0
 		vm.rt.callDepth = 0
 		vm.rt.truncateNatives(0)
@@ -92,6 +106,15 @@ func (vm *vm) popFrame() {
 	n := len(vm.frames) - 1
 	vm.frames[n] = frame{}
 	vm.frames = vm.frames[:n]
+}
+
+// Retired handlers must release references to the lexical scope. In
+// particular, the GC scans the backing array beyond the slice length.
+func (vm *vm) truncateHandlers(n int) {
+	for i := n; i < len(vm.handlers); i++ {
+		vm.handlers[i].env = nil
+	}
+	vm.handlers = vm.handlers[:n]
 }
 
 func (vm *vm) truncateFrames(n int) {
@@ -173,22 +196,19 @@ func (vm *vm) callClosureInline(fo *Object, fd *funcData, fnIdx, argc int) error
 					clear(stack[base+argc : newSP])
 				}
 				rt.callDepth++
+				// Inactive frames have no object references, entry or
+				// constructor state. Only the live fields need refilling.
 				nf := vm.pushFrame()
 				nf.code = code
 				nf.fn = fo
 				nf.env = fd.env
-				nf.gen = nil
-				nf.argsObj = nil
 				nf.this = thisv
-				nf.newTarget = Value{}
 				nf.pc = 0
 				nf.base = int32(base)
 				nf.argc = int32(argc)
 				nf.lb = int32(lb)
 				nf.hbase = int32(len(vm.handlers))
 				nf.ret = int32(fnIdx)
-				nf.entry = false
-				nf.construct = false
 				vm.sp = newSP
 				return nil
 			}
@@ -357,38 +377,48 @@ func (vm *vm) envAt(env *Env, depth int32) *Env {
 
 // Small environments are allocated together with their slots (one
 // allocation instead of two).
-type (
-	env1 struct {
-		e Env
-		a [1]Value
-	}
-	env2 struct {
-		e Env
-		a [2]Value
-	}
-	env4 struct {
-		e Env
-		a [4]Value
-	}
-)
+type envWithSlots[A any] struct {
+	e Env
+	a A
+}
 
 func newEnv(desc *scopeDesc, parent *Env) *Env {
 	var e *Env
-	switch n := desc.size; {
-	case n == 0:
+	switch n := desc.size; n {
+	case 0:
 		e = &Env{}
-	case n == 1:
-		x := &env1{}
+	case 1:
+		x := &envWithSlots[[1]Value]{}
 		e = &x.e
 		e.slots = x.a[:]
-	case n == 2:
-		x := &env2{}
+	case 2:
+		x := &envWithSlots[[2]Value]{}
 		e = &x.e
 		e.slots = x.a[:]
-	case n <= 4:
-		x := &env4{}
+	case 3:
+		x := &envWithSlots[[3]Value]{}
 		e = &x.e
-		e.slots = x.a[:n:n]
+		e.slots = x.a[:]
+	case 4:
+		x := &envWithSlots[[4]Value]{}
+		e = &x.e
+		e.slots = x.a[:]
+	case 5:
+		x := &envWithSlots[[5]Value]{}
+		e = &x.e
+		e.slots = x.a[:]
+	case 6:
+		x := &envWithSlots[[6]Value]{}
+		e = &x.e
+		e.slots = x.a[:]
+	case 7:
+		x := &envWithSlots[[7]Value]{}
+		e = &x.e
+		e.slots = x.a[:]
+	case 8:
+		x := &envWithSlots[[8]Value]{}
+		e = &x.e
+		e.slots = x.a[:]
 	default:
 		e = &Env{slots: make([]Value, n)}
 	}
@@ -449,6 +479,29 @@ outer:
 				pc++
 				continue
 			case opDup:
+				if pc+1 < len(insns) && insns[pc+1] == opGetProp && stack[sp-1].kind == KindObject {
+					if pc+8 < len(insns) && (insns[pc+4] == opInc || insns[pc+4] == opDec) && insns[pc+5] == opFPutPropPop && insns[pc+6] == insns[pc+2] && insns[pc+8] == opPop {
+						o := stack[sp-1].obj()
+						write := &f.code.ics[insns[pc+7]]
+						if o.flags&ofExotic == 0 && o.shape == write.shape && o.shape.version == write.version && write.holder == nil {
+							if slot := &o.slots[write.slot]; slot.kind == KindNumber {
+								if insns[pc+4] == opInc {
+									slot.num++
+								} else {
+									slot.num--
+								}
+								sp--
+								stack[sp] = Value{}
+								pc += 9
+								continue
+							}
+						}
+					} else if n, pop := numericPropertyUpdate(f, insns[pc:], stack, sp); n != 0 {
+						pc += n
+						sp -= pop
+						continue
+					}
+				}
 				stack[sp] = stack[sp-1]
 				sp++
 				pc++
@@ -479,12 +532,37 @@ outer:
 				pc += 2
 				continue
 			case opConst:
+				if pc+4 < len(insns) && insns[pc+2] == opFSeqJumpF && int(insns[pc+4]) > pc+3 {
+					if eq, ok := fastStrictEquals(stack[sp-1], f.code.consts[insns[pc+1]]); ok {
+						sp--
+						stack[sp] = Value{}
+						if eq {
+							pc += 5
+						} else {
+							pc = int(insns[pc+4])
+						}
+						continue
+					}
+				}
 				stack[sp] = f.code.consts[insns[pc+1]]
 				sp++
 				pc += 2
 				continue
 			case opGetLocal:
-				stack[sp] = stack[f.lb+insns[pc+1]]
+				// For an ordinary dense element the two instructions replace
+				// the receiver with its value. Leave holes, exotic receivers
+				// and keys requiring conversion to opGetElem at its own PC.
+				index := stack[f.lb+insns[pc+1]]
+				if pc+2 < len(insns) && insns[pc+2] == opGetElem && index.kind == KindNumber && sp > 0 && stack[sp-1].kind == KindObject {
+					o := stack[sp-1].obj()
+					if i := int(index.num); uint(i) < uint(len(o.elems)) && float64(i) == index.num && o.flags&ofExotic == 0 && o.elems[i].kind != kindEmpty {
+						v := o.elems[i]
+						pc += 3
+						stack[sp-1] = v
+						continue
+					}
+				}
+				stack[sp] = index
 				sp++
 				pc += 2
 				continue
@@ -498,7 +576,14 @@ outer:
 				pc += 2
 				continue
 			case opGetArg:
-				stack[sp] = stack[f.base+insns[pc+1]]
+				arg := stack[f.base+insns[pc+1]]
+				if arg.kind == KindObject && pc+10 < len(insns) && insns[pc+2] == opDup && insns[pc+3] == opGetProp {
+					if n := quickPropertyUpdate(arg.obj(), f, insns[pc+2:], stack); n != 0 {
+						pc += n + 2
+						continue
+					}
+				}
+				stack[sp] = arg
 				sp++
 				pc += 2
 				continue
@@ -507,6 +592,33 @@ outer:
 				stack[f.base+insns[pc+1]] = stack[sp]
 				pc += 2
 				continue
+			case opPushScope:
+				if rt.interruptFlag.Load() == 0 && rt.canChargeFast(allocEnv) {
+					rt.alloc(allocEnv)
+					f.env = newEnv(f.code.descs[insns[pc+1]], f.env)
+					pc += 2
+					continue
+				}
+			case opPopScope:
+				f.env = f.env.parent
+				pc++
+				continue
+			case opArguments:
+				// The binding belongs to the current scope. An apply
+				// wrapper has a local store and stays in runOne.
+				if pc+3 < len(insns) && insns[pc+1] == opPutEnv && insns[pc+2] == 0 && rt.interruptFlag.Load() == 0 && rt.canChargeFast(allocObject) {
+					slot := insns[pc+3]
+					// Charge at the usual point. The sentinel forces a cached
+					// eval reading or writing this name to use full eval.
+					if f.code.evalArgSlot != 0 && f.argsObj == nil {
+						rt.alloc(allocObject)
+						f.env.slots[slot] = empty
+					} else {
+						f.env.slots[slot] = vm.createArguments(f).Value()
+					}
+					pc += 4
+					continue
+				}
 			case opGetEnv, opGetEnvChk:
 				e := f.env
 				d := insns[pc+1]
@@ -524,6 +636,22 @@ outer:
 						break
 					}
 					next++
+				}
+				// A lexical callee is commonly followed by its undefined
+				// receiver. Both values can go directly into the call slots.
+				if insns[next] == opUndef {
+					stack[sp] = v
+					stack[sp+1] = Value{}
+					if insns[next+1] == opFLocalLocal {
+						stack[sp+2] = stack[f.lb+insns[next+2]]
+						stack[sp+3] = stack[f.lb+insns[next+4]]
+						sp += 4
+						pc = next + 5
+						continue
+					}
+					sp += 2
+					pc = next + 1
+					continue
 				}
 				// Read a captured object's ordinary own field without
 				// materializing the receiver. On a miss keep the original
@@ -659,6 +787,13 @@ outer:
 							pc += 3
 							continue
 						}
+						if ic.poly != nil {
+							if v, ok := ic.poly.fastRead(o); ok {
+								stack[sp-1] = v
+								pc += 3
+								continue
+							}
+						}
 					}
 					if o.class == classArray {
 						if k := f.code.names[insns[pc+1]]; k.name == "length" && k.sym == nil {
@@ -704,6 +839,15 @@ outer:
 							sp++
 							pc += 3
 							continue
+						}
+						if ic.poly != nil {
+							if v, ok := ic.poly.fastRead(o); ok {
+								stack[sp-1] = v
+								stack[sp] = ov
+								sp++
+								pc += 3
+								continue
+							}
 						}
 					}
 				}
@@ -868,6 +1012,19 @@ outer:
 						if rt.callDepth >= rt.maxCallDepth || rt.interruptFlag.Load() != 0 {
 							break
 						}
+						if fd.code.inlineOp != inlineNone {
+							if v, ok := vm.quickResult(fd, stack[fnIdx+1], stack[fnIdx+2:sp], sp); ok {
+								stack[fnIdx] = v
+								for i := fnIdx + 1; i < sp; i++ {
+									if stack[i].ref != nil {
+										stack[i] = Value{}
+									}
+								}
+								sp = fnIdx + 1
+								pc += 2
+								continue
+							}
+						}
 						// inline JS-to-JS call
 						f.pc = int32(pc + 2)
 						vm.sp = sp
@@ -880,7 +1037,7 @@ outer:
 						continue outer
 					}
 					if fo.flags&ofCallable != 0 {
-						if fd := fo.fn; fd != nil && fd.fast >= fastMathPow && fd.fast <= fastMathHypot && rt.callDepth < rt.maxCallDepth && rt.interruptFlag.Load() == 0 {
+						if fd := fo.fn; fd != nil && fd.fast >= fastFloor && fd.fast <= fastMathHypot && rt.callDepth < rt.maxCallDepth && rt.interruptFlag.Load() == 0 {
 							if v, ok := directMath(fd.fast, stack[fnIdx+1], stack[fnIdx+2:sp]); ok {
 								stack[fnIdx+1] = Value{} // all arguments are Numbers
 								stack[fnIdx] = v
@@ -917,14 +1074,28 @@ outer:
 				if !f.entry && !f.construct {
 					sp--
 					v := stack[sp]
-					vm.handlers = vm.handlers[:f.hbase]
+					if len(vm.handlers) != int(f.hbase) {
+						vm.truncateHandlers(int(f.hbase))
+					}
 					rt.callDepth--
 					ret := int(f.ret)
 					f.code, f.fn, f.env, f.gen, f.argsObj = nil, nil, nil, nil, nil
 					f.this, f.newTarget = Value{}, Value{}
 					f.entry, f.construct = false, false
 					vm.frames = vm.frames[:len(vm.frames)-1]
-					clear(stack[ret : sp+1])
+					// Exclude the result slot. Smaller calls usually leave
+					// only primitive arguments on the stack. A scalar
+					// with no reference cannot keep an object alive.
+					spent := stack[ret+1 : sp+1]
+					if len(spent) > 10 {
+						clear(spent)
+					} else {
+						for j := range spent {
+							if spent[j].ref != nil {
+								spent[j] = Value{}
+							}
+						}
+					}
 					stack[ret] = v
 					vm.sp = ret + 1
 					continue outer
@@ -950,6 +1121,16 @@ outer:
 				if rt.interruptFlag.Load() == 0 {
 					sp = vm.doObjectLit(f.code, pc, sp)
 					pc += 4
+					continue
+				}
+			case opNewArray:
+				if insns[pc+1] == 0 && rt.interruptFlag.Load() == 0 {
+					// Keep the opcode and array reservations from runOne.
+					// Include four initial elements in the array charge.
+					rt.alloc(allocObject)
+					stack[sp] = rt.emptyArrayLiteral().Value()
+					sp++
+					pc += 2
 					continue
 				}
 			case opArrayLit:
@@ -1213,6 +1394,14 @@ outer:
 							pc += 4
 							continue
 						}
+						if ic.poly != nil {
+							if v, ok := ic.poly.fastRead(o); ok {
+								stack[sp] = v
+								sp++
+								pc += 4
+								continue
+							}
+						}
 					}
 					vm.sp = sp
 					f.pc = int32(pc)
@@ -1254,6 +1443,14 @@ outer:
 							pc += 5
 							continue
 						}
+						if ic.poly != nil {
+							if v, ok := ic.poly.fastRead(o); ok {
+								stack[sp] = v
+								sp++
+								pc += 5
+								continue
+							}
+						}
 					}
 					if o.class == classArray && o.flags&ofExotic == 0 {
 						if k := f.code.names[insns[pc+3]]; k.name == "length" && k.sym == nil {
@@ -1282,14 +1479,33 @@ outer:
 				pc += 4
 				continue
 			case opFLocalInt:
+				// A Number plus an integer cannot trigger a conversion.
+				// All other inputs use the original two loads and Add.
+				if pc+4 < len(insns) && insns[pc+4] == opAdd {
+					if x := stack[f.lb+insns[pc+1]]; x.kind == KindNumber {
+						stack[sp] = Number(x.num + float64(insns[pc+3]))
+						sp++
+						pc += 5
+						continue
+					}
+				}
 				stack[sp] = stack[f.lb+insns[pc+1]]
 				stack[sp+1] = Value{kind: KindNumber, num: float64(insns[pc+3])}
 				sp += 2
 				pc += 4
 				continue
 			case opFArgLocal:
-				stack[sp] = stack[f.base+insns[pc+1]]
-				stack[sp+1] = stack[f.lb+insns[pc+3]]
+				receiver, index := stack[f.base+insns[pc+1]], stack[f.lb+insns[pc+3]]
+				if receiver.kind == KindObject && index.kind == KindNumber {
+					if v, n := indexedArgument(receiver.obj(), index.num, insns[pc+4:], stack[f.lb:]); n != 0 {
+						stack[sp] = v
+						sp++
+						pc += 4 + n
+						continue
+					}
+				}
+				stack[sp] = receiver
+				stack[sp+1] = index
 				sp += 2
 				pc += 4
 				continue
@@ -1431,6 +1647,14 @@ outer:
 							}
 						}
 					}
+				} else if ov.kind == KindString && kv.kind == KindNumber {
+					s := ov.str()
+					if i := int(kv.num); s.ascii && s.left == nil && uint(i) < uint(s.n) && float64(i) == kv.num {
+						stack[sp] = strVal(strCache[s.s[i]])
+						sp++
+						pc += 5
+						continue
+					}
 				}
 				stack[sp] = ov
 				sp++
@@ -1488,6 +1712,18 @@ outer:
 						stack[r].num = v.num - 1
 					}
 					pc += 5
+					// A pending interrupt still runs the original jump, with
+					// the counter already updated and its PC unchanged.
+					if insns[pc] == opJump && rt.interruptFlag.Load() == 0 {
+						t := int(insns[pc+1])
+						if insns[t] == opFLocalLocal && insns[t+2] == opFLocalGetProp {
+							if next := vm.lengthBranch(f, insns, t); next != 0 {
+								pc = next
+								continue
+							}
+						}
+						pc = t
+					}
 					continue
 				}
 				stack[sp] = v
@@ -1556,6 +1792,12 @@ outer:
 				}
 			}
 
+			if op >= opToNumeric && op <= opDestructClose {
+				if next, top, ok := vm.extraStep(f, insns, pc, sp, op); ok {
+					pc, sp = next, top
+					continue
+				}
+			}
 			// Numeric exponentiation needs no frame publication. Keep the
 			// cold opcode out of the contiguous dispatcher jump table.
 			if op == opExp {
@@ -1567,6 +1809,13 @@ outer:
 					}
 					sp--
 					pc++
+					continue
+				}
+			}
+			if op == opToPropertyKeyObj && stack[sp-2].kind == KindObject && stack[sp-1].kind == KindNumber {
+				if n, delta := computedUpdate(f, insns[pc:], stack, sp); n != 0 {
+					pc += n
+					sp += delta
 					continue
 				}
 			}
@@ -2050,7 +2299,7 @@ redispatch:
 							goto throw
 						}
 					}
-					o.elems = append(o.elems, v)
+					o.replaceElems(append(o.elems, v))
 					o.alen = uint32(i + 1)
 					goto putElemDone
 				}
@@ -2498,7 +2747,7 @@ redispatch:
 			goto throw
 		}
 		if op == opCallEvalSpread && fv.obj() == rt.evalFn {
-			v, err = vm.directEval(f, av.obj().elems, !code.simpleParams && int32(pc) < code.paramsEnd)
+			v, err = vm.directEval(f, arg(av.obj().elems, 0), !code.simpleParams && int32(pc) < code.paramsEnd)
 		} else {
 			v, err = rt.call(fv.obj(), this, av.obj().elems)
 		}
@@ -2512,14 +2761,22 @@ redispatch:
 		argc := int(insns[pc+1])
 		fnIdx := vm.sp - argc - 2
 		fv := vm.stack[fnIdx]
-		args := append([]Value(nil), vm.stack[fnIdx+2:vm.sp]...)
+		// Only the first value is consumed by the intrinsic. All
+		// operands have already been evaluated. A shadowing function
+		// still receives every operand in its own slice.
+		direct := fv.kind == KindObject && fv.obj() == rt.evalFn
+		args := vm.stack[fnIdx+2 : vm.sp]
 		this := vm.stack[fnIdx+1]
-		for i := fnIdx; i < vm.sp; i++ {
-			vm.stack[i] = Value{}
+		var first Value
+		if direct {
+			first = arg(args, 0)
+		} else {
+			args = append([]Value(nil), args...)
 		}
+		clear(vm.stack[fnIdx:vm.sp])
 		vm.sp = fnIdx
-		if fv.kind == KindObject && fv.obj() == rt.evalFn {
-			v, err = vm.directEval(f, args, !code.simpleParams && int32(pc) < code.paramsEnd)
+		if direct {
+			v, err = vm.directEval(f, first, !code.simpleParams && int32(pc) < code.paramsEnd)
 		} else if !fv.IsCallable() {
 			err = vm.notCallable(code, pc, fv)
 		} else {
@@ -2685,7 +2942,9 @@ redispatch:
 				v = f.this
 			}
 		}
-		vm.handlers = vm.handlers[:f.hbase]
+		if len(vm.handlers) != int(f.hbase) {
+			vm.truncateHandlers(int(f.hbase))
+		}
 		rt.callDepth--
 		if f.entry {
 			base := int(f.base)
@@ -3223,7 +3482,7 @@ redispatch:
 		vm.handlers = append(vm.handlers, handler{pc: int(insns[pc+1]), sp: vm.sp, env: f.env})
 		pc += 2
 	case opTryExit:
-		vm.handlers = vm.handlers[:len(vm.handlers)-1]
+		vm.truncateHandlers(len(vm.handlers) - 1)
 		pc++
 	case opThrowRef:
 		err = rt.referenceError("%s", code.names[insns[pc+1]].name)
@@ -3517,7 +3776,7 @@ redispatch:
 			op = opGetLocal
 		}
 		goto redispatch
-	case opFLocalGetElem, opFLocalLtLocalJumpF, opFLocalLeLocalJumpF, opFLocalIntLtJumpF, opFIncLocal, opFDecLocal:
+	case opFLocalFold, opFLocalGetElem, opFLocalLtLocalJumpF, opFLocalLeLocalJumpF, opFLocalIntLtJumpF, opFIncLocal, opFDecLocal:
 		op = opGetLocal
 		goto redispatch
 	case opFLocalLocal:
@@ -3665,7 +3924,7 @@ throw:
 		for {
 			if len(vm.handlers) > int(f.hbase) {
 				h := vm.handlers[len(vm.handlers)-1]
-				vm.handlers = vm.handlers[:len(vm.handlers)-1]
+				vm.truncateHandlers(len(vm.handlers) - 1)
 				for i := h.sp; i < vm.sp; i++ {
 					vm.stack[i] = Value{}
 				}
@@ -3699,7 +3958,9 @@ throw:
 	}
 	// uncatchable: unwind everything up to and including the entry frame
 	for {
-		vm.handlers = vm.handlers[:f.hbase]
+		if len(vm.handlers) != int(f.hbase) {
+			vm.truncateHandlers(int(f.hbase))
+		}
 		rt.callDepth--
 		entry := f.entry
 		if entry {
@@ -3756,7 +4017,9 @@ func (vm *vm) returnEntry(sp int) Value {
 	f := &vm.frames[len(vm.frames)-1]
 	sp--
 	v := vm.stack[sp]
-	vm.handlers = vm.handlers[:f.hbase]
+	if len(vm.handlers) != int(f.hbase) {
+		vm.truncateHandlers(int(f.hbase))
+	}
 	vm.rt.callDepth--
 	base := int(f.base)
 	clear(vm.stack[base : sp+1])
@@ -3818,6 +4081,11 @@ func (vm *vm) doObjectLit(code *FuncCode, pc, sp int) int {
 //go:noinline
 func (vm *vm) doArrayLit(sp, n int) int {
 	stack := vm.stack
+	if n == 2 {
+		stack[sp-2] = vm.rt.newArrayPair(stack[sp-2], stack[sp-1]).Value()
+		stack[sp-1] = Value{}
+		return sp - 1
+	}
 	a := vm.rt.newArrayLit(stack[sp-n : sp])
 	clear(stack[sp-n : sp])
 	sp -= n - 1
@@ -4002,7 +4270,7 @@ func (vm *vm) slowPutElem() error {
 						return err
 					}
 				}
-				o.elems = append(o.elems, v)
+				o.replaceElems(append(o.elems, v))
 				o.alen = uint32(i + 1)
 				done = true
 			}
@@ -4071,7 +4339,7 @@ func (vm *vm) slowNew(fo *Object) error {
 func (vm *vm) appendString(a, b *jsString) *jsString {
 	n := a.n
 	if b.n != 1 || n == 0 || n >= 32 || !a.ascii || !b.ascii || a.left != nil || b.left != nil {
-		return concatStrings(a, b)
+		return vm.shortConcat(a, b)
 	}
 	if vm.appends == nil {
 		vm.appends = new([128]*jsString)
@@ -4104,6 +4372,8 @@ func (vm *vm) slowAdd() error {
 			rt.alloc(allocRope)
 		}
 		vm.stack[vm.sp-2] = strVal(vm.appendString(as, bs))
+	} else if a.kind == KindNumber && b.kind == KindString && vm.joinNumbers(a.num, b.str()) {
+		return nil
 	} else {
 		v, err := rt.addSlow(a, b)
 		if err != nil {
@@ -4141,7 +4411,9 @@ func (vm *vm) slowReturn() error {
 			v = f.this
 		}
 	}
-	vm.handlers = vm.handlers[:f.hbase]
+	if len(vm.handlers) != int(f.hbase) {
+		vm.truncateHandlers(int(f.hbase))
+	}
 	rt.callDepth--
 	ret := int(f.ret)
 	clear(vm.stack[ret:vm.sp])

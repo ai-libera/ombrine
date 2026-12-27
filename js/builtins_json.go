@@ -883,9 +883,10 @@ type jsonStringifier struct {
 	hasList  bool
 	gap      string
 	indent   string
-	stack    []*Object
-	keys     []jsonKey // keys[i]: the key under which stack[i] was reached
-	lastKey  jsonKey   // the key of the value being serialized
+	small    [8]jsonLink
+	overflow []jsonLink
+	depth    int
+	lastKey  jsonKey // the key of the value being serialized
 	b        *stringBuilder
 	steps    int
 	// plainProtos: %Object.prototype% and %Array.prototype% are ordinary
@@ -962,7 +963,7 @@ func quoteJSON(rt *Runtime, b *stringBuilder, s *jsString) error {
 // quoteJSONFlat is quoteJSON for the flat form f of a string.
 func quoteJSONFlat(rt *Runtime, b *stringBuilder, f string, ascii bool) error {
 	const hex = "0123456789abcdef"
-	b.appendUnit('"')
+	b.appendASCII("\"")
 	if ascii {
 		start := 0
 		escapes := 0
@@ -1006,7 +1007,7 @@ func quoteJSONFlat(rt *Runtime, b *stringBuilder, f string, ascii bool) error {
 			return rt.rangeError("Invalid string length")
 		}
 		b.appendASCII(f[start:])
-		b.appendUnit('"')
+		b.appendASCII("\"")
 		return rt.chargeBuilder(b)
 	}
 	for i := 0; i < len(f); {
@@ -1043,7 +1044,7 @@ func quoteJSONFlat(rt *Runtime, b *stringBuilder, f string, ascii bool) error {
 		}
 		i += size
 	}
-	b.appendUnit('"')
+	b.appendASCII("\"")
 	return nil
 }
 
@@ -1169,17 +1170,38 @@ func (js *jsonStringifier) serialize(holder *Object, k jsonKey, val Value) (bool
 	return false, nil
 }
 
+// Keep short paths in the stringifier. The key on each link
+// describes how serialization reached this object from its parent.
+type jsonLink struct {
+	obj *Object
+	key jsonKey
+}
+
+func (js *jsonStringifier) path() []jsonLink {
+	if js.overflow != nil {
+		return js.overflow[:js.depth]
+	}
+	return js.small[:js.depth]
+}
+
 func (js *jsonStringifier) push(o *Object) error {
-	for i, x := range js.stack {
-		if x == o {
+	path := js.path()
+	for i := range path {
+		if path[i].obj == o {
 			return js.rt.typeError("%s", js.circularMessage(i))
 		}
 	}
-	if len(js.stack) >= maxJSONDepth {
+	if js.depth >= maxJSONDepth {
 		return js.rt.rangeError("Maximum call stack size exceeded")
 	}
-	js.stack = append(js.stack, o)
-	js.keys = append(js.keys, js.lastKey)
+	if js.depth == cap(path) {
+		js.overflow = make([]jsonLink, js.depth*2)
+		copy(js.overflow, path)
+		path = js.overflow
+	}
+	path = path[:js.depth+1]
+	path[js.depth] = jsonLink{o, js.lastKey}
+	js.depth++
 	return nil
 }
 
@@ -1190,16 +1212,16 @@ func (js *jsonStringifier) circularMessage(start int) string {
 	const prefix, postfix = 2, 1
 	var b strings.Builder
 	b.WriteString("Converting circular structure to JSON\n    --> starting at object with constructor '")
-	b.WriteString(js.rt.jsonConstructorName(js.stack[start]))
+	b.WriteString(js.rt.jsonConstructorName(js.path()[start].obj))
 	b.WriteString("'")
 	line := func(i int) {
 		b.WriteString("\n    |     ")
-		b.WriteString(js.keys[i].describe())
+		b.WriteString(js.path()[i].key.describe())
 		b.WriteString(" -> object with constructor '")
-		b.WriteString(js.rt.jsonConstructorName(js.stack[i]))
+		b.WriteString(js.rt.jsonConstructorName(js.path()[i].obj))
 		b.WriteString("'")
 	}
-	n := len(js.stack)
+	n := js.depth
 	i := start + 1
 	for end := min(n, start+1+prefix); i < end; i++ {
 		line(i)
@@ -1254,8 +1276,7 @@ func (js *jsonStringifier) object(o *Object) error {
 		if err := js.plainObject(o, sh); err != nil {
 			return err
 		}
-		js.stack = js.stack[:len(js.stack)-1]
-		js.keys = js.keys[:len(js.keys)-1]
+		js.depth--
 		js.indent = stepback
 		return nil
 	}
@@ -1292,7 +1313,7 @@ func (js *jsonStringifier) object(o *Object) error {
 			}
 		}
 	}
-	js.b.appendUnit('{')
+	js.b.appendASCII("{")
 	any := false
 	for _, k := range keys {
 		js.plainProtos = false // getter or exotic [[Get]] may mutate prototypes
@@ -1302,7 +1323,7 @@ func (js *jsonStringifier) object(o *Object) error {
 		}
 		mark := js.b.mark()
 		if any {
-			js.b.appendUnit(',')
+			js.b.appendASCII(",")
 		}
 		if js.gap != "" {
 			if js.b.len()+1+len(js.indent) > MaxStringLength {
@@ -1320,9 +1341,9 @@ func (js *jsonStringifier) object(o *Object) error {
 		if js.b.len() > MaxStringLength {
 			return rt.rangeError("Invalid string length")
 		}
-		js.b.appendUnit(':')
+		js.b.appendASCII(":")
 		if js.gap != "" {
-			js.b.appendUnit(' ')
+			js.b.appendASCII(" ")
 		}
 		ok, err := js.serialize(o, jsonKey{k: k}, v)
 		if err != nil {
@@ -1338,9 +1359,8 @@ func (js *jsonStringifier) object(o *Object) error {
 		js.b.appendASCII("\n")
 		js.b.appendWTF8(stepback)
 	}
-	js.b.appendUnit('}')
-	js.stack = js.stack[:len(js.stack)-1]
-	js.keys = js.keys[:len(js.keys)-1]
+	js.b.appendASCII("}")
+	js.depth--
 	js.indent = stepback
 	return nil
 }
@@ -1353,7 +1373,7 @@ func (js *jsonStringifier) object(o *Object) error {
 func (js *jsonStringifier) plainObject(o *Object, sh *Shape) error {
 	rt := js.rt
 	props := sh.props
-	js.b.appendUnit('{')
+	js.b.appendASCII("{")
 	any := false
 	for i := range props {
 		p := &props[i]
@@ -1373,7 +1393,7 @@ func (js *jsonStringifier) plainObject(o *Object, sh *Shape) error {
 		}
 		mark := js.b.mark()
 		if any {
-			js.b.appendUnit(',')
+			js.b.appendASCII(",")
 		}
 		if js.gap != "" {
 			js.b.appendASCII("\n")
@@ -1385,9 +1405,9 @@ func (js *jsonStringifier) plainObject(o *Object, sh *Shape) error {
 		if js.b.len() > MaxStringLength {
 			return rt.rangeError("Invalid string length")
 		}
-		js.b.appendUnit(':')
+		js.b.appendASCII(":")
 		if js.gap != "" {
-			js.b.appendUnit(' ')
+			js.b.appendASCII(" ")
 		}
 		ok, err := js.serialize(o, jsonKey{k: k}, v)
 		if err != nil {
@@ -1403,7 +1423,7 @@ func (js *jsonStringifier) plainObject(o *Object, sh *Shape) error {
 		js.b.appendASCII("\n")
 		js.b.appendWTF8(js.indent[:len(js.indent)-len(js.gap)])
 	}
-	js.b.appendUnit('}')
+	js.b.appendASCII("}")
 	return nil
 }
 
@@ -1422,10 +1442,10 @@ func (js *jsonStringifier) array(o *Object) error {
 	if err != nil {
 		return err
 	}
-	js.b.appendUnit('[')
+	js.b.appendASCII("[")
 	for i := int64(0); i < n; i++ {
 		if i > 0 {
-			js.b.appendUnit(',')
+			js.b.appendASCII(",")
 		}
 		if js.gap != "" {
 			if js.b.len()+1+len(js.indent) > MaxStringLength {
@@ -1458,9 +1478,8 @@ func (js *jsonStringifier) array(o *Object) error {
 		js.b.appendASCII("\n")
 		js.b.appendWTF8(stepback)
 	}
-	js.b.appendUnit(']')
-	js.stack = js.stack[:len(js.stack)-1]
-	js.keys = js.keys[:len(js.keys)-1]
+	js.b.appendASCII("]")
+	js.depth--
 	js.indent = stepback
 	return nil
 }
@@ -1551,8 +1570,14 @@ func (rt *Runtime) jsonStringify(v, replacer, space Value) (Value, error) {
 		js.gap = s.flat()
 	}
 	js.plainProtos = js.replacer == nil && rt.protosWithoutToJSON()
-	wrapper := rt.NewObject()
-	rt.createDataProperty(wrapper, wkey(""), v)
+	var wrapper *Object
+	if js.replacer != nil {
+		wrapper = rt.NewObject()
+		rt.createDataProperty(wrapper, wkey(""), v)
+	} else {
+		// Only a callable replacer can observe the root holder.
+		rt.alloc(allocObject)
+	}
 	ok, err := js.serialize(wrapper, jsonKey{k: wkey("")}, v)
 	if err != nil {
 		return Undefined, err

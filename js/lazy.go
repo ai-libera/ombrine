@@ -662,7 +662,7 @@ func compareCode(a, b *FuncCode) string {
 			b.nparams, b.length, b.nlocals, b.maxStack, b.nics, b.ngics)
 	case a.strict != b.strict || a.isArrow != b.isArrow || a.isGen != b.isGen || a.isAsync != b.isAsync || a.isMethod != b.isMethod ||
 		a.needsArgs != b.needsArgs || a.simpleParams != b.simpleParams || a.paramsEnd != b.paramsEnd || a.kind != b.kind ||
-		a.isClassCtor != b.isClassCtor || a.isDerived != b.isDerived || a.name != b.name:
+		a.isClassCtor != b.isClassCtor || a.isDerived != b.isDerived || a.name != b.name || a.inlineOp != b.inlineOp || a.evalArgSlot != b.evalArgSlot:
 		return "flags"
 	case !slices.Equal(a.paramNames, b.paramNames) || !slices.Equal(a.argMap, b.argMap):
 		return "parameters"

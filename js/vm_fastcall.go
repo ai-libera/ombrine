@@ -14,7 +14,7 @@ import (
 // sets it on this realm's function objects after initialisation, so a
 // script that replaces a method (Math.floor = ...) gets an unmarked
 // function. Each fast case handles only arguments it can complete
-// without calling user code, allocating, or throwing, and otherwise
+// without calling user code, triggering a heap walk or throwing, and otherwise
 // leaves the call to the generic path.
 //
 // Function.prototype.call and .apply of a plain closure push the
@@ -162,9 +162,19 @@ func (rt *Runtime) markFastNatives() {
 	}
 }
 
+// Host receivers can forward even otherwise pure native calls. Check the
+// receiver of each intrinsic as well as that of the final method.
+func nativeHostReceiver(v Value) bool {
+	if v.kind != KindObject {
+		return false
+	}
+	_, host := v.obj().ex.(*hostExotic)
+	return host
+}
+
 // fastNativeExec runs a leaf fast native (id > fastFnApply) directly on
 // (this, args) without touching the VM stack. It reports whether it handled
-// the call without calling user code, allocating, or throwing.
+// the call without invoking user code, triggering a heap walk or throwing.
 func (vm *vm) fastNativeExec(id uint8, this Value, args []Value) (Value, bool) {
 	if id >= fastDateGetTime {
 		return vm.fastDateExec(id, this, args)
@@ -195,75 +205,8 @@ func (vm *vm) fastNativeExec(id uint8, this Value, args []Value) (Value, bool) {
 			return Value{}, false
 		}
 		return Value{kind: KindNumber, num: float64(toInt32(args[0].num) * toInt32(args[1].num))}, true
-	case fastFloor:
-		if argc < 1 || args[0].kind != KindNumber {
-			return Value{}, false
-		}
-		return Value{kind: KindNumber, num: math.Floor(args[0].num)}, true
-	case fastAbs:
-		if argc < 1 || args[0].kind != KindNumber {
-			return Value{}, false
-		}
-		return Value{kind: KindNumber, num: math.Abs(args[0].num)}, true
-	case fastMathMin:
-		if argc != 2 || args[0].kind != KindNumber || args[1].kind != KindNumber {
-			return Value{}, false
-		}
-		a, b := args[0].num, args[1].num
-		if a != a || b != b {
-			return valNaN, true
-		}
-		if a < b || (a == 0 && b == 0 && math.Signbit(a)) {
-			return args[0], true
-		}
-		return args[1], true
-	case fastMathMax:
-		if argc != 2 || args[0].kind != KindNumber || args[1].kind != KindNumber {
-			return Value{}, false
-		}
-		a, b := args[0].num, args[1].num
-		if a != a || b != b {
-			return valNaN, true
-		}
-		if a > b || (a == 0 && b == 0 && !math.Signbit(a)) {
-			return args[0], true
-		}
-		return args[1], true
-	case fastMathSqrt:
-		if argc < 1 || args[0].kind != KindNumber {
-			return Value{}, false
-		}
-		return Number(math.Sqrt(args[0].num)), true
-	case fastMathCeil:
-		if argc < 1 || args[0].kind != KindNumber {
-			return Value{}, false
-		}
-		return Number(math.Ceil(args[0].num)), true
-	case fastMathRound:
-		if argc < 1 || args[0].kind != KindNumber {
-			return Value{}, false
-		}
-		x := args[0].num
-		if x != x || math.IsInf(x, 0) || math.Abs(x) >= 1<<52 || x == 0 {
-			return args[0], true
-		}
-		if x > 0 && x < 0.5 {
-			return valZero, true
-		}
-		if x < 0 && x >= -0.5 {
-			return Value{kind: KindNumber, num: math.Copysign(0, -1)}, true
-		}
-		return Value{kind: KindNumber, num: math.Floor(x + 0.5)}, true
-	case fastMathSin:
-		if argc < 1 || args[0].kind != KindNumber {
-			return Value{}, false
-		}
-		return Number(jsmath.Sin(args[0].num)), true
-	case fastMathCos:
-		if argc < 1 || args[0].kind != KindNumber {
-			return Value{}, false
-		}
-		return Number(jsmath.Cos(args[0].num)), true
+	case fastFloor, fastAbs, fastMathMin, fastMathMax, fastMathSqrt, fastMathCeil, fastMathRound, fastMathSin, fastMathCos:
+		return simpleMath(id, args)
 	case fastStrLocaleCompare:
 		// Leave initialization, coercion and explicit options to the builtin.
 		// Flat ASCII is already valid UTF-8. Keep the exact runtime collator.
@@ -475,11 +418,14 @@ func (vm *vm) fastNativeExec(id uint8, this Value, args []Value) (Value, bool) {
 		}
 		return Bool(m.delete(k)), true
 	case fastArrayPush:
-		if this.kind != KindObject || argc != 1 {
+		if this.kind != KindObject || argc > 32 {
 			return Value{}, false
 		}
 		o := this.obj()
-		if !fastArray(o) || len(o.elems) >= cap(o.elems) || len(o.elems)+1 >= maxDenseElems || (!(o.proto == vm.rt.arrayProto && vm.rt.noIndexedProto) && vm.protoHasIndexed(o)) {
+		if argc != 1 || len(o.elems) >= cap(o.elems) {
+			return vm.appendPacked(o, args, 0)
+		}
+		if !fastArray(o) || len(o.elems)+1 >= maxDenseElems || (!(o.proto == vm.rt.arrayProto && vm.rt.noIndexedProto) && vm.protoHasIndexed(o)) {
 			return Value{}, false
 		}
 		n := len(o.elems)
@@ -608,8 +554,17 @@ func (vm *vm) fastCall(f *frame, id uint8, fnIdx, argc int) (bool, error) {
 	stack := vm.stack
 	this := stack[fnIdx+1]
 	args := stack[fnIdx+2 : vm.sp]
+	// These paths can elide up to three entries (a bound function,
+	// Function.prototype.call and its target). Near the depth limit
+	// use the ordinary call for its precise charges and exception.
+	if rt.callDepth+3 > rt.maxCallDepth || rt.interruptFlag.Load() != 0 {
+		return false, nil
+	}
 	if id == fastNone {
 		return vm.fastBoundCall(f, stack[fnIdx].obj().fn.bound, fnIdx, argc)
+	}
+	if nativeHostReceiver(this) {
+		return false, nil
 	}
 	if id > fastFnApply {
 		v, ok := vm.fastNativeExec(id, this, args)
@@ -641,6 +596,9 @@ func (vm *vm) fastCall(f *frame, id uint8, fnIdx, argc int) (bool, error) {
 			if argc > 0 {
 				recv = args[0]
 				nargs = args[1:]
+			}
+			if nativeHostReceiver(recv) {
+				return false, nil
 			}
 			v, ok := vm.fastNativeExec(fd.fast, recv, nargs)
 			if !ok {
@@ -759,7 +717,7 @@ func (vm *vm) forwardArguments(f *frame) (bool, error) {
 	// Re-read both data properties without invoking getters or hooks. A
 	// custom apply can observe the arguments object, so it must miss.
 	target, found, _ := f.this.obj().LookupDataNoSide(fc.names[c[5]])
-	if !found || target.kind != KindObject {
+	if !found || target.kind != KindObject || nativeHostReceiver(target) {
 		return false, nil
 	}
 	fo := target.obj()
@@ -800,6 +758,9 @@ func (vm *vm) fastBoundCall(f *frame, b *boundFunc, fnIdx, argc int) (bool, erro
 	if b == nil || b.target == nil || b.target.fn == nil {
 		return false, nil
 	}
+	if nativeHostReceiver(b.this) {
+		return false, nil
+	}
 	rt := vm.rt
 	stack := vm.stack
 	t := b.target
@@ -821,6 +782,9 @@ func (vm *vm) fastBoundCall(f *frame, b *boundFunc, fnIdx, argc int) (bool, erro
 			if argc > 0 {
 				recv = stack[fnIdx+2]
 				nargs = stack[fnIdx+3 : vm.sp]
+			}
+			if nativeHostReceiver(recv) {
+				return false, nil
 			}
 			v, ok := vm.fastNativeExec(fd.fast, recv, nargs)
 			if !ok {
@@ -910,6 +874,7 @@ func (vm *vm) fastBoundCall(f *frame, b *boundFunc, fnIdx, argc int) (bool, erro
 // callPackedSpread consumes opPackSpread and its following opCallSpread.
 // A short, ordinary dense array with the original iterator contributes
 // exactly its current elements. Snapshot them before calling any JS.
+// An intrinsic push with a guarded receiver can consume the slice directly.
 func (vm *vm) callPackedSpread(n, callPC int) (bool, error) {
 	var args [8]Value
 	at := vm.sp - n - 3
@@ -918,6 +883,21 @@ func (vm *vm) callPackedSpread(n, callPC int) (bool, error) {
 		return false, nil
 	}
 	fo, src := target.obj(), tail.obj()
+	if fd := fo.fn; fd != nil && fd.kind == fkNative && fd.fast == fastArrayPush && fo.flags&ofCallable != 0 && n == 0 {
+		this := vm.stack[at+1]
+		if this.kind != KindObject || len(src.elems) > 32 || len(src.elems) != int(src.alen) || src.shape.idxKeys != 0 || !vm.rt.isPlainArray(src) || !noHoles(src) {
+			return false, nil
+		}
+		// Preserve both the hidden array charge and the spread charge
+		// even though the fast path never allocates that array.
+		if value, ok := vm.appendPacked(this.obj(), src.elems, allocObject+64*len(src.elems)); ok {
+			clear(vm.stack[at:vm.sp])
+			vm.stack[at] = value
+			vm.sp = at + 1
+			return true, nil
+		}
+		return false, nil
+	}
 	if fd := fo.fn; fd == nil || fd.kind != fkClosure || !fd.plain || fo.flags&ofCallable == 0 ||
 		len(src.elems)+n > len(args) || len(src.elems) != int(src.alen) || src.shape.idxKeys != 0 ||
 		!vm.rt.isPlainArray(src) || !noHoles(src) {
@@ -978,6 +958,29 @@ func applyListFast(o *Object) (*argsExotic, bool) {
 		}
 	}
 	return ax, true
+}
+
+// Small pushes often follow a run of empty literal allocations. Reserve
+// space for a bounded number of subsequent literals, then sample again.
+// Empty arrays that stay empty otherwise cost only their object header.
+func (rt *Runtime) emptyArrayLiteral() *Object {
+	if rt.arrayReserve == 0 {
+		return rt.newArray(0)
+	}
+	rt.arrayReserve--
+	rt.alloc(allocObject + 4*32)
+	x := &objInline4{}
+	x.o.shape, x.o.proto, x.o.class, x.o.flags = rt.arrayShape, rt.arrayProto, classArray, ofInline4
+	x.o.elems = x.a[:0]
+	return &x.o
+}
+
+func (rt *Runtime) newArrayPair(a, b Value) *Object {
+	rt.alloc(allocObject + 64)
+	x := &objInline2{a: [2]Value{a, b}}
+	x.o.shape, x.o.proto, x.o.class, x.o.flags = rt.arrayShape, rt.arrayProto, classArray, ofInline2
+	x.o.alen, x.o.elems = 2, x.a[:]
+	return &x.o
 }
 
 // newArrayLit returns the array of an array literal with the elements
@@ -1090,12 +1093,18 @@ func (ta *typedArray) fastPut(i int, v float64) bool {
 // and bind still use generic dispatch for the new native IDs.
 func directMath(id uint8, this Value, args []Value) (Value, bool) {
 	// Native calls on host receivers can be forwarded to host hooks.
-	if this.kind == KindObject {
-		if _, host := this.obj().ex.(*hostExotic); host {
-			return Value{}, false
-		}
+	if nativeHostReceiver(this) {
+		return Value{}, false
 	}
 	argc := len(args)
+	// run1 clears the receiver only. Accept exact arities to guarantee
+	// that every argument is a primitive Number on successful return.
+	if id >= fastFloor && id <= fastMathCos {
+		if argc == 1 || argc == 2 && (id == fastMathMin || id == fastMathMax) {
+			return simpleMath(id, args)
+		}
+		return Value{}, false
+	}
 	switch id {
 	case fastMathPow, fastMathAtan2:
 		if argc == 2 && args[0].kind == KindNumber && args[1].kind == KindNumber {
@@ -1121,4 +1130,127 @@ func directMath(id uint8, this Value, args []Value) (Value, bool) {
 		}
 	}
 	return Value{}, false
+}
+
+// simpleMath shares primitive Number operations across direct calls
+// and ordinary fast-native dispatch. The latter can ignore surplus
+// arguments because it clears every stack slot on return.
+func simpleMath(id uint8, args []Value) (Value, bool) {
+	argc := len(args)
+	switch id {
+	case fastFloor:
+		if argc < 1 || args[0].kind != KindNumber {
+			return Value{}, false
+		}
+		return Value{kind: KindNumber, num: math.Floor(args[0].num)}, true
+	case fastAbs:
+		if argc < 1 || args[0].kind != KindNumber {
+			return Value{}, false
+		}
+		return Value{kind: KindNumber, num: math.Abs(args[0].num)}, true
+	case fastMathMin:
+		if argc != 2 || args[0].kind != KindNumber || args[1].kind != KindNumber {
+			return Value{}, false
+		}
+		a, b := args[0].num, args[1].num
+		if a != a || b != b {
+			return valNaN, true
+		}
+		if a < b || (a == 0 && b == 0 && math.Signbit(a)) {
+			return args[0], true
+		}
+		return args[1], true
+	case fastMathMax:
+		if argc != 2 || args[0].kind != KindNumber || args[1].kind != KindNumber {
+			return Value{}, false
+		}
+		a, b := args[0].num, args[1].num
+		if a != a || b != b {
+			return valNaN, true
+		}
+		if a > b || (a == 0 && b == 0 && !math.Signbit(a)) {
+			return args[0], true
+		}
+		return args[1], true
+	case fastMathSqrt:
+		if argc < 1 || args[0].kind != KindNumber {
+			return Value{}, false
+		}
+		return Number(math.Sqrt(args[0].num)), true
+	case fastMathCeil:
+		if argc < 1 || args[0].kind != KindNumber {
+			return Value{}, false
+		}
+		return Number(math.Ceil(args[0].num)), true
+	case fastMathRound:
+		if argc < 1 || args[0].kind != KindNumber {
+			return Value{}, false
+		}
+		x := args[0].num
+		if x != x || math.IsInf(x, 0) || math.Abs(x) >= 1<<52 || x == 0 {
+			return args[0], true
+		}
+		if x > 0 && x < 0.5 {
+			return valZero, true
+		}
+		if x < 0 && x >= -0.5 {
+			return Value{kind: KindNumber, num: math.Copysign(0, -1)}, true
+		}
+		return Value{kind: KindNumber, num: math.Floor(x + 0.5)}, true
+	case fastMathSin:
+		if argc < 1 || args[0].kind != KindNumber {
+			return Value{}, false
+		}
+		return Number(jsmath.Sin(args[0].num)), true
+	case fastMathCos:
+		if argc < 1 || args[0].kind != KindNumber {
+			return Value{}, false
+		}
+		return Number(jsmath.Cos(args[0].num)), true
+	}
+	return Value{}, false
+}
+
+// Append a bounded argument list only when the receiver's indexed writes
+// and length update cannot invoke user code. The slice may be o.elems.
+func (vm *vm) appendPacked(o *Object, args []Value, charge int) (Value, bool) {
+	rt := vm.rt
+	end := len(o.elems) + len(args)
+	// Allow room for Function.prototype.call and its bound wrapper.
+	if !fastArray(o) || end >= maxDenseElems || o.proto != rt.arrayProto || !rt.noIndexedProto ||
+		rt.callDepth+3 > rt.maxCallDepth || rt.interruptFlag.Load() != 0 {
+		return Value{}, false
+	}
+	const initial = 4
+	reserve := cap(o.elems) == 0 && end > 0 && end < initial
+	if end > cap(o.elems) {
+		if end > 1<<20 {
+			return Value{}, false
+		}
+		charge += 16 * end
+		if reserve {
+			charge += 32 * (initial - end)
+		}
+	}
+	// Fall back before any state change if accounting could interrupt
+	// execution or require publication of the native call frame.
+	if charge > 0 {
+		if rt.mem.inNative || rt.mem.alloc > rt.mem.trigger-int64(charge) || rt.memLimit > 0 && int64(charge) > rt.memLimit {
+			return Value{}, false
+		}
+		rt.alloc(charge)
+	}
+	if reserve {
+		rt.arrayReserve = 16
+		o.elems = make([]Value, 0, initial)
+	}
+	if end <= cap(o.elems) {
+		n := len(o.elems)
+		o.elems = o.elems[:end]
+		copy(o.elems[n:], args)
+	} else {
+		o.replaceElems(append(o.elems, args...))
+	}
+	o.alen = uint32(end)
+	return Number(float64(end)), true
 }
