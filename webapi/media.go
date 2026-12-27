@@ -127,6 +127,7 @@ type mediaEl struct {
 	officialPos  float64 // seconds
 	posCached    bool
 	defStartPos  float64
+	discardSeek  *discardSeek
 	duration     float64 // NaN until metadata
 	videoW       int
 	videoH       int
@@ -265,6 +266,7 @@ func (m *mediaEl) repaint() {
 // load implements the media element load algorithm.
 func (m *mediaEl) load() {
 	m.lazyPending = false
+	m.discardSeek = nil
 	m.loadGen++
 	m.abortSelection()
 	if m.networkState == netLoading || m.networkState == netIdle {
@@ -1175,6 +1177,13 @@ func (m *mediaEl) update() {
 		}
 		m.fire("loadedmetadata")
 		m.repaint() // intrinsic size, controls
+		if seek := m.discardSeek; seek != nil {
+			m.discardSeek = nil
+			// With preload=none, Play starts the metadata fetch.
+			if m.currentSrc == seek.src && m.defStartPos == 0 && !m.seeking && m.officialPos == 0 {
+				m.defStartPos = seek.position
+			}
+		}
 		if m.defStartPos > 0 {
 			t := m.defStartPos
 			m.defStartPos = 0
@@ -1654,6 +1663,7 @@ func (m *mediaEl) seek(t float64, approximate bool) {
 	if m.srcIsMediaStream() {
 		return // MediaStreams are not seekable
 	}
+	m.discardSeek = nil // an explicit seek, even to zero, takes precedence
 	m.showPoster = false
 	if m.readyState == haveNothing {
 		m.defStartPos = t
