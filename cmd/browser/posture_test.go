@@ -34,11 +34,11 @@ func TestApplyPersonPosturePrivate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = engine.ApplyPosture(reg.Prefs(), engine.PostureChromeLike)
+	_ = engine.ApplyPosture(reg.Prefs(), engine.PosturePermissive)
 	reg.Close()
 	p = openProfileDir(dir, true)
 	applyPersonPosture(p, dir, true, false)
-	if got := engine.CurrentPosture(p.Prefs()); got != engine.PostureChromeLike {
-		t.Fatalf("-private next to a Chrome-like profile: %q", got)
+	if got := engine.CurrentPosture(p.Prefs()); got != engine.PosturePermissive {
+		t.Fatalf("-private next to a Permissive profile: %q", got)
 	}
 }

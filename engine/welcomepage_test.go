@@ -66,7 +66,7 @@ func TestWelcomePagePostures(t *testing.T) {
 	if title != "Welcome" {
 		t.Fatalf("title %q", title)
 	}
-	for _, s := range []string{"Strict", "Balanced", "Chrome-like", "Like a default Chrome", "JavaScript button and pin", "Shield: content blocker", "Theme", "AI assistant", "Off until you add a model provider", "Import bookmarks", "Privacy settings now"} {
+	for _, s := range []string{"Strict", "Balanced", "Permissive", "Fewest protections, most compatible", "JavaScript button and pin", "Shield: content blocker", "Theme", "AI assistant", "Off until you add a model provider", "Import bookmarks", "Privacy settings now"} {
 		if !strings.Contains(text, s) {
 			t.Errorf("page lacks %q", s)
 		}
@@ -85,19 +85,19 @@ func TestWelcomePagePostures(t *testing.T) {
 	}
 
 	posture := formWith("op", "posture")
-	ipAct(tp, posture, nil, "posture=chromelike")
+	ipAct(tp, posture, nil, "posture=permissive")
 	p := prof.Prefs().Get()
 	if !p.JavaScript || p.JavaScriptSet || p.ContentBlocking {
-		t.Fatalf("chrome-like: %+v", p)
+		t.Fatalf("permissive: %+v", p)
 	}
 	def := profile.DefaultPrefs()
 	if p.ThirdPartyCookies != profile.CookiesAllow || p.GPC || p.HTTPSOnly != def.HTTPSOnly || !threatListsOn(p) {
-		t.Errorf("chrome-like: cookies %q GPC %v HTTPS-Only %v threat lists %v", p.ThirdPartyCookies, p.GPC, p.HTTPSOnly, threatListsOn(p))
+		t.Errorf("permissive: cookies %q GPC %v HTTPS-Only %v threat lists %v", p.ThirdPartyCookies, p.GPC, p.HTTPSOnly, threatListsOn(p))
 	}
-	if cur := welcomeCurrent(tp); cur != PostureChromeLike {
-		t.Errorf("after chrome-like the page marks %q", cur)
+	if cur := welcomeCurrent(tp); cur != PosturePermissive {
+		t.Errorf("after permissive the page marks %q", cur)
 	}
-	if s := toastText(tp); !strings.Contains(s, "Chrome-like is on") {
+	if s := toastText(tp); !strings.Contains(s, "Permissive is on") {
 		t.Errorf("toast %q", s)
 	}
 
@@ -137,7 +137,7 @@ func TestWelcomePostureKeepsJavaScript(t *testing.T) {
 		if err := ps.SetJSTier(tier); err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{PostureStrict, PostureBalanced, PostureChromeLike} {
+		for _, name := range []string{PostureStrict, PostureBalanced, PosturePermissive} {
 			if err := ApplyPosture(ps, name); err != nil {
 				t.Fatal(err)
 			}
@@ -193,7 +193,7 @@ func TestWelcomeBalanced(t *testing.T) {
 func TestWelcomeNoActionWithoutGesture(t *testing.T) {
 	prof := welcomeGUIProfile()
 	tp := newTestPage(t, false, withProfile(prof))
-	tp.load("about:welcome?op=posture&posture=chromelike")
+	tp.load("about:welcome?op=posture&posture=permissive")
 	if prof.Prefs().Get().ThirdPartyCookies == profile.CookiesAllow {
 		t.Fatalf("a URL applied a posture")
 	}
@@ -201,7 +201,7 @@ func TestWelcomeNoActionWithoutGesture(t *testing.T) {
 		form := findForm(d, formWith("op", "posture"))
 		var btn *dom.Node
 		for _, el := range form.FormElements() {
-			if el.GetAttr("value") == PostureChromeLike {
+			if el.GetAttr("value") == PosturePermissive {
 				btn = el
 			}
 		}
@@ -226,15 +226,15 @@ func TestWelcomeKeyboard(t *testing.T) {
 		tp.key("Tab", 0)
 		tp.do(func(d *Doc) {
 			f := d.Document().Focused()
-			found = f != nil && f.GetAttr("value") == PostureChromeLike
+			found = f != nil && f.GetAttr("value") == PosturePermissive
 		})
 	}
 	if !found {
-		t.Fatal("Tab never reached the Chrome-like button")
+		t.Fatal("Tab never reached the Permissive button")
 	}
 	tp.do(pastInputDelay)
 	tp.key("Enter", 0)
-	tp.waitFor("chrome-like applied", func(d *Doc) bool { return prof.Prefs().Get().ThirdPartyCookies == profile.CookiesAllow })
+	tp.waitFor("permissive applied", func(d *Doc) bool { return prof.Prefs().Get().ThirdPartyCookies == profile.CookiesAllow })
 }
 
 // The page is self-contained (no request can leave it), labelled for
@@ -398,12 +398,12 @@ func viewPosture(ps *profile.PrefStore) postureView {
 // Each posture sets exactly its settings (owner decisions 2026-12-23):
 // Strict adds blocked third-party cookies, GPC, HTTPS-Only, "secure DNS
 // only" (Cloudflare) and the recommended threat lists; Balanced uses the
-// default privacy settings with secure DNS off; Chrome-like turns the
+// default privacy settings with secure DNS off; Permissive turns the
 // blocker off, allows third-party cookies and sends no GPC, with
 // Balanced's HTTPS-Only and secure DNS. All three turn the recommended
 // threat lists on (owner decision 2026-12-24); Strict and Balanced also
 // add uBlock filters and Quick fixes to the ad lists (owner decision
-// 2026-12-24), which Chrome-like leaves as they are. JavaScript and
+// 2026-12-24), which Permissive leaves as they are. JavaScript and
 // unrelated settings (other ad lists, clear on exit, theme, search
 // engine) are never touched, from any starting posture.
 func TestPosturesSetExactly(t *testing.T) {
@@ -414,14 +414,14 @@ func TestPosturesSetExactly(t *testing.T) {
 			DoHMode: doh.ModeStrict, DoHProvider: "cloudflare", Threats: contentblock.RecommendedThreatLists()},
 		PostureBalanced: {Tier: profile.JSAllowed, JSSet: false, Blocker: true, Cookies: def.ThirdPartyCookies, GPC: def.GPC, HTTPS: def.HTTPSOnly,
 			DoHMode: doh.ModeOff, DoHProvider: "cloudflare", Threats: contentblock.RecommendedThreatLists()},
-		PostureChromeLike: {Tier: profile.JSAllowed, JSSet: false, Blocker: false, Cookies: profile.CookiesAllow, GPC: false, HTTPS: def.HTTPSOnly,
+		PosturePermissive: {Tier: profile.JSAllowed, JSSet: false, Blocker: false, Cookies: profile.CookiesAllow, GPC: false, HTTPS: def.HTTPSOnly,
 			DoHMode: doh.ModeOff, DoHProvider: "cloudflare", Threats: contentblock.RecommendedThreatLists()},
 	}
 	if len(want[PostureStrict].Threats) == 0 {
 		t.Fatal("no recommended threat lists")
 	}
-	for _, from := range []string{"", PostureStrict, PostureBalanced, PostureChromeLike} {
-		for _, to := range []string{PostureStrict, PostureBalanced, PostureChromeLike} {
+	for _, from := range []string{"", PostureStrict, PostureBalanced, PosturePermissive} {
+		for _, to := range []string{PostureStrict, PostureBalanced, PosturePermissive} {
 			ps := welcomeGUIProfile().Prefs()
 			ps.Update(func(p *profile.Prefs) {
 				p.ClearOnExit, p.Theme, p.SearchEngine, p.ContentBlocking = true, profile.ThemeDark, "google", false
@@ -437,7 +437,7 @@ func TestPosturesSetExactly(t *testing.T) {
 			got := viewPosture(ps)
 			w := want[to]
 			w.AdLists, w.ClearOnExit, w.Theme, w.Search = adDefault, true, profile.ThemeDark, "google"
-			if to != PostureChromeLike || from == PostureStrict || from == PostureBalanced {
+			if to != PosturePermissive || from == PostureStrict || from == PostureBalanced {
 				w.AdLists = append(slices.Clip(adDefault), contentblock.StartingPointLists()...)
 			}
 			if !reflect.DeepEqual(got, w) {
@@ -451,7 +451,7 @@ func TestPosturesSetExactly(t *testing.T) {
 }
 
 // Strict keeps a secure DNS setup the user already has (another
-// provider), in "secure DNS only" mode; Balanced and Chrome-like turn it off but keep the
+// provider), in "secure DNS only" mode; Balanced and Permissive turn it off but keep the
 // provider for the settings page.
 func TestPostureKeepsSecureDNSSetup(t *testing.T) {
 	ps := welcomeGUIProfile().Prefs()
@@ -462,13 +462,13 @@ func TestPostureKeepsSecureDNSSetup(t *testing.T) {
 	if dp := doh.ParsePrefs(ps.Extra(doh.PrefsKey)); dp.Mode != doh.ModeStrict || dp.Provider != "quad9" {
 		t.Fatalf("strict secure DNS on a configured profile: %+v", dp)
 	}
-	if err := ApplyPosture(ps, PostureChromeLike); err != nil {
+	if err := ApplyPosture(ps, PosturePermissive); err != nil {
 		t.Fatal(err)
 	}
 	if dp := doh.ParsePrefs(ps.Extra(doh.PrefsKey)); dp.Mode != doh.ModeOff || dp.Provider != "quad9" {
-		t.Fatalf("chrome-like secure DNS: %+v", dp)
+		t.Fatalf("permissive secure DNS: %+v", dp)
 	}
-	// with nothing configured, Balanced and Chrome-like write no section
+	// with nothing configured, Balanced and Permissive write no section
 	ps2 := welcomeGUIProfile().Prefs()
 	ApplyPosture(ps2, PostureBalanced)
 	if raw := ps2.Extra(doh.PrefsKey); len(raw) != 0 {
@@ -526,12 +526,12 @@ func TestFirstRunBeginStrict(t *testing.T) {
 	}
 }
 
-// Chrome-like (owner decision 2026-12-24) behaves like a default Chrome:
-// the content blocker lets ads through, third-party cookies are allowed,
-// no Sec-GPC header and navigator.globalPrivacyControl is false; the
-// threat lists stay on. Balanced, the control, blocks the ad and sends
-// GPC.
-func TestChromeLikePosture(t *testing.T) {
+// Permissive (owner decision 2026-12-26; previously "chromelike") turns
+// the content blocker off so ads load, allows third-party cookies, sends
+// no Sec-GPC header and sets navigator.globalPrivacyControl to false;
+// the threat lists stay on. Balanced, the control, blocks the ad and
+// sends GPC.
+func TestPermissivePosture(t *testing.T) {
 	var mu sync.Mutex
 	var reqs []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -568,12 +568,12 @@ func TestChromeLikePosture(t *testing.T) {
 		defer mu.Unlock()
 		return tp.logs.get("log gpc=")[0], append([]string(nil), reqs...)
 	}
-	js, got := run(PostureChromeLike)
+	js, got := run(PosturePermissive)
 	if js != "false" {
-		t.Errorf("chrome-like: navigator.globalPrivacyControl = %s", js)
+		t.Errorf("permissive: navigator.globalPrivacyControl = %s", js)
 	}
 	if !slices.Contains(got, "/p gpc=") || !slices.Contains(got, "/ad.png gpc=") {
-		t.Errorf("chrome-like requests %q, want the ad loaded and no Sec-GPC", got)
+		t.Errorf("permissive requests %q, want the ad loaded and no Sec-GPC", got)
 	}
 	js, got = run(PostureBalanced)
 	if def := profile.DefaultPrefs(); def.GPC && (js != "true" || !slices.Contains(got, "/p gpc=1")) {
@@ -589,7 +589,7 @@ func TestChromeLikePosture(t *testing.T) {
 // The old Compatible posture is not stored anywhere: a profile set up with
 // it (blocker on, third-party cookies allowed, GPC) keeps those settings
 // across restarts and first runs, and the welcome page shows them as
-// custom rather than as Chrome-like.
+// custom rather than as Permissive.
 func TestOldCompatibleProfileKeepsSettings(t *testing.T) {
 	dir := t.TempDir()
 	prof, err := profile.Open(profile.Options{Dir: dir, CacheBytes: -1})
@@ -636,7 +636,7 @@ func TestPostureThreatListsEverywhere(t *testing.T) {
 	if threatListsOn(profile.OpenInMemory().Prefs().Get()) {
 		t.Error("the plain defaults turn the threat lists on")
 	}
-	for _, name := range []string{PostureStrict, PostureBalanced, PostureChromeLike} {
+	for _, name := range []string{PostureStrict, PostureBalanced, PosturePermissive} {
 		ps := profile.OpenInMemory().Prefs()
 		if err := ApplyPosture(ps, name); err != nil {
 			t.Fatal(err)
@@ -659,6 +659,109 @@ func TestPostureThreatListsEverywhere(t *testing.T) {
 	}
 	if strings.Count(text, "Phishing and malware lists on") != 0 {
 		t.Error("a card still lists the threat lists as its own point")
+	}
+}
+
+// TestOldChromeLikeProfileAndID verifies backward compatibility after
+// renaming the legacy "chromelike" starting point to Permissive: an
+// existing on-disk profile configured with the old settings keeps its
+// choice and loads as Permissive, and the legacy "chromelike" posture ID
+// is still accepted by ApplyPosture and the welcome page form.
+func TestOldChromeLikeProfileAndID(t *testing.T) {
+	dir := t.TempDir()
+	prof, err := profile.Open(profile.Options{Dir: dir, CacheBytes: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an existing profile written before the rename: blocker off,
+	// third-party cookies allowed, GPC off, threat lists on.
+	if err := prof.Prefs().Update(func(p *profile.Prefs) {
+		p.ContentBlocking = false
+		p.ThirdPartyCookies = profile.CookiesAllow
+		p.GPC = false
+		p.BlockLists = contentblock.WithThreatLists(p.BlockLists, contentblock.RecommendedThreatLists())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	prof.History().Add("https://example.com/", "Example", time.Now())
+	prof.Close()
+
+	prof, err = profile.Open(profile.Options{Dir: dir, CacheBytes: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer prof.Close()
+	if err := FirstRunBegin(prof); err != nil {
+		t.Fatal(err)
+	}
+	after := prof.Prefs().Get()
+	if after.ContentBlocking || after.ThirdPartyCookies != profile.CookiesAllow || after.GPC {
+		t.Fatalf("existing profile settings changed: %+v", after)
+	}
+	if c := CurrentPosture(prof.Prefs()); c != PosturePermissive {
+		t.Fatalf("existing profile reads as %q, want %q", c, PosturePermissive)
+	}
+	tp := newTestPage(t, false, withProfile(prof))
+	tp.load("about:welcome")
+	var text string
+	tp.do(func(d *Doc) { text = d.Document().Body().TextContent() })
+	if cur := welcomeCurrent(tp); cur != PosturePermissive {
+		t.Errorf("welcome page marks %q, want %q", cur, PosturePermissive)
+	}
+	if !strings.Contains(text, "Permissive") || !strings.Contains(text, "Fewest protections, most compatible") {
+		t.Errorf("welcome page missing Permissive wording")
+	}
+	if strings.Contains(text, "Like a default Chrome") {
+		t.Errorf("welcome page still claims Chrome-identical behaviour")
+	}
+	if strings.Contains(strings.ToLower(text), "chrome-like") {
+		t.Errorf("welcome page still mentions chrome-like")
+	}
+
+	// Both the new ID and the legacy "chromelike" ID apply Permissive,
+	// with DoH off and without adding the uBlock starting-point lists.
+	def := profile.DefaultPrefs()
+	for _, id := range []string{PosturePermissive, "chromelike"} {
+		ps := welcomeGUIProfile().Prefs()
+		if err := ApplyPosture(ps, id); err != nil {
+			t.Fatalf("ApplyPosture(%q): %v", id, err)
+		}
+		p := ps.Get()
+		if p.ContentBlocking || p.ThirdPartyCookies != profile.CookiesAllow || p.GPC || p.HTTPSOnly != def.HTTPSOnly || !threatListsOn(p) {
+			t.Errorf("ApplyPosture(%q): got %+v", id, p)
+		}
+		if dp := doh.ParsePrefs(ps.Extra(doh.PrefsKey)); dp.Mode != doh.ModeOff {
+			t.Errorf("ApplyPosture(%q): secure DNS mode = %q, want %q", id, dp.Mode, doh.ModeOff)
+		}
+		for _, sp := range contentblock.StartingPointLists() {
+			if slices.Contains(p.BlockLists, sp) {
+				t.Errorf("ApplyPosture(%q): unexpectedly added starting-point list %q", id, sp)
+			}
+		}
+		if c := CurrentPosture(ps); c != PosturePermissive {
+			t.Errorf("CurrentPosture after ApplyPosture(%q) = %q, want %q", id, c, PosturePermissive)
+		}
+	}
+
+	// Submitting the legacy "chromelike" value through the welcome page
+	// applies Permissive and reports "Permissive is on".
+	prof2 := welcomeGUIProfile()
+	tp2 := newTestPage(t, false, withProfile(prof2))
+	tp2.load("about:welcome")
+	tp2.do(func(d *Doc) {
+		form := findForm(d, formWith("op", "posture"))
+		for _, el := range form.FormElements() {
+			if isSubmitButton(el) && el.GetAttr("name") == "posture" && el.GetAttr("value") == PosturePermissive {
+				el.SetAttribute("value", "chromelike")
+			}
+		}
+	})
+	ipAct(tp2, formWith("op", "posture"), nil, "posture=chromelike")
+	if cur := welcomeCurrent(tp2); cur != PosturePermissive {
+		t.Errorf("after legacy posture=chromelike, current = %q, want %q", cur, PosturePermissive)
+	}
+	if s := toastText(tp2); !strings.Contains(s, "Permissive is on") {
+		t.Errorf("toast after legacy posture=chromelike = %q, want Permissive is on", s)
 	}
 }
 

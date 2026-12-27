@@ -25,8 +25,8 @@ import (
 //     cookies blocked, Global Privacy Control sent, HTTPS-Only mode,
 //     secure DNS only (Cloudflare).
 //   - Balanced: blocker on; the default privacy settings; secure DNS off.
-//   - Chrome-like (owner decision 2026-12-24; "Compatible" before, which
-//     was Balanced plus third-party cookies): like a default Chrome, the
+//   - Permissive (owner decision 2026-12-26; previously "chromelike",
+//     and "Compatible" before that): fewest protections, most compatible —
 //     content blocker off, third-party cookies allowed, no Global
 //     Privacy Control; secure DNS and HTTPS-Only as Balanced.
 //
@@ -78,8 +78,16 @@ func init() {
 const (
 	PostureStrict     = "strict"
 	PostureBalanced   = "balanced"
-	PostureChromeLike = "chromelike"
+	PosturePermissive = "permissive"
 )
+
+// normalizePosture maps legacy posture IDs to their current values.
+func normalizePosture(name string) string {
+	if name == "chromelike" { // legacy ID kept readable for compatibility
+		return PosturePermissive
+	}
+	return name
+}
 
 // postureState is what the postures read and write: the prefs and the
 // secure DNS mode (doh.PrefsKey section).
@@ -108,7 +116,7 @@ func threatListsOn(p profile.Prefs) bool {
 // for none. Strict needs the content blocker on and its privacy settings
 // (blocked third-party cookies, GPC, HTTPS-Only, secure DNS); Balanced
 // the blocker on and the default (partitioned) third-party cookies;
-// Chrome-like the blocker off, allowed third-party cookies and no GPC.
+// Permissive the blocker off, allowed third-party cookies and no GPC.
 // Their other choices (the threat lists included) are free; otherwise
 // the page says how the settings differ (welcomeNow).
 func CurrentPosture(ps *profile.PrefStore) string {
@@ -122,7 +130,7 @@ func currentPosture(st postureState) string {
 	p := st.p
 	if !p.ContentBlocking {
 		if p.ThirdPartyCookies == profile.CookiesAllow && !p.GPC {
-			return PostureChromeLike
+			return PosturePermissive
 		}
 		return ""
 	}
@@ -189,7 +197,7 @@ func joinAnd(s []string) string {
 //     company names keep using the system resolver);
 //   - Balanced: the default cookie, GPC and HTTPS-Only settings, secure
 //     DNS off;
-//   - Chrome-like: content blocker off, third-party cookies allowed, no
+//   - Permissive: content blocker off, third-party cookies allowed, no
 //     GPC, HTTPS-Only and secure DNS as Balanced (the default HTTPS-Only
 //     setting, secure DNS off).
 //
@@ -199,8 +207,9 @@ func ApplyPosture(ps *profile.PrefStore, name string) error {
 	if ps == nil {
 		return errNoPosture
 	}
+	name = normalizePosture(name)
 	switch name {
-	case PostureStrict, PostureBalanced, PostureChromeLike:
+	case PostureStrict, PostureBalanced, PosturePermissive:
 	default:
 		return errNoPosture
 	}
@@ -224,7 +233,7 @@ func ApplyPosture(ps *profile.PrefStore, name string) error {
 	return ps.Update(func(p *profile.Prefs) {
 		p.ContentBlocking = true
 		p.BlockLists = contentblock.WithThreatLists(p.BlockLists, contentblock.RecommendedThreatLists())
-		if name != PostureChromeLike {
+		if name != PosturePermissive {
 			p.BlockLists = contentblock.WithStartingPointLists(p.BlockLists)
 		}
 		switch name {
@@ -232,7 +241,7 @@ func ApplyPosture(ps *profile.PrefStore, name string) error {
 			p.ThirdPartyCookies, p.GPC, p.HTTPSOnly = profile.CookiesBlock, true, true
 		case PostureBalanced:
 			p.ThirdPartyCookies, p.GPC, p.HTTPSOnly = def.ThirdPartyCookies, def.GPC, def.HTTPSOnly
-		case PostureChromeLike:
+		case PosturePermissive:
 			p.ContentBlocking = false
 			p.ThirdPartyCookies, p.GPC, p.HTTPSOnly = profile.CookiesAllow, false, def.HTTPSOnly
 		}
@@ -324,8 +333,8 @@ func (p *Page) welcomePage(q url.Values, ic *ipCtx) string {
 				i18n.T("welcomepage.pt_doh", "Secure DNS: lookups go to Cloudflare, not your network (local and company names such as .local, .internal, .corp still use it; Wi-Fi sign-in pages may need \"Use network DNS for 5 minutes\")")}},
 		{ID: PostureBalanced, Name: postureName(PostureBalanced), Summary: i18n.T("welcomepage.balanced_summary", "Nearly every site works. Ads and trackers stay off."),
 			Points: append([]string{i18n.T("welcomepage.pt_ads_blocked", "Ads and trackers blocked")}, defaults...)},
-		{ID: PostureChromeLike, Name: postureName(PostureChromeLike), Summary: i18n.T("welcomepage.chromelike_summary", "Like a default Chrome: ads, trackers and third-party cookies allowed, no privacy signal sent. Phishing and malware warnings stay on. Least private."),
-			Points: chromeLikePoints(def)},
+		{ID: PosturePermissive, Name: postureName(PosturePermissive), Summary: i18n.T("welcomepage.permissive_summary", "Fewest protections, most compatible: ads, trackers and third-party cookies allowed, no privacy signal sent. Phishing and malware warnings stay on."),
+			Points: permissivePoints(def)},
 	}
 	dl := welcomeDownloads(st)
 	for i := range d.Cards {
@@ -413,7 +422,7 @@ func welcomeDownloads(st postureState) map[string]string {
 	return map[string]string{
 		PostureStrict:     lists + " " + i18n.T("welcomepage.dl_dns", "Uses secure DNS through {provider}.", "provider", dns),
 		PostureBalanced:   lists,
-		PostureChromeLike: i18n.T("welcomepage.dl_threats", "Downloads phishing and malware lists from {hosts}, and refreshes them when they ask.", "hosts", joinAnd(threats)),
+		PosturePermissive: i18n.T("welcomepage.dl_threats", "Downloads phishing and malware lists from {hosts}, and refreshes them when they ask.", "hosts", joinAnd(threats)),
 	}
 }
 
@@ -440,13 +449,13 @@ func appendHost(hosts []string, raw string) []string {
 }
 
 func postureName(id string) string {
-	switch id {
+	switch normalizePosture(id) {
 	case PostureStrict:
 		return i18n.T("welcomepage.strict", "Strict")
 	case PostureBalanced:
 		return i18n.T("welcomepage.balanced", "Balanced")
-	case PostureChromeLike:
-		return i18n.T("welcomepage.chromelike", "Chrome-like")
+	case PosturePermissive:
+		return i18n.T("welcomepage.permissive", "Permissive")
 	}
 	return i18n.T("welcomepage.the_posture", "The posture")
 }
@@ -507,9 +516,9 @@ func cookiesLabel(v string) string {
 	return i18n.T("welcomepage.cookies_allowed", "Allowed")
 }
 
-// chromeLikePoints describes the Chrome-like card (HTTPS-Only as
+// permissivePoints describes the Permissive card (HTTPS-Only as
 // Balanced: the default).
-func chromeLikePoints(def profile.Prefs) []string {
+func permissivePoints(def profile.Prefs) []string {
 	pts := []string{i18n.T("welcomepage.pt_ads_allowed", "Ads and trackers allowed (content blocker off)"), i18n.T("welcomepage.pt_cookies_allowed", "Third-party cookies allowed"), i18n.T("welcomepage.pt_no_gpc", "No Global Privacy Control signal")}
 	if def.HTTPSOnly {
 		pts = append(pts, i18n.T("welcomepage.fact_https", "HTTPS-Only mode"))

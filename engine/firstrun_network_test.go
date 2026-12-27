@@ -123,7 +123,7 @@ func TestWelcomeSaysWhatDownloads(t *testing.T) {
 	dl := map[string]string{}
 	var wait string
 	tp.do(func(d *Doc) {
-		for _, id := range []string{PostureStrict, PostureBalanced, PostureChromeLike} {
+		for _, id := range []string{PostureStrict, PostureBalanced, PosturePermissive} {
 			if n := d.Document().GetElementByID("p-" + id + "-dl"); n != nil {
 				dl[id] = n.TextContent()
 			}
@@ -161,8 +161,8 @@ func TestWelcomeSaysWhatDownloads(t *testing.T) {
 		if !strings.Contains(dl[PostureStrict], h) || !strings.Contains(dl[PostureBalanced], h) {
 			t.Errorf("Strict/Balanced do not name %s: %q / %q", h, dl[PostureStrict], dl[PostureBalanced])
 		}
-		if strings.Contains(dl[PostureChromeLike], h) {
-			t.Errorf("Chrome-like (blocker off) names the ad list host %s: %q", h, dl[PostureChromeLike])
+		if strings.Contains(dl[PosturePermissive], h) {
+			t.Errorf("Permissive (blocker off) names the ad list host %s: %q", h, dl[PosturePermissive])
 		}
 	}
 	for _, id := range contentblock.RecommendedThreatLists() {
@@ -171,14 +171,14 @@ func TestWelcomeSaysWhatDownloads(t *testing.T) {
 			t.Fatalf("threat list %s unknown", id)
 		}
 		name := pub(l.URL)
-		for _, p := range []string{PostureStrict, PostureBalanced, PostureChromeLike} {
+		for _, p := range []string{PostureStrict, PostureBalanced, PosturePermissive} {
 			if !strings.Contains(dl[p], name) {
 				t.Errorf("%s does not name %s (%s): %q", p, name, l.URL, dl[p])
 			}
 		}
 	}
-	if !strings.Contains(dl[PostureStrict], "secure DNS through Cloudflare") || strings.Contains(dl[PostureBalanced], "DNS") || strings.Contains(dl[PostureChromeLike], "DNS") {
-		t.Errorf("secure DNS line: strict %q balanced %q chrome-like %q", dl[PostureStrict], dl[PostureBalanced], dl[PostureChromeLike])
+	if !strings.Contains(dl[PostureStrict], "secure DNS through Cloudflare") || strings.Contains(dl[PostureBalanced], "DNS") || strings.Contains(dl[PosturePermissive], "DNS") {
+		t.Errorf("secure DNS line: strict %q balanced %q permissive %q", dl[PostureStrict], dl[PostureBalanced], dl[PosturePermissive])
 	}
 	// a page load opens nothing
 	if !FirstRunNetworkHeld(prof) {
