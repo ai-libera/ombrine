@@ -39,3 +39,27 @@ func TestLocalDevicePolicy(t *testing.T) {
 		t.Fatal("default weakened public-page policy")
 	}
 }
+
+func TestLocalDeviceFrameResolution(t *testing.T) {
+	l := NewLoader()
+	defer l.CloseIdleConnections()
+	l.AllowPrivateNetwork = true
+	l.LookupIP = lookupTo(map[string]string{"printer.test": "::ffff:127.0.0.1"})
+	top := mustURL(t, "http://localhost/")
+	frame := mustURL(t, "http://127.0.0.1/")
+	l.SetLocalDevicePolicy(func(ini, site *url.URL) bool { return site == top })
+	ctx := context.Background()
+	r := Request{Initiator: frame, TopLevel: top, URL: mustURL(t, "http://printer.test/")}
+	// DNS hints can fill the cache. A later connection must still
+	// check the address returned for this ordinary-looking name.
+	if err := l.PrefetchDNS(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Preconnect(ctx, r); !errors.Is(err, ErrLocalNetworkAccess) {
+		t.Errorf("preconnect: %v", err)
+	}
+	ws := WebSocketRequest{URL: mustURL(t, "ws://printer.test/"), Initiator: frame, TopLevel: top}
+	if _, err := l.DialWebSocket(ctx, ws); !errors.Is(err, ErrLocalNetworkAccess) {
+		t.Errorf("WebSocket: %v", err)
+	}
+}

@@ -871,6 +871,9 @@ func (a *Agent) publishHosts() {
 			continue
 		}
 		if p.MDNSHost {
+			if p.DisableMDNS {
+				continue
+			}
 			if l.release == nil {
 				name := ""
 				var release func()
@@ -1470,14 +1473,14 @@ func (a *Agent) AddRemoteCandidate(c Candidate) error {
 	g.lastRemoteAdd = a.cfg.Clock.Now()
 	if c.Host != "" {
 		// Under ProxiedOnly or RelayOnly, never trigger LAN UDP mDNS queries.
-		if a.cfg.Policy.IPHandling == rtc.ProxiedOnly || a.cfg.Policy.RelayOnly {
+		if a.cfg.Policy.DisableMDNS || a.cfg.Policy.IPHandling == rtc.ProxiedOnly || a.cfg.Policy.RelayOnly {
 			return fmt.Errorf("ice: mDNS candidate refused by policy: %w", rtc.ErrPolicy)
 		}
 		if c.Addr.Port() == 0 || (c.Protocol == "tcp" && IsBadPort(c.Addr.Port())) {
 			return fmt.Errorf("ice: remote mDNS candidate port refused: %w", rtc.ErrPolicy)
 		}
 		name := strings.ToLower(c.Host)
-		if !IsMDNSName(name) {
+		if !IsMDNSName(name) || a.cfg.Policy.Blocked(name, c.Addr.Port(), "candidate") {
 			return fmt.Errorf("ice: remote candidate host name: %w", rtc.ErrPolicy)
 		}
 		if a.cfg.MDNS == nil {

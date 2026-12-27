@@ -116,3 +116,31 @@ func TestLocalDevicesBounds(t *testing.T) {
 		t.Fatal("overflow should preserve existing restrictions")
 	}
 }
+
+func TestLocalDevicesServiceWorker(t *testing.T) {
+	port, _, _ := swTestServer(t, `
+addEventListener("activate", e => e.waitUntil(clients.claim()));
+addEventListener("fetch", e => {
+  e.respondWith(fetch("/style.css", {cache:"no-store"}).then(
+    () => "allowed", () => "blocked"
+  ).then(result => new Response("<title>" + result + "</title>",
+    {headers: {"Content-Type":"text/html"}})));
+});`)
+	prof := profile.OpenInMemory()
+	t.Cleanup(func() { prof.Close() })
+	tp := newWebPage(t, func(c *Config) { c.Profile = prof })
+	base := "http://127.0.0.1:" + port
+	tp.load(base + "/app.html")
+	swWaitLog(tp, "sw ready", 1)
+	// Browser navigation reaches the worker. Its own fetch must use
+	// the current site restriction even if it is already running.
+	for _, want := range []string{"allowed", "blocked"} {
+		if err := SetBlockLocalDevices(prof.PermissionPrefs(), base, want == "blocked"); err != nil {
+			t.Fatal(err)
+		}
+		tp.load(base + "/" + want)
+		if got := evalJS(tp, "document.title"); got != `"`+want+`"` {
+			t.Fatalf("worker fetch: got %s, want %s", got, want)
+		}
+	}
+}

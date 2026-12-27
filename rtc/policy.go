@@ -7,6 +7,9 @@ type Policy struct {
 	IPHandling IPHandling
 	// MDNSHost replaces host candidate addresses by <uuid>.local names.
 	MDNSHost bool
+	// DisableMDNS suppresses multicast queries and announcements.
+	// Obfuscated host candidates stay hidden.
+	DisableMDNS bool
 	// RelayOnly is iceTransportPolicy "relay".
 	RelayOnly bool
 	// AllowLoopback permits loopback addresses (tests and loopback

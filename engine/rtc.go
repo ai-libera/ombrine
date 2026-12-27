@@ -131,6 +131,7 @@ func (h webHost) RTCEnv() *pc.Env {
 	}
 	md := rtcMDNS(n)
 	top := ds.topOrigin()
+	initiator := ds.org.Serialize()
 	topDoc := ds.top()
 	ps := p.prefStore()
 	docSpace := ds.addrSpace
@@ -145,8 +146,15 @@ func (h webHost) RTCEnv() *pc.Env {
 		hasCap := MediaPermission(ps, top, PermissionCamera) == profile.ToggleAllow ||
 			MediaPermission(ps, top, PermissionMicrophone) == profile.ToggleAllow || c.docGranted(topDoc)
 		pol := prefs.BasePolicy(hasCap, proxied(topURL))
-		pol.AllowLoopback = docSpace == netload.AddressLoopback
-		pol.Block = func(host string, port uint16, kind string) bool { return rtcBlocked(docSpace, host, port, kind) }
+		// The window can outlive a permission change. Read both sites
+		// when ICE takes its policy snapshot, off the document loop.
+		restricted := BlockLocalDevices(ps, initiator) || (top != initiator && BlockLocalDevices(ps, top))
+		pol.AllowLoopback = !restricted && docSpace == netload.AddressLoopback
+		pol.DisableMDNS = restricted
+		proxyOnly := pol.IPHandling == rtc.ProxiedOnly
+		pol.Block = func(host string, port uint16, kind string) bool {
+			return rtcBlocked(docSpace, host, port, kind, restricted, proxyOnly)
+		}
 		return pol
 	}
 	codecs, noPlatform := ds.hwvRTCProbe() // hwvpolicy.go: per-site hardware video
@@ -191,7 +199,7 @@ func proxied(u *url.URL) bool {
 // metadata addresses, and private or loopback servers named by a public
 // document are refused; loopback candidates only for loopback documents.
 // Host names are checked again on the resolved address by rtc/ice.
-func rtcBlocked(doc netload.AddressSpace, host string, port uint16, kind string) bool {
+func rtcBlocked(doc netload.AddressSpace, host string, port uint16, kind string, restricted, proxyOnly bool) bool {
 	if port == 0 {
 		return true
 	}
@@ -202,8 +210,13 @@ func rtcBlocked(doc netload.AddressSpace, host string, port uint16, kind string)
 	h := strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
 	ip, err := netip.ParseAddr(h)
 	if err != nil {
-		if strings.EqualFold(h, "localhost") || strings.HasSuffix(strings.ToLower(h), ".localhost") {
-			return doc != netload.AddressLoopback
+		name := strings.TrimSuffix(strings.ToLower(h), ".")
+		// Proxy-only TURN names are resolved beyond our address checks.
+		if restricted && (strings.HasSuffix(name, ".local") || (proxyOnly && kind == "turn")) {
+			return true
+		}
+		if name == "localhost" || strings.HasSuffix(name, ".localhost") {
+			return restricted || doc != netload.AddressLoopback
 		}
 		return false // names: checked on the resolved address
 	}
@@ -212,6 +225,8 @@ func rtcBlocked(doc netload.AddressSpace, host string, port uint16, kind string)
 	}
 	sp := netload.ClassifyIP(ip)
 	switch {
+	case restricted:
+		return sp != netload.AddressPublic
 	case sp == netload.AddressLoopback:
 		return doc != netload.AddressLoopback
 	case server && sp == netload.AddressPrivate:
