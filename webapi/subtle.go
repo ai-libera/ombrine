@@ -386,13 +386,20 @@ func (s *subtleState) keyArg(c *Call, i int) *cryptoKey {
 	return k
 }
 
+// SubtleCrypto never opts into AllowShared, including dictionary
+// members. Check the internal backing store before reading any bytes.
+func (s *subtleState) isBufferSource(v js.Value) bool {
+	o := v.Object()
+	return o != nil && o.SharedBuffer() == nil && o.ViewedBuffer().SharedBuffer() == nil && s.w.IsBufferSource(v)
+}
+
 // bufferArg checks that argument i is a BufferSource (WebIDL conversion)
 // and returns it; its bytes are copied later with bytesOf, after the
 // algorithm is normalized, as the specification orders the steps (a
 // getter on the algorithm may alter or detach the buffer).
 func (s *subtleState) bufferArg(c *Call, i int) js.Value {
 	v := c.Arg(i)
-	if !s.w.IsBufferSource(v) {
+	if !s.isBufferSource(v) {
 		c.Throw(TypeErr("Failed to execute '%s' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.", s.method))
 	}
 	return v
@@ -631,7 +638,7 @@ type keyData struct {
 }
 
 func (s *subtleState) keyDataArg(c *Call, v js.Value) keyData {
-	if s.w.IsBufferSource(v) {
+	if s.isBufferSource(v) {
 		return keyData{buf: v}
 	}
 	if !v.IsNullish() && !v.IsObject() {

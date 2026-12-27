@@ -201,10 +201,10 @@ func (d *dictReader) buffer(key string, required bool) ([]byte, bool) {
 		}
 		return nil, false
 	}
-	b, ok, _ := d.s.w.BytesOf(v)
-	if !ok {
+	if !d.s.isBufferSource(v) {
 		d.typeErr(key, "Not a BufferSource")
 	}
+	b, _, _ := d.s.w.BytesOf(v)
 	if b == nil {
 		b = []byte{}
 	}
@@ -289,17 +289,13 @@ func (s *subtleState) normalize(c *Call, alg js.Value, op string) *algParams {
 		n, _ := d.enforceRange("modulusLength", 4294967295, true)
 		p.modulusLength = int(n)
 		ev := d.get("publicExponent")
-		eo := ev.Object()
-		var eb []byte
-		var kind js.TypedArrayKind
-		ok := false
-		if eo != nil {
-			eb, kind, ok = eo.TypedArrayBytes()
+		if !s.isBufferSource(ev) {
+			d.typeErr("publicExponent", "Missing or not a Uint8Array")
 		}
-		if !ok || kind != js.TypedUint8 {
-			if eo == nil || !s.w.IsBufferSource(ev) || c.Call(s.w.helper("tag"), js.Undefined, ev).StringValue() != "[object Uint8Array]" {
-				d.typeErr("publicExponent", "Missing or not a Uint8Array")
-			}
+		eb, kind, ok := ev.Object().TypedArrayBytes()
+		// Detached views still have a type but expose no bytes.
+		if ok && kind != js.TypedUint8 || !ok && c.Call(s.w.helper("tag"), js.Undefined, ev).StringValue() != "[object Uint8Array]" {
+			d.typeErr("publicExponent", "Missing or not a Uint8Array")
 		}
 		p.publicExponent = append([]byte{}, eb...)
 		hashV = d.value("hash", true)
