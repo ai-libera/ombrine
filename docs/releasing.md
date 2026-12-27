@@ -58,13 +58,15 @@ The version comes from `git describe` (`v0.2.0` gives `0.2.0`; `-v`
 overrides it, and without a tag the script stops). `-h` lists the
 options. It needs the Go version of `go.mod` (it sets `GOTOOLCHAIN` to
 it and checks), git, GNU tar, gzip and sha256sum. The `windows-amd64` target needs
-NSIS 3.11 or later (`makensis`, package `nsis` on Debian). For the
+NSIS 3.11 or later (`makensis`, package `nsis` on Debian), and
+`deb-amd64` needs `dpkg-buildpackage` (package `dpkg-dev`). For the
 Android targets you also need zip and the SDK and JDK of
 [building.md](building.md#android). It checks them all before building.
 
 | target | file in OUTDIR |
 |---|---|
 | `linux-amd64`, `linux-arm64` | `ombrine-V-linux-ARCH.tar.gz` (VA-API, needs glibc) and `ombrine-V-linux-ARCH-static.tar.gz` (`-tags "novaapi nogpu"`: static, no H.264, no GPU WebGL) |
+| `deb-amd64` | `ombrine-V-linux-amd64.deb`: the `linux-amd64` binary packaged from `debian/` (package version `V-1`; when `debian/changelog` names another version, the script adds an entry dated at the commit in its copy of the tree) |
 | `windows-amd64` | `ombrine-V-windows-amd64-setup.exe` and `ombrine-V-windows-amd64.zip` |
 | `windows-arm64` | `ombrine-V-windows-arm64.zip` |
 | `macos-universal` | `ombrine-V-macos.zip` (one universal `Ombrine.app`) |

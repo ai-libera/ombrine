@@ -44,6 +44,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stream one the hardware decodes instead.
 - Run local WebDriver Classic tests with `-webdriver` in a fresh temporary
   profile, headless or with a desktop automation indicator.
+- A Debian/Ubuntu package for amd64 (`ombrine-VERSION-linux-amd64.deb`),
+  which adds Ombrine to the applications menu and offers it as a default
+  web browser.
 
 ## [0.3.0] - 2026-12-27
 

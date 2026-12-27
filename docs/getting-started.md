@@ -39,6 +39,15 @@ To build Ombrine from source instead, see [Building](building.md).
 
 3. Optional: move `ombrine` to a folder on your `PATH`, such as `~/bin`.
 
+On Debian, Ubuntu and their derivatives (amd64), you can install the
+package `ombrine-VERSION-linux-amd64.deb` instead. It adds Ombrine to the
+applications menu and offers it as a default web browser; update it by
+installing the next version's package the same way:
+
+```sh
+sudo apt install ./ombrine-*-linux-amd64.deb
+```
+
 Ombrine works on X11 and on Wayland. It picks Wayland when
 `WAYLAND_DISPLAY` is set. On GNOME and other Wayland desktops without
 server-side title bars, Ombrine draws its own minimize, maximize and close

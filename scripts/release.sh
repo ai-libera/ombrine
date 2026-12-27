@@ -28,6 +28,9 @@ Targets:
   linux-amd64      ombrine-V-linux-amd64.tar.gz (VA-API, needs glibc) and
                    ombrine-V-linux-amd64-static.tar.gz (static, no hw video)
   linux-arm64      the same for arm64
+  deb-amd64        ombrine-V-linux-amd64.deb (Debian/Ubuntu package of the
+                   linux-amd64 binary, built from debian/ with
+                   dpkg-buildpackage; package version V-1)
   windows-amd64    ombrine-V-windows-amd64.zip and -setup.exe (NSIS 3.11+)
   windows-arm64    ombrine-V-windows-arm64.zip
   macos-universal  ombrine-V-macos.zip (Ombrine.app, arm64 + amd64)
@@ -49,7 +52,7 @@ Targets:
                    only on macOS with Xcode; not part of all; users sign
                    it themselves)
   desktop          linux-amd64 linux-arm64 windows-amd64 windows-arm64
-                   macos-universal
+                   macos-universal deb-amd64
   all              desktop + android-unsigned (ios runs on macOS with
                    Xcode; web is separate)
 
@@ -346,10 +349,10 @@ add_target() {
 }
 for t in "$@"; do
 	case $t in
-	linux-amd64 | linux-arm64 | windows-amd64 | windows-arm64 | macos-universal | macos-arm64 | macos-amd64 | web | android-unsigned | android | ios)
+	linux-amd64 | linux-arm64 | windows-amd64 | windows-arm64 | macos-universal | macos-arm64 | macos-amd64 | web | android-unsigned | android | ios | deb-amd64)
 		add_target "$t" ;;
 	desktop | all)
-		for d in linux-amd64 linux-arm64 windows-amd64 windows-arm64 macos-universal; do add_target "$d"; done
+		for d in linux-amd64 linux-arm64 windows-amd64 windows-arm64 macos-universal deb-amd64; do add_target "$d"; done
 		if [ "$t" = all ]; then
 			add_target android-unsigned
 		fi ;;
@@ -386,6 +389,11 @@ if want_prefix linux- || want web; then
 fi
 if [ "$android" = 1 ]; then
 	need zip "Info-ZIP, for the APK"
+fi
+if want deb-amd64; then
+	need dpkg-buildpackage "dpkg-dev, for the .deb (or leave out deb-amd64)"
+	"$TAR" --version 2>/dev/null | grep -q 'GNU tar' ||
+		die "GNU tar is required for the .deb (set TAR=gtar on macOS or BSD)"
 fi
 
 git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 ||
@@ -643,6 +651,48 @@ build_linux() { # build_linux ARCH VARIANT
 	(cd "$st" && "$TAR" --sort=name --format=ustar --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
 		-cf - $entries) | gzip -9n >"$run/$name"
 	publish "$run/$name" "$name"
+}
+
+# build_deb ARCH: the Debian package of the release binary. debian/rules
+# runs in a copy of the tree (git archive), with the binary and mkicons
+# this run already built placed where its build step leaves them, so the
+# .deb carries the same binary as the Linux archive. The package version
+# is VERSION-1: a top debian/changelog entry is added in the copy when the
+# tree's entry names another version, dated at the commit, which is also
+# the package's SOURCE_DATE_EPOCH.
+build_deb() {
+	name=ombrine-$version-linux-$1.deb
+	bin=$(gobuild linux "$1" "")
+	st=$(newstage "deb-$1")
+	src=$st/ombrine-$version
+	mkdir "$src"
+	logcmd sh -c "git archive HEAD | tar -x -C \$STAGE/ombrine-$version"
+	(cd "$repo" && git archive HEAD) | "$TAR" -x -C "$src"
+	debver=$version-1
+	top=$(sed -n '1s/^ombrine (\([^)]*\)).*/\1/p' "$src/debian/changelog")
+	if [ "$top" != "$debver" ]; then
+		{
+			printf 'ombrine (%s) unstable; urgency=medium\n\n' "$debver"
+			printf '  * Ombrine %s. See /usr/share/doc/ombrine/changelog.gz.\n\n' "$version"
+			printf ' -- %s  %s\n\n' "$(sed -n 's/^Maintainer: //p' "$src/debian/control")" \
+				"$(LC_ALL=C date -u -d "@$epoch" '+%a, %d %b %Y %H:%M:%S +0000' 2>/dev/null ||
+					LC_ALL=C date -u -r "$epoch" '+%a, %d %b %Y %H:%M:%S +0000')"
+			cat "$src/debian/changelog"
+		} >"$st/changelog"
+		cat "$st/changelog" >"$src/debian/changelog"
+	fi
+	mkdir -p "$src/debian/.build/target" "$src/debian/.build/host"
+	cp "$bin" "$src/debian/.build/target/ombrine"
+	cp "$(hosttool mkicons)" "$src/debian/.build/host/mkicons"
+	touch "$src/debian/.build/stamp-build"
+	logcmd sh -c "cd \$STAGE/ombrine-$version && dpkg-buildpackage -us -uc -b -nc -a$1"
+	(cd "$src" && env -u DEB_BUILD_OPTIONS GO="$GO" dpkg-buildpackage -us -uc -b -nc "-a$1") >"$st/dpkg-buildpackage.log" 2>&1 ||
+		die "dpkg-buildpackage failed: see $st/dpkg-buildpackage.log"
+	deb=$st/ombrine_${debver}_$1.deb
+	[ -f "$deb" ] || die "dpkg-buildpackage did not write $deb"
+	dpkg-deb --fsys-tarfile "$deb" | "$TAR" -xOf - ./usr/bin/ombrine | cmp -s - "$bin" ||
+		die "$deb does not carry the release binary"
+	publish "$deb" "$name"
 }
 
 build_windows() { # build_windows ARCH
@@ -903,6 +953,7 @@ for t in $targets; do
 		build_linux "${t#linux-}" ""
 		build_linux "${t#linux-}" novaapi ;;
 	windows-*) build_windows "${t#windows-}" ;;
+	deb-amd64) build_deb amd64 ;;
 	macos-universal) build_macos "ombrine-$version-macos.zip" arm64 amd64 ;;
 	macos-arm64 | macos-amd64) build_macos "ombrine-$version-$t.zip" "${t#macos-}" ;;
 	web) build_web ;;
