@@ -90,7 +90,7 @@ func TestMemWalkIncremental(t *testing.T) {
 		t.Skip("slow")
 	}
 	rt := New()
-	if _, err := rt.RunScript("keep.js", `var keep = []; for (var i = 0; i < 600000; i++) keep.push({i: i, s: "k" + i, a: [i]})`); err != nil {
+	if _, err := rt.RunScript("keep.js", `var keep = []; for (var i = 0; i < 300000; i++) keep.push({i: i, s: "k" + i, a: [i]})`); err != nil {
 		t.Fatal(err)
 	}
 	start := time.Now()

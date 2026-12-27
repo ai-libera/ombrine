@@ -172,6 +172,9 @@ func TestRecursionCatchable(t *testing.T) {
 }
 
 func TestMemoryBlowup(t *testing.T) {
+	if testing.Short() {
+		t.Skip("heavy allocation attacks (covered in -short by TestReviewMemoryBounds)")
+	}
 	cases := []string{
 		`var s = "x"; for (;;) s += s`,
 		`var s = "xy"; while (true) s = s + s + s`,
@@ -190,9 +193,9 @@ func TestMemoryBlowup(t *testing.T) {
 	}
 	for _, src := range cases {
 		t.Run(src, func(t *testing.T) {
-			_, err := runHostile(t, src, 60*time.Second, func(rt *Runtime) {
-				rt.SetMemoryLimit(256 << 20)
-				rt.SetTimeLimit(30 * time.Second)
+			_, err := runHostile(t, src, 30*time.Second, func(rt *Runtime) {
+				rt.SetMemoryLimit(128 << 20)
+				rt.SetTimeLimit(15 * time.Second)
 			})
 			if err == nil {
 				t.Fatalf("expected failure")

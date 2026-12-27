@@ -5,7 +5,9 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"unicode"
 
@@ -47,70 +49,93 @@ func TestI18nInternalPagesLayout(t *testing.T) {
 		{"ombrine", "about:ombrine", map[i18n.Lang]string{i18n.French: "Tambourine", i18n.Spanish: "Tamborilea"}},
 		{"passwords", "about:passwords", nil},
 	}
+	var mu sync.Mutex
 	english := map[string]string{}
 	enW := map[string]float64{} // the English page widths: wider pages than these are the translation's doing
-	for _, l := range append(append([]i18n.Lang(nil), i18n.Languages...), i18n.Pseudo) {
+	langs := append(append([]i18n.Lang(nil), i18n.Languages...), i18n.Pseudo)
+	if testing.Short() {
+		langs = []i18n.Lang{i18n.English, i18n.French, i18n.Spanish, i18n.Pseudo}
+	}
+	sem := make(chan struct{}, max(1, min(runtime.GOMAXPROCS(0), 6)))
+	for _, l := range langs {
+		l := l
+		// Language selection is global, so each locale runs sequentially as a
+		// group while its 2 widths x 11 pages run in parallel inside the group.
 		i18n.SetLanguage(l)
-		for _, w := range []int{1280, 400} {
-			for _, pg := range pages {
-				prof := profile.OpenInMemory()
-				tp := newTestPage(t, false, withProfile(prof), func(c *Config) { c.Width, c.Height = w, 800 })
-				tp.load(pg.url)
-				var docW float64
-				var lang, title, text string
-				tp.do(func(d *Doc) {
-					if lt := d.Layout(); lt != nil {
-						docW, _ = lt.DocumentSize()
-					}
-					if root := d.Document().DocumentElement(); root != nil {
-						lang, _ = root.GetAttribute("lang")
-					}
-					title = d.Document().Title()
-					text = docText0(d)
-				})
-				where := pg.name + "/" + string(l) + "/" + itoa(w)
-				if l == i18n.English && w == 1280 {
-					english[pg.name] = title
-				}
-				key := pg.name + "/" + itoa(w)
-				if l == i18n.English {
-					enW[key] = docW
-				}
-				if docW > float64(w)+1 {
-					if l == i18n.English || docW <= enW[key]+1 {
-						t.Logf("%s: page is %.0f px wide in a %d px window, as in English", where, docW, w)
-					} else if l == i18n.Pseudo {
-						t.Logf("%s: page is %.0f px wide in a %d px window (pseudo-locale)", where, docW, w)
-					} else {
-						t.Errorf("%s: page is %.0f px wide in a %d px window: a long label does not wrap", where, docW, w)
-					}
-				}
-				if lang != "" && lang != l.Tag() {
-					t.Errorf("%s: <html lang=%q>, want %q", where, lang, l.Tag())
-				}
-				if s := pg.want[l]; s != "" && !strings.Contains(text, s) {
-					t.Errorf("%s: page lacks %q", where, s)
-				}
-				if l != i18n.English && l != i18n.Pseudo {
-					if title == "" || title == english[pg.name] && pg.name == "neterror" {
-						t.Errorf("%s: title %q is not translated", where, title)
-					}
-				}
-				if l == i18n.Pseudo && w == 1280 && testing.Verbose() {
-					if left := plainEnglishRuns(tp); len(left) > 0 {
-						t.Logf("%s: %d text runs without pseudo-locale accents (untranslated?): %q", where, len(left), left[:min(len(left), 12)])
-					}
-				}
-				if dir := os.Getenv("I18N_SHOT_DIR"); dir != "" {
-					if img, err := tp.Snapshot(true); err == nil {
-						if f, err := os.Create(filepath.Join(dir, "i18n-"+pg.name+"-"+string(l)+"-"+itoa(w)+".png")); err == nil {
-							png.Encode(f, img)
-							f.Close()
+		t.Run(string(l), func(t *testing.T) {
+			for _, w := range []int{1280, 400} {
+				for _, pg := range pages {
+					w, pg := w, pg
+					t.Run(pg.name+"/"+itoa(w), func(t *testing.T) {
+						t.Parallel()
+						sem <- struct{}{}
+						defer func() { <-sem }()
+						prof := profile.OpenInMemory()
+						tp := newTestPage(t, false, withProfile(prof), func(c *Config) { c.Width, c.Height = w, 800 })
+						tp.load(pg.url)
+						var docW float64
+						var lang, title, text string
+						tp.do(func(d *Doc) {
+							if lt := d.Layout(); lt != nil {
+								docW, _ = lt.DocumentSize()
+							}
+							if root := d.Document().DocumentElement(); root != nil {
+								lang, _ = root.GetAttribute("lang")
+							}
+							title = d.Document().Title()
+							text = docText0(d)
+						})
+						where := pg.name + "/" + string(l) + "/" + itoa(w)
+						key := pg.name + "/" + itoa(w)
+						if l == i18n.English {
+							mu.Lock()
+							if w == 1280 {
+								english[pg.name] = title
+							}
+							enW[key] = docW
+							mu.Unlock()
 						}
-					}
+						mu.Lock()
+						refW := enW[key]
+						enTitle := english[pg.name]
+						mu.Unlock()
+						if docW > float64(w)+1 {
+							if l == i18n.English || docW <= refW+1 {
+								t.Logf("%s: page is %.0f px wide in a %d px window, as in English", where, docW, w)
+							} else if l == i18n.Pseudo {
+								t.Logf("%s: page is %.0f px wide in a %d px window (pseudo-locale)", where, docW, w)
+							} else {
+								t.Errorf("%s: page is %.0f px wide in a %d px window: a long label does not wrap", where, docW, w)
+							}
+						}
+						if lang != "" && lang != l.Tag() {
+							t.Errorf("%s: <html lang=%q>, want %q", where, lang, l.Tag())
+						}
+						if s := pg.want[l]; s != "" && !strings.Contains(text, s) {
+							t.Errorf("%s: page lacks %q", where, s)
+						}
+						if l != i18n.English && l != i18n.Pseudo {
+							if title == "" || title == enTitle && pg.name == "neterror" {
+								t.Errorf("%s: title %q is not translated", where, title)
+							}
+						}
+						if l == i18n.Pseudo && w == 1280 && testing.Verbose() {
+							if left := plainEnglishRuns(tp); len(left) > 0 {
+								t.Logf("%s: %d text runs without pseudo-locale accents (untranslated?): %q", where, len(left), left[:min(len(left), 12)])
+							}
+						}
+						if dir := os.Getenv("I18N_SHOT_DIR"); dir != "" {
+							if img, err := tp.Snapshot(true); err == nil {
+								if f, err := os.Create(filepath.Join(dir, "i18n-"+pg.name+"-"+string(l)+"-"+itoa(w)+".png")); err == nil {
+									png.Encode(f, img)
+									f.Close()
+								}
+							}
+						}
+					})
 				}
 			}
-		}
+		})
 	}
 }
 

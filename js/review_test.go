@@ -538,7 +538,10 @@ func TestReviewInterruptLatency(t *testing.T) {
 		{"thenable ping-pong", ``, `var t = {then(a) { a(u) }}, u = {then(a) { a(t) }}; Promise.resolve(t); 1`, "interrupt", ""},
 		{"async generator queue", ``, `async function* g() { await new Promise(() => {}) } var it = g(); for (;;) it.next()`, "interrupt", ""},
 	}
-	for _, c := range cases {
+	for i, c := range cases {
+		if testing.Short() && i%3 != 0 {
+			continue
+		}
 		c := c
 		t.Run(c.name, func(t *testing.T) {
 			limit := 100 * time.Millisecond
@@ -969,19 +972,25 @@ func TestReviewHostCallDepth(t *testing.T) {
 		`var o = {toString() { return "" + o }}; "" + o`,
 	} {
 		done := make(chan error, 1)
+		timeLimit := 20 * time.Second
+		if reviewRace {
+			timeLimit = 60 * time.Second
+		}
+		rt := New()
+		rt.SetMaxCallDepth(1 << 40 >> 10) // far too deep; clamped
+		rt.SetTimeLimit(timeLimit)
+		rt.SetMemoryLimit(2 << 30)
 		go func() {
-			rt := New()
-			rt.SetMaxCallDepth(1 << 40 >> 10) // far too deep; clamped
-			if reviewRace {
-				rt.SetTimeLimit(60 * time.Second)
-			} else {
-				rt.SetTimeLimit(20 * time.Second)
-			}
-			rt.SetMemoryLimit(2 << 30)
 			_, err := rt.RunScript("depth.js", src)
 			done <- err
 		}()
-		err := <-done
+		var err error
+		select {
+		case err = <-done:
+		case <-time.After(timeLimit + reviewSlack()):
+			rt.Interrupt("test watchdog")
+			t.Fatalf("%s: hung past %v", src, timeLimit)
+		}
 		if err == nil || !strings.Contains(err.Error(), "Maximum call stack size exceeded") {
 			t.Errorf("%s: want RangeError, got %v", src, err)
 		}
@@ -1097,12 +1106,16 @@ func TestReviewMemoryBounds(t *testing.T) {
 		{"prototype chain", ``, `var o = {}; for (;;) o = Object.create(o)`, "interrupt", ""},
 		{"class instances with private fields", ``, `class A { #a = 1; #b = [1, 2, 3]; c = {} } var a = []; for (;;) a.push(new A)`, "interrupt", ""},
 	}
+	attackLimit := 2 * time.Second
+	if reviewRace {
+		attackLimit = 3 * time.Second
+	}
 	run := func(cases []reviewCase, limit int64) {
 		maxPeak := 4*limit + 128<<20
 		for _, c := range cases {
 			c := c
 			t.Run(c.name, func(t *testing.T) {
-				peak := reviewPeakHeap(func() { reviewAttack(t, c, 3*time.Second, limit) })
+				peak := reviewPeakHeap(func() { reviewAttack(t, c, attackLimit, limit) })
 				if peak > maxPeak {
 					t.Errorf("heap rose by %d MB with a %d MB limit", peak>>20, limit>>20)
 				}
@@ -1111,7 +1124,9 @@ func TestReviewMemoryBounds(t *testing.T) {
 		}
 	}
 	run(cases, 256<<20)
-	run(growth, 64<<20)
+	if !testing.Short() {
+		run(growth, 64<<20)
+	}
 	runtime.GC()
 	debug.FreeOSMemory()
 }

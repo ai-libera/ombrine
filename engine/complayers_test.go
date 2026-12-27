@@ -47,9 +47,15 @@ body{margin:0;font:15px/18px sans-serif}
 // the commit) equal the loop's frames at those offsets.
 func TestComposeLayersRandomOffsets(t *testing.T) {
 	s := newServer(t, map[string]string{"/l": layersPage(), "/b": scrollBackdropPage(), "/m": blendPage()})
+	steps := 12
+	if testing.Short() {
+		steps = 5
+	}
 	for _, path := range []string{"/l", "/b", "/m"} {
 		for _, dpr := range []float64{1, 2} {
+			path, dpr := path, dpr
 			t.Run(fmt.Sprint(path, dpr), func(t *testing.T) {
+				t.Parallel()
 				tp := newTestPage(t, false, func(c *Config) { c.DPR = dpr })
 				tp.load(s.URL + path)
 				rng := rand.New(rand.NewSource(int64(dpr)))
@@ -69,7 +75,7 @@ func TestComposeLayersRandomOffsets(t *testing.T) {
 							t.Errorf("%d commits checked", checked)
 						}
 					}()
-					for step := 0; step < 12 && !t.Failed(); step++ {
+					for step := 0; step < steps && !t.Failed(); step++ {
 						y := float64(rng.Intn(3000))
 						ds.scrollTo(0, y)
 						tileStep(t, d, fmt.Sprintf("scroll %v", y), true)

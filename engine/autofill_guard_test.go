@@ -307,6 +307,7 @@ func TestAutofillHiddenAddressFields(t *testing.T) {
 		{"control: floating label over the field", "position:relative", "", `<label for=e style="position:absolute;left:4px;top:2px">E-mail</label>`},
 	}
 	for _, tc := range techs {
+		tc := tc
 		page := `<!doctype html><style>html{background:#fff}body{margin:0;background:#fff;position:relative}input{width:200px;height:24px}</style>
 <form><input id=n autocomplete=name style="display:block">
 <div id=w style="` + tc.wrap + `">
@@ -314,6 +315,7 @@ func TestAutofillHiddenAddressFields(t *testing.T) {
 <input id=t autocomplete=tel style="` + tc.field + `">
 <input id=s autocomplete=street-address style="` + tc.field + `">` + tc.extra + `</div></form>`
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			tp, _, _, _ := afSetup(t, map[string]string{"/shop": page}, func(v *vault.Vault, _ string) { afTestAddress(v) })
 			tp.load(tp.urlOf("/shop"))
 			tp.SendInput(platform.FocusEvent{Focused: true})

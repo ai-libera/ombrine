@@ -179,12 +179,17 @@ func busyFrameLimit() time.Duration {
 	return min(400*time.Millisecond*raceSlowdown, 2500*time.Millisecond)
 }
 
-const busyPeriod = 3500 * time.Millisecond
+// busyPeriod holds the loop busy well beyond busyFrameLimit() (400ms
+// normally, 2500ms under -race) without wasting multiple idle seconds per test.
+var busyPeriod = min(2000*time.Millisecond*raceSlowdown, 3500*time.Millisecond)
 
 // A wheel scroll while a long script runs in a timer produces a frame at
 // the new offset right away; the loop applies the offset (and fires the
 // scroll event) when the script is done.
 func TestCompositorScrollWhileBusy(t *testing.T) {
+	if raceSlowdown == 1 && busyPeriod < 4*busyFrameLimit() {
+		t.Fatal("allow three wheel events plus one frame of scheduling slack")
+	}
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", ""), fl)
 	busy(t, tp, busyPeriod)

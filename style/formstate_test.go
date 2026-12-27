@@ -3,6 +3,7 @@ package style
 import (
 	"fmt"
 	"math/rand"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -38,94 +39,104 @@ input:checked + label { color: rgb(1,0,0) } input:placeholder-shown + label { ma
 		`<div><input type=checkbox id=c2><label>c2</label><span>s</span></div>` +
 		`<ul><li><input type=checkbox id=c3></li><li><input type=checkbox id=c4 checked></li><li>x</li><li><input type=checkbox id=c5></li></ul>`
 	ids := []string{"c1", "r1", "r2", "q1", "q2", "s1", "t1", "n1", "c2", "c3", "c4", "c5"}
+	seeds := styleSeeds(30, 15)
+	workers := max(1, min(runtime.GOMAXPROCS(0), 6, len(seeds)))
 	for si, sheet := range sheets {
-		for _, seed := range styleSeeds(30, 15) {
-			rng := rand.New(rand.NewSource(seed))
-			doc := html.ParseString(`<!DOCTYPE html><style>`+sheet+`</style><body class=k>`+body+`</body>`, html.ParseOptions{})
-			r := newFullyTracked(doc)
-			doc.Body().SetAttribute("data-x", "1") // (the first record makes the resolver incremental)
-			for step := 0; step < 40; step++ {
-				styleAll(doc, r)
-				n := doc.GetElementByID(ids[rng.Intn(len(ids))])
-				desc, idl := "", true
-				switch k := rng.Intn(9); {
-				case n.LocalName == "select":
-					opts := n.Options()
-					if k < 4 {
-						i := rng.Intn(len(opts))
-						n.SetSelectedIndex(i)
-						desc = fmt.Sprintf("selectedIndex=%d", i)
-					} else if k < 7 {
-						o := opts[rng.Intn(len(opts))]
-						v := rng.Intn(2) == 0
-						o.SetSelected(v)
-						desc = fmt.Sprintf("option %q selected=%v", o.TextContent(), v)
-					} else {
-						o := opts[rng.Intn(len(opts))]
-						if o.HasAttribute("selected") {
-							o.RemoveAttribute("selected")
-						} else {
-							o.SetAttribute("selected", "")
+		si, sheet := si, sheet
+		for w := 0; w < workers; w++ {
+			w := w
+			t.Run(fmt.Sprintf("s%d/w%d", si, w), func(t *testing.T) {
+				t.Parallel()
+				for idx := w; idx < len(seeds); idx += workers {
+					seed := seeds[idx]
+					rng := rand.New(rand.NewSource(seed))
+					doc := html.ParseString(`<!DOCTYPE html><style>`+sheet+`</style><body class=k>`+body+`</body>`, html.ParseOptions{})
+					r := newFullyTracked(doc)
+					doc.Body().SetAttribute("data-x", "1") // (the first record makes the resolver incremental)
+					for step := 0; step < 40; step++ {
+						styleAll(doc, r)
+						n := doc.GetElementByID(ids[rng.Intn(len(ids))])
+						desc, idl := "", true
+						switch k := rng.Intn(9); {
+						case n.LocalName == "select":
+							opts := n.Options()
+							if k < 4 {
+								i := rng.Intn(len(opts))
+								n.SetSelectedIndex(i)
+								desc = fmt.Sprintf("selectedIndex=%d", i)
+							} else if k < 7 {
+								o := opts[rng.Intn(len(opts))]
+								v := rng.Intn(2) == 0
+								o.SetSelected(v)
+								desc = fmt.Sprintf("option %q selected=%v", o.TextContent(), v)
+							} else {
+								o := opts[rng.Intn(len(opts))]
+								if o.HasAttribute("selected") {
+									o.RemoveAttribute("selected")
+								} else {
+									o.SetAttribute("selected", "")
+								}
+								desc, idl = "toggle selected attr", false
+							}
+						case n.InputType() == "text" || n.InputType() == "number":
+							if k < 6 {
+								v := []string{"", "x", "2", "7"}[rng.Intn(4)]
+								n.SetValue(v)
+								desc = fmt.Sprintf("value=%q", v)
+							} else {
+								attr := []string{"required", "disabled", "value"}[rng.Intn(3)]
+								if n.HasAttribute(attr) {
+									n.RemoveAttribute(attr)
+								} else {
+									n.SetAttribute(attr, "2")
+								}
+								desc, idl = "toggle "+attr, false
+							}
+						default:
+							switch {
+							case k < 5:
+								v := !n.Checked()
+								if rng.Intn(4) == 0 {
+									v = n.Checked() // same-value assignment
+								}
+								n.SetChecked(v)
+								desc = fmt.Sprintf("checked=%v", v)
+							case k < 7:
+								v := !n.Indeterminate()
+								n.SetIndeterminate(v)
+								desc = fmt.Sprintf("indeterminate=%v", v)
+							case k < 8:
+								attr := []string{"checked", "required", "disabled"}[rng.Intn(3)]
+								if n.HasAttribute(attr) {
+									n.RemoveAttribute(attr)
+								} else {
+									n.SetAttribute(attr, "")
+								}
+								desc, idl = "toggle "+attr, false
+							default:
+								// radio group moves: name and type changes
+								if rng.Intn(2) == 0 {
+									v := []string{"r", "q", ""}[rng.Intn(3)]
+									n.SetAttribute("name", v)
+									desc = "name=" + v
+								} else {
+									v := []string{"radio", "checkbox"}[rng.Intn(2)]
+									n.SetAttribute("type", v)
+									desc = "type=" + v
+								}
+								idl = false
+							}
 						}
-						desc, idl = "toggle selected attr", false
-					}
-				case n.InputType() == "text" || n.InputType() == "number":
-					if k < 6 {
-						v := []string{"", "x", "2", "7"}[rng.Intn(4)]
-						n.SetValue(v)
-						desc = fmt.Sprintf("value=%q", v)
-					} else {
-						attr := []string{"required", "disabled", "value"}[rng.Intn(3)]
-						if n.HasAttribute(attr) {
-							n.RemoveAttribute(attr)
-						} else {
-							n.SetAttribute(attr, "2")
+						if idl && !r.clean {
+							t.Fatalf("sheet %d seed %d step %d: #%s %s took the full flush", si, seed, step, n.ID(), desc)
 						}
-						desc, idl = "toggle "+attr, false
-					}
-				default:
-					switch {
-					case k < 5:
-						v := !n.Checked()
-						if rng.Intn(4) == 0 {
-							v = n.Checked() // same-value assignment
+						compareAll(t, fmt.Sprintf("sheet %d seed %d step %d (#%s %s)", si, seed, step, n.ID(), desc), doc, r)
+						if t.Failed() {
+							return
 						}
-						n.SetChecked(v)
-						desc = fmt.Sprintf("checked=%v", v)
-					case k < 7:
-						v := !n.Indeterminate()
-						n.SetIndeterminate(v)
-						desc = fmt.Sprintf("indeterminate=%v", v)
-					case k < 8:
-						attr := []string{"checked", "required", "disabled"}[rng.Intn(3)]
-						if n.HasAttribute(attr) {
-							n.RemoveAttribute(attr)
-						} else {
-							n.SetAttribute(attr, "")
-						}
-						desc, idl = "toggle "+attr, false
-					default:
-						// radio group moves: name and type changes
-						if rng.Intn(2) == 0 {
-							v := []string{"r", "q", ""}[rng.Intn(3)]
-							n.SetAttribute("name", v)
-							desc = "name=" + v
-						} else {
-							v := []string{"radio", "checkbox"}[rng.Intn(2)]
-							n.SetAttribute("type", v)
-							desc = "type=" + v
-						}
-						idl = false
 					}
 				}
-				if idl && !r.clean {
-					t.Fatalf("sheet %d seed %d step %d: #%s %s took the full flush", si, seed, step, n.ID(), desc)
-				}
-				compareAll(t, fmt.Sprintf("sheet %d seed %d step %d (#%s %s)", si, seed, step, n.ID(), desc), doc, r)
-				if t.Failed() {
-					return
-				}
-			}
+			})
 		}
 	}
 }

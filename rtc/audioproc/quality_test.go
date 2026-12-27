@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -180,48 +181,72 @@ func TestQualityReport(t *testing.T) {
 		erleRelease = math.Pow(10, -db/1000)
 		defer func() { erleRelease = old }()
 	}
-	var res []qualityResult
+	type job struct {
+		name string
+		run  func(t *testing.T) qualityResult
+	}
+	var jobs []job
 	for _, rate := range []int{16000, 48000} {
 		r := fmt.Sprint(rate/1000, "k")
 		o := base(rate)
-		res = append(res, runSingleTalk(t, "single-talk "+r, o))
+		addST := func(name string, opt scenarioOpts) {
+			jobs = append(jobs, job{name, func(t *testing.T) qualityResult { return runSingleTalk(t, name, opt) }})
+		}
+		addDT := func(name string, opt scenarioOpts) {
+			jobs = append(jobs, job{name, func(t *testing.T) qualityResult { return runDoubleTalk(t, name, opt) }})
+		}
+		addST("single-talk "+r, o)
 		o2 := o
 		o2.nonlinear = true
-		res = append(res, runSingleTalk(t, "single-talk nonlinear "+r, o2))
+		addST("single-talk nonlinear "+r, o2)
 		o3 := o
 		o3.rt60, o3.delay = 0.6, 0.25
-		res = append(res, runSingleTalk(t, "single-talk rt60=.6 d=250ms "+r, o3))
+		addST("single-talk rt60=.6 d=250ms "+r, o3)
 		o3b := o
 		o3b.rt60 = 0.45
-		res = append(res, runSingleTalk(t, "single-talk rt60=.45 "+r, o3b))
+		addST("single-talk rt60=.45 "+r, o3b)
 		o4 := o
 		o4.hintErr = -0.06
-		res = append(res, runSingleTalk(t, "single-talk hint-60ms "+r, o4))
+		addST("single-talk hint-60ms "+r, o4)
 		o5 := o
 		o5.dur = 16
-		res = append(res, runDoubleTalk(t, "double-talk "+r, o5))
-		res = append(res, runDelayJump(t, "delay-jump+100ms "+r, o5))
+		addDT("double-talk "+r, o5)
+		o5d := o5
+		jobs = append(jobs, job{"delay-jump+100ms " + r, func(t *testing.T) qualityResult { return runDelayJump(t, "delay-jump+100ms "+r, o5d) }})
 		o6 := o
 		o6.noiseDB, o6.pinkNoise = -40, true
-		res = append(res, runNoise(t, "noise pink -40dBFS "+r, o6))
+		jobs = append(jobs, job{"noise pink -40dBFS " + r, func(t *testing.T) qualityResult { return runNoise(t, "noise pink -40dBFS "+r, o6) }})
 		o7 := o
 		o7.echoGainDB = 6
-		res = append(res, runSingleTalk(t, "single-talk echo+6dB "+r, o7))
+		addST("single-talk echo+6dB "+r, o7)
 		o7.dur = 16
-		res = append(res, runDoubleTalk(t, "double-talk echo+6dB "+r, o7))
+		addDT("double-talk echo+6dB "+r, o7)
 		o8 := o
 		o8.echoGainDB = -120
 		o8.dur = 16
-		res = append(res, runDoubleTalk(t, "double-talk no echo "+r, o8))
+		addDT("double-talk no echo "+r, o8)
 		for seed := int64(2); seed <= 3; seed++ {
 			o9 := o
 			o9.seed, o9.dur = seed, 16
-			res = append(res, runSingleTalk(t, fmt.Sprintf("single-talk seed %d %s", seed, r), o9))
-			res = append(res, runDoubleTalk(t, fmt.Sprintf("double-talk seed %d %s", seed, r), o9))
+			addST(fmt.Sprintf("single-talk seed %d %s", seed, r), o9)
+			addDT(fmt.Sprintf("double-talk seed %d %s", seed, r), o9)
 		}
 		o10 := o
-		res = append(res, runEarlyDoubleTalk(t, "double-talk from 1s "+r, o10))
+		jobs = append(jobs, job{"double-talk from 1s " + r, func(t *testing.T) qualityResult { return runEarlyDoubleTalk(t, "double-talk from 1s "+r, o10) }})
 	}
+	res := make([]qualityResult, len(jobs))
+	sem := make(chan struct{}, max(1, min(runtime.GOMAXPROCS(0), 6)))
+	t.Run("scenarios", func(t *testing.T) {
+		for i, j := range jobs {
+			i, j := i, j
+			t.Run(j.name, func(t *testing.T) {
+				t.Parallel()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				res[i] = j.run(t)
+			})
+		}
+	})
 	for _, r := range res {
 		t.Log(r.String())
 	}

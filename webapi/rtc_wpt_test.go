@@ -10,7 +10,7 @@ package webapi_test
 //	RTC_WPT=RTCIceCandidate-constructor.html,RTCPeerConnection-createOffer.html ...
 //
 // Skipped without a WPT checkout. Files in rtcWPTMustPass must pass every
-// subtest; the others are run and reported (-v) without failing the test.
+// subtest. RTC_WPT=all includes report-only files in the verbose log.
 
 import (
 	"encoding/json"
@@ -19,6 +19,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -99,15 +100,19 @@ func rtcWPTRoot() string {
 }
 
 func TestRTCWPT(t *testing.T) {
+	if testing.Short() {
+		t.Skip("WPT webrtc suite skipped in -short mode")
+	}
 	root := rtcWPTRoot()
 	dir := filepath.Join(root, "webrtc")
 	if _, err := os.Stat(filepath.Join(dir, "RTCPeerConnection-constructor.html")); err != nil {
 		t.Skip("no WPT checkout (set BROWSER_WPT)")
 	}
 	var files []string
-	if l := os.Getenv("RTC_WPT"); l != "" {
+	switch l := os.Getenv("RTC_WPT"); {
+	case l != "" && l != "all":
 		files = strings.Split(l, ",")
-	} else {
+	case l == "all" || os.Getenv("RTC_WPT_OUT") != "":
 		ents, _ := os.ReadDir(dir)
 		for _, e := range ents {
 			n := e.Name()
@@ -118,47 +123,81 @@ func TestRTCWPT(t *testing.T) {
 				files = append(files, n)
 			}
 		}
+	default:
+		// By default run the enforced must-pass subset so `go test ./webapi`
+		// checks every assertion without spending ~9 minutes timing out on
+		// report-only files. Set RTC_WPT=all (or RTC_WPT_OUT) for the full scan.
+		for f := range rtcWPTMustPass {
+			files = append(files, f)
+		}
 	}
 	sort.Strings(files)
+
+	type fileOutcome struct {
+		pass, total int
+		ok          bool
+		lines       []string
+	}
+	results := make([]fileOutcome, len(files))
+	sem := make(chan struct{}, max(1, min(runtime.GOMAXPROCS(0), 6)))
+	t.Run("files", func(t *testing.T) {
+		for i, f := range files {
+			i, f := i, f
+			t.Run(f, func(t *testing.T) {
+				t.Parallel()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				res, err := runRTCWPTFile(t, root, "webrtc/"+f)
+				var out fileOutcome
+				if err != "" {
+					out.lines = append(out.lines, "ERROR   "+f+": "+err)
+					if rtcWPTMustPass[f] {
+						t.Errorf("%s: %s", f, err)
+					}
+					results[i] = out
+					return
+				}
+				p := 0
+				for _, s := range res.Subtests {
+					if s.Status == 0 {
+						p++
+					}
+				}
+				out.pass = p
+				out.total = len(res.Subtests)
+				st := "PARTIAL"
+				if p == len(res.Subtests) && res.Status == 0 && p > 0 {
+					st = "PASS"
+					out.ok = true
+				}
+				out.lines = append(out.lines, st+" "+f+" "+itoaRTC(p)+"/"+itoaRTC(len(res.Subtests)))
+				if testing.Verbose() && os.Getenv("RTC_WPT_FAILS") != "" {
+					for _, s := range res.Subtests {
+						if s.Status != 0 {
+							out.lines = append(out.lines, "    FAIL "+s.Name+": "+clipRTC(s.Message, 200))
+						}
+					}
+				}
+				if rtcWPTMustPass[f] && st != "PASS" {
+					for _, s := range res.Subtests {
+						if s.Status != 0 {
+							t.Errorf("%s: %s: %s", f, s.Name, clipRTC(s.Message, 300))
+						}
+					}
+				}
+				results[i] = out
+			})
+		}
+	})
 	var pass, total, filesOK int
 	var lines []string
-	for _, f := range files {
-		res, err := runRTCWPTFile(t, root, "webrtc/"+f)
-		if err != "" {
-			lines = append(lines, "ERROR   "+f+": "+err)
-			if rtcWPTMustPass[f] {
-				t.Errorf("%s: %s", f, err)
-			}
-			continue
-		}
-		p := 0
-		for _, s := range res.Subtests {
-			if s.Status == 0 {
-				p++
-			}
-		}
-		pass += p
-		total += len(res.Subtests)
-		st := "PARTIAL"
-		if p == len(res.Subtests) && res.Status == 0 && p > 0 {
-			st = "PASS"
+	for _, r := range results {
+		pass += r.pass
+		total += r.total
+		if r.ok {
 			filesOK++
 		}
-		lines = append(lines, st+" "+f+" "+itoaRTC(p)+"/"+itoaRTC(len(res.Subtests)))
-		if testing.Verbose() && os.Getenv("RTC_WPT_FAILS") != "" {
-			for _, s := range res.Subtests {
-				if s.Status != 0 {
-					lines = append(lines, "    FAIL "+s.Name+": "+clipRTC(s.Message, 200))
-				}
-			}
-		}
-		if rtcWPTMustPass[f] && st != "PASS" {
-			for _, s := range res.Subtests {
-				if s.Status != 0 {
-					t.Errorf("%s: %s: %s", f, s.Name, clipRTC(s.Message, 300))
-				}
-			}
-		}
+		lines = append(lines, r.lines...)
 	}
 	t.Logf("WPT webrtc: %d/%d subtests, %d/%d files fully passing\n%s", pass, total, filesOK, len(files), strings.Join(lines, "\n"))
 	if out := os.Getenv("RTC_WPT_OUT"); out != "" {

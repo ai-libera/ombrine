@@ -291,12 +291,12 @@ func TestHistoryOps(t *testing.T) {
 	if p.History().Len() != 0 {
 		t.Error("clear not persisted")
 	}
-	// Compaction keeps the journal bounded.
-	for i := 0; i < 3000; i++ {
+	// Compaction keeps the journal bounded (threshold is 2*live+1000 lines).
+	for i := 0; i < 600; i++ {
 		p.History().Add("https://a.example/", "a", time.Time{})
 		p.History().Delete("https://a.example/")
 	}
-	if p.History().lines > 2000 {
+	if p.History().lines >= 1000 {
 		t.Errorf("journal not compacted: %d lines", p.History().lines)
 	}
 }

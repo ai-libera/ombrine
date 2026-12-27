@@ -172,11 +172,13 @@ func TestSandboxFormsBlocked(t *testing.T) {
 	}
 	for _, c := range cases {
 		for _, allow := range []bool{false, true} {
+			c, allow := c, allow
 			name := c.name
 			if allow {
 				name += "/allow-forms"
 			}
 			t.Run(name, func(t *testing.T) {
+				t.Parallel()
 				tok := ""
 				if allow {
 					tok = "allow-forms"
@@ -262,14 +264,16 @@ func TestSandboxWithoutAllowFormsReviewProbe(t *testing.T) {
 }
 
 func TestCSPFormAction(t *testing.T) {
-	other := newSFServer(t, nil)
 	for _, scripts := range []bool{true, false} {
 		for _, method := range []string{"get", "post"} {
+			scripts, method := scripts, method
 			name := method
 			if !scripts {
 				name += "/noscript"
 			}
 			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				other := newSFServer(t, nil)
 				page := func(action string) string {
 					return `<body style="margin:0"><form method=` + method + ` action="` + action + `"><input name=a value=1>` + sfButton + `</form>`
 				}
@@ -327,7 +331,9 @@ func TestCSPFormAction(t *testing.T) {
 // applies (checked where javascript: URLs run, not by the form code).
 func TestCSPFormJavascriptAction(t *testing.T) {
 	for _, policy := range []string{"script-src 'self'", "form-action 'self'"} {
+		policy := policy
 		t.Run(policy, func(t *testing.T) {
+			t.Parallel()
 			s := newSFServer(t, map[string]sfRoute{
 				"/": {csp: policy, body: `<body style="margin:0"><form action="javascript:console.log('SF_JS_RAN')">` + sfButton + `</form>`},
 			})
@@ -349,14 +355,16 @@ func TestCSPFormJavascriptAction(t *testing.T) {
 // navigation is cancelled and the violation names the URL the form was
 // sent to (Chromium).
 func TestCSPFormActionRedirect(t *testing.T) {
-	other := newSFServer(t, nil)
 	for _, scripts := range []bool{true, false} {
 		for _, method := range []string{"get", "post"} {
+			scripts, method := scripts, method
 			name := method
 			if !scripts {
 				name += "/noscript"
 			}
 			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				other := newSFServer(t, nil)
 				s := newSFServer(t, map[string]sfRoute{
 					"/page": {csp: "form-action 'self'", body: `<body style="margin:0"><form method=` + method +
 						` action="/redir"><input name=a value=1>` + sfButton + `</form>`},

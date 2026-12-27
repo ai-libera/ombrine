@@ -251,8 +251,12 @@ func TestRelayLongCall(t *testing.T) {
 	if !e.run([]*peer{a, b}, 20*time.Second, func() bool { return nominatedSame(a, b) }) {
 		t.Fatalf("not connected: a %v b %v", a.state(), b.state())
 	}
+	minutes := 12
+	if testing.Short() {
+		minutes = 4 // still past 1 min nonce lifetime and 3 min allocation lifetime
+	}
 	var drops uint64
-	for m := 0; m < 12; m++ {
+	for m := 0; m < minutes; m++ {
 		e.run([]*peer{a, b}, time.Minute, nil)
 		if !a.connected() || !b.connected() {
 			t.Fatalf("minute %d: a %v b %v; warnings %v %v", m, a.state(), b.state(), a.warns, b.warns)

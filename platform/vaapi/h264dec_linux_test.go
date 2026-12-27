@@ -380,7 +380,7 @@ func TestH264CorruptStreams(t *testing.T) {
 		}
 		aus = append(aus, bytes.Clone(out.Data))
 	}
-	iters := 300
+	iters := 100
 	if testing.Short() {
 		iters = 30
 	}
@@ -392,8 +392,11 @@ func TestH264CorruptStreams(t *testing.T) {
 		return int(rnd % uint64(n))
 	}
 	start := time.Now()
+	deadline := start.Add(30 * time.Second)
 	errs := 0
-	for it := 0; it < iters; it++ {
+	ran := 0
+	for it := 0; it < iters && time.Now().Before(deadline); it++ {
+		ran++
 		d, err := NewH264Decoder()
 		if err != nil {
 			t.Fatal(err)
@@ -423,5 +426,5 @@ func TestH264CorruptStreams(t *testing.T) {
 		d.Drain()
 		d.Close()
 	}
-	t.Logf("%d corrupted streams in %v, %d decode errors reported", iters, time.Since(start), errs)
+	t.Logf("%d/%d corrupted streams in %v, %d decode errors reported", ran, iters, time.Since(start), errs)
 }

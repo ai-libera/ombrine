@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"browser/css"
@@ -97,157 +99,168 @@ func compareMPC(t *testing.T, step string, doc *dom.Document, inc *Resolver, siz
 func TestMatchCacheRandom(t *testing.T) {
 	tags := []string{"div", "span", "p", "section", "em"}
 	classes := []string{"a", "b", "s", "n", "t", "u", "q", "w", "x", "k", "e", "v", "h", "r", "c", "f", "d"}
-	hits := uint64(0)
-	for _, seed := range styleSeeds(40, 10) {
-		rng := rand.New(rand.NewSource(seed))
-		doc := html.ParseString(`<!DOCTYPE html><style>`+mpcCSS+`</style><body>`+
-			`<div id=i1 class="a q"><p class="b s">t</p><p class="c w">u<span class="e x">v</span></p><section class="d s"><em class="e w">w</em></section></div>`+
-			`<div class="h k v"><span class="e n" data-n=3>x</span><span class="b t" title=one>y</span><span class="s u">z</span><span class="d r">q</span></div>`+
-			`<table><tr><td bgcolor=red class=s>a</td><td width=20>b</td></tr></table><font size=5 class=e>f</font>`+
-			`</body>`, html.ParseOptions{})
-		ratio := 0.5
-		r := mpcResolver(doc, &ratio)
-		sizes := map[*dom.Node][2]float64{}
-		var all []*dom.Node
-		for step := 0; step < 80; step++ {
-			styleAll(doc, r)
-			doc.Walk(func(n *dom.Node) bool {
-				if n.Type == dom.ElementNode {
-					r.PseudoBox(n, css.PseudoBefore)
-					r.PseudoBox(n, css.PseudoAfter)
+	var hits atomic.Uint64
+	seeds := styleSeeds(40, 10)
+	workers := max(1, min(runtime.GOMAXPROCS(0), 6, len(seeds)))
+	t.Run("seeds", func(t *testing.T) {
+		for w := 0; w < workers; w++ {
+			w := w
+			t.Run(fmt.Sprintf("w%d", w), func(t *testing.T) {
+				t.Parallel()
+				for idx := w; idx < len(seeds); idx += workers {
+					seed := seeds[idx]
+					rng := rand.New(rand.NewSource(seed))
+					doc := html.ParseString(`<!DOCTYPE html><style>`+mpcCSS+`</style><body>`+
+						`<div id=i1 class="a q"><p class="b s">t</p><p class="c w">u<span class="e x">v</span></p><section class="d s"><em class="e w">w</em></section></div>`+
+						`<div class="h k v"><span class="e n" data-n=3>x</span><span class="b t" title=one>y</span><span class="s u">z</span><span class="d r">q</span></div>`+
+						`<table><tr><td bgcolor=red class=s>a</td><td width=20>b</td></tr></table><font size=5 class=e>f</font>`+
+						`</body>`, html.ParseOptions{})
+					ratio := 0.5
+					r := mpcResolver(doc, &ratio)
+					sizes := map[*dom.Node][2]float64{}
+					var all []*dom.Node
+					for step := 0; step < 80; step++ {
+						styleAll(doc, r)
+						doc.Walk(func(n *dom.Node) bool {
+							if n.Type == dom.ElementNode {
+								r.PseudoBox(n, css.PseudoBefore)
+								r.PseudoBox(n, css.PseudoAfter)
+							}
+							return true
+						})
+						all = all[:0]
+						doc.DocumentElement().Walk(func(n *dom.Node) bool {
+							if n.Type == dom.ElementNode {
+								all = append(all, n)
+							}
+							return true
+						})
+						target := all[rng.Intn(len(all))]
+						body := doc.Body()
+						movable := target != body && target != doc.DocumentElement() && target.LocalName != "head" && target.LocalName != "style"
+						desc := ""
+						op := rng.Intn(18)
+						structural := op == 5 || op == 6 || op == 13 || op == 14 || op == 15
+						switch op {
+						case 0:
+							c := classes[rng.Intn(len(classes))]
+							target.TokenList("class").Toggle(c, nil)
+							desc = "toggle ." + c + " on " + target.LocalName
+						case 1:
+							target.SetAttribute("data-n", fmt.Sprint(rng.Intn(4)))
+							desc = "data-n on " + target.LocalName
+						case 2:
+							target.SetAttribute("title", []string{"one", "two", ""}[rng.Intn(3)])
+							desc = "title on " + target.LocalName
+						case 3:
+							target.SetAttribute("style", []string{"margin-left:1px", "--v: 3px", "color: rgb(5,5,5)", ""}[rng.Intn(4)])
+							desc = "style on " + target.LocalName
+						case 4:
+							target.SetAttribute("bgcolor", []string{"red", "blue"}[rng.Intn(2)])
+							target.SetAttribute("width", fmt.Sprint(10+rng.Intn(3)))
+							desc = "hints on " + target.LocalName
+						case 5:
+							if movable && target.Parent != nil && target.Parent.Type == dom.ElementNode {
+								el := doc.CreateElement(tags[rng.Intn(len(tags))])
+								el.SetAttribute("class", classes[rng.Intn(len(classes))])
+								target.Parent.InsertBefore(el, target)
+								desc = "insert before " + target.LocalName
+							}
+						case 6:
+							if movable {
+								target.Remove()
+								desc = "remove " + target.LocalName
+							}
+						case 7: // container sizes from a "layout pass"
+							next := map[*dom.Node][2]float64{}
+							for _, n := range all {
+								if n.TokenList("class").Contains("q") {
+									next[n] = [2]float64{float64(100 + 50*rng.Intn(3)), 40}
+								}
+							}
+							r.SetContainerSizes(next)
+							sizes = next
+							desc = "container sizes"
+						case 8: // web fonts arrived (engine/webfonts.go)
+							ratio = []float64{0.5, 0.45, 0.6}[rng.Intn(3)]
+							if r.Engine.FontUnitsUsed() {
+								r.InvalidateStyles()
+							}
+							desc = "font ratios"
+						case 9:
+							target.SetAttribute("data-x", "on")
+							doc.BumpVersion()
+							desc = "BumpVersion"
+						case 10:
+							r.InvalidateStyles()
+							desc = "InvalidateStyles"
+						case 11:
+							doc.SetHover(target)
+							desc = "hover " + target.LocalName
+						case 12:
+							doc.DocumentElement().TokenList("class").Toggle("big", nil)
+							desc = "toggle html.big"
+						case 13:
+							if movable {
+								dst := all[rng.Intn(len(all))]
+								if dst != doc.DocumentElement() && !target.IsInclusiveAncestorOf(dst) && dst.LocalName != "head" && dst.LocalName != "style" {
+									dst.AppendChild(target)
+									desc = "move " + target.LocalName + " to " + dst.LocalName
+								}
+							}
+						case 15: // a sheet added or removed elsewhere: the rule index is rebuilt
+							if x := doc.GetElementByID("extra"); x != nil {
+								x.Remove()
+								desc = "remove <style>"
+							} else {
+								st := doc.CreateElement("style")
+								st.SetAttribute("id", "extra")
+								st.SetTextContent(".b { padding-top: 1px } .zz { color: red }")
+								doc.Head().AppendChild(st)
+								desc = "add <style>"
+							}
+						case 16:
+							w := []float64{1000, 1200}[rng.Intn(2)]
+							r.SetMedia(css.MediaEnv{Width: w, Height: 700, DPR: 1})
+							desc = fmt.Sprint("viewport width ", w)
+						case 17: // a CSSOM edit of a rule's declarations (webapi replaces the rule)
+							sheet := r.Sheets()[0]
+							nr, ok := css.ParseRule(fmt.Sprintf(".a { color: rgb(%d,0,0) }", 1+rng.Intn(3)), sheet)
+							if ok && len(sheet.Rules) > 0 {
+								old := sheet.Rules[0]
+								sheet.Rules[0] = nr
+								if !r.NoteRulesChanged(sheet, []css.Rule{old, nr}) {
+									doc.BumpVersion()
+									r.Invalidate()
+								}
+								desc = "CSSOM rule edit"
+							}
+						case 14:
+							if movable {
+								el := doc.CreateElement(tags[rng.Intn(len(tags))])
+								el.SetAttribute("class", classes[rng.Intn(len(classes))]+" "+classes[rng.Intn(len(classes))])
+								target.AppendChild(el)
+								desc = "append to " + target.LocalName
+							}
+						}
+						if structural {
+							// incremental invalidation does not track sibling-index()
+							// (css/TODO.md): a full flush, which reuses the kept
+							// styles through the cache, must recompute those
+							r.InvalidateStyles()
+						}
+						compareMPC(t, fmt.Sprintf("seed %d step %d (%s)", seed, step, desc), doc, r, sizes, &ratio)
+						if t.Failed() {
+							return
+						}
+					}
+					h, _ := r.Engine.MatchCacheStats()
+					hits.Add(h)
 				}
-				return true
 			})
-			all = all[:0]
-			doc.DocumentElement().Walk(func(n *dom.Node) bool {
-				if n.Type == dom.ElementNode {
-					all = append(all, n)
-				}
-				return true
-			})
-			target := all[rng.Intn(len(all))]
-			body := doc.Body()
-			movable := target != body && target != doc.DocumentElement() && target.LocalName != "head" && target.LocalName != "style"
-			desc := ""
-			op := rng.Intn(18)
-			structural := op == 5 || op == 6 || op == 13 || op == 14 || op == 15
-			switch op {
-			case 0:
-				c := classes[rng.Intn(len(classes))]
-				target.TokenList("class").Toggle(c, nil)
-				desc = "toggle ." + c + " on " + target.LocalName
-			case 1:
-				target.SetAttribute("data-n", fmt.Sprint(rng.Intn(4)))
-				desc = "data-n on " + target.LocalName
-			case 2:
-				target.SetAttribute("title", []string{"one", "two", ""}[rng.Intn(3)])
-				desc = "title on " + target.LocalName
-			case 3:
-				target.SetAttribute("style", []string{"margin-left:1px", "--v: 3px", "color: rgb(5,5,5)", ""}[rng.Intn(4)])
-				desc = "style on " + target.LocalName
-			case 4:
-				target.SetAttribute("bgcolor", []string{"red", "blue"}[rng.Intn(2)])
-				target.SetAttribute("width", fmt.Sprint(10+rng.Intn(3)))
-				desc = "hints on " + target.LocalName
-			case 5:
-				if movable && target.Parent != nil && target.Parent.Type == dom.ElementNode {
-					el := doc.CreateElement(tags[rng.Intn(len(tags))])
-					el.SetAttribute("class", classes[rng.Intn(len(classes))])
-					target.Parent.InsertBefore(el, target)
-					desc = "insert before " + target.LocalName
-				}
-			case 6:
-				if movable {
-					target.Remove()
-					desc = "remove " + target.LocalName
-				}
-			case 7: // container sizes from a "layout pass"
-				next := map[*dom.Node][2]float64{}
-				for _, n := range all {
-					if n.TokenList("class").Contains("q") {
-						next[n] = [2]float64{float64(100 + 50*rng.Intn(3)), 40}
-					}
-				}
-				r.SetContainerSizes(next)
-				sizes = next
-				desc = "container sizes"
-			case 8: // web fonts arrived (engine/webfonts.go)
-				ratio = []float64{0.5, 0.45, 0.6}[rng.Intn(3)]
-				if r.Engine.FontUnitsUsed() {
-					r.InvalidateStyles()
-				}
-				desc = "font ratios"
-			case 9:
-				target.SetAttribute("data-x", "on")
-				doc.BumpVersion()
-				desc = "BumpVersion"
-			case 10:
-				r.InvalidateStyles()
-				desc = "InvalidateStyles"
-			case 11:
-				doc.SetHover(target)
-				desc = "hover " + target.LocalName
-			case 12:
-				doc.DocumentElement().TokenList("class").Toggle("big", nil)
-				desc = "toggle html.big"
-			case 13:
-				if movable {
-					dst := all[rng.Intn(len(all))]
-					if dst != doc.DocumentElement() && !target.IsInclusiveAncestorOf(dst) && dst.LocalName != "head" && dst.LocalName != "style" {
-						dst.AppendChild(target)
-						desc = "move " + target.LocalName + " to " + dst.LocalName
-					}
-				}
-			case 15: // a sheet added or removed elsewhere: the rule index is rebuilt
-				if x := doc.GetElementByID("extra"); x != nil {
-					x.Remove()
-					desc = "remove <style>"
-				} else {
-					st := doc.CreateElement("style")
-					st.SetAttribute("id", "extra")
-					st.SetTextContent(".b { padding-top: 1px } .zz { color: red }")
-					doc.Head().AppendChild(st)
-					desc = "add <style>"
-				}
-			case 16:
-				w := []float64{1000, 1200}[rng.Intn(2)]
-				r.SetMedia(css.MediaEnv{Width: w, Height: 700, DPR: 1})
-				desc = fmt.Sprint("viewport width ", w)
-			case 17: // a CSSOM edit of a rule's declarations (webapi replaces the rule)
-				sheet := r.Sheets()[0]
-				nr, ok := css.ParseRule(fmt.Sprintf(".a { color: rgb(%d,0,0) }", 1+rng.Intn(3)), sheet)
-				if ok && len(sheet.Rules) > 0 {
-					old := sheet.Rules[0]
-					sheet.Rules[0] = nr
-					if !r.NoteRulesChanged(sheet, []css.Rule{old, nr}) {
-						doc.BumpVersion()
-						r.Invalidate()
-					}
-					desc = "CSSOM rule edit"
-				}
-			case 14:
-				if movable {
-					el := doc.CreateElement(tags[rng.Intn(len(tags))])
-					el.SetAttribute("class", classes[rng.Intn(len(classes))]+" "+classes[rng.Intn(len(classes))])
-					target.AppendChild(el)
-					desc = "append to " + target.LocalName
-				}
-			}
-			if structural {
-				// incremental invalidation does not track sibling-index()
-				// (css/TODO.md): a full flush, which reuses the kept
-				// styles through the cache, must recompute those
-				r.InvalidateStyles()
-			}
-			compareMPC(t, fmt.Sprintf("seed %d step %d (%s)", seed, step, desc), doc, r, sizes, &ratio)
-			if t.Failed() {
-				return
-			}
 		}
-		h, _ := r.Engine.MatchCacheStats()
-		hits += h
-	}
-	if hits == 0 && os.Getenv("STYLE_NO_MPC") == "" {
+	})
+	if hits.Load() == 0 && os.Getenv("STYLE_NO_MPC") == "" {
 		t.Error("the matched-properties cache never hit")
 	}
 }

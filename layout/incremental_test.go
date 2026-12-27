@@ -9,9 +9,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"browser/css"
@@ -965,20 +968,47 @@ func TestIncrementalDifferential(t *testing.T) {
 	}
 	sort.Strings(names)
 	var st incrStats
-	fails := 0
+	var stMu sync.Mutex
+	var fails atomic.Int32
 	only := os.Getenv("LAYOUT_INCR_PAGE")
+	var indices []int
 	for i, name := range names {
 		if i%stride != 0 && only == "" || only != "" && !strings.Contains(name, only) {
 			continue
 		}
-		vp := Viewport{W: 400, H: 300, DPR: 1}
-		if d := runIncremental(pages[name], base+int64(i)+1, steps, vp, i%3 == 0, &st); d != "" {
-			t.Errorf("%s: %s", name, d)
-			if fails++; fails > 10 {
-				t.Fatal("too many failures")
-			}
-		}
+		indices = append(indices, i)
 	}
+	workers := max(1, min(runtime.GOMAXPROCS(0), 6, len(indices)))
+	t.Run("pages", func(t *testing.T) {
+		for w := 0; w < workers; w++ {
+			w := w
+			t.Run(fmt.Sprintf("w%d", w), func(t *testing.T) {
+				t.Parallel()
+				var local incrStats
+				for k := w; k < len(indices); k += workers {
+					if fails.Load() > 10 {
+						return
+					}
+					i := indices[k]
+					name := names[i]
+					vp := Viewport{W: 400, H: 300, DPR: 1}
+					if d := runIncremental(pages[name], base+int64(i)+1, steps, vp, i%3 == 0, &local); d != "" {
+						t.Errorf("%s: %s", name, d)
+						if fails.Add(1) > 10 {
+							return
+						}
+					}
+				}
+				stMu.Lock()
+				st.steps += local.steps
+				st.carried += local.carried
+				st.reused += local.reused
+				st.restyled += local.restyled
+				st.unstable += local.unstable
+				stMu.Unlock()
+			})
+		}
+	})
 	t.Logf("%d pages, %d steps, %d subtrees carried (%d not rebuilt), %d paint-only updates in place, %d runs without a stable layout", len(names), st.steps, st.carried, st.reused, st.restyled, st.unstable)
 }
 

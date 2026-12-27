@@ -169,6 +169,9 @@ func TestServiceWorkerPrivate(t *testing.T) {
 // TestServiceWorkerHungNavigation: a worker that never answers a
 // navigation does not hang it: the network answers after the timeout.
 func TestServiceWorkerHungNavigation(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits for 10s service worker navigation timeout")
+	}
 	port, _, with := swTestServer(t, swOffline)
 	tp := newWebPage(t, with(profile.OpenInMemory()))
 	tp.load("http://a.localhost:" + port + "/app.html")

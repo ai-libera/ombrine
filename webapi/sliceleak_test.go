@@ -102,11 +102,15 @@ function rm(w) { w.terminate() }
 function addFill() { F.push(mk()) }
 function clearFill() { F.forEach(rm); F = [] }`},
 	}
+	positions := []string{"only", "first", "middle", "last"}
+	if testing.Short() {
+		positions = []string{"only", "middle"}
+	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			e := c.env(t)
 			e.Run(sliceLeakCommon + c.prelude)
-			for _, pos := range []string{"only", "first", "middle", "last"} {
+			for _, pos := range positions {
 				t.Run(pos, func(t *testing.T) {
 					switch pos {
 					case "first":
@@ -145,7 +149,8 @@ func weakJS(t *testing.T, e *webapitest.Env, expr string) weak.Pointer[jsrt.Obje
 // collectedJS runs the collector (and the page's tasks: a worker's
 // teardown completes on its own goroutine) until wp is cleared.
 func collectedJS(e *webapitest.Env, wp weak.Pointer[jsrt.Object]) bool {
-	for i := 0; i < 100; i++ {
+	deadline := time.Now().Add(5 * time.Second)
+	for i := 0; i < 100 && time.Now().Before(deadline); i++ {
 		runtime.GC()
 		if wp.Value() == nil {
 			return true

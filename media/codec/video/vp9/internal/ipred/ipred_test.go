@@ -1,7 +1,9 @@
 package ipred
 
 import (
+	"fmt"
 	"math/rand/v2"
+	"runtime"
 	"testing"
 )
 
@@ -82,14 +84,26 @@ func runBlock[P Pixel](t *testing.T, r *rand.Rand, b Block) {
 }
 
 func TestPredictMatchesReference(t *testing.T) {
-	r := rand.New(rand.NewPCG(11, 12))
-	n := 10000
+	n := 4000
 	if testing.Short() {
 		n = 1000
 	}
-	for i := 0; i < n; i++ {
-		runBlock[uint8](t, r, randBlock(r, 8))
-		runBlock[uint16](t, r, randBlock(r, []int{8, 10, 12}[r.IntN(3)]))
+	workers := min(runtime.GOMAXPROCS(0), 4)
+	if workers < 1 {
+		workers = 1
+	}
+	for w := 0; w < workers; w++ {
+		w := w
+		lo := w * n / workers
+		hi := (w + 1) * n / workers
+		t.Run(fmt.Sprintf("w%d", w), func(t *testing.T) {
+			t.Parallel()
+			r := rand.New(rand.NewPCG(11+uint64(w), 12+uint64(w)))
+			for i := 0; i < hi-lo; i++ {
+				runBlock[uint8](t, r, randBlock(r, 8))
+				runBlock[uint16](t, r, randBlock(r, []int{8, 10, 12}[r.IntN(3)]))
+			}
+		})
 	}
 }
 

@@ -95,7 +95,7 @@ func TestSec3WebAudioCrossOriginSilence(t *testing.T) {
 			http.Redirect(w, r, r.URL.Query().Get("to"), http.StatusFound)
 		}
 	}))
-	defer victim.Close()
+	t.Cleanup(victim.Close)
 	type variant struct {
 		name, src, attrs, switchTo string
 		wantSamples                bool
@@ -110,7 +110,9 @@ func TestSec3WebAudioCrossOriginSilence(t *testing.T) {
 		{name: "crossorigin-with-acao", src: victim.URL + "/voicemail.wav?acao=1", attrs: "crossorigin", wantSamples: true},
 	}
 	for _, vt := range variants {
+		vt := vt
 		t.Run(vt.name, func(t *testing.T) {
+			t.Parallel()
 			var attackerURL string
 			attacker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
@@ -248,7 +250,7 @@ const t = setInterval(() => {
 		w.Write(frameHTML)
 	}
 	ad := httptest.NewServer(http.HandlerFunc(serve))
-	defer ad.Close()
+	t.Cleanup(ad.Close)
 	for _, c := range []struct {
 		name, frame, allow string
 		want               bool
@@ -257,7 +259,9 @@ const t = setInterval(() => {
 		{"cross-origin-allow-autoplay", ad.URL + "/f", `allow="autoplay"`, true},
 		{"same-origin", "/f", "", true},
 	} {
+		c := c
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			top := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != "/" {
 					serve(w, r)
@@ -322,7 +326,7 @@ func TestSec3MediaErrorMessageCrossOrigin(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer victim.Close()
+	t.Cleanup(victim.Close)
 	attacker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		fmt.Fprintf(w, `<!doctype html><body>

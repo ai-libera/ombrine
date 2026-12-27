@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -77,149 +78,158 @@ func hasInsertSeeds(def, short int64) []int64 {
 func TestHasInsertRandom(t *testing.T) {
 	tags := []string{"div", "span", "p", "em", "input"}
 	classes := []string{"a", "b", "c", "d", "e", "p", "q", ""}
-	for _, seed := range hasInsertSeeds(60, 10) {
-		rng := rand.New(rand.NewSource(seed))
-		sheet := hasInsertCSS
-		if seed%3 != 0 {
-			var kept []string
-			for _, l := range strings.Split(hasInsertCSS, "\n") {
-				if rng.Intn(5) < 3 {
-					kept = append(kept, l)
-				}
-			}
-			sheet = strings.Join(kept, "\n")
-		}
-		doc := html.ParseString(`<!DOCTYPE html><style>`+sheet+`</style><body>`+
-			`<div class=p id=r1><div class=q><span class=c>t</span></div><div class=e><p class=d>u</p></div><input type=checkbox class=a></div>`+
-			`<div class="q p"><em class=b>x</em><span class=d></span><div class=p><span class=a><span>y</span></span></div></div>`+
-			`<div class=q></div><div class=p><div class=c><p class=d></p></div></div>`+
-			`</body>`, html.ParseOptions{})
-		r := newFullyTracked(doc)
-		var build func(depth int) *dom.Node
-		build = func(depth int) *dom.Node {
-			tag := tags[rng.Intn(len(tags))]
-			if depth > 0 && tag == "input" {
-				tag = "span"
-			}
-			el := doc.CreateElement(tag)
-			if c := classes[rng.Intn(len(classes))]; c != "" {
-				el.SetAttribute("class", c)
-			}
-			switch rng.Intn(8) {
-			case 0:
-				el.SetAttribute("data-x", "1")
-			case 1:
-				el.SetAttribute("id", "i1")
-			}
-			if tag == "input" {
-				el.SetAttribute("type", "checkbox")
-				if rng.Intn(2) == 0 {
-					el.SetAttribute("checked", "")
-				}
-				return el
-			}
-			if depth > 0 {
-				for k := rng.Intn(3); k > 0; k-- {
-					el.AppendChild(build(depth - 1))
-				}
-			}
-			if rng.Intn(3) == 0 {
-				el.AppendChild(doc.CreateTextNode("z"))
-			}
-			return el
-		}
-		var all []*dom.Node
-		for step := 0; step < 80; step++ {
-			styleAll(doc, r)
-			all = all[:0]
-			doc.Body().Walk(func(n *dom.Node) bool {
-				if n.Type == dom.ElementNode && n.LocalName != "style" {
-					all = append(all, n)
-				}
-				return true
-			})
-			target := all[rng.Intn(len(all))]
-			body := doc.Body()
-			movable := target != body
-			desc := ""
-			switch rng.Intn(12) {
-			case 0, 1: // append a subtree
-				if target.LocalName == "input" {
-					target = target.Parent
-				}
-				target.AppendChild(build(rng.Intn(3)))
-				desc = "append subtree to " + target.LocalName
-			case 2, 3: // insert a subtree before
-				if movable {
-					target.Parent.InsertBefore(build(rng.Intn(3)), target)
-					desc = "insert subtree before " + target.LocalName
-				}
-			case 4, 5: // remove
-				if movable {
-					target.Remove()
-					desc = "remove " + target.LocalName
-				}
-			case 6: // move
-				dst := all[rng.Intn(len(all))]
-				if movable && dst.LocalName != "input" && !target.IsInclusiveAncestorOf(dst) {
-					if rng.Intn(2) == 0 {
-						dst.AppendChild(target)
-					} else if dst != body {
-						dst.Parent.InsertBefore(target, dst)
-					}
-					desc = "move " + target.LocalName
-				}
-			case 7: // focus, then maybe remove the focused element's ancestor
-				in := all[rng.Intn(len(all))]
-				in.SetAttribute("tabindex", "0")
-				doc.SetFocus(in, rng.Intn(2) == 0)
-				desc = "focus " + in.LocalName
-				if rng.Intn(2) == 0 {
-					for a := in; a != nil && a != body; a = a.Parent {
-						if rng.Intn(3) == 0 {
-							a.Remove()
-							desc += ", remove ancestor " + a.LocalName
-							break
+	seeds := hasInsertSeeds(60, 10)
+	workers := max(1, min(runtime.GOMAXPROCS(0), 6, len(seeds)))
+	for w := 0; w < workers; w++ {
+		w := w
+		t.Run(fmt.Sprintf("w%d", w), func(t *testing.T) {
+			t.Parallel()
+			for idx := w; idx < len(seeds); idx += workers {
+				seed := seeds[idx]
+				rng := rand.New(rand.NewSource(seed))
+				sheet := hasInsertCSS
+				if seed%3 != 0 {
+					var kept []string
+					for _, l := range strings.Split(hasInsertCSS, "\n") {
+						if rng.Intn(5) < 3 {
+							kept = append(kept, l)
 						}
 					}
+					sheet = strings.Join(kept, "\n")
 				}
-			case 8: // hover
-				if rng.Intn(4) == 0 {
-					doc.SetHover(nil)
-				} else {
-					doc.SetHover(target)
-				}
-				desc = "hover " + target.LocalName
-			case 9: // replace children / text
-				if target.LocalName != "input" {
-					if rng.Intn(2) == 0 {
-						if err := target.ReplaceChildren(build(1), build(0)); err == nil {
-							desc = "replaceChildren of " + target.LocalName
+				doc := html.ParseString(`<!DOCTYPE html><style>`+sheet+`</style><body>`+
+					`<div class=p id=r1><div class=q><span class=c>t</span></div><div class=e><p class=d>u</p></div><input type=checkbox class=a></div>`+
+					`<div class="q p"><em class=b>x</em><span class=d></span><div class=p><span class=a><span>y</span></span></div></div>`+
+					`<div class=q></div><div class=p><div class=c><p class=d></p></div></div>`+
+					`</body>`, html.ParseOptions{})
+				r := newFullyTracked(doc)
+				var build func(depth int) *dom.Node
+				build = func(depth int) *dom.Node {
+					tag := tags[rng.Intn(len(tags))]
+					if depth > 0 && tag == "input" {
+						tag = "span"
+					}
+					el := doc.CreateElement(tag)
+					if c := classes[rng.Intn(len(classes))]; c != "" {
+						el.SetAttribute("class", c)
+					}
+					switch rng.Intn(8) {
+					case 0:
+						el.SetAttribute("data-x", "1")
+					case 1:
+						el.SetAttribute("id", "i1")
+					}
+					if tag == "input" {
+						el.SetAttribute("type", "checkbox")
+						if rng.Intn(2) == 0 {
+							el.SetAttribute("checked", "")
 						}
-					} else {
-						target.SetTextContent("w")
-						desc = "textContent of " + target.LocalName
+						return el
+					}
+					if depth > 0 {
+						for k := rng.Intn(3); k > 0; k-- {
+							el.AppendChild(build(depth - 1))
+						}
+					}
+					if rng.Intn(3) == 0 {
+						el.AppendChild(doc.CreateTextNode("z"))
+					}
+					return el
+				}
+				var all []*dom.Node
+				for step := 0; step < 80; step++ {
+					styleAll(doc, r)
+					all = all[:0]
+					doc.Body().Walk(func(n *dom.Node) bool {
+						if n.Type == dom.ElementNode && n.LocalName != "style" {
+							all = append(all, n)
+						}
+						return true
+					})
+					target := all[rng.Intn(len(all))]
+					body := doc.Body()
+					movable := target != body
+					desc := ""
+					switch rng.Intn(12) {
+					case 0, 1: // append a subtree
+						if target.LocalName == "input" {
+							target = target.Parent
+						}
+						target.AppendChild(build(rng.Intn(3)))
+						desc = "append subtree to " + target.LocalName
+					case 2, 3: // insert a subtree before
+						if movable {
+							target.Parent.InsertBefore(build(rng.Intn(3)), target)
+							desc = "insert subtree before " + target.LocalName
+						}
+					case 4, 5: // remove
+						if movable {
+							target.Remove()
+							desc = "remove " + target.LocalName
+						}
+					case 6: // move
+						dst := all[rng.Intn(len(all))]
+						if movable && dst.LocalName != "input" && !target.IsInclusiveAncestorOf(dst) {
+							if rng.Intn(2) == 0 {
+								dst.AppendChild(target)
+							} else if dst != body {
+								dst.Parent.InsertBefore(target, dst)
+							}
+							desc = "move " + target.LocalName
+						}
+					case 7: // focus, then maybe remove the focused element's ancestor
+						in := all[rng.Intn(len(all))]
+						in.SetAttribute("tabindex", "0")
+						doc.SetFocus(in, rng.Intn(2) == 0)
+						desc = "focus " + in.LocalName
+						if rng.Intn(2) == 0 {
+							for a := in; a != nil && a != body; a = a.Parent {
+								if rng.Intn(3) == 0 {
+									a.Remove()
+									desc += ", remove ancestor " + a.LocalName
+									break
+								}
+							}
+						}
+					case 8: // hover
+						if rng.Intn(4) == 0 {
+							doc.SetHover(nil)
+						} else {
+							doc.SetHover(target)
+						}
+						desc = "hover " + target.LocalName
+					case 9: // replace children / text
+						if target.LocalName != "input" {
+							if rng.Intn(2) == 0 {
+								if err := target.ReplaceChildren(build(1), build(0)); err == nil {
+									desc = "replaceChildren of " + target.LocalName
+								}
+							} else {
+								target.SetTextContent("w")
+								desc = "textContent of " + target.LocalName
+							}
+						}
+					case 10: // class
+						c := classes[rng.Intn(len(classes)-1)]
+						target.TokenList("class").Toggle(c, nil)
+						desc = "toggle ." + c + " on " + target.LocalName
+					case 11: // checked
+						if target.LocalName == "input" {
+							if _, ok := target.GetAttribute("checked"); ok {
+								target.RemoveAttribute("checked")
+							} else {
+								target.SetAttribute("checked", "")
+							}
+							desc = "checked on input"
+						}
+					}
+					compareAll(t, fmt.Sprintf("seed %d step %d (%s)", seed, step, desc), doc, r)
+					if t.Failed() {
+						return
 					}
 				}
-			case 10: // class
-				c := classes[rng.Intn(len(classes)-1)]
-				target.TokenList("class").Toggle(c, nil)
-				desc = "toggle ." + c + " on " + target.LocalName
-			case 11: // checked
-				if target.LocalName == "input" {
-					if _, ok := target.GetAttribute("checked"); ok {
-						target.RemoveAttribute("checked")
-					} else {
-						target.SetAttribute("checked", "")
-					}
-					desc = "checked on input"
-				}
 			}
-			compareAll(t, fmt.Sprintf("seed %d step %d (%s)", seed, step, desc), doc, r)
-			if t.Failed() {
-				return
-			}
-		}
+		})
 	}
 }
 

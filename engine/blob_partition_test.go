@@ -114,49 +114,55 @@ func TestBlobURLStorageIdentity(t *testing.T) {
 	urls := blobCreate(t, creator)
 	withTag := func(tag string) string { return urls[:len(urls)-1] + fmt.Sprintf(`,"tag":%q}`, tag) }
 
-	// top-level readers
-	for _, tc := range []struct {
-		tag     string
-		prof    *profile.Profile
-		page    string
-		allowed bool
-	}{
-		{"same-context", nil, "", true},
-		{"same-profile", root, srv.A.URL + "/r?tag=x", true},
-		{"other-origin", root, srv.B.URL + "/r?tag=x", false},
-		{"private-profile", other, srv.A.URL + "/r?tag=x", false},
-		{"container", work, srv.A.URL + "/r?tag=x", false},
-	} {
-		t.Run(tc.tag, func(t *testing.T) {
-			tp := creator
-			if tc.prof != nil {
-				tp = profilePage(t, tc.prof)
-				tp.load(tc.page)
-			} else {
-				tp.Eval(blobProbeJS)
-			}
-			tp.Eval(fmt.Sprintf(`bprobe(%s, %q)`, urls, tc.tag))
-			checkBlobResult(t, tc.tag, blobResult(t, tp, tc.tag), tc.allowed)
-		})
-	}
+	// same-context runs on creator before the parallel reader group
+	t.Run("same-context", func(t *testing.T) {
+		creator.Eval(blobProbeJS)
+		creator.Eval(fmt.Sprintf(`bprobe(%s, %q)`, urls, "same-context"))
+		checkBlobResult(t, "same-context", blobResult(t, creator, "same-context"), true)
+	})
 
-	// framed readers of the creator's origin and profile
-	for _, tc := range []struct {
-		tag, page, frames string
-		allowed           bool
-	}{
-		{"same-partition-frame", srv.A.URL + "/frame", "frames[0]", true},
-		{"cross-site", srv.BL + "/embed", "frames[0]", false},                  // localhost top, 127.0.0.1 frame
-		{"ancestor-chain", srv.A.URL + "/chain", "frames[0].frames[0]", false}, // A > B > A
-	} {
-		t.Run(tc.tag, func(t *testing.T) {
-			tp := profilePage(t, root)
-			tp.load(tc.page)
-			reNeed(t, tp, "BP_READY:"+tc.tag)
-			tp.Eval(fmt.Sprintf(`%s.postMessage(%s, '*')`, tc.frames, withTag(tc.tag)))
-			checkBlobResult(t, tc.tag, blobResult(t, tp, tc.tag), tc.allowed)
-		})
-	}
+	// top-level and framed readers run in parallel before revocation below
+	t.Run("readers", func(t *testing.T) {
+		for _, tc := range []struct {
+			tag     string
+			prof    *profile.Profile
+			page    string
+			allowed bool
+		}{
+			{"same-profile", root, srv.A.URL + "/r?tag=x", true},
+			{"other-origin", root, srv.B.URL + "/r?tag=x", false},
+			{"private-profile", other, srv.A.URL + "/r?tag=x", false},
+			{"container", work, srv.A.URL + "/r?tag=x", false},
+		} {
+			tc := tc
+			t.Run(tc.tag, func(t *testing.T) {
+				t.Parallel()
+				tp := profilePage(t, tc.prof)
+				tp.load(tc.page)
+				tp.Eval(fmt.Sprintf(`bprobe(%s, %q)`, urls, tc.tag))
+				checkBlobResult(t, tc.tag, blobResult(t, tp, tc.tag), tc.allowed)
+			})
+		}
+
+		for _, tc := range []struct {
+			tag, page, frames string
+			allowed           bool
+		}{
+			{"same-partition-frame", srv.A.URL + "/frame", "frames[0]", true},
+			{"cross-site", srv.BL + "/embed", "frames[0]", false},                  // localhost top, 127.0.0.1 frame
+			{"ancestor-chain", srv.A.URL + "/chain", "frames[0].frames[0]", false}, // A > B > A
+		} {
+			tc := tc
+			t.Run(tc.tag, func(t *testing.T) {
+				t.Parallel()
+				tp := profilePage(t, root)
+				tp.load(tc.page)
+				reNeed(t, tp, "BP_READY:"+tc.tag)
+				tp.Eval(fmt.Sprintf(`%s.postMessage(%s, '*')`, tc.frames, withTag(tc.tag)))
+				checkBlobResult(t, tc.tag, blobResult(t, tp, tc.tag), tc.allowed)
+			})
+		}
+	})
 
 	// revocation: other profiles and containers are ignored, the same
 	// profile and origin revokes

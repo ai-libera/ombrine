@@ -199,7 +199,9 @@ func TestReauditJavascriptNavChildEntryPoints(t *testing.T) {
 		{"own name collides with victim", `<script>window.name = 'victim'</script><a id=l target=_parent href="` + reJS + `">x</a><script>document.getElementById('l').click()</script>`},
 	}
 	for _, c := range cases {
+		c := c
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			s := newReSites(t, map[string]reRoute{
 				"A/":       {body: `<iframe src="{B}/child"></iframe><iframe name=victim src="/victim"></iframe><script>console.log('RE_PARENT_READY')</script>`},
 				"A/victim": {body: `<script>console.log('RE_VICTIM_READY')</script>`},
@@ -235,7 +237,9 @@ func TestReauditJavascriptNavParentEntryPoints(t *testing.T) {
 		{"srcdoc removed over javascript src", `f.setAttribute('srcdoc', '<p>x</p>'); f.src = "{B}/victim"; setTimeout(function(){ f.src = "` + reJS + `"; }, 150)`},
 	}
 	for _, c := range cases {
+		c := c
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			s := newReSites(t, map[string]reRoute{
 				"A/": {body: `<body><iframe id=f name=v src="{B}/victim"></iframe><script>
 var f = document.getElementById('f'), done = false;
@@ -264,7 +268,9 @@ f.addEventListener('load', function(){ if (done) return; done = true; console.lo
 // navigated, and history must not hold a javascript: URL.
 func TestReauditJavascriptNavRedirectAndHistory(t *testing.T) {
 	for _, target := range []string{"/redirjs", "/redirdata", "/refreshjs"} {
+		target := target
 		t.Run("frame navigates top to "+target, func(t *testing.T) {
+			t.Parallel()
 			s := newReSites(t, map[string]reRoute{
 				"A/":        {body: `<iframe src="{B}/child"></iframe><script>console.log('RE_TOP_READY')</script>`},
 				"B/child":   {body: `<script>console.log('RE_CHILD_READY'); top.location = '{B}` + target + `'</script>`},
@@ -579,7 +585,9 @@ func TestReauditSandboxTopNavigationRoutes(t *testing.T) {
 		{"window.open _top", `try{window.open('/away','_top')}catch(e){}`},
 	}
 	for _, c := range cases {
+		c := c
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			s := newReSites(t, map[string]reRoute{
 				"A/first": {body: `<script>console.log('RE_FIRST')</script>`},
 				"A/away":  {body: `<script>console.log('RE_AWAY')</script>`},
@@ -612,7 +620,9 @@ func TestReauditSandboxPopupEscape(t *testing.T) {
 		{"window.open", `try{window.open('/child?escaped')}catch(e){}`},
 	}
 	for _, c := range cases {
+		c := c
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			s := newReSites(t, map[string]reRoute{
 				"A/page":  {body: `<body><iframe sandbox="allow-scripts" src="/child"></iframe>`},
 				"A/child": {body: `<body><script>console.log('RE_CHILD:'+origin);if(origin=='null'){` + c.child + `;console.log('RE_ATTACKED')}</script>`},
@@ -1763,7 +1773,9 @@ func TestReauditFrameAncestors(t *testing.T) {
 		{"report-only is not enforced", map[string][]string{"Content-Security-Policy-Report-Only": {"frame-ancestors 'none'"}}, true},
 	}
 	for _, c := range cases {
+		c := c
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			var s *reSites
 			s = newReSites(t, map[string]reRoute{
 				"A/":      {body: `<body><iframe src="{B}/framed"></iframe><iframe src="{B}/redir"></iframe><script>window.addEventListener('load', function(){ setTimeout(function(){ console.log('RE_FA_DONE') }, 100) })</script>`},

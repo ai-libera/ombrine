@@ -204,9 +204,11 @@ addEventListener("message", e => {
 }
 
 // TestSWHungFetchNavigationFallback: a worker that never answers a
-// navigation does not hang it: the network answers after swNavTimeout
-// (shortened via the request context here).
+// navigation does not hang it: the network answers after swNavTimeout.
 func TestSWHungFetchFallback(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits for 10s service worker navigation timeout")
+	}
 	s := newSWSite(t, `addEventListener("activate", e => e.waitUntil(clients.claim()));
 addEventListener("fetch", e => { if (e.request.mode === "navigate") e.respondWith(new Promise(() => {})); else for (;;) {} });`)
 	e := s.page(t, "/page.html")
