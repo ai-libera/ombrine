@@ -2,6 +2,7 @@ package download
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -77,7 +78,7 @@ func parseUserDirsDownload(data []byte, home string) string {
 		if dir == "" || strings.IndexByte(dir, 0) >= 0 || !strings.HasPrefix(dir, "/") {
 			continue
 		}
-		result = filepath.Clean(dir)
+		result = path.Clean(dir)
 	}
 	return result
 }

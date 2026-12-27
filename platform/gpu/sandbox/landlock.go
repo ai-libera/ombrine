@@ -1,7 +1,7 @@
 package sandbox
 
 import (
-	"path/filepath"
+	"path"
 
 	phelper "browser/platform/helper"
 )
@@ -25,7 +25,7 @@ func Policy(d *Devices) *phelper.Policy {
 		p.DevNodes = append(p.DevNodes, d.DevNodes...)
 		p.SysDirs = append(p.SysDirs, d.SysDirs...)
 		if d.RenderNode != "" {
-			p.ListDirs = []string{filepath.Dir(filepath.Clean(d.RenderNode))}
+			p.ListDirs = []string{path.Dir(path.Clean(d.RenderNode))}
 			p.Env = append(p.Env, "BROWSER_GPU_DEVICE="+d.RenderNode)
 		}
 	}

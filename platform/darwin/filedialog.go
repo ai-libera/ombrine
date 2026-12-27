@@ -4,7 +4,7 @@ package darwin
 // NSOpenPanel/NSSavePanel code is in filedialog_darwin.go.
 
 import (
-	"path/filepath"
+	"path"
 	"strings"
 	"sync"
 
@@ -39,13 +39,13 @@ func panelExtensions(filters []ptypes.FileFilter) []string {
 func cleanDialogPaths(paths []string) []string {
 	out := make([]string, 0, len(paths))
 	for _, p := range paths {
-		if p == "" || len(p) > 4096 || !filepath.IsAbs(p) || strings.ContainsRune(p, 0) {
+		if p == "" || len(p) > 4096 || !path.IsAbs(p) || strings.ContainsRune(p, 0) {
 			continue
 		}
 		if len(out) >= ptypes.MaxDragFiles {
 			break
 		}
-		out = append(out, filepath.Clean(p))
+		out = append(out, path.Clean(p))
 	}
 	return out
 }

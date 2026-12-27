@@ -30,6 +30,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"browser/internal/androidenv"
 	"browser/internal/brand"
@@ -64,6 +65,7 @@ func osEnv() env {
 		e.androidFiles, e.androidCache = androidenv.FilesDir(), androidenv.CacheDir()
 	}
 	if iosenv.Active() {
+		e.goos = "ios"
 		e.iosData, e.iosCache = iosenv.DataDir(), iosenv.CacheDir()
 	}
 	return e
@@ -71,16 +73,30 @@ func osEnv() env {
 
 var errNoHome = errors.New("appdirs: no home directory")
 
+// isAbs reports whether p is an absolute path under e.goos.
+func (e env) isAbs(p string) bool {
+	if e.goos == "windows" {
+		if filepath.IsAbs(p) {
+			return true
+		}
+		// Recognize Windows drive-letter paths (C:\... or C:/...) when
+		// unit-testing the Windows layout on Unix.
+		return len(p) >= 3 && (p[0] >= 'A' && p[0] <= 'Z' || p[0] >= 'a' && p[0] <= 'z') &&
+			p[1] == ':' && (p[2] == '\\' || p[2] == '/')
+	}
+	return strings.HasPrefix(p, "/")
+}
+
 // absEnv returns the environment variable k if it is an absolute path.
 func (e env) absEnv(k string) string {
-	if v := e.getenv(k); v != "" && filepath.IsAbs(v) {
+	if v := e.getenv(k); v != "" && e.isAbs(v) {
 		return v
 	}
 	return ""
 }
 
 func (e env) homeJoin(elem ...string) (string, error) {
-	if e.home == "" || !filepath.IsAbs(e.home) { // (a relative $HOME: unknown, like a relative XDG_*)
+	if e.home == "" || !e.isAbs(e.home) { // (a relative $HOME: unknown, like a relative XDG_*)
 		return "", errNoHome
 	}
 	return filepath.Join(append([]string{e.home}, elem...)...), nil

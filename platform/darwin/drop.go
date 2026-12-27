@@ -4,7 +4,7 @@ package darwin
 // NSDraggingDestination methods are in drop_darwin.go.
 
 import (
-	"path/filepath"
+	"path"
 	"strings"
 
 	"browser/platform/internal/ptypes"
@@ -32,10 +32,10 @@ func dragEventFrom(kind ptypes.DragKind, x, y int, mods ptypes.Mods, hasFiles bo
 		switch {
 		case u.File:
 			if len(e.Files) >= ptypes.MaxDragFiles || u.Path == "" || len(u.Path) > 4096 ||
-				!filepath.IsAbs(u.Path) || strings.ContainsRune(u.Path, 0) {
+				!path.IsAbs(u.Path) || strings.ContainsRune(u.Path, 0) {
 				continue
 			}
-			e.Files = append(e.Files, filepath.Clean(u.Path))
+			e.Files = append(e.Files, path.Clean(u.Path))
 		case u.URL != "" && len(u.URL) <= 8192 && len(e.URIs) < maxDropURIs:
 			e.URIs = append(e.URIs, FilterText(u.URL))
 		}

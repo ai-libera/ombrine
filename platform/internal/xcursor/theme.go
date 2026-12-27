@@ -5,6 +5,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -82,10 +83,10 @@ func SearchPath(getenv func(string) string) []string {
 	} else {
 		dataHome := getenv("XDG_DATA_HOME")
 		if dataHome == "" && home != "" {
-			dataHome = filepath.Join(home, ".local", "share")
+			dataHome = path.Join(home, ".local", "share")
 		}
 		if dataHome != "" {
-			raw = append(raw, filepath.Join(dataHome, "icons"))
+			raw = append(raw, path.Join(dataHome, "icons"))
 		}
 		raw = append(raw, "~/.icons")
 		dataDirs := getenv("XDG_DATA_DIRS")
@@ -94,7 +95,7 @@ func SearchPath(getenv func(string) string) []string {
 		}
 		for _, d := range strings.Split(dataDirs, ":") {
 			if d != "" {
-				raw = append(raw, filepath.Join(d, "icons"))
+				raw = append(raw, path.Join(d, "icons"))
 			}
 		}
 		raw = append(raw, "/usr/share/icons", "/usr/share/pixmaps")
@@ -106,12 +107,12 @@ func SearchPath(getenv func(string) string) []string {
 			if home == "" {
 				continue
 			}
-			d = filepath.Join(home, d[1:])
+			d = path.Join(home, d[1:])
 		}
-		if d == "" || !filepath.IsAbs(d) {
+		if d == "" || !path.IsAbs(d) {
 			continue
 		}
-		d = filepath.Clean(d)
+		d = path.Clean(d)
 		if seen[d] {
 			continue
 		}

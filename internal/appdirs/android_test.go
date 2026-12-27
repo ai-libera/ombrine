@@ -22,7 +22,7 @@ func TestAndroidDirs(t *testing.T) {
 			t.Errorf("%s cache = %q %v", goos, c, err)
 		}
 		pr := e.protectedRoots()
-		for _, want := range []string{filepath.Join(files, Name), cache, "/data/user/0/org.ombrine.browser/shared_prefs"} {
+		for _, want := range []string{filepath.Join(files, Name), cache, filepath.Join("/data/user/0/org.ombrine.browser", "shared_prefs")} {
 			if !slices.Contains(pr, want) {
 				t.Errorf("%s: %s not protected: %v", goos, want, pr)
 			}

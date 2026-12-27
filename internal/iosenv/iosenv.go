@@ -12,7 +12,7 @@ package iosenv
 
 import (
 	"math"
-	"path/filepath"
+	"path"
 	"runtime"
 	"strings"
 	"sync"
@@ -169,7 +169,7 @@ func cleanDir(d string) string {
 	if d == "" || d[0] != '/' || strings.IndexByte(d, 0) >= 0 || len(d) > 4096 {
 		return ""
 	}
-	return filepath.Clean(d)
+	return path.Clean(d)
 }
 
 func parseLocales(s string) []string {
