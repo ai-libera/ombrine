@@ -43,16 +43,25 @@ func (w *Window) CSPList() *csp.List {
 	return nil
 }
 
+// CSPReportHost is implemented by hosts that deliver CSP violation
+// reports to report-uri / report-to endpoints (bounded, off-loop).
+type CSPReportHost interface {
+	SendCSPReport(v csp.Violation, ev CSPViolation)
+}
+
 // ReportCSP reports the violations of a check: a console error per
 // violation (Chromium's wording, "[Report Only] " for report-only
-// policies) and a securitypolicyviolation event each. el is the element
-// of an inline violation (nil for request, eval and navigation
-// violations); sourceFile/line/col locate the script responsible, if
-// known. Loop goroutine only (the console); the events are queued.
+// policies), a securitypolicyviolation event each, and bounded report
+// delivery to report-uri / report-to endpoints when the host supports it.
+// el is the element of an inline violation (nil for request, eval and
+// navigation violations); sourceFile/line/col locate the script
+// responsible, if known. Loop goroutine only (the console); events are
+// queued.
 func (w *Window) ReportCSP(vs []csp.Violation, el *dom.Node, sourceFile string, line, col uint32) {
 	if w == nil {
 		return
 	}
+	rh, _ := w.host.(CSPReportHost)
 	for i := range vs {
 		v := &vs[i]
 		if v.Kind != csp.KindWasmEval || v.ReportOnly {
@@ -64,7 +73,7 @@ func (w *Window) ReportCSP(vs []csp.Violation, el *dom.Node, sourceFile string, 
 		if v.Policy != nil {
 			raw = v.Policy.Raw
 		}
-		w.ReportCSPViolation(CSPViolation{
+		ev := CSPViolation{
 			Element:            el,
 			BlockedURI:         v.BlockedURI,
 			EffectiveDirective: v.EffectiveDirective,
@@ -76,7 +85,11 @@ func (w *Window) ReportCSP(vs []csp.Violation, el *dom.Node, sourceFile string, 
 			Sample:             v.Sample,
 			ReportOnly:         v.ReportOnly,
 			StatusCode:         w.cspStatusCode(),
-		})
+		}
+		w.ReportCSPViolation(ev)
+		if rh != nil {
+			rh.SendCSPReport(*v, ev)
+		}
 	}
 }
 

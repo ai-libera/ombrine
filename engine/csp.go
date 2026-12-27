@@ -53,6 +53,11 @@ type docCSP struct {
 	// stylePending: parser-inserted <style> elements not yet decided
 	// (cspStyleNoted)
 	stylePending []*dom.Node
+	// endpoints: Reporting-Endpoints map from the document response (cspreport.go)
+	endpoints map[string]*url.URL
+	// reportSent / reportDedup bound report-uri and report-to delivery
+	reportSent  int
+	reportDedup map[cspReportKey]struct{}
 }
 
 type styleDecision struct {
@@ -152,8 +157,8 @@ func combineSandbox(a, b sandboxFlags) sandboxFlags {
 }
 
 // cspReport reports violations of this document: console errors and
-// securitypolicyviolation events through the script window, console only
-// when the document has none. Loop goroutine.
+// securitypolicyviolation events through the script window. Documents without
+// one still log and send reports. Loop goroutine.
 func (ds *docState) cspReport(vs []csp.Violation, el *dom.Node) {
 	if len(vs) == 0 || ds == nil || ds.unloaded {
 		return
@@ -164,6 +169,19 @@ func (ds *docState) cspReport(vs []csp.Violation, el *dom.Node) {
 	}
 	for i := range vs {
 		ds.h.Console("error", vs[i].ConsoleMessage())
+		raw := ""
+		if vs[i].Policy != nil {
+			raw = vs[i].Policy.Raw
+		}
+		ds.cspSendReport(vs[i], webapi.CSPViolation{
+			BlockedURI:         vs[i].BlockedURI,
+			EffectiveDirective: vs[i].EffectiveDirective,
+			ViolatedDirective:  vs[i].EffectiveDirective,
+			OriginalPolicy:     raw,
+			Sample:             vs[i].Sample,
+			ReportOnly:         vs[i].ReportOnly,
+			StatusCode:         ds.csp.status,
+		})
 	}
 }
 
@@ -180,6 +198,11 @@ func (h webHost) CSPList() *csp.List { return h.ds.cspList() }
 
 // DocumentStatusCode implements webapi.CSPStatusHost.
 func (h webHost) DocumentStatusCode() uint16 { return h.ds.csp.status }
+
+// SendCSPReport implements webapi.CSPReportHost.
+func (h webHost) SendCSPReport(v csp.Violation, ev webapi.CSPViolation) {
+	h.ds.cspSendReport(v, ev)
+}
 
 // ---------------------------------------------------------------------------
 // Fetch gate: every request of the engine's fetcher is checked against

@@ -161,6 +161,7 @@ const (
 	kwUnsafeInline
 	kwUnsafeEval
 	kwWasmUnsafeEval
+	kwTrustedTypesEval
 	kwStrictDynamic
 	kwUnsafeHashes
 	kwReportSample
@@ -174,6 +175,7 @@ var keywords = map[string]keyword{
 	"'unsafe-inline'":            kwUnsafeInline,
 	"'unsafe-eval'":              kwUnsafeEval,
 	"'wasm-unsafe-eval'":         kwWasmUnsafeEval,
+	"'trusted-types-eval'":       kwTrustedTypesEval,
 	"'strict-dynamic'":           kwStrictDynamic,
 	"'unsafe-hashes'":            kwUnsafeHashes,
 	"'report-sample'":            kwReportSample,
@@ -209,7 +211,8 @@ type hashSource struct {
 type sourceList struct {
 	none                                bool // only 'none' (or empty)
 	self, unsafeInline, unsafeEval      bool
-	wasmUnsafeEval, strictDynamic       bool
+	wasmUnsafeEval, trustedTypesEval    bool
+	strictDynamic                       bool
 	unsafeHashes, reportSample          bool
 	unsafeAllowRedirects, inlineSpecRul bool
 	hosts                               []hostSource
@@ -477,6 +480,8 @@ func parseSourceList(toks []string, p *Policy, dir string) *sourceList {
 				l.unsafeEval = true
 			case kwWasmUnsafeEval:
 				l.wasmUnsafeEval = true
+			case kwTrustedTypesEval:
+				l.trustedTypesEval = true
 			case kwStrictDynamic:
 				l.strictDynamic = true
 			case kwUnsafeHashes:

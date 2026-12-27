@@ -314,6 +314,7 @@ func (p *Page) newDocument(u *url.URL, parent *docState, el *dom.Node, sb sandbo
 	p.cspNext = nil
 	coiNext := p.coiNext // coi.go
 	p.coiNext = nil
+	var inheritedEndpoints map[string]*url.URL
 	var cspPrecursor csp.Self // 'self' of an opaque local document (csp.go cspSelf)
 	if !failed && cspInherits(u) {
 		src := creator
@@ -323,6 +324,10 @@ func (p *Page) newDocument(u *url.URL, parent *docState, el *dom.Node, sb sandbo
 		if src != nil {
 			if cspl == nil {
 				cspl = src.cspList()
+				if aboutName(u) == "srcdoc" || aboutName(u) == "blank" {
+					// The creator's endpoint map is immutable after commit.
+					inheritedEndpoints = src.csp.endpoints
+				}
 			}
 			cspPrecursor = src.cspSelf()
 		} else if parent == nil {
@@ -407,6 +412,7 @@ func (p *Page) newDocument(u *url.URL, parent *docState, el *dom.Node, sb sandbo
 	if !internal && !failed {
 		ds.cspSet(cspl)
 		ds.csp.precursor = cspPrecursor
+		ds.csp.endpoints = inheritedEndpoints
 	}
 	if preview && u.Scheme == "file" {
 		ds.ctx = netload.WithSiblingImages(ds.ctx, u)

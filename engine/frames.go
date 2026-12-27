@@ -492,6 +492,9 @@ func (ds *docState) commitFrame(el *dom.Node, nav *frameNav, sb sandboxFlags, re
 	child.refCommit(&req, resp, err)     // referrer policy, document.referrer (referrer.go)
 	if err == nil && resp != nil && req.srcdoc == nil {
 		child.csp.status = uint16(resp.Status)
+		if resp.Header != nil && !cspInherits(u) {
+			child.csp.endpoints = csp.ParseReportingEndpoints(resp.Header.Values("Reporting-Endpoints"), u)
+		}
 		child.cspHeaderWarnings()
 	}
 	child.adoptResponseAddrSpace(resp, err)

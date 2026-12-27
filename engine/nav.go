@@ -14,6 +14,7 @@ import (
 	"weak"
 
 	"browser/dom"
+	"browser/internal/csp"
 	"browser/internal/origin"
 	"browser/netload"
 )
@@ -622,6 +623,9 @@ func (p *Page) commit(nav *pendingNav, resp *netload.Response, err error) {
 	ds.refCommit(&req, resp, err) // referrer policy, document.referrer (referrer.go)
 	if err == nil && resp != nil {
 		ds.csp.status = uint16(resp.Status)
+		if resp.Header != nil && !cspInherits(finalURL) {
+			ds.csp.endpoints = csp.ParseReportingEndpoints(resp.Header.Values("Reporting-Endpoints"), finalURL)
+		}
 		ds.cspHeaderWarnings()
 	}
 	p.bfCommitted(ds, resp, err)

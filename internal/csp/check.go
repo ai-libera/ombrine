@@ -394,7 +394,8 @@ func (l *List) checkEvalLike(kind Kind, sample string) Result {
 		if d == nil || d.list == nil {
 			continue
 		}
-		if d.list.unsafeEval || kind == KindWasmEval && d.list.wasmUnsafeEval {
+		if d.list.unsafeEval || kind == KindWasmEval && d.list.wasmUnsafeEval ||
+			kind == KindEval && d.list.trustedTypesEval && l.EnforcesTrustedTypes() {
 			continue
 		}
 		v := Violation{Policy: p, Kind: kind, EffectiveDirective: ScriptSrc, Directive: d.name,
