@@ -769,7 +769,7 @@ func (ds *docState) routeMouseToFrame(e platform.MouseEvent) bool {
 		if ds.doc.Focused() != child.frameEl {
 			// the frame element is the parent document's focused area
 			// while focus is inside the frame
-			ds.focus(child.frameEl, false)
+			ds.focusByPointer(child.frameEl)
 			if !child.current() {
 				return true
 			}

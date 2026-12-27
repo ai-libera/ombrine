@@ -105,6 +105,9 @@ type Document struct {
 	active  *Node
 	target  *Node
 
+	// focusUnindicated: see SetFocusIndicated.
+	focusUnindicated bool
+
 	// modals are the modal dialogs in top layer order (toplayer.go);
 	// inertAttr: an HTML element of the document had an inert attribute.
 	modals    []*Node

@@ -433,11 +433,19 @@ func (w *Window) focusMixin(cl *Class) {
 	})
 	cl.Method("focus", 0, func(c *Call) js.Value {
 		n := c.Node()
+		// read the option first: its getter may run script
+		var visible *bool
+		if o := c.Arg(0).Object(); o != nil {
+			if v := c.Get(o, "focusVisible"); !v.IsUndefined() {
+				b := w.rt.ToBoolean(v)
+				visible = &b
+			}
+		}
 		var old *dom.Node
 		if d := n.OwnerDocument; d != nil {
 			old = d.Focused()
 		}
-		w.Focus(n)
+		w.focusElement(n, visible)
 		if d := n.OwnerDocument; d != nil {
 			if f := d.Focused(); f != nil && f != old {
 				w.focusScroll(f, c.Arg(0))
@@ -646,7 +654,10 @@ func (w *Window) Click(n *dom.Node, trusted bool) {
 
 // Focus implements element.focus(): focusing steps with blur/focusout and
 // focus/focusin events.
-func (w *Window) Focus(n *dom.Node) {
+func (w *Window) Focus(n *dom.Node) { w.focusElement(n, nil) }
+
+// focusElement is Focus with FocusOptions.focusVisible (nil = not given).
+func (w *Window) focusElement(n *dom.Node, focusVisible *bool) {
 	if t := n.FocusTarget(); t != nil {
 		n = t // delegatesFocus shadow hosts focus their delegate
 	}
@@ -677,7 +688,11 @@ func (w *Window) Focus(n *dom.Node) {
 			return
 		}
 	}
-	d.SetFocus(n, false)
+	visible := d.ScriptFocusVisible(n)
+	if focusVisible != nil {
+		visible = *focusVisible // for this focus change only
+	}
+	d.SetFocus(n, visible)
 	if fh, ok := w.host.(FocusHandler); ok {
 		fh.FocusChanged(n)
 	}
