@@ -203,11 +203,13 @@
       "id": "EXEC-06",
       "title": "Automation and assistant authority",
       "impact": "P2",
-      "invariant": "Untrusted page text cannot grant tab, upload, password or approval authority.",
+      "invariant": "Untrusted page text cannot grant tab, upload, password or approval authority. WebDriver requires its loopback capability and rejects browser-originated requests; sessions use isolated temporary state.",
       "paths": [
         "agent/controller.go",
         "agent/untrusted.go",
-        "assistant/flow.go"
+        "assistant/flow.go",
+        "internal/webdriver/server.go",
+        "internal/webdriver/session.go"
       ],
       "tests": [
         {
@@ -245,6 +247,18 @@
         {
           "package": "./assistant",
           "name": "TestSecSecretHeaderRedaction"
+        },
+        {
+          "package": "./internal/webdriver",
+          "name": "TestDriver"
+        },
+        {
+          "package": "./internal/webdriver",
+          "name": "TestDriverLimits"
+        },
+        {
+          "package": "./internal/webdriver",
+          "name": "TestWebDriverCloneResponse"
         }
       ]
     },
@@ -524,6 +538,18 @@
         {
           "package": "./engine",
           "name": "TestCSPSandboxDirective"
+        },
+        {
+          "package": "./engine",
+          "name": "TestPost03SVGObjectCSPBoundary"
+        },
+        {
+          "package": "./engine",
+          "name": "TestPost03SVGObjectOpaqueSandbox"
+        },
+        {
+          "package": "./engine",
+          "name": "TestPost03SVGObjectLocalCSPInheritance"
         },
         {
           "package": "./engine",
@@ -964,7 +990,9 @@
         "netload/trust.go",
         "netload/hsts.go",
         "netload/mixed.go",
-        "netload/pools.go"
+        "netload/pools.go",
+        "netload/rootfilter.go",
+        "netload/ct.go"
       ],
       "tests": [
         {
@@ -994,6 +1022,26 @@
         {
           "package": "./engine",
           "name": "TestWebSocketMixedContentBlocked"
+        },
+        {
+          "package": "./netload",
+          "name": "TestRootFilterClients"
+        },
+        {
+          "package": "./netload",
+          "name": "TestRootFilterWebSocket"
+        },
+        {
+          "package": "./netload",
+          "name": "TestRootFilterECHRejection"
+        },
+        {
+          "package": "./netload",
+          "name": "TestCTHandshakePolicy"
+        },
+        {
+          "package": "./netload",
+          "name": "TestCTPolicyIsolation"
         }
       ]
     },

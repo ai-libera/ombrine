@@ -46,9 +46,11 @@ inline cache; `js/memacct.go`, `js/object.go`, `js/atomics.go` inspect storage
 identity and size for accounting; `js/builtins_json.go`,
 `js/builtins_regexp.go`, and `js/codecache.go` use size accounting.
 `js/value.go` stores a value's pointer untyped next to its kind: every
-read checks the kind before converting the pointer back, values are
-only built by the typed constructors there, and the kind is never
-changed in place.
+read checks the kind before converting the pointer back. Runtime values use
+typed constructors there; heap accounting can reconstruct a read-only copy
+from reflected Value fields. Reference-bearing kinds are never changed in
+place. The VM's numeric comparison fast path can change a Number into a Bool
+in place; both kinds have a nil reference.
 `internal/sharedmem` contains the shared atomic backing store. Wasm source
 imports no unsafe. Parser-root imports are checked too (HTML, CSS, XML, images,
 PDF, fonts, network and URL codecs). The exact nonparsing exceptions are

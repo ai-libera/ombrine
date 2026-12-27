@@ -13,6 +13,16 @@ landed, last on 2026-12-27 (v0.3.0). Line numbers are approximate because
 the tree moves, so function and test names are given where possible. Older
 text may still call the product browser-go, its name before Ombrine.
 
+A [post-v0.3.0 delta audit](security-audit-post-0.3.md) reviews the later
+v0.4.0 and JavaScript changes at `e72e3d4c` on 2026-12-27. It adds regression
+coverage and current validation evidence without rescoring this historical
+80-ID table. In particular, its release-notice review supersedes the older
+claims below about unsigned desktop checksums and the absence of a user
+notification channel: current releases have signed metadata and optional
+file verification, with weekly security notices enabled by default. Updates
+are still downloaded and installed manually. Native iOS decoding is an
+explicit in-process exception, with no device-runtime evidence in that audit.
+
 ## At a glance
 
 Counted from the per-ID table in section 2 on 2026-12-27, for v0.3.0
