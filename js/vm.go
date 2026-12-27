@@ -43,6 +43,7 @@ type vm struct {
 	kics     *[keyedICs]keyedIC             // getelem with string keys (see keyedGet)
 	pcache   *[propCacheSize]propCacheEntry // direct-mapped megamorphic property cache
 	appends  *[128]*jsString                // short, flat ASCII concatenations for this entry
+	trapKeys *[64]*jsString                 // short proxy trap keys for this entry
 }
 
 func newVM(rt *Runtime) *vm {
@@ -57,6 +58,7 @@ func newVM(rt *Runtime) *vm {
 func (vm *vm) resetIfIdle() {
 	if len(vm.frames) == 0 {
 		vm.appends = nil
+		vm.trapKeys = nil
 		vm.sp = 0
 		vm.handlers = vm.handlers[:0]
 		vm.reentry = 0

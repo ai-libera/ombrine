@@ -1,5 +1,7 @@
 package js
 
+import "strings"
+
 // proxyHandler is the exotic behaviour of Proxy objects.
 type proxyHandler struct {
 	target  *Object
@@ -47,7 +49,7 @@ func (p *proxyHandler) getOwn(rt *Runtime, o *Object, k PropertyKey) (PropertyDe
 	if t == nil {
 		return target.getOwnProperty(rt, k)
 	}
-	res, err := rt.call(t, handler.Value(), []Value{target.Value(), k.toValue()})
+	res, err := rt.callTrap(t, handler, target.Value(), rt.vm.trapKey(k))
 	if err != nil {
 		return PropertyDescriptor{}, false, err
 	}
@@ -168,7 +170,7 @@ func (p *proxyHandler) defineOwn(rt *Runtime, o *Object, k PropertyKey, d Proper
 		return target.defineOwnProperty(rt, k, d)
 	}
 	descObj := rt.fromPropertyDescriptor(d).Value()
-	res, err := rt.call(t, handler.Value(), []Value{target.Value(), k.toValue(), descObj})
+	res, err := rt.callTrap(t, handler, target.Value(), rt.vm.trapKey(k), descObj)
 	if err != nil {
 		return false, err
 	}
@@ -217,7 +219,7 @@ func (p *proxyHandler) has(rt *Runtime, o *Object, k PropertyKey) (bool, error) 
 	if t == nil {
 		return target.hasProperty(rt, k)
 	}
-	res, err := rt.call(t, handler.Value(), []Value{target.Value(), k.toValue()})
+	res, err := rt.callTrap(t, handler, target.Value(), rt.vm.trapKey(k))
 	if err != nil {
 		return false, err
 	}
@@ -255,7 +257,7 @@ func (p *proxyHandler) get(rt *Runtime, o *Object, k PropertyKey, recv Value) (V
 	if t == nil {
 		return target.get(rt, k, recv)
 	}
-	res, err := rt.call(t, handler.Value(), []Value{target.Value(), k.toValue(), recv})
+	res, err := rt.callTrap(t, handler, target.Value(), rt.vm.trapKey(k), recv)
 	if err != nil {
 		return Undefined, err
 	}
@@ -286,7 +288,7 @@ func (p *proxyHandler) set(rt *Runtime, o *Object, k PropertyKey, v Value, recv 
 	if t == nil {
 		return target.set(rt, k, v, recv)
 	}
-	res, err := rt.call(t, handler.Value(), []Value{target.Value(), k.toValue(), v, recv})
+	res, err := rt.callTrap(t, handler, target.Value(), rt.vm.trapKey(k), v, recv)
 	if err != nil {
 		return false, err
 	}
@@ -320,7 +322,7 @@ func (p *proxyHandler) del(rt *Runtime, o *Object, k PropertyKey) (bool, error) 
 	if t == nil {
 		return target.deleteProp(rt, k)
 	}
-	res, err := rt.call(t, handler.Value(), []Value{target.Value(), k.toValue()})
+	res, err := rt.callTrap(t, handler, target.Value(), rt.vm.trapKey(k))
 	if err != nil {
 		return false, err
 	}
@@ -667,4 +669,33 @@ func (rt *Runtime) initProxy() {
 		return res.Value(), nil
 	})
 	rt.global.setOwn(wkey("Proxy"), ctor.Value(), pWritable|pConfigurable)
+}
+
+// callTrap lets the ordinary closure entry copy the arguments directly
+// from the Go stack. Other callees may keep their argument slice.
+func (rt *Runtime) callTrap(fn, handler *Object, args ...Value) (Value, error) {
+	if f := fn.fn; f != nil && f.kind == fkClosure && f.plain && fn.flags&ofCallable != 0 {
+		return rt.vm.callClosure(fn, handler.Value(), args, nil, false)
+	}
+	return rt.call(fn, handler.Value(), append([]Value(nil), args...))
+}
+
+// trapKey compares every byte on a hit. Clone short names on a miss to
+// avoid keeping the backing storage of a long substring alive.
+func (vm *vm) trapKey(k PropertyKey) Value {
+	n := len(k.name)
+	if k.sym != nil || n < 2 || n > 32 {
+		return k.toValue()
+	}
+	if vm.trapKeys == nil {
+		vm.trapKeys = new([64]*jsString)
+	}
+	i := (n*31 + int(k.name[0])*7 + int(k.name[n-1])) & 63
+	slot := &vm.trapKeys[i]
+	if s := *slot; s != nil && s.s == k.name {
+		return strVal(s)
+	}
+	s := newFlatString(strings.Clone(k.name))
+	*slot = s
+	return strVal(s)
 }
