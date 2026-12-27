@@ -11,7 +11,7 @@ import (
 
 // XML documents (HTML "Parsing XML documents"): application/xhtml+xml,
 // application/xml, text/xml and other +xml types (but image/svg+xml, which
-// still loads as an image page) are parsed by the xml package into the
+// loads as an image page only at top level) are parsed by the xml package into the
 // document, running scripts as their end tags are parsed.
 
 // isXMLDocMIME reports whether a navigation response of MIME type ct (an

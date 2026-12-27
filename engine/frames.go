@@ -131,7 +131,31 @@ type frameNav struct {
 }
 
 func isFrameElement(n *dom.Node) bool {
-	return n != nil && (n.IsHTMLElement("iframe") || n.IsHTMLElement("frame") || isPDFEmbed(n))
+	return n != nil && (n.IsHTMLElement("iframe") || n.IsHTMLElement("frame") || isPDFEmbed(n) || svgObjectCandidate(n))
+}
+
+// Without a declared type, only the response can identify an SVG.
+func svgObjectCandidate(n *dom.Node) bool {
+	if !n.IsHTMLElement("object") {
+		return false
+	}
+	t, _, _ := strings.Cut(n.GetAttr("type"), ";")
+	if t = strings.TrimSpace(t); t != "" && !strings.EqualFold(t, "image/svg+xml") {
+		return false
+	}
+	src := strings.TrimSpace(n.GetAttr("data"))
+	if src == "" {
+		return false
+	}
+	u, err := url.Parse(src)
+	if err != nil {
+		return false
+	}
+	switch u.Scheme {
+	case "", "http", "https", "file", "blob", "data":
+		return true
+	}
+	return false
 }
 
 // top returns the top-level document of ds.
@@ -341,6 +365,9 @@ func (ds *docState) navigateFrame(el *dom.Node, req navRequest) {
 	}
 	switch u.Scheme {
 	case "javascript":
+		if el.IsHTMLElement("object") {
+			return
+		}
 		// only an initiator that is same origin-domain with the frame's
 		// active document may run script in it (iframe src=javascript:
 		// from the parent of an initial about:blank frame qualifies)
@@ -448,6 +475,18 @@ func (ds *docState) commitFrame(el *dom.Node, nav *frameNav, sb sandboxFlags, re
 		}
 		return
 	}
+	// An unsupported object falls back to its children. Never navigate
+	// it to arbitrary markup or start a download while probing its type.
+	if el.IsHTMLElement("object") && !isPDFEmbed(el) &&
+		(err != nil || resp == nil || resp.Status < 200 || resp.Status >= 300 ||
+			resp.ContentType != "image/svg+xml" || mustDownload(resp)) {
+		ds.frameRemoved(el)
+		if nav.blocking {
+			ds.removeBlocker()
+		}
+		ds.fireSimple(el, "error")
+		return
+	}
 	if err == nil && req.srcdoc == nil && mustDownload(resp) {
 		// the frame keeps its document; the response is saved (downloads.go)
 		if nav.blocking {
@@ -484,8 +523,13 @@ func (ds *docState) commitFrame(el *dom.Node, nav *frameNav, sb sandboxFlags, re
 		creator = req.source
 	}
 	if err == nil && req.srcdoc == nil {
-		ds.p.cspNext = cspForCommit(resp, u, false) // csp.go
-		ds.p.coiNext = coiNext                      // coi.go
+		if resp != nil && resp.ContentType == "image/svg+xml" {
+			// Embedded SVG runs as a document, unlike the top-level image viewer.
+			ds.p.cspNext = cspFromResponse(resp, u)
+		} else {
+			ds.p.cspNext = cspForCommit(resp, u, false)
+		}
+		ds.p.coiNext = coiNext // coi.go
 	}
 	child := ds.p.newDocIn(u, ds, el, sb, creator, err != nil)
 	child.carryActivation(ds.frames[el]) // autoplay after a same-origin navigation (activation.go)

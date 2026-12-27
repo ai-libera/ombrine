@@ -144,6 +144,15 @@ func (h webHost) FrameOriginKey(el *dom.Node) string {
 // iframe.contentDocument): such an element is looked up in the document
 // that contains it. Callers check the origin of the result.
 func (h webHost) frameChild(el *dom.Node) *docState {
+	child := h.liveFrameChild(el)
+	// Keep the internal PDF viewer and provisional object documents private.
+	if child != nil && el.IsHTMLElement("object") && child.doc.ContentType != "image/svg+xml" {
+		return nil
+	}
+	return child
+}
+
+func (h webHost) liveFrameChild(el *dom.Node) *docState {
 	ds := h.ds
 	if c := ds.frames[el]; c != nil {
 		if c.unloaded {

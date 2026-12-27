@@ -814,7 +814,7 @@ func (ds *docState) loadResponse(resp *netload.Response) {
 		// an archive in a frame is not opened (nor read as HTML: sniffing
 		// could find markup in it): archives open as top-level documents
 		ds.loadString(`<!DOCTYPE html><title>Saved page</title>`, ds.url)
-	case isXMLDocMIME(ct):
+	case isXMLDocMIME(ct) || ds.parent != nil && ct == "image/svg+xml":
 		ds.loadXML(resp, ct) // xmldoc.go
 	case (ct == "" || ct == "text/html") && ds.navStream != nil:
 		ds.loadStream(resp, ds.navStream, ds.navCancel) // streamparse.go
@@ -1397,7 +1397,7 @@ func (ds *docState) nodeInserted(root *dom.Node) {
 			case "iframe", "frame":
 				ds.frameInserted(n)
 			case "embed", "object":
-				if isPDFEmbed(n) { // the PDF viewer (pdfview.go)
+				if isFrameElement(n) {
 					ds.frameInserted(n)
 				}
 			}
@@ -1511,7 +1511,12 @@ func (ds *docState) attrChanged(n *dom.Node, name string) {
 		ds.styleChanged()
 	case n.Namespace == dom.NamespaceSVG && n.LocalName == "use" && name == "href":
 		ds.useChanged(n) // external sprite (svgres.go)
-	case isFrameElement(n) && (name == "src" || name == "srcdoc" || name == "data" && n.IsHTMLElement("object")):
+	case n.IsHTMLElement("object") && (name == "data" || name == "type"):
+		ds.frameRemoved(n)
+		if isFrameElement(n) {
+			ds.frameInserted(n)
+		}
+	case !n.IsHTMLElement("object") && isFrameElement(n) && (name == "src" || name == "srcdoc"):
 		if ds.frames[n] == nil {
 			ds.frameInserted(n)
 		} else {

@@ -1684,8 +1684,8 @@ func (w *Window) installFormsMisc() {
 	if ob := w.classes["HTMLObjectElement"]; ob != nil {
 		w.formsFormMixin(ob)
 		w.formsValidationMixin(ob)
-		ob.Getter("contentDocument", func(c *Call) js.Value { return js.Null })
-		ob.Getter("contentWindow", func(c *Call) js.Value { return js.Null })
-		ob.Method("getSVGDocument", 0, func(c *Call) js.Value { return js.Null })
+		ob.Getter("contentDocument", func(c *Call) js.Value { return w.frameDocumentValue(c.Node(), false) })
+		ob.Getter("contentWindow", func(c *Call) js.Value { return w.frameWindowValue(c.Node()) })
+		ob.Method("getSVGDocument", 0, func(c *Call) js.Value { return w.frameDocumentValue(c.Node(), true) })
 	}
 }
