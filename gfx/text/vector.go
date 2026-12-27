@@ -35,7 +35,7 @@ func DrawTextSource(c *gfx.Canvas, run ShapedRun, src string, origin geom.Point,
 // vectorText draws run on a canvas in vector mode: natively when the
 // sink can, else as outlines (never as device-resolution masks).
 func vectorText(c *gfx.Canvas, run ShapedRun, src string, origin geom.Point, paint gfx.Paint, stroke *gfx.StrokeStyle) {
-	if gs, ok := c.VectorSink().(GlyphSink); ok {
+	if gs, ok := c.VectorSink().(GlyphSink); ok && !run.hasUpright() {
 		st := c.VectorState()
 		if gs.DrawGlyphs(run, src, origin, paint, stroke, &st) {
 			return

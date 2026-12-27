@@ -55,6 +55,9 @@ func strokeMasked(c *gfx.Canvas, run ShapedRun, origin geom.Point, style gfx.Str
 	}
 	maxSize := 0.0
 	for _, g := range run {
+		if g.Upright {
+			return false
+		}
 		maxSize = math.Max(maxSize, g.Size)
 	}
 	if maxSize*m.A > maxMaskGlyphPx {

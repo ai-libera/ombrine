@@ -168,6 +168,10 @@ func DrawText(c *gfx.Canvas, run ShapedRun, origin geom.Point, paint gfx.Paint) 
 	if m.B == 0 && m.C == 0 && m.A > 0 && math.Abs(m.A-m.D) < 1e-9*m.A {
 		maxSize := 0.0
 		for _, g := range run {
+			if g.Upright {
+				maxSize = math.Inf(1)
+				break
+			}
 			maxSize = math.Max(maxSize, g.Size)
 		}
 		if maxSize*m.A <= maxMaskGlyphPx {

@@ -23,6 +23,9 @@ import (
 // tones, Emoji_Presentation characters) use a color emoji font when one
 // is available.
 func Shape(face Face, size float64, s string, opts ShapeOptions) Glyphs {
+	if opts.Orientation == VerticalUpright {
+		opts.RTL = false
+	}
 	if face == nil || !(size > 0) || math.IsInf(size, 0) {
 		return nil
 	}
@@ -72,10 +75,11 @@ type shaper struct {
 var shaperPool = sync.Pool{New: func() any { return &shaper{} }}
 
 type shapeRun struct {
-	face   Face
-	script ot.Script
-	start  int // rune index
-	end    int
+	face     Face
+	script   ot.Script
+	vertical bool
+	start    int // rune index
+	end      int
 }
 
 func (sh *shaper) shape(face Face, size float64, s string, opts ShapeOptions, cjkLanguage string) Glyphs {
@@ -102,8 +106,14 @@ func (sh *shaper) shape(face Face, size float64, s string, opts ShapeOptions, cj
 		return out
 	}
 	sh.features(opts)
-	runs := sh.itemize(face, cjkLanguage)
+	runs := sh.itemize(face, cjkLanguage, opts.Orientation)
+	var center float64
+	if opts.Orientation != Horizontal {
+		m := MetricsAt(face, size)
+		center = (m.Descent - m.Ascent) / 2
+	}
 	for _, r := range runs {
+		start := len(out)
 		// Preserve the page language for other scripts in mixed text.
 		runOpts := opts
 		switch r.script {
@@ -111,6 +121,9 @@ func (sh *shaper) shape(face Face, size float64, s string, opts ShapeOptions, cj
 			runOpts.Language = cjkLanguage
 		}
 		out = sh.shapeRun(out, r, size, s, runOpts)
+		if r.vertical {
+			orientGlyphs(out[start:], s, opts.Orientation, center)
+		}
 	}
 	finishGlyphs(out, s, opts)
 	return out
@@ -118,10 +131,10 @@ func (sh *shaper) shape(face Face, size float64, s string, opts ShapeOptions, cj
 
 func (sh *shaper) features(opts ShapeOptions) {
 	f := sh.feats[:0]
-	if opts.NoKerning {
+	if opts.NoKerning || opts.Orientation == VerticalUpright {
 		f = append(f, ot.FeatureSetting{Tag: "kern", Value: 0})
 	}
-	if opts.NoLigatures {
+	if opts.NoLigatures || opts.Orientation == VerticalUpright {
 		f = append(f, ot.FeatureSetting{Tag: "liga", Value: 0}, ot.FeatureSetting{Tag: "clig", Value: 0})
 	}
 	if opts.LetterSpacing != 0 {
@@ -230,8 +243,8 @@ func faceCovers(f Face, cl []rune) bool {
 	return true
 }
 
-// itemize splits the text into runs of one face and one script.
-func (sh *shaper) itemize(face Face, lang string) []shapeRun {
+// itemize splits the text into runs of one face, script and vertical feature set.
+func (sh *shaper) itemize(face Face, lang string, mode Orientation) []shapeRun {
 	rs := sh.runes
 	mf, _ := face.(*MatchedFace)
 	cjkLang := cjkFallbackLang(lang)
@@ -300,13 +313,16 @@ func (sh *shaper) itemize(face Face, lang string) []shapeRun {
 		} else {
 			curScript = sc
 		}
+		// Mongolian is intrinsically vertical. Its horizontal font forms
+		// already become upright under the line rotation, including joins.
+		vertical := mode != Horizontal && (verticalOrientation(base) != voR || mode == VerticalUpright && sc != "Mong")
 		if cur.face == nil {
-			cur = shapeRun{face: f, script: sc, start: i, end: j}
-		} else if sameFace(cur.face, f) && cur.script == sc {
+			cur = shapeRun{face: f, script: sc, vertical: vertical, start: i, end: j}
+		} else if sameFace(cur.face, f) && cur.script == sc && cur.vertical == vertical {
 			cur.end = j
 		} else {
 			runs = append(runs, cur)
-			cur = shapeRun{face: f, script: sc, start: i, end: j}
+			cur = shapeRun{face: f, script: sc, vertical: vertical, start: i, end: j}
 		}
 		i = j
 	}
@@ -388,12 +404,12 @@ func (sh *shaper) shapeRun(out Glyphs, r shapeRun, size float64, s string, opts 
 		// @font-face font-feature-settings come before the properties'
 		feats = append(append(make([]ot.FeatureSetting, 0, len(sf.adj.feats)+len(feats)), sf.adj.feats...), feats...)
 	}
-	sf.otFont().Shape(ff, buf, ot.Params{Script: r.script, Language: opts.Language, RTL: opts.RTL, Features: feats})
+	sf.otFont().Shape(ff, buf, ot.Params{Script: r.script, Vertical: r.vertical, Language: opts.Language, RTL: opts.RTL, Features: feats})
 	scale := size / upem
 	start := len(out)
 	for i, gi := range buf.Info {
 		p := buf.Pos[i]
-		out = append(out, Glyph{Face: face, ID: GlyphID(gi.Glyph), Size: size, Cluster: gi.Cluster,
+		out = append(out, Glyph{Face: face, ID: GlyphID(gi.Glyph), Upright: r.vertical && gi.VerticalForm(), Size: size, Cluster: gi.Cluster,
 			Advance: p.XAdvance * scale, XOffset: p.XOffset * scale, YOffset: -p.YOffset * scale})
 	}
 	if opts.RTL {

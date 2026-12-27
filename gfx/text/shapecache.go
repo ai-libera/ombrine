@@ -58,6 +58,7 @@ type shapeKey struct {
 	noKern, noLig, rtl bool
 	serif              bool
 	lang, cjkLanguage  string
+	orientation        Orientation
 	text               string
 }
 
@@ -198,7 +199,7 @@ func shapeCacheKey(mf *MatchedFace, size float64, s string, opts ShapeOptions) (
 	}
 	k := shapeKey{db: mf.db, serif: mf.serif, gen: gen, weight: mf.weight, stretch: mf.stretch, style: mf.style,
 		nfaces: len(mf.list), size: size, letter: opts.LetterSpacing, word: opts.WordSpacing,
-		noKern: opts.NoKerning, noLig: opts.NoLigatures, rtl: opts.RTL, lang: opts.Language, text: s}
+		orientation: opts.Orientation, noKern: opts.NoKerning, noLig: opts.NoLigatures, rtl: opts.RTL, lang: opts.Language, text: s}
 	for i, f := range mf.list {
 		if f == nil {
 			return shapeKey{}, false

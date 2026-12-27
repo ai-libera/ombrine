@@ -18,10 +18,11 @@ import (
 const maxLayoutTable = 32 << 20
 
 type otState struct {
-	once  sync.Once
-	font  *ot.Font
-	cmap  *cmap14
-	color bool // has COLR, CBDT or sbix
+	once     sync.Once
+	font     *ot.Font
+	cmap     *cmap14
+	vertical verticalMetrics
+	color    bool // has COLR, CBDT or sbix
 }
 
 // otState returns the layout state of f's variation root. It lives in the
@@ -41,6 +42,7 @@ func (f *sfntFace) otState() *otState {
 			st.font.SetMorx(root.rawTable("morx", maxLayoutTable)) // Apple fonts: emoji sequences
 		}
 		st.cmap = parseCmap14(root.rawTable("cmap", maxCmapTable))
+		st.vertical = readVerticalMetrics(root.rawTable("vhea", 1024), root.rawTable("vmtx", 1<<18), root.rawTable("VORG", 1<<19), float64(root.metrics.UnitsPerEm))
 		st.color = hasTable(root, "COLR") || hasTable(root, "CBDT") || hasTable(root, "sbix")
 	})
 	return st

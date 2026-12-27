@@ -295,7 +295,7 @@ func drawColorGlyph(c *gfx.Canvas, g Glyph, origin geom.Point, paint gfx.Paint) 
 	if !finite(x) || !finite(y) {
 		return
 	}
-	gm := glyphTransform(g.Face, g.Size, x, y)
+	gm := g.transform(x, y)
 	id := uint16(g.ID)
 	if ct.colr.HasV1(id) {
 		if p, err := ct.paint(g.ID); err == nil {

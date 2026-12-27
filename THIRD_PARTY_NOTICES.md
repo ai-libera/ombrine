@@ -841,6 +841,7 @@ SOFTWARE.
   - gfx/text/segment/tables.go, js/internal/segment/tables.go (line
     breaking, segmentation, East Asian width, emoji and bidi properties,
     Unicode 15.1)
+  - gfx/text/vertical_table.go (vertical orientation, Unicode 15.1)
   - gfx/text/ot/ucd_tables.go (scripts, Indic syllabic categories, joining
     types and other character properties)
   - js/regexp/unicode_tables.go (properties for regular expressions)

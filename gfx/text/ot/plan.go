@@ -88,6 +88,7 @@ type planKey struct {
 	script   Script
 	lang     string
 	rtl      bool
+	vertical bool
 	features string
 }
 
@@ -153,8 +154,8 @@ func featuresKey(fs []FeatureSetting) string {
 }
 
 // getPlan returns the cached plan for the parameters.
-func (f *Font) getPlan(script Script, lang string, rtl bool, user []FeatureSetting) *plan {
-	key := planKey{script, lang, rtl, featuresKey(user)}
+func (f *Font) getPlan(script Script, lang string, rtl, vertical bool, user []FeatureSetting) *plan {
+	key := planKey{script, lang, rtl, vertical, featuresKey(user)}
 	f.planMu.Lock()
 	p := f.plans[key]
 	f.planMu.Unlock()
@@ -207,7 +208,18 @@ func (f *Font) buildPlan(key planKey, script Script, lang string, rtl bool, user
 	if p.shaper.override != nil {
 		p.shaper.override(m, p)
 	}
+	vert := true
 	for _, u := range user {
+		if key.vertical {
+			switch u.Tag {
+			case "vert":
+				vert = u.Value > 0
+				continue
+			case "vrt2":
+				// Rotation is handled by the canvas, never by the font.
+				continue
+			}
+		}
 		if len(u.Tag) != 4 {
 			continue
 		}
@@ -221,6 +233,13 @@ func (f *Font) buildPlan(key planKey, script Script, lang string, rtl bool, user
 		m.add(u.Tag, v, fGlobal)
 		if u.Tag == "kern" {
 			p.kernOff = v == 0
+		}
+	}
+	if key.vertical {
+		// Only substitutions in this stage count as vertical alternates.
+		m.addGSUBPause(useClearSubst)
+		if vert {
+			m.enable("vert", 0)
 		}
 	}
 	f.compile(p, m)

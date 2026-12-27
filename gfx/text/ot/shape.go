@@ -35,6 +35,7 @@ type Params struct {
 	Script   Script // ISO 15924 code; "" = detect from the text
 	Language string // BCP 47
 	RTL      bool
+	Vertical bool // apply vertical substitutions in a final GSUB stage
 	Features []FeatureSetting
 }
 
@@ -120,7 +121,7 @@ func (f *Font) shape(ff FontFuncs, buf *Buffer, p Params) {
 		}
 		script = DetectScript(rs)
 	}
-	pl := f.getPlan(script, p.Language, p.RTL, p.Features)
+	pl := f.getPlan(script, p.Language, p.RTL, p.Vertical, p.Features)
 	sc := &shapeCtx{f: f, ff: ff, buf: buf, plan: pl, rtl: p.RTL, script: script}
 	sc.vs, _ = ff.(VariationGlypher)
 	sc.ext, _ = ff.(Extentser)

@@ -11,6 +11,7 @@ import (
 
 // ShapeOptions controls Shape.
 type ShapeOptions struct {
+	Orientation   Orientation
 	LetterSpacing float64 // px added after every character (CSS letter-spacing)
 	WordSpacing   float64 // px added to word separators (CSS word-spacing)
 	NoKerning     bool    // disable pair kerning (CSS font-kerning: none)
@@ -53,10 +54,11 @@ type Variation struct {
 type Glyph struct {
 	Face    Face    // concrete face (after fallback); may carry synthetic flags
 	ID      GlyphID // glyph index in Face
+	Upright bool    // counter-rotate the outline in a vertical line
 	Size    float64 // font size in px
 	Cluster int     // byte offset in the source string of the character it renders
 	X, Y    float64 // pen position relative to the run origin (Y is a baseline shift)
-	Advance float64 // horizontal advance in px, including kerning and spacing
+	Advance float64 // inline advance in px, including kerning and spacing
 	// XOffset, YOffset displace the glyph from its pen position (px, y
 	// down) without moving the pen: GPOS mark attachment, cursive
 	// attachment, superscript positioning. Drawn at X+XOffset, Y+YOffset.
@@ -97,7 +99,7 @@ func appendGlyphPath(out *gfx.Path, g Glyph, x, y float64) {
 	if p.Empty() {
 		return
 	}
-	m := glyphTransform(g.Face, g.Size, x, y)
+	m := g.transform(x, y)
 	bold, _ := syntheticFlags(g.Face)
 	if bold {
 		tp := p.Transformed(m)
@@ -231,15 +233,23 @@ func shapeSimple(face Face, size float64, s string, opts ShapeOptions) Glyphs {
 				pen += k
 			}
 		}
-		if !mark {
-			adv += opts.LetterSpacing
-		}
-		if isWordSeparator(r) {
-			adv += opts.WordSpacing
+		if opts.Orientation == Horizontal {
+			if !mark {
+				adv += opts.LetterSpacing
+			}
+			if isWordSeparator(r) {
+				adv += opts.WordSpacing
+			}
 		}
 		out = append(out, Glyph{Face: f, ID: gid, Size: size, Cluster: cluster, X: pen, Advance: adv})
 		pen += adv
 		prev = &out[len(out)-1]
+	}
+	if opts.Orientation != Horizontal {
+		m := MetricsAt(face, size)
+		orientGlyphs(out, s, opts.Orientation, (m.Descent-m.Ascent)/2)
+		finishGlyphs(out, s, opts)
+		return out
 	}
 	if !opts.NoLigatures && opts.LetterSpacing == 0 && len(out) > 1 {
 		out = applyLigatures(out, size)

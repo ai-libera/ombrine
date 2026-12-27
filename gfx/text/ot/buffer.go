@@ -63,6 +63,10 @@ func (g *GlyphInfo) isLigated() bool  { return g.props&gpLigated != 0 }
 func (g *GlyphInfo) isMultiplied() bool {
 	return g.props&gpMultiplied != 0
 }
+
+// VerticalForm reports a substitution in the final stage of a vertical plan.
+func (g *GlyphInfo) VerticalForm() bool { return g.substituted() }
+
 func (g *GlyphInfo) substituted() bool { return g.props&gpSubst != 0 }
 func (g *GlyphInfo) ligID() uint8      { return g.lig >> 5 }
 func (g *GlyphInfo) ligComp() uint8 {
