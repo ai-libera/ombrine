@@ -544,6 +544,18 @@ purpose: these errors are what you would see if someone intercepted the
 connection. HTTPS-Only mode's **Continue to HTTP site** never applies to
 them either.
 
+### Manage root certificates
+
+Root certificates are the authorities Ombrine trusts to vouch for sites.
+Open **Settings › Privacy and security › Certificates › Manage root
+certificates** (or type `about:certificates`) to search them by name,
+organization or fingerprint, see the details of each one, and turn some or
+all of them off in this profile. A site that depends on a turned-off root
+then shows a certificate error, as does every HTTPS site if you turn them
+all off. **Turn all on** undoes it. To see the chain of the site you are
+on, open the site controls (the icon left of the address) and choose
+**Certificate chain**.
+
 ### Certificate Transparency
 
 Public logs let people detect certificates issued without their knowledge.

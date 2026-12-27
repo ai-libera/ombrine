@@ -41,7 +41,9 @@ To build Ombrine from source instead, see [Building](building.md).
    ./ombrine
    ```
 
-3. Optional: move `ombrine` to a folder on your `PATH`, such as `~/bin`.
+3. Optional: move `ombrine` and the `fonts` folder next to it (Ombrine's
+   color emoji) to a folder on your `PATH`, such as `~/bin`, or keep the
+   unpacked folder and link to it: `ln -s "$PWD/ombrine" ~/bin/ombrine`.
 
 On Debian, Ubuntu and their derivatives (amd64), you can install the
 package `ombrine-VERSION-linux-amd64.deb` instead. It adds Ombrine to the
@@ -254,8 +256,9 @@ data. To bring your data over, export it from your old browser first:
 
 ## Take the toolbar tour
 
-![The toolbar: tabs, back, forward, reload, address bar, star, shield,
-JavaScript button, pin, theme, AI assistant and menu](images/toolbar.png)
+![The toolbar: tabs, back, forward, reload, address bar, star,
+JavaScript and site controls button, theme, AI assistant and
+menu](images/toolbar.png)
 
 From left to right:
 
@@ -270,16 +273,18 @@ From left to right:
   [reader view](browsing.md#read-in-reader-view) when the page has an
   article.
 - **The star** bookmarks the page (Ctrl+D).
-- **The shield** counts the ads and trackers blocked on the page. Click it
-  to see what was blocked or to turn blocking off for the site. See
-  [Content blocker](content-blocker.md).
-- **The JavaScript button** shows the site's JavaScript level and the
-  number of scripts that didn't run. Click it, or press Ctrl+Shift+S, to
-  choose Blocked, First-party only or Allowed for the site in this tab.
-  **The pin** next to it remembers that choice for the site. (On phones,
-  **JavaScript** is in the **⋮** menu, with a small **JS** indicator inside
-  the address bar next to the padlock when a site differs from your
-  default.)
+- **The JavaScript and site controls button** has two halves. The
+  **JS** half shows the site's JavaScript level and the number of scripts
+  that didn't run. Click it, or press Ctrl+Shift+S, to choose Blocked,
+  First-party only or Allowed for the site in this tab. The **˅** half
+  opens the site controls: remember the JavaScript choice, content
+  blocking (what was blocked, the element picker, pausing), pop-ups,
+  images, devices on your local network, clearing the site's data when
+  you leave, and the permissions the site asked for. See
+  [JavaScript](javascript.md) and [Content blocker](content-blocker.md).
+  (On phones, **JavaScript** is in the **⋮** menu, with a small **JS**
+  indicator inside the address bar next to the padlock when a site differs
+  from your default.)
 - **The theme button** switches between light, dark and the system's
   setting, and can force dark colors on pages.
 - **The AI assistant** button opens the assistant panel (Ctrl+Shift+Y). It

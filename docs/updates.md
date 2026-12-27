@@ -45,7 +45,8 @@ the newest release and download, into one folder:
   - Linux: `ombrine-VERSION-linux-amd64.tar.gz` or
     `ombrine-VERSION-linux-arm64.tar.gz`, or the static build
     `ombrine-VERSION-linux-amd64-static.tar.gz` or
-    `ombrine-VERSION-linux-arm64-static.tar.gz`;
+    `ombrine-VERSION-linux-arm64-static.tar.gz`, or on Debian and Ubuntu
+    `ombrine-VERSION-linux-amd64.deb`;
   - Windows: `ombrine-VERSION-windows-amd64-setup.exe` (x64 only).
     For portable copies on x64 or ARM64,
     use `ombrine-VERSION-windows-amd64.zip` or `ombrine-VERSION-windows-arm64.zip`;
@@ -104,7 +105,7 @@ Select-String -SimpleMatch 'ombrine-VERSION-windows-amd64-setup.exe' .\SHA256SUM
 The two hashes must be the same. Anything else means the file is not the
 one that was published: don't use it, and download it again.
 
-Replace `VERSION` with the release's version number, for example `0.3.0`.
+Replace `VERSION` with the release's version number, for example `0.4.0`.
 
 As an optional extra check: if the release notes on GitHub also show the
 checksum of your file, compare it with the one you computed. It's the
@@ -121,7 +122,11 @@ Close Ombrine first (all its windows). Then:
   ```sh
   tar xf ombrine-VERSION-linux-amd64.tar.gz
   install -m 755 ombrine ~/bin/ombrine
+  mkdir -p ~/bin/fonts && cp fonts/* ~/bin/fonts/
   ```
+
+  With the Debian package, install the new one over the old one:
+  `sudo apt install ./ombrine-VERSION-linux-amd64.deb`.
 
 - **Windows.** On x64, run the new installer to update in place. For a portable
   copy, extract the ZIP and copy the new files over the old ones.

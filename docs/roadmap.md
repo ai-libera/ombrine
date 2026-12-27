@@ -71,6 +71,10 @@ After the 0.2 preview, the plan was to work on the following items.
 
 ## 0.4
 
+This section records the original plan for 0.4. See the changelog for
+the features and fixes that made it into the release; the rest moved to
+0.5.
+
 ### Long-lived tabs
 
 Some people keep tabs open for weeks, sometimes hundreds of them. Memory
@@ -134,6 +138,14 @@ A certificate manager in Settings, kept per profile:
 
 - Check for security updates by reading a signed notice on the
   project site. The browser never downloads an update.
+
+## 0.5
+
+- What didn't make it into 0.4: text size on phones, sound, camera and
+  microphone on iOS, more interpreter speed-ups, Trusted Types and
+  smoother video on older phones.
+- Pointer Lock, for games that steer with the mouse.
+- Developer tools.
 
 ## Later
 

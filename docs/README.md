@@ -23,8 +23,8 @@ New to Ombrine? Start with [Getting started](getting-started.md).
 | Chapter | What's in it |
 |---|---|
 | [Privacy and security](privacy-security.md) | Starting points, secure DNS, HTTPS-Only mode, phishing and malware warnings, cookies, location and other permissions, certificates and clearing your data. |
-| [JavaScript](javascript.md) | The JavaScript button and pin, blocking scripts per site or everywhere. |
-| [Content blocker](content-blocker.md) | The shield, filter lists, your own filters, and fixing a site that breaks. |
+| [JavaScript](javascript.md) | The JavaScript button and site controls, blocking scripts per site or everywhere. |
+| [Content blocker](content-blocker.md) | The content blocking menu, filter lists, your own filters, and fixing a site that breaks. |
 | [Passwords and passkeys](passwords.md) | Saving, filling, importing and exporting passwords, the primary password, and passkeys. |
 | [Profiles, containers and private windows](profiles-containers.md) | Your profile folder, encrypted web profiles, containers, always-private mode, and backups. |
 | [Updating Ombrine](updates.md) | Seeing your version, downloading and verifying a new release, and replacing the program. |

@@ -10,12 +10,13 @@ in order, and reload the page after each one:
 
 1. **Check the JavaScript button.** If it's struck through or half filled,
    some of the page's scripts didn't run. Click it, or press Ctrl+Shift+S,
-   and choose **Allowed**. Click the pin next to it to remember the choice
-   for the site. On phones, open the **⋮** menu and tap **JavaScript** (or
+   and choose **Allowed**. Turn on **Remember for** the site in the same
+   popup to keep the choice. On phones, open the **⋮** menu and tap **JavaScript** (or
    tap the **JS** indicator inside the address bar when shown). See
    [JavaScript](javascript.md).
-2. **Check the shield.** The content blocker may have blocked something the
-   page needs. Click the shield and turn blocking off for the site. See
+2. **Check content blocking.** The content blocker may have blocked
+   something the page needs. Open the site controls (the **˅** next to the
+   JavaScript button) and turn **Content blocking** off for the site. See
    [Fix a site that breaks](content-blocker.md#fix-a-site-that-breaks).
 3. **Check your privacy settings.** With the Strict starting point,
    third-party cookies are blocked, which can break sign-ins that go through

@@ -94,7 +94,8 @@ mode](#how--profile-works-in-each-mode)).
 
 | Option | What it does |
 |---|---|
-| `-headless` | Render without a window. It needs an output: `-o`, `-dump`, `-dump-dom`, `-save-page`, `-print-to-pdf` or `-mcp`. Alone, it prints a usage error and exits with status 2. |
+| `-headless` | Render without a window. It needs an output: `-o`, `-dump`, `-dump-dom`, `-save-page`, `-print-to-pdf`, `-mcp` or `-webdriver`. Alone, it prints a usage error and exits with status 2. |
+| `-webdriver` | Serve WebDriver Classic for a local test client on a random loopback port, with a fresh temporary profile; add `-headless` for no window. A window shows that it is under automation. See [Testing](testing.md#webdriver-classic). |
 | `-o FILE` | Write a PNG screenshot of the page to FILE (implies `-headless`). |
 | `-full` | Capture the full height of the page, not only the viewport. |
 | `-wait TIME` | Wait this much longer after the page has loaded and gone idle, for example `2s`. |

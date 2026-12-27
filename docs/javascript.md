@@ -23,8 +23,8 @@ such as `about:settings` never run web scripts.
 
 ![The JavaScript popup on a page with scripts blocked](images/js-popup-blocked.png)
 
-1. Click the **JavaScript button** right of the address bar, next to the
-   shield. You can also press **Ctrl+Shift+S** (**⇧⌘S** on macOS). On
+1. Click the **JS** half of the JavaScript and site controls button,
+   right of the address bar. You can also press **Ctrl+Shift+S** (**⇧⌘S** on macOS). On
    phones, open the **⋮** menu and tap **JavaScript** (when a site differs
    from your default, a small **JS** indicator also appears inside the
    address bar next to the padlock; tap it for the same choices).
@@ -53,20 +53,21 @@ shown in the default state.)
 
 ## Remember a choice
 
-To keep a site's level, click the **pin** next to the JavaScript button, or
-turn on **Remember for example.com** in the popup (the way to remember a
-choice on phones too). The site then keeps that level in every tab and after
-a restart.
+To keep a site's level, turn on **Remember for example.com** in the
+JavaScript popup, or **Remember JavaScript choice** in the site controls
+(the **˅** half of the button). On phones, use the switch in the
+JavaScript popup. The site then keeps that level in every tab and after a
+restart.
 
-Click a pressed pin to forget the choice. The page keeps its current level in
-this tab only.
+Turn the switch off to forget the choice. The page keeps its current level
+in this tab only.
 
-The pin, the site information popup (the icon left of the address) and
-**Settings › Site settings** all write the same per-site choice, so they
-always agree.
+The JavaScript popup, the site controls (also opened by the icon left of
+the address) and **Settings › Site settings** all write the same per-site
+choice, so they always agree.
 
-Private windows never remember a choice: the pin is disabled there, and the
-popup says "Not remembered in private windows". Choices for local files
+Private windows never remember a choice: the switch is disabled there, and
+the popup says "Not remembered in private windows". Choices for local files
 (`file:`) are never remembered either.
 
 ## Allow scripts on a page that needs them
@@ -95,8 +96,7 @@ pages** in **Settings › Privacy and security › Pages with JavaScript
 blocked**.
 
 The first time a page has scripts off, a small hint appears next to the
-button: "JavaScript is off. Click to choose what runs on a site; pin to
-remember."
+button: "JavaScript is off. Click to choose what runs on this site."
 
 ## Block JavaScript by default
 

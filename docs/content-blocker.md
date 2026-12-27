@@ -8,15 +8,16 @@ It reads the same filter lists as uBlock Origin and Adblock Plus, but it
 supports a subset of their syntax: see
 [What isn't supported](#what-isnt-supported).
 
-## Use the shield menu
+## Use the content blocking menu
 
-![The shield menu](images/blocker-shield-menu.png)
+![The content blocking menu](images/blocker-shield-menu.png)
 
-The **shield** in the toolbar shows a badge with the number of requests
-blocked on the page ("99+" above 99). A filled shield with a check mark means
-blocking is on for this page; a gray, struck-through outline means it is off.
+Open the site controls (the **˅** half of the JavaScript and site
+controls button, or the icon left of the address) and choose **Content
+blocking…**. The site controls also have a **Content blocking** switch for
+the site.
 
-Click the shield to open its menu:
+The content blocking menu has:
 
 - **Block ads and trackers on this site.** Turn this off to allow ads on one
   site. The page reloads, and the choice is remembered. The line under it
@@ -34,11 +35,6 @@ Click the shield to open its menu:
   see [Pause blocking](#pause-blocking).
 - **Content blocking settings** opens the settings section.
 
-If the toolbar is too narrow, the shield moves into the ☰ menu as **Content
-blocking…**.
-
-The site information popup (the icon left of the address) also has a
-**Content blocking** switch for the site.
 
 ## Choose filter lists
 
@@ -138,7 +134,7 @@ apply to that private session only and aren't saved.
 The **element picker** writes a hiding rule for you.
 
 1. Start it in one of these ways:
-   - choose **Block element…** in the shield menu;
+   - choose **Block element…** in the content blocking menu;
    - right-click the element and choose **Block element…**.
 2. Point at the element and click it.
 3. The panel lists candidate rules, most specific first, and says how many
@@ -162,7 +158,7 @@ The picker can't save rules in a private window.
 The **zapper** hides elements until you leave the page, without saving
 anything.
 
-1. Choose **Zap elements…** in the shield menu.
+1. Choose **Zap elements…** in the content blocking menu.
 2. Click each element you want gone. The mode stays on after each click.
 3. Press Backspace or Delete, or click **Undo**, to bring back the last one.
 4. Press Esc or click **Done** to leave.
@@ -171,7 +167,7 @@ The picker's **Zap** button does the same for the element you picked.
 
 ## See what was blocked
 
-**Request log (details)** in the shield menu opens the request log of the
+**Request log (details)** in the content blocking menu opens the request log of the
 page in a new tab (its address starts with `about:blocked`). It lists the
 page's requests with their time, type, result and address. Results are
 "blocked", "redirected", "allowed by exception", "parameters removed", "not
@@ -193,7 +189,7 @@ Blocked and redirected rows have two buttons:
 Reload the page to see the effect. Both buttons can only allow more, never
 block more. You can remove the added lines from My filters at any time.
 
-If the fix doesn't help, turn blocking off for the site in the shield menu.
+If the fix doesn't help, turn blocking off for the site in the content blocking menu.
 
 ### When a whole page is blocked
 
@@ -202,7 +198,7 @@ list. **Proceed anyway** allows that site for the rest of the session.
 
 ## Pause blocking
 
-In the shield menu, choose **Pause everywhere for 15 minutes** or **Pause
+In the content blocking menu, choose **Pause everywhere for 15 minutes** or **Pause
 everywhere until restart**. The current tab reloads. While paused, the menu
 says "Blocking paused everywhere until …" and offers **Resume blocking**.
 
@@ -212,7 +208,7 @@ says "Blocking paused everywhere until …" and offers **Resume blocking**.
 - Pausing doesn't turn off the phishing and malware lists.
 
 To turn blocking off for one site for good, use **Block ads and trackers on
-this site** in the shield menu. To turn it off everywhere, untick **Block
+this site** in the content blocking menu. To turn it off everywhere, untick **Block
 ads and trackers** in settings.
 
 ## Cosmetic filtering
