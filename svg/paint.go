@@ -359,13 +359,33 @@ func (r *renderer) gradientPaint(cx *ctx, el *dom.Node, bbox func() geom.Rect, o
 		}
 		g, paint = &rg.Gradient, rg
 	}
-	for _, s := range stops {
+	for i, s := range stops {
+		if i > 0 && cs.ColorInterpolation == css.ColorInterpolationLinearRGB {
+			addLinearRGBStops(g, stops[i-1], s)
+		}
 		g.AddColorStop(s.offset, s.c)
 	}
 	g.Spread = r.spreadOf(chain)
 	g.Transform = m
 	g.InterpolateUnpremultiplied = true
 	return paint, true
+}
+
+// gfx interpolates straight sRGB stops. Sample linear light separately
+// from opacity and preserve both sides of coincident stops. The disjoint
+// intervals add at most 256 samples across the whole gradient.
+func addLinearRGBStops(g *gfx.Gradient, a, b stop) {
+	n := int(math.Ceil((b.offset - a.offset) * 256))
+	if n <= 1 {
+		return
+	}
+	span := css.NewColorSpan(css.RGB(a.c.R, a.c.G, a.c.B), css.RGB(b.c.R, b.c.G, b.c.B), "srgb-linear", "")
+	for i := 1; i < n; i++ {
+		t := float64(i) / float64(n)
+		c := span.At(t)
+		alpha := float64(a.c.A)*(1-t) + float64(b.c.A)*t
+		g.AddColorStop(a.offset+(b.offset-a.offset)*t, color.NRGBA{c.R, c.G, c.B, uint8(alpha + 0.5)})
+	}
 }
 
 // patternPaint renders a pattern tile and returns an image pattern.
