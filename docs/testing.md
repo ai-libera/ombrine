@@ -65,7 +65,17 @@ longer than `go test`'s default 10-minute timeout. Without `-timeout`,
 the timeout panic names whichever test happens to be running, which looks
 like a hang in that test.
 
-Or run the packages you changed, which is much faster:
+CI runs `go test -count=1 -timeout 45m ./... -short` on Linux. It checks
+formatting on Go files changed by the pull request or the latest commit
+on the branch. Some existing files still need formatting.
+
+With a local WPT checkout, the full `webapi` tests run the required
+WebRTC cases. To include report-only cases, run
+`RTC_WPT=all go test -count=1 -timeout 45m -v -run '^TestRTCWPT$' ./webapi`.
+Set `RTC_WPT_OUT` to a report path to save the results. Short mode skips
+this suite.
+
+For a faster local check, run the packages you changed:
 
 ```sh
 go test ./css/... ./style

@@ -1,0 +1,107 @@
+# Continuous integration: formatting, build, vet, cross-platform builds,
+# and fast unit tests (-short). Runs on ubuntu-latest only to stay within
+# GitHub Actions free-tier limits (no macOS/Windows runner multipliers).
+# Only official actions/* actions are used.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CGO_ENABLED: "0"
+
+jobs:
+  check:
+    name: Format, build and vet
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      # The first parent of the PR merge commit is the base branch.
+      # Leave existing formatting debt alone until a file changes.
+      - name: Check gofmt on changed Go files
+        shell: bash
+        run: |
+          unformatted=$(git diff --name-only -z --diff-filter=ACMRT HEAD^ HEAD -- '*.go' |
+            xargs -0 -r gofmt -l --)
+          if [ -n "$unformatted" ]; then
+            echo "Files not formatted with gofmt:"
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
+      - name: Build all packages
+        run: go build ./...
+      - name: Build static Linux binary (novaapi nogpu)
+        run: go build -tags "novaapi nogpu" -o /dev/null ./cmd/browser
+      - name: Vet all packages
+        run: go vet ./...
+
+  cross-build:
+    name: Cross-build (${{ matrix.label }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: windows/amd64
+            goos: windows
+            goarch: amd64
+            target: ./...
+          - label: darwin/arm64
+            goos: darwin
+            goarch: arm64
+            target: ./...
+          - label: linux/arm64 + android/arm64 + js/wasm
+            goos: multi
+            goarch: multi
+            target: ./cmd/browser
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Cross-build
+        run: |
+          if [ "${{ matrix.goos }}" = "multi" ]; then
+            GOOS=linux   GOARCH=arm64 go build -pgo=off -o /dev/null ./cmd/browser
+            GOOS=android GOARCH=arm64 go build -pgo=off -o /dev/null ./cmd/browser
+            GOOS=js      GOARCH=wasm  go build -pgo=off -o /dev/null ./cmd/browser
+          else
+            GOOS="${{ matrix.goos }}" GOARCH="${{ matrix.goarch }}" go build -pgo=off ${{ matrix.target }}
+          fi
+
+  test:
+    name: Unit tests (-short)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Run unit tests (-short)
+        run: go test -count=1 -timeout 45m ./... -short
