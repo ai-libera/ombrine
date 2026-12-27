@@ -485,7 +485,7 @@ func (p *Page) NavigateNewTab(r NewTabRequest) {
 	if r.Popup != nil && r.Popup.s != nil {
 		early = p.attachPopup(r.Popup.s)
 	}
-	p.navigateFromRef(r.URL, r.Initiator, r.ReferrerPolicy)
+	p.navigateFromRef(r)
 	if early != nil {
 		req := *early
 		p.post("navigation", func() { p.navigate(req) })

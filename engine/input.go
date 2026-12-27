@@ -357,6 +357,20 @@ func (ds *docState) handleMouse(e platform.MouseEvent) {
 			return
 		}
 	}
+	if v := ds.gallery; v != nil && !v.listing && !v.grid {
+		if e.Kind == platform.MouseDown && e.Button == platform.ButtonLeft && in.my >= 52 {
+			v.dragging, v.mx, v.my = true, in.mx, in.my
+			return
+		}
+		if v.dragging {
+			if e.Kind == platform.MouseMove && e.Buttons&1 != 0 {
+				v.pan(in.mx, in.my)
+			} else {
+				v.dragging = false
+			}
+			return
+		}
+	}
 	if ds.pdf != nil && ds.pdf.isMouseDragging() {
 		if e.Kind == platform.MouseMove {
 			if e.Buttons&1 == 0 {
@@ -1042,6 +1056,9 @@ func (ds *docState) keyDefault(f *dom.Node, k platform.KeyEvent) {
 		return
 	}
 	if ds.selectNavKey(f, k) { // selectkeys.go: Home/End/PageUp/PageDown, type-ahead
+		return
+	}
+	if ds.gallery != nil && ds.gallery.key(k) {
 		return
 	}
 	if ds.pdf != nil && ds.pdf.onKey(f, k) { // pdfview.go: sidebar resize handle

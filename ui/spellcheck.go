@@ -487,7 +487,7 @@ func (b *Browser) pageMenuEntries(t *tab, m engine.ContextMenu) []menuEntry {
 		es = append(es,
 			menuEntry{label: i18n.T("spellcheck.open_image_new_tab", "Open image in new tab"), disabled: len(b.tabs) >= maxTabs, act: func() {
 				cur := b.active
-				b.openTabFromTab(t, engine.NewTabRequest{URL: img, Initiator: m.FrameURL}) // jstier.go, containers.go
+				b.openTabFromTab(t, engine.NewTabRequest{URL: img, Initiator: m.FrameURL, OpenImage: true}) // jstier.go, containers.go
 				if cur >= 0 && cur < len(b.tabs) {
 					b.switchTab(cur)
 				}

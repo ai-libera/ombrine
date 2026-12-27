@@ -52,6 +52,9 @@ func (p *Page) handleZoomWheel(e platform.WheelEvent) bool {
 // reports whether it was canceled. It scrolls nothing and does not chain
 // to the embedding document.
 func (ds *docState) zoomWheel(e platform.WheelEvent) bool {
+	if ds.gallery != nil && ds.gallery.wheel(e) {
+		return true
+	}
 	in := &ds.in
 	dpr := ds.p.dpr
 	in.mx, in.my = float64(e.X)/dpr, float64(e.Y)/dpr

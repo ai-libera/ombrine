@@ -169,6 +169,7 @@ type docState struct {
 	treeFont     uint64
 
 	preview *dataPreview
+	gallery *galleryViewer
 	pdf     *pdfViewer // the built-in PDF viewer of this document (pdfview.go)
 	rd      docReader  // reader view: article probe, reader document (reader.go)
 	xl      xlDoc      // in-page translation (translate.go)
@@ -712,6 +713,9 @@ func (ds *docState) destroy() {
 	ds.in.scrollEvents = nil
 	ds.in.scrollEndEvents = nil
 	docGone(ds) // livecount.go
+	if ds.gallery != nil {
+		ds.gallery.close()
+	}
 	if ds.preview != nil {
 		previewBytes.Add(-ds.preview.reserved)
 		ds.preview = nil
@@ -771,6 +775,11 @@ func (ds *docState) loadResponse(resp *netload.Response) {
 	}
 	if ds.textView != nil {
 		ds.loadTextPreview(resp)
+		return
+	}
+	if ds.parent == nil && (isComic(resp) || galleryRaster(ct) ||
+		resp.LocalGallery() != nil && resp.LocalGallery().Current() == "") {
+		ds.loadGallery(resp)
 		return
 	}
 	header := resp.ContentTypeHeader()
@@ -950,6 +959,11 @@ func chunkEnd(src string, start, end int) int {
 
 // abortParsing implements Stop during parsing.
 func (ds *docState) abortParsing() {
+	// Finish the viewer controls even if Stop arrives before parseStep.
+	if ds.gallery != nil {
+		ds.gallery.stoppedLoading()
+		return
+	}
 	if ds.parseDone || ds.parser == nil {
 		return
 	}
@@ -977,6 +991,9 @@ func (ds *docState) finishParsing() {
 	}
 	ds.parseDone = true
 	ds.parsing = false
+	if ds.gallery != nil {
+		ds.gallery.render()
+	}
 	ds.cspFlushStyles()
 	ds.jsoffParsed() // jsoff.go
 	ds.setReadyState("interactive")
@@ -1508,6 +1525,9 @@ func (ds *docState) mediaEnv() css.MediaEnv {
 }
 
 func (ds *docState) viewportChanged() {
+	if ds.gallery != nil {
+		ds.gallery.render()
+	}
 	ds.res.SetMedia(ds.mediaEnv())
 	ds.tree = nil
 	for n := range ds.imgNodes {

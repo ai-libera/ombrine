@@ -2340,6 +2340,9 @@ func (ds *docState) wheelInfo(t *layout.Tree) *wheelState {
 	// a fresh regions slice: published commits keep the old one
 	*ws = wheelState{tree: t, geo: geo, wgen: wgen, tgen: tgen, escGen: ds.elemScrollGen, frames: len(ds.frames), at: time.Now()}
 	ds.computeWheelRegions(t, ws)
+	if ds.gallery != nil {
+		ws.blockAll = true
+	}
 	return ws
 }
 

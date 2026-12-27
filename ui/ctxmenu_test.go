@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/color"
 	"image/png"
@@ -618,4 +619,41 @@ func TestContextMenuSaveAsAsks(t *testing.T) {
 	}
 	pressKey(fw, "Escape", 0)
 	quitUI(t, fw, done)
+}
+
+func TestOpenDataImageTab(t *testing.T) {
+	win := newFancy(900, 560, 1)
+	b, done := startMenuUI(t, Config{Window: win, Home: "about:blank", Profile: guiProfile(), Quiet: true})
+	defer quitUI(t, win, done)
+	const src = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="
+	var page *engine.Page
+	onUI(t, b, func() {
+		orig := b.cur()
+		for _, e := range b.pageMenuEntries(orig, engine.ContextMenu{ImageURL: src, FrameURL: "https://example.test/"}) {
+			if e.label == "Open image in new tab" {
+				e.act()
+				break
+			}
+		}
+		for _, tab := range b.tabs {
+			if tab != orig {
+				page = tab.page
+			}
+		}
+	})
+	if page == nil {
+		t.Fatal("no image tab")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := page.WaitIdle(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !page.Do(ctx, func(d *engine.Doc) {
+		if d.URL() != src || d.Document().GetElementByID("g-stage") == nil {
+			t.Errorf("no data image viewer at %s", d.URL())
+		}
+	}) {
+		t.Fatal("cannot inspect image tab")
+	}
 }

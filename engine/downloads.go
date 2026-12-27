@@ -63,6 +63,8 @@ func canRender(ct string) bool {
 	switch {
 	case ct == "" || ct == "text/html" || isXMLDocMIME(ct):
 		return true
+	case ct == comicType || ct == "application/x-cbz":
+		return true
 	case isPDFMIME(ct):
 		return true // the PDF viewer (pdfview.go)
 	case strings.HasPrefix(ct, "image/"):
@@ -85,7 +87,7 @@ func mustDownload(resp *netload.Response) bool {
 	if cd := resp.Header.Values("Content-Disposition"); len(cd) > 0 && download.ParseContentDisposition(cd[0]).Attachment {
 		return true
 	}
-	return !canRender(resp.ContentType)
+	return !isComic(resp) && !canRender(resp.ContentType)
 }
 
 // downloadsBlocked reports a document whose downloads are blocked by

@@ -245,6 +245,9 @@ func (ds *docState) viewportUserScrollable(t *layout.Tree) (x, y bool) {
 // embedding document (scroll chaining: the wheel over an ad or embed with
 // nothing to scroll scrolls the page).
 func (ds *docState) handleWheel(e platform.WheelEvent) bool {
+	if ds.gallery != nil && ds.gallery.wheel(e) {
+		return true
+	}
 	in := &ds.in
 	dpr := ds.p.dpr
 	in.mx, in.my = float64(e.X)/dpr, float64(e.Y)/dpr

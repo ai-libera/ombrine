@@ -1,0 +1,22 @@
+{
+  "gallery.grid": {"en": "Gallery view", "ru": "Галерея"},
+  "gallery.list": {"en": "List view", "ru": "Список"},
+  "gallery.fit": {"en": "Fit", "ru": "Вписать"},
+  "gallery.info": {"en": "Info", "ru": "Сведения"},
+  "gallery.width": {"en": "Fit width", "ru": "По ширине"},
+  "gallery.height": {"en": "Fit height", "ru": "По высоте"},
+  "gallery.interval": {"en": "{n} s", "ru": "{n} с"},
+  "gallery.empty": {"en": "No readable images", "ru": "Нет доступных изображений"},
+  "gallery.prev": {"en": "Previous", "ru": "Назад"},
+  "gallery.next": {"en": "Next", "ru": "Вперёд"},
+  "gallery.actual": {"en": "Actual size", "ru": "Исходный размер"},
+  "gallery.minus": {"en": "Zoom out", "ru": "Уменьшить"},
+  "gallery.plus": {"en": "Zoom in", "ru": "Увеличить"},
+  "gallery.rotate": {"en": "Rotate clockwise", "ru": "Повернуть по часовой стрелке"},
+  "gallery.single": {"en": "Single page", "ru": "Одна страница"},
+  "gallery.double": {"en": "Two pages", "ru": "Две страницы"},
+  "gallery.rtl": {"en": "Read right to left", "ru": "Читать справа налево"},
+  "gallery.ltr": {"en": "Read left to right", "ru": "Читать слева направо"},
+  "gallery.play": {"en": "Start slideshow", "ru": "Запустить слайд-шоу"},
+  "gallery.pause": {"en": "Pause slideshow", "ru": "Приостановить слайд-шоу"}
+}

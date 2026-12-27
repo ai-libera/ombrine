@@ -216,7 +216,7 @@ func (d *Doc) agentDocOf(n *dom.Node) *docState {
 // nested in them.
 func agentInternal(ds *docState) bool {
 	for d, i := ds, 0; d != nil && i < 64; d, i = d.parent, i+1 {
-		if d.viewSource || d.preview != nil || d.ipage != nil || isInternalPage(d.url) {
+		if d.viewSource || d.gallery != nil || d.preview != nil || d.ipage != nil || isInternalPage(d.url) {
 			return true
 		}
 	}

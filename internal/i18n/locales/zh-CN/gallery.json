@@ -1,0 +1,22 @@
+{
+  "gallery.grid": {"en": "Gallery view", "zh-CN": "图库视图"},
+  "gallery.list": {"en": "List view", "zh-CN": "列表视图"},
+  "gallery.fit": {"en": "Fit", "zh-CN": "适应窗口"},
+  "gallery.info": {"en": "Info", "zh-CN": "信息"},
+  "gallery.width": {"en": "Fit width", "zh-CN": "适应宽度"},
+  "gallery.height": {"en": "Fit height", "zh-CN": "适应高度"},
+  "gallery.interval": {"en": "{n} s", "zh-CN": "{n} 秒"},
+  "gallery.empty": {"en": "No readable images", "zh-CN": "没有可读取的图片"},
+  "gallery.prev": {"en": "Previous", "zh-CN": "上一张"},
+  "gallery.next": {"en": "Next", "zh-CN": "下一张"},
+  "gallery.actual": {"en": "Actual size", "zh-CN": "实际大小"},
+  "gallery.minus": {"en": "Zoom out", "zh-CN": "缩小"},
+  "gallery.plus": {"en": "Zoom in", "zh-CN": "放大"},
+  "gallery.rotate": {"en": "Rotate clockwise", "zh-CN": "顺时针旋转"},
+  "gallery.single": {"en": "Single page", "zh-CN": "单页"},
+  "gallery.double": {"en": "Two pages", "zh-CN": "双页"},
+  "gallery.rtl": {"en": "Read right to left", "zh-CN": "从右向左阅读"},
+  "gallery.ltr": {"en": "Read left to right", "zh-CN": "从左向右阅读"},
+  "gallery.play": {"en": "Start slideshow", "zh-CN": "开始幻灯片放映"},
+  "gallery.pause": {"en": "Pause slideshow", "zh-CN": "暂停幻灯片放映"}
+}

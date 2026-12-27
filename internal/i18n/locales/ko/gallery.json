@@ -1,0 +1,22 @@
+{
+  "gallery.grid": {"en": "Gallery view", "ko": "갤러리 보기"},
+  "gallery.list": {"en": "List view", "ko": "목록 보기"},
+  "gallery.fit": {"en": "Fit", "ko": "화면에 맞춤"},
+  "gallery.info": {"en": "Info", "ko": "정보"},
+  "gallery.width": {"en": "Fit width", "ko": "너비에 맞춤"},
+  "gallery.height": {"en": "Fit height", "ko": "높이에 맞춤"},
+  "gallery.interval": {"en": "{n} s", "ko": "{n}초"},
+  "gallery.empty": {"en": "No readable images", "ko": "읽을 수 있는 이미지가 없습니다"},
+  "gallery.prev": {"en": "Previous", "ko": "이전"},
+  "gallery.next": {"en": "Next", "ko": "다음"},
+  "gallery.actual": {"en": "Actual size", "ko": "실제 크기"},
+  "gallery.minus": {"en": "Zoom out", "ko": "축소"},
+  "gallery.plus": {"en": "Zoom in", "ko": "확대"},
+  "gallery.rotate": {"en": "Rotate clockwise", "ko": "시계 방향으로 회전"},
+  "gallery.single": {"en": "Single page", "ko": "한 페이지"},
+  "gallery.double": {"en": "Two pages", "ko": "두 페이지"},
+  "gallery.rtl": {"en": "Read right to left", "ko": "오른쪽에서 왼쪽으로 읽기"},
+  "gallery.ltr": {"en": "Read left to right", "ko": "왼쪽에서 오른쪽으로 읽기"},
+  "gallery.play": {"en": "Start slideshow", "ko": "슬라이드 쇼 시작"},
+  "gallery.pause": {"en": "Pause slideshow", "ko": "슬라이드 쇼 일시 중지"}
+}

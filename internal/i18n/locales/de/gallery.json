@@ -1,0 +1,22 @@
+{
+  "gallery.grid": {"en": "Gallery view", "de": "Galerieansicht"},
+  "gallery.list": {"en": "List view", "de": "Listenansicht"},
+  "gallery.fit": {"en": "Fit", "de": "Einpassen"},
+  "gallery.info": {"en": "Info", "de": "Info"},
+  "gallery.width": {"en": "Fit width", "de": "An Breite anpassen"},
+  "gallery.height": {"en": "Fit height", "de": "An Höhe anpassen"},
+  "gallery.interval": {"en": "{n} s", "de": "{n} s"},
+  "gallery.empty": {"en": "No readable images", "de": "Keine lesbaren Bilder"},
+  "gallery.prev": {"en": "Previous", "de": "Zurück"},
+  "gallery.next": {"en": "Next", "de": "Weiter"},
+  "gallery.actual": {"en": "Actual size", "de": "Originalgröße"},
+  "gallery.minus": {"en": "Zoom out", "de": "Verkleinern"},
+  "gallery.plus": {"en": "Zoom in", "de": "Vergrößern"},
+  "gallery.rotate": {"en": "Rotate clockwise", "de": "Im Uhrzeigersinn drehen"},
+  "gallery.single": {"en": "Single page", "de": "Eine Seite"},
+  "gallery.double": {"en": "Two pages", "de": "Zwei Seiten"},
+  "gallery.rtl": {"en": "Read right to left", "de": "Von rechts nach links lesen"},
+  "gallery.ltr": {"en": "Read left to right", "de": "Von links nach rechts lesen"},
+  "gallery.play": {"en": "Start slideshow", "de": "Diashow starten"},
+  "gallery.pause": {"en": "Pause slideshow", "de": "Diashow pausieren"}
+}

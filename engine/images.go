@@ -208,7 +208,12 @@ func (ds *docState) startImageMode(rawURL string, mode webapi.CORSSetting, defer
 	}
 	var fut *future
 	var prov *fetchProv
-	if mode != webapi.CORSNone {
+	if v := ds.gallery; v != nil && v.original != nil {
+		// Reuse the navigation response, including for POST and blob URLs.
+		f := newFuture(u)
+		f.resolve(v.original, nil)
+		fut = ds.decodeAfter(f, hook)
+	} else if mode != webapi.CORSNone {
 		// crossorigin: a CORS request; an image that fails the CORS
 		// check does not load at all
 		prov = &fetchProv{}
@@ -263,6 +268,9 @@ func (ds *docState) startImageMode(rawURL string, mode webapi.CORSSetting, defer
 			}
 		}
 		ds.imageArrived(e)
+		if ds.gallery != nil {
+			ds.gallery.render()
+		}
 		for _, n := range nodes {
 			if cur, had := ds.imgCurrent(n); had && cur == u {
 				if ok {
@@ -1135,6 +1143,11 @@ func restrictSVGImage(res resource.Provider) resource.Provider {
 func (pr provider) Canvas(n *dom.Node) *image.RGBA {
 	if pr.ds.unloaded {
 		return nil
+	}
+	if v := pr.ds.gallery; v != nil && n != nil {
+		if i, err := strconv.Atoi(n.GetAttr("data-slot")); err == nil {
+			return v.cache[i].img
+		}
 	}
 	if pr.ds.pdf != nil {
 		if img, ok := pr.ds.pdf.canvas(n); ok { // PDF viewer pages (pdfview.go)

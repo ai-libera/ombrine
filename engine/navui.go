@@ -149,23 +149,24 @@ func (p *Page) pageNavBlocked(req navRequest, u *url.URL) bool {
 // applies again). An unparsable initiator is treated as an opaque
 // (cross-site) one.
 func (p *Page) NavigateFrom(rawURL, initiator string) {
-	p.navigateFromRef(rawURL, initiator, "")
+	p.navigateFromRef(NewTabRequest{URL: rawURL, Initiator: initiator})
 }
 
 // navigateFromRef is NavigateFrom with a referrer policy (referrer.go).
-func (p *Page) navigateFromRef(rawURL, initiator, refPolicy string) {
-	init, err := netload.ParseURL(initiator)
+func (p *Page) navigateFromRef(r NewTabRequest) {
+	init, err := netload.ParseURL(r.Initiator)
 	if err != nil || init == nil {
 		init, _ = url.Parse("about:blank")
 	}
 	p.post("navigation", func() {
-		p.navigate(navRequest{url: rawURL, initiator: init, openerTab: true, refPolicy: refPolicy})
+		p.navigate(navRequest{url: r.URL, initiator: init, openerTab: true, refPolicy: r.ReferrerPolicy, imageTab: r.OpenImage})
 		p.notifyURL(true)
 	})
 }
 
 // NewTabRequest is a new tab requested by a page (Config.OnNewTab).
 type NewTabRequest struct {
+	OpenImage bool    // set only by the browser's image context menu
 	URL       string  // absolute URL that passed the top-level navigation policy
 	Initiator string  // URL of the opener document (pass to Page.NavigateFrom)
 	Sandbox   Sandbox // sandboxing flags the new top-level context inherits (On=false: none)

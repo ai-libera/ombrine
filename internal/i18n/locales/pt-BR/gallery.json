@@ -1,0 +1,22 @@
+{
+  "gallery.grid": {"en": "Gallery view", "pt-BR": "Exibição em galeria"},
+  "gallery.list": {"en": "List view", "pt-BR": "Exibição em lista"},
+  "gallery.fit": {"en": "Fit", "pt-BR": "Ajustar"},
+  "gallery.info": {"en": "Info", "pt-BR": "Informações"},
+  "gallery.width": {"en": "Fit width", "pt-BR": "Ajustar à largura"},
+  "gallery.height": {"en": "Fit height", "pt-BR": "Ajustar à altura"},
+  "gallery.interval": {"en": "{n} s", "pt-BR": "{n} s"},
+  "gallery.empty": {"en": "No readable images", "pt-BR": "Nenhuma imagem legível"},
+  "gallery.prev": {"en": "Previous", "pt-BR": "Anterior"},
+  "gallery.next": {"en": "Next", "pt-BR": "Próximo"},
+  "gallery.actual": {"en": "Actual size", "pt-BR": "Tamanho real"},
+  "gallery.minus": {"en": "Zoom out", "pt-BR": "Diminuir zoom"},
+  "gallery.plus": {"en": "Zoom in", "pt-BR": "Aumentar zoom"},
+  "gallery.rotate": {"en": "Rotate clockwise", "pt-BR": "Girar no sentido horário"},
+  "gallery.single": {"en": "Single page", "pt-BR": "Uma página"},
+  "gallery.double": {"en": "Two pages", "pt-BR": "Duas páginas"},
+  "gallery.rtl": {"en": "Read right to left", "pt-BR": "Ler da direita para a esquerda"},
+  "gallery.ltr": {"en": "Read left to right", "pt-BR": "Ler da esquerda para a direita"},
+  "gallery.play": {"en": "Start slideshow", "pt-BR": "Iniciar apresentação"},
+  "gallery.pause": {"en": "Pause slideshow", "pt-BR": "Pausar apresentação"}
+}

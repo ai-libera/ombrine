@@ -1,0 +1,22 @@
+{
+  "gallery.grid": {"en": "Gallery view", "ja": "ギャラリー表示"},
+  "gallery.list": {"en": "List view", "ja": "リスト表示"},
+  "gallery.fit": {"en": "Fit", "ja": "全体表示"},
+  "gallery.info": {"en": "Info", "ja": "情報"},
+  "gallery.width": {"en": "Fit width", "ja": "幅に合わせる"},
+  "gallery.height": {"en": "Fit height", "ja": "高さに合わせる"},
+  "gallery.interval": {"en": "{n} s", "ja": "{n} 秒"},
+  "gallery.empty": {"en": "No readable images", "ja": "表示できる画像がありません"},
+  "gallery.prev": {"en": "Previous", "ja": "前へ"},
+  "gallery.next": {"en": "Next", "ja": "次へ"},
+  "gallery.actual": {"en": "Actual size", "ja": "実際のサイズ"},
+  "gallery.minus": {"en": "Zoom out", "ja": "縮小"},
+  "gallery.plus": {"en": "Zoom in", "ja": "拡大"},
+  "gallery.rotate": {"en": "Rotate clockwise", "ja": "時計回りに回転"},
+  "gallery.single": {"en": "Single page", "ja": "単ページ"},
+  "gallery.double": {"en": "Two pages", "ja": "見開き"},
+  "gallery.rtl": {"en": "Read right to left", "ja": "右から左に読む"},
+  "gallery.ltr": {"en": "Read left to right", "ja": "左から右に読む"},
+  "gallery.play": {"en": "Start slideshow", "ja": "スライドショーを開始"},
+  "gallery.pause": {"en": "Pause slideshow", "ja": "スライドショーを一時停止"}
+}

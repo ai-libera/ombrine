@@ -45,6 +45,7 @@ type navRequest struct {
 	// openerTab is the first navigation of a tab opened by a page
 	// (Page.NavigateFrom): page-initiated, but shown while pending.
 	openerTab bool
+	imageTab  bool // trusted Open image in new tab command
 	// unloadAsked: beforeunload already ran for this navigation (a
 	// history traversal asks before choosing the back/forward cache)
 	unloadAsked bool
@@ -339,7 +340,10 @@ func (p *Page) navigate(req navRequest) {
 		p.secureDNSAction(req, u) // the secure DNS error page's links (securedns_errpage.go)
 		return
 	}
-	if err := navigationAllowed(req.initiator, u, true); err != nil {
+	// The context menu may open a data image, but never a data document
+	// with active content. Check the actual response before commit.
+	dataImage := req.imageTab && u.Scheme == "data"
+	if err := navigationAllowed(req.initiator, u, true); err != nil && !(dataImage && err == errBlockedDataTop) {
 		p.console("error", err.Error()+": "+redactURL(u))
 		return
 	}
@@ -377,7 +381,7 @@ func (p *Page) navigate(req navRequest) {
 		}
 		req.viewSource = true
 		u = iu
-	case "http", "https", "file", "data", "about":
+	case "http", "https", "file", "data", "about", "blob":
 	default:
 		fail(fmt.Errorf("unsupported URL scheme %q", truncateUTF8(u.Scheme, 64)))
 		return
@@ -473,6 +477,15 @@ func (p *Page) navigate(req navRequest) {
 			}
 		}()
 		resp, st, err := p.swNavFetch(nav, loader, ctx, nreq) // through a service worker (serviceworker.go)
+		// Only the scriptless raster viewer accepts these navigations.
+		if (dataImage || u.Scheme == "blob" && !req.viewSource) && (err != nil || resp == nil || !galleryRaster(resp.ContentType)) {
+			if st != nil {
+				st.Close()
+			}
+			nav.cancel()
+			p.post("networking", func() { p.navDone(nav, nil, context.Canceled) })
+			return
+		}
 		if err == nil && downloads && mustDownload(resp) && !inlineTable(resp) {
 			// a download: the response continues there (downloads.go)
 			if !p.post("networking", func() { p.navDownload(nav, resp, st) }) && st != nil {

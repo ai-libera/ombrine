@@ -367,6 +367,9 @@ func (p *Page) touchStart(e platform.TouchEvent, tp platform.TouchPoint) {
 	t.pts = append(t.pts, pt)
 	t.lastPID = pt.pid
 	t.ack.Allow = touchAllowAt(d, target)
+	if d.gallery != nil {
+		d.gallery.touch(t.pts, true)
+	}
 	if pt.primary && !pt.stylus && d == ds && t.ack.Allow&TouchPanY != 0 {
 		t.ack.PullRefresh = ds.canPullRefresh(target)
 	}
@@ -407,6 +410,9 @@ func (p *Page) touchMove(e platform.TouchEvent) {
 		if math.Abs(pt.sx-ox) > 1e-3 || math.Abs(pt.sy-oy) > 1e-3 || pt.force != of {
 			moved = append(moved, pt)
 		}
+	}
+	if p.cur != nil && p.cur.gallery != nil {
+		p.cur.gallery.touch(t.pts, false)
 	}
 	if len(moved) == 0 {
 		return
@@ -468,6 +474,9 @@ func (p *Page) touchEnd(e platform.TouchEvent, tp platform.TouchPoint) {
 		p.firePtr(pt, "pointerup", target, e.Mods, 0, 0)
 		p.ptrRelease(pt, e.Mods)
 	}
+	if pt.ds.current() && pt.ds.gallery != nil {
+		pt.ds.gallery.endTouch(pt)
+	}
 	t.remove(pt)
 	p.rangeTouchEnd(pt) // rangeinput.go
 	if pt.ds.current() && pt.ds.pdf != nil {
@@ -486,6 +495,9 @@ func (p *Page) touchCancel(e platform.TouchEvent) {
 	t.seqPrevented = true
 	p.rangeTouchEnd(nil) // rangeinput.go
 	for _, d := range p.allDocs() {
+		if d.gallery != nil {
+			d.gallery.gesture = false
+		}
 		if d.pdf != nil {
 			d.pdf.endSidebarTouchDrag(nil, false) // pdfview.go
 		}
