@@ -9,6 +9,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Install Ombrine on Windows x64 with a Start menu entry and optional
+  desktop shortcut, or use the portable ZIP. Setup adds Ombrine to
+  Default apps for HTTP and HTTPS.
 - Display color emoji and Simplified Chinese with bundled Noto fonts on
   iOS.
 - Make release builds easier to reproduce and verify.

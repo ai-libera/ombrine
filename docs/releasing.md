@@ -57,14 +57,16 @@ scripts/release.sh -o ~/ombrine-release/0.2.0 all
 The version comes from `git describe` (`v0.2.0` gives `0.2.0`; `-v`
 overrides it, and without a tag the script stops). `-h` lists the
 options. It needs the Go version of `go.mod` (it sets `GOTOOLCHAIN` to
-it and checks), git, GNU tar, gzip and sha256sum, and for the
-Android targets zip and the SDK and JDK of
+it and checks), git, GNU tar, gzip and sha256sum. The `windows-amd64` target needs
+NSIS 3.11 or later (`makensis`, package `nsis` on Debian). For the
+Android targets you also need zip and the SDK and JDK of
 [building.md](building.md#android). It checks them all before building.
 
 | target | file in OUTDIR |
 |---|---|
 | `linux-amd64`, `linux-arm64` | `ombrine-V-linux-ARCH.tar.gz` (VA-API, needs glibc) and `ombrine-V-linux-ARCH-static.tar.gz` (`-tags "novaapi nogpu"`: static, no H.264, no GPU WebGL) |
-| `windows-amd64`, `windows-arm64` | `ombrine-V-windows-ARCH.zip` |
+| `windows-amd64` | `ombrine-V-windows-amd64-setup.exe` and `ombrine-V-windows-amd64.zip` |
+| `windows-arm64` | `ombrine-V-windows-arm64.zip` |
 | `macos-universal` | `ombrine-V-macos.zip` (one universal `Ombrine.app`) |
 | `macos-arm64`, `macos-amd64` | `ombrine-V-macos-ARCH.zip` (single-architecture app; not part of `all`) |
 | `web` | `ombrine-V-web-linux-amd64.tar.gz`, `ombrine-V-web-linux-arm64.tar.gz`, `ombrine-V-web-macos.zip` (universal tools) and `ombrine-V-web-windows-amd64.zip` (`browser.wasm.gz`, `wasmdemo`, `wsproxy`, `README.txt`) |
@@ -88,6 +90,15 @@ Android targets zip and the SDK and JDK of
   script checks it with `cmd/mkicons -check`. The macOS zip holds
   `Ombrine.app`, built by `cmd/mkapp`, with the license files and README
   in `Contents/Resources`.
+- **Windows setup.** `scripts/windows.nsi` packages the same four files as
+  the ZIP. Use the same NSIS version and stubs on both build machines.
+  Test on Windows x64. Check the Start menu, optional
+  desktop shortcut, HTTP and HTTPS entries in Default apps and removal
+  through Settings. Upgrade with the browser closed and verify that
+  bookmarks survive both upgrade and reinstall.
+  On Linux with Wine (including 32-bit support) and unzip, run
+  `xvfb-run -a scripts/test-windows-setup.sh OLD-setup.exe NEW-setup.exe`
+  with two amd64 installers and the new ZIP next to its installer.
 - **Safe to re-run.** The script never deletes anything. If OUTDIR
   exists and isn't empty, it stops, unless you pass `-f`. Then it
   overwrites files of the same name in place, adds the run to
@@ -405,7 +416,7 @@ from it; nothing needs other tools.
 - Signatures of the desktop releases. `SHA256SUMS` is not signed (owner
   decision, 2026-12-24), so the GitHub account is the root of trust for
   the files a release publishes.
-- Platform code signing and installer packages (OPS-03 in
+- Platform code signing (OPS-03 in
   [security-guidelines.md](security-guidelines.md)). The desktop builds
   aren't code-signed: no Authenticode on Windows, and no Apple Developer
   ID or notarization on macOS (project decision, see above). Users see

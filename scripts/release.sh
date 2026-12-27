@@ -28,7 +28,7 @@ Targets:
   linux-amd64      ombrine-V-linux-amd64.tar.gz (VA-API, needs glibc) and
                    ombrine-V-linux-amd64-static.tar.gz (static, no hw video)
   linux-arm64      the same for arm64
-  windows-amd64    ombrine-V-windows-amd64.zip
+  windows-amd64    ombrine-V-windows-amd64.zip and -setup.exe (NSIS 3.11+)
   windows-arm64    ombrine-V-windows-arm64.zip
   macos-universal  ombrine-V-macos.zip (Ombrine.app, arm64 + amd64)
   macos-arm64      ombrine-V-macos-arm64.zip (Apple silicon only)
@@ -377,6 +377,9 @@ if want ios; then ios=1; fi
 need git
 need "$GO" "the Go toolchain, see docs/building.md"
 need gzip
+if want windows-amd64; then
+	need makensis "NSIS 3.11 or later for the Windows amd64 installer"
+fi
 if want_prefix linux- || want web; then
 	"$TAR" --version 2>/dev/null | grep -q 'GNU tar' ||
 		die "GNU tar is required for the Linux archives (set TAR=gtar on macOS or BSD)"
@@ -653,6 +656,14 @@ build_windows() { # build_windows ARCH
 	x "$(hosttool mkapp)" -pack-zip "$run/$name" -mtime "$builddate" \
 		"$st/LICENSE" "$st/README.md" "$st/THIRD_PARTY_NOTICES.md" \
 		"$st/ombrine.exe" >/dev/null
+
+	if [ "$1" = amd64 ]; then
+		setup=${name%.zip}-setup.exe
+		x "$(hosttool mkicons)" -ico "$st/Ombrine.ico" >/dev/null
+		x makensis -V2 -WX -NOCD -NOCONFIG "-DVERSION=$version" \
+			"-DSTAGE=$st" "-DOUTPUT=$run/$setup" scripts/windows.nsi
+		publish "$run/$setup" "$setup"
+	fi
 	publish "$run/$name" "$name"
 }
 
@@ -931,6 +942,9 @@ fi
 } >"$run/header.txt"
 {
 	printf '\n== scripts/release.sh -v %s%s\n\n' "$version" "$targets"
+	if want windows-amd64; then
+		printf 'NSIS %s\n' "$(makensis -VERSION)"
+	fi
 	if [ "$android" = 1 ]; then
 		printf 'Android versionName %s, versionCode %s\n' "$version" "$vcode"
 		printf 'unsigned APK SHA-256 %s (zipaligned, before apksigner; reproducible)\n' "$apkunsigned"

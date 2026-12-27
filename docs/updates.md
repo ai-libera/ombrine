@@ -38,14 +38,14 @@ alone, without going online, and it never shows a popup or a bar about it.
 On the [releases page](https://github.com/ombrine/ombrine/releases), open
 the newest release and download, into one folder:
 
-- the archive for your system (the same one you installed from, see
+- the package for your system (the same one you installed from, see
   [Getting started](getting-started.md#install-ombrine)):
   - Linux: `ombrine-VERSION-linux-amd64.tar.gz` or
     `ombrine-VERSION-linux-arm64.tar.gz`, or the static build
     `ombrine-VERSION-linux-amd64-static.tar.gz` or
     `ombrine-VERSION-linux-arm64-static.tar.gz`;
-  - Windows: `ombrine-VERSION-windows-amd64.zip` or
-    `ombrine-VERSION-windows-arm64.zip`;
+  - Windows: `ombrine-VERSION-windows-amd64-setup.exe`. For portable copies,
+    use `ombrine-VERSION-windows-amd64.zip` or `ombrine-VERSION-windows-arm64.zip`;
   - macOS: `ombrine-VERSION-macos.zip` (one app for Apple silicon and
     Intel Macs);
   - Android: `ombrine-VERSION-android.apk`;
@@ -78,11 +78,12 @@ On macOS:
 grep ' ombrine-VERSION-macos.zip$' SHA256SUMS | shasum -a 256 -c
 ```
 
-Both must print `OK` for your archive. On Windows, in PowerShell:
+Both must print `OK` for your archive. For Windows, use PowerShell
+with the name of the file you downloaded.
 
 ```powershell
-(Get-FileHash .\ombrine-VERSION-windows-amd64.zip -Algorithm SHA256).Hash.ToLower()
-Select-String 'ombrine-VERSION-windows-amd64.zip' .\SHA256SUMS
+(Get-FileHash .\ombrine-VERSION-windows-amd64-setup.exe -Algorithm SHA256).Hash.ToLower()
+Select-String 'ombrine-VERSION-windows-amd64-setup.exe' .\SHA256SUMS
 ```
 
 The two hashes must be the same. Anything else means the file is not the
@@ -107,9 +108,8 @@ Close Ombrine first (all its windows). Then:
   install -m 755 ombrine ~/bin/ombrine
   ```
 
-- **Windows.** Extract the zip (right-click, **Extract All**) and copy the
-  new `ombrine.exe` over the old one. SmartScreen may warn you again the
-  first time: click **More info**, then **Run anyway**.
+- **Windows.** Run the new installer to update in place. For a portable
+  copy, extract the ZIP and copy the new files over the old ones.
 - **macOS.** Unzip the archive and drag the new **Ombrine** to your
   Applications folder; choose **Replace**. As with the first install, macOS
   may ask you to allow the app once in **System Settings › Privacy &

@@ -1,7 +1,7 @@
 {{define "main"}}
 <div class="wrap prose">
 <h1>Download Ombrine</h1>
-<p class="lead">Ombrine is a single program with no installer. Every release
+<p class="lead">Every release
 is published on GitHub, with checksums so you can check what you
 downloaded.</p>
 <p class="actions"><a class="button primary" href="https://github.com/ombrine/ombrine/releases">Open the releases page</a></p>
@@ -46,15 +46,15 @@ as <code>~/bin</code>.</p>
 <section class="os" aria-labelledby="windows">
 <h2 id="windows">Windows</h2>
 <p>Windows 10 or later, amd64 and arm64.</p>
-<ol>
-<li>Download <code>ombrine-VERSION-windows-amd64.zip</code> (or
-<code>ombrine-VERSION-windows-arm64.zip</code> on ARM PCs).</li>
-<li>Right-click the file, choose <strong>Extract All</strong>, and open the
-folder.</li>
-<li>Double-click <code>ombrine.exe</code>. If Windows SmartScreen says it
-protected your PC, click <strong>More info</strong>, then <strong>Run
-anyway</strong>.</li>
-</ol>
+<p>Run <code>ombrine-VERSION-windows-amd64-setup.exe</code> on Intel or AMD
+PCs. On ARM PCs, use the portable ZIP below.
+SmartScreen may warn about the unknown publisher. Check the download before
+running it.</p>
+<p>Setup adds Ombrine to your Start menu and offers a desktop shortcut.
+Close Ombrine and run the next installer to update.</p>
+<p>For a portable copy, download <code>ombrine-VERSION-windows-amd64.zip</code>
+or <code>ombrine-VERSION-windows-arm64.zip</code> for ARM PCs, choose
+<strong>Extract All</strong> and open <code>ombrine.exe</code>.</p>
 </section>
 
 <section class="os" aria-labelledby="macos">
@@ -116,7 +116,7 @@ against <code>SHA256SUMS</code> before signing.</li>
 <h2 id="verify">Check your download</h2>
 <p>Each release also has a file named <code>SHA256SUMS</code>, with the
 SHA-256 checksum of every file of the release. Download it into the same
-folder as the archive, and run the commands there.</p>
+folder as the download, and run the commands there.</p>
 <p>Checking your download against <code>SHA256SUMS</code> shows that the file
 wasn't corrupted or changed on the way, for example by a broken mirror, a
 proxy or a cache. It doesn't protect against a compromised GitHub account
@@ -129,10 +129,10 @@ signed.</p>
 <pre><code>grep ' ombrine-VERSION-macos.zip$' SHA256SUMS | shasum -a 256 -c</code></pre>
 <p>Both must print <code>OK</code> for your archive. On Windows, in
 PowerShell:</p>
-<pre><code>(Get-FileHash .\ombrine-VERSION-windows-amd64.zip -Algorithm SHA256).Hash.ToLower()
-Select-String 'ombrine-VERSION-windows-amd64.zip' .\SHA256SUMS</code></pre>
-<p>The two hashes must be the same (substitute <code>arm64</code> on ARM
-PCs). Anything else means the file is not the one that was published: don't
+<pre><code>(Get-FileHash .\ombrine-VERSION-windows-amd64-setup.exe -Algorithm SHA256).Hash.ToLower()
+Select-String 'ombrine-VERSION-windows-amd64-setup.exe' .\SHA256SUMS</code></pre>
+<p>The two hashes must be the same (use the ZIP filename for
+portable downloads). Anything else means the file is not the one that was published: don't
 use it, and download it again.</p>
 <p>If the release notes on GitHub also show the checksum of your file, you
 can compare it with the one you computed too. It's the same release page,

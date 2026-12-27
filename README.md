@@ -66,10 +66,11 @@ Android is an early preview: an APK you install yourself (see
 
 ## Install
 
-Download the archive for your system from
-[GitHub Releases](https://github.com/ombrine/ombrine/releases), unpack it and
-run `ombrine` (`ombrine.exe` on Windows, `Ombrine.app` on macOS). There's no
-installer. The desktop builds aren't code-signed, so Windows and macOS ask
+Download Ombrine from
+[GitHub Releases](https://github.com/ombrine/ombrine/releases). On Windows,
+run the x64 installer or extract the portable ZIP (x64 or ARM64) and
+open `ombrine.exe`. On Linux and macOS, unpack the archive and run `ombrine`
+or `Ombrine.app`. The desktop builds aren't code-signed, so Windows and macOS ask
 you to confirm the first time: [Getting started](docs/getting-started.md)
 shows how, and [Updating Ombrine](docs/updates.md#verify-the-download) how
 to check a download against `SHA256SUMS`.

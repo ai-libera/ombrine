@@ -5,9 +5,9 @@ on the first start, and find your way around the toolbar.
 
 ## Install Ombrine
 
-Ombrine is a single program with no installer. Download the archive for your
-system from [GitHub Releases](https://github.com/ombrine/ombrine/releases),
-unpack it and run the program. Each archive also holds `LICENSE`,
+Download the package for your system from
+[GitHub Releases](https://github.com/ombrine/ombrine/releases).
+Each archive also holds `LICENSE`,
 `README.md` and `THIRD_PARTY_NOTICES.md` (plus a `share/` folder with the
 desktop entry and icons on Linux).
 
@@ -62,14 +62,23 @@ If you built Ombrine from source, see [Releasing](releasing.md#icons)
 
 ### Windows
 
-1. Download `ombrine-VERSION-windows-amd64.zip` (or
-   `ombrine-VERSION-windows-arm64.zip`).
-2. Right-click the file, choose **Extract All**, and open the folder.
-3. Double-click `ombrine.exe`. If Windows SmartScreen says it protected your
-   PC (the publisher is unknown because the program isn't code-signed),
-   click **More info**, then **Run anyway**.
+On Intel or AMD PCs running Windows 10 or later, download
+`ombrine-VERSION-windows-amd64-setup.exe`. On ARM PCs, use the portable
+ZIP below. Check your download before running it. SmartScreen may warn
+you that the publisher is unknown.
 
-You need Windows 10 or later.
+Setup installs Ombrine for your account in
+`%LOCALAPPDATA%\Programs\Ombrine` and adds it to the Start menu. You can
+also select **Desktop shortcut**. To use Ombrine for web links, choose it
+for HTTP and HTTPS in **Settings › Apps › Default apps**.
+
+To uninstall, close Ombrine and remove it from **Settings › Apps ›
+Installed apps** (**Apps & features** on Windows 10). Your profile stays
+on the PC.
+
+For a portable copy, download `ombrine-VERSION-windows-amd64.zip` or
+`ombrine-VERSION-windows-arm64.zip` for ARM PCs. Choose **Extract All** and open
+`ombrine.exe`. Both versions use the same profile by default.
 
 ### macOS
 
