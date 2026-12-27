@@ -44,7 +44,7 @@ func (s *session) settle(ctx context.Context, limit time.Duration) error {
 
 // shoot renders url and returns the screenshot.
 func (r *Runner) shoot(ctx context.Context, url string, limit time.Duration) (*image.RGBA, int, error) {
-	s := r.newSession(url)
+	s := r.newSession(url, true)
 	defer s.close()
 	s.p.Navigate(url)
 	if err := s.settle(ctx, limit); err != nil {
@@ -231,7 +231,7 @@ func (r *Runner) saveShots(ctx context.Context, t *Test, img *image.RGBA) {
 
 func (r *Runner) runCrashtest(ctx context.Context, t *Test) *Result {
 	res := &Result{ID: t.ID, Kind: t.Kind}
-	s := r.newSession(t.ID)
+	s := r.newSession(t.ID, false)
 	defer s.close()
 	s.p.Navigate(r.srv.URL(t.ID, t.Secure, t.Host))
 	err := s.settle(ctx, r.harnessTimeout(t))

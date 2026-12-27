@@ -250,7 +250,7 @@ type session struct {
 	td       tdState
 }
 
-func (r *Runner) newSession(id string) *session {
+func (r *Runner) newSession(id string, paint bool) *session {
 	s := &session{r: r, tc: &testCtx{id: id}, token: r.token, done: make(chan struct{}), seen: map[string]bool{}, evals: map[string]chan string{}}
 	s.tr = r.srv.NewTransport(s.tc)
 	l := netload.NewLoader()
@@ -275,6 +275,11 @@ func (r *Runner) newSession(id string) *session {
 	}
 	if path := strings.TrimPrefix(id, "/"); strings.HasPrefix(path, "geolocation/") || strings.HasPrefix(path, "permissions/") {
 		s.installLocation(&cfg)
+	}
+	if paint {
+		// Nested SVG images can start loading during paint. Give them
+		// a frame before waiting for idle and taking the screenshot.
+		cfg.OnFrame = func(*image.RGBA, image.Rectangle) {}
 	}
 	s.p = engine.NewPage(cfg)
 	return s
@@ -418,7 +423,7 @@ func (r *Runner) harnessTimeout(t *Test) time.Duration {
 }
 
 func (r *Runner) runTestharness(ctx context.Context, t *Test) *Result {
-	s := r.newSession(t.ID)
+	s := r.newSession(t.ID, false)
 	defer s.close()
 	res := &Result{ID: t.ID, Kind: t.Kind}
 	s.p.Navigate(r.srv.URL(t.ID, t.Secure, t.Host))
