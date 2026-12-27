@@ -496,6 +496,7 @@ type trackVideo struct {
 	next  time.Time     // decimation: when the next frame is due
 	last  time.Time     // capture time of the previous source frame
 	delta time.Duration // source frame interval estimate
+	step  time.Duration // current output interval
 	black *video.Frame
 }
 
@@ -503,17 +504,23 @@ type trackVideo struct {
 // on a fixed schedule, and a source frame is kept when it is the one
 // closest to the next due time (within half a source interval).
 func (v *trackVideo) keep(captured time.Time, maxFPS float64) bool {
-	interval := time.Duration(float64(time.Second) / maxFPS)
-	if !v.last.IsZero() {
-		if d := captured.Sub(v.last); d > 0 && d < 2*time.Second {
-			v.delta = d
-		}
+	// Very small positive frame rates can exceed the duration range.
+	ns := float64(time.Second) / maxFPS
+	interval := time.Duration(1<<63 - 1)
+	if ns < float64(interval) {
+		interval = time.Duration(ns)
 	}
+	d := captured.Sub(v.last)
+	// Slow tracks can have deadlines many seconds away.
+	// Compare successive captures to detect backward clock jumps.
 	v.last = captured
-	if v.next.IsZero() || captured.Sub(v.next) > interval || v.next.Sub(captured) > 2*time.Second {
-		// first frame, a gap, or a clock jump: restart the schedule
+	if v.next.IsZero() || interval != v.step || captured.Sub(v.next) > interval || d < -2*time.Second {
+		v.step, v.delta = interval, 0
 		v.next = captured.Add(interval)
 		return true
+	}
+	if d > 0 && d < 2*time.Second {
+		v.delta = d
 	}
 	if captured.Add(v.delta / 2).Before(v.next) {
 		return false
@@ -535,7 +542,9 @@ func (v *trackVideo) OnFrame(f *video.Frame, captured time.Time) {
 		return
 	}
 	v.mu.Lock()
-	if ad.MaxFPS > 0 && !v.keep(captured, ad.MaxFPS) {
+	if ad.MaxFPS <= 0 {
+		v.next = time.Time{}
+	} else if !v.keep(captured, ad.MaxFPS) {
 		v.mu.Unlock()
 		return
 	}
