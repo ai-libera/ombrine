@@ -24,11 +24,10 @@ import (
 // document (Config.OnTextInputState).
 type TextInputReport struct {
 	// Focused: an editable element has the focus; State.Rect is its
-	// caret in device pixels of the page viewport (as OnCaretRect).
+	// caret and State.FieldRect its visible box, in page device pixels.
 	Focused bool
 	// HasText: State.Text, TextStart and the offsets describe the value
-	// (text fields). contenteditable elements report only the kind,
-	// action and caret for now.
+	// when the selection can be mapped to text.
 	HasText bool
 	// FocusSeq changes when another editable takes the focus.
 	FocusSeq uint64
@@ -100,11 +99,21 @@ func (p *Page) textInputReport() TextInputReport {
 	if !ok {
 		return none
 	}
+	fieldNode := f
+	if !text {
+		if host := editingHost(f); host != nil {
+			fieldNode = host
+		}
+	}
+	field := kd.textInputFieldRect(fieldNode)
+	width := p.devW
 	if p.vv.on { // viewport.go: as OnCaretRect
 		p.vv.mu.Lock()
 		ox := p.vv.ox
+		width = p.vv.winW
 		p.vv.mu.Unlock()
 		r = r.Sub(image.Pt(ox, 0))
+		field = field.Sub(image.Pt(ox, 0))
 	}
 	if f != st.node || kd != st.nodeDS {
 		st.node, st.nodeDS = f, kd
@@ -115,6 +124,8 @@ func (p *Page) textInputReport() TextInputReport {
 	rep := TextInputReport{Focused: true, FocusSeq: st.seq, Gesture: st.gesture}
 	s := &rep.State
 	s.Rect, s.CompStart, s.CompEnd = r, -1, -1
+	s.FieldRect = field.Intersect(image.Rect(0, 0, width, p.devH))
+	s.FieldKnown = true
 	s.Kind, s.Multiline = imeKind(f)
 	s.Signed = imeSigned(f)
 	if text && (f.IsReadOnly() || f.IsDisabled()) {
@@ -129,6 +140,25 @@ func (p *Page) textInputReport() TextInputReport {
 	rep.HasText = true
 	kd.fillTextInput(s, f, s.Kind == platform.TextInputPassword)
 	return rep
+}
+
+// textInputFieldRect maps the border box to page device pixels, clipping
+// at each frame before the visual viewport offset is applied.
+func (ds *docState) textInputFieldRect(f *dom.Node) image.Rectangle {
+	r, ok := ds.layoutTree().BorderBox(f)
+	for depth := 0; ok && !r.Empty() && depth <= maxFrameDepth; depth++ {
+		r = r.Translate(-ds.scrollX, -ds.scrollY)
+		if ds.parent == nil {
+			return ds.p.toDevice(r)
+		}
+		frame, found := ds.parent.frameContentRect(ds.frameEl)
+		if !found {
+			break
+		}
+		r = r.Translate(frame.Min.X, frame.Min.Y).Intersect(frame)
+		ds = ds.parent
+	}
+	return image.Rectangle{}
 }
 
 // fillTextInput puts the value of text field f (a window around the

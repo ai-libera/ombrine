@@ -349,3 +349,52 @@ func TestMemfdPoolShrinkSendFailureNoPanic(t *testing.T) {
 		t.Fatalf("pixelBuf(0) shrunk to %d on failed c.send (want unchanged %d; would panic in Present)", got, wantSize)
 	}
 }
+
+func TestTapAgainTallField(t *testing.T) {
+	fd, sh := newSocketpairShell(t)
+	c, err := dialFD(fd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.c.Close()
+	w := &Window{c: c, touchRaw: true, events: make(chan ptypes.Event, 2)}
+	w.cfg.dpi = 320
+	w.SetTextInputState(ptypes.TextInputState{
+		Kind: ptypes.TextInputText, Multiline: true,
+		Rect:       image.Rect(20, 100, 22, 140),
+		FieldKnown: true, FieldRect: image.Rect(10, 90, 400, 600),
+	})
+	sh.recv(gTextInput)
+	// A tap below the last line leaves the caret unchanged.
+	pt := [3]float32{100, 550, 0}
+	w.handle(msg{typ: sTouch, p: touchMsg(actDown, 0, 100, pt)})
+	w.handle(msg{typ: sTouch, p: touchMsg(actUp, 0, 150, pt)})
+	d := newDec(sh.recv(gTextInput).p)
+	d.u32() // kind
+	d.u32() // action
+	if d.u32()&tiShow == 0 || !d.ok {
+		t.Fatal("tap low in the field did not request the keyboard")
+	}
+}
+
+func TestEditorTapBounds(t *testing.T) {
+	w := &Window{}
+	w.cfg.dpi = 160
+	w.edState.Rect = image.Rect(20, 100, 22, 140)
+	w.edState.FieldKnown = true
+	w.edState.FieldRect = image.Rect(10, 90, 400, 600)
+	for _, pt := range []touchPointer{{x: 9.9, y: 120}, {x: 400, y: 120}, {x: 30, y: 89}, {x: 30, y: 600}} {
+		if w.inEditor(pt) {
+			t.Errorf("accepted outside tap %+v", pt)
+		}
+	}
+	w.edState.FieldRect = image.Rectangle{}
+	pt := touchPointer{x: 30, y: 150}
+	if w.inEditor(pt) {
+		t.Error("accepted tap for a fully clipped field")
+	}
+	w.edState.FieldKnown = false
+	if !w.inEditor(pt) || w.inEditor(touchPointer{x: 30, y: 165}) {
+		t.Error("missing caret row fallback")
+	}
+}

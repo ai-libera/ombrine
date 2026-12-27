@@ -239,9 +239,15 @@ type TextInputState struct {
 	// which a digits-only keypad cannot type.
 	Signed bool
 	// Rect is the caret rectangle, window device pixels.
-	Rect      image.Rectangle
-	Text      string
-	TextStart int
+	Rect image.Rectangle
+	// FieldRect is the focused field clipped to the viewport, in window
+	// device pixels. A known but empty rectangle is fully offscreen.
+	FieldRect  image.Rectangle
+	FieldKnown bool
+	// NoSurroundingText: the selection could not be mapped to text.
+	NoSurroundingText bool
+	Text              string
+	TextStart         int
 	// SelStart..SelEnd is the selection (equal: the caret);
 	// CompStart..CompEnd the composing region (-1, -1 when none).
 	SelStart, SelEnd   int

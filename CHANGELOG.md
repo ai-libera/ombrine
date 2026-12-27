@@ -13,6 +13,12 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `BROWSER_USE_XINPUT2=1` is set (off by default). Contributed by
   [@ai-libera](https://github.com/ai-libera) in
   [#16](https://github.com/ombrine/ombrine/pull/16).
+## Unreleased
+
+### Changed
+
+- Reopen the keyboard on Android and iOS when tapping anywhere in a
+  focused text field (reported by drewwells).
 
 ## [0.3.0] - 2026-12-27
 

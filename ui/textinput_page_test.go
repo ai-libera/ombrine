@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -123,5 +124,25 @@ func TestUIPageTextInputState(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("did not quit")
+	}
+}
+
+func TestPageFieldWithoutSurroundingText(t *testing.T) {
+	win := &kbdWindow{fancyWindow: newFancy(700, 400, 1)}
+	current := &tab{}
+	b := &Browser{tabs: []*tab{current}, textInput: win, ch: 60, scale: 1}
+	b.pageTI.t = current
+	b.pageTI.rep.Focused = true
+	b.pageTI.rep.State = platform.TextInputState{
+		Kind: platform.TextInputText, Multiline: true,
+		Rect:       image.Rect(10, 10, 11, 24),
+		FieldKnown: true, FieldRect: image.Rect(10, 10, 500, 340),
+	}
+	if !b.pageTextInputState() {
+		t.Fatal("lost contenteditable field without a text selection")
+	}
+	st := win.last()
+	if !st.NoSurroundingText || !st.FieldKnown || st.FieldRect != image.Rect(10, 70, 500, 400) {
+		t.Errorf("window field state %+v", st)
 	}
 }

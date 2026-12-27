@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"image"
 	"strings"
 	"sync"
 	"testing"
@@ -265,4 +266,26 @@ func utf16Len16(s string) int {
 		}
 	}
 	return n
+}
+
+func TestTextInputFieldRect(t *testing.T) {
+	for name, field := range map[string]string{
+		"textarea":        "<textarea id=f></textarea>",
+		"contenteditable": "<div id=f contenteditable>text</div>",
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newServer(t, map[string]string{"/p": `<!DOCTYPE html><style>
+				body { margin: 0 }
+				#f { display:block; box-sizing:border-box; width:720px; height:400px }
+				</style>` + field})
+			rec := &tiRecorder{}
+			tp := newWebPage(t, rec.config, func(c *Config) { c.Height = 350 })
+			tp.load(s.URL + "/p")
+			tp.click("f")
+			st := rec.wait(t, "focused", func(r TextInputReport) bool { return r.Focused }).State
+			if !st.FieldKnown || st.FieldRect != image.Rect(0, 0, 720, 350) {
+				t.Errorf("field %v (known %v), want visible 720x350", st.FieldRect, st.FieldKnown)
+			}
+		})
+	}
 }

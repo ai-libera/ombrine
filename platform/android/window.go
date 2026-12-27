@@ -300,9 +300,9 @@ func (w *Window) handle(m msg) {
 		if t.action == 1 || t.action == 6 { // up, pointer up
 			w.lastTap = time.Now()
 			if i := t.index; t.action == 1 && len(t.ptrs) > 0 {
-				w.tapAgain(t.ptrs[0].y)
+				w.tapAgain(t.ptrs[0])
 			} else if i >= 0 && i < len(t.ptrs) {
-				w.tapAgain(t.ptrs[i].y)
+				w.tapAgain(t.ptrs[i])
 			}
 		}
 		w.mu.Unlock()
@@ -840,15 +840,10 @@ func (w *Window) Haptic(kind ptypes.HapticKind) { w.c.send(gHaptic, new(enc).u32
 // first call after it was hidden) and tells the shell where the caret
 // is.
 func (w *Window) SetTextInputRect(r image.Rectangle) {
-	st := ptypes.TextInputState{Kind: ptypes.TextInputText, Rect: r, CompStart: -1, CompEnd: -1}
-	w.mu.Lock()
-	show, hideFirst := w.editorLocked(st)
-	w.edText = false
-	w.mu.Unlock()
-	if hideFirst {
-		w.sendTextInput(ptypes.TextInputState{CompStart: -1, CompEnd: -1}, false, true)
-	}
-	w.sendTextInput(st, show, false)
+	w.SetTextInputState(ptypes.TextInputState{
+		Kind: ptypes.TextInputText, Rect: r, NoSurroundingText: true,
+		CompStart: -1, CompEnd: -1,
+	})
 }
 
 // editorLocked decides how a new description of the focused editable
@@ -870,15 +865,10 @@ func (w *Window) editorLocked(s ptypes.TextInputState) (show, hideFirst bool) {
 
 // tapAgain: a tap on the editable that already has the focus, where the
 // caret lands where it was, changes nothing the ui reports, so the
-// keyboard the user closed would stay closed. A tap within the caret's
-// row (24 dp above or below) opens it again, unless a new description
-// (focus moved, field blurred) arrives within 150 ms. Called locked.
-func (w *Window) tapAgain(y float64) {
-	if !w.imeShown || w.edState.Rect.Empty() {
-		return
-	}
-	band := 24 * w.cfg.dpi / 160
-	if y < float64(w.edState.Rect.Min.Y)-band || y > float64(w.edState.Rect.Max.Y)+band {
+// keyboard the user closed would stay closed. Reopen unless a new
+// description arrives within 150 ms. Called locked.
+func (w *Window) tapAgain(pt touchPointer) {
+	if !w.imeShown || !w.inEditor(pt) {
 		return
 	}
 	w.reopenEditorLocked()
@@ -897,6 +887,18 @@ func (w *Window) reopenEditorLocked() {
 	})
 }
 
+func (w *Window) inEditor(pt touchPointer) bool {
+	if w.edState.FieldKnown {
+		r := w.edState.FieldRect
+		return pt.x >= float64(r.Min.X) && pt.x < float64(r.Max.X) &&
+			pt.y >= float64(r.Min.Y) && pt.y < float64(r.Max.Y)
+	}
+	// Chrome fields still report only the caret.
+	r := w.edState.Rect
+	band := 24 * w.cfg.dpi / 160
+	return !r.Empty() && pt.y >= float64(r.Min.Y)-band && pt.y <= float64(r.Max.Y)+band
+}
+
 // SetPreeditInline does nothing: the shell never draws the preedit.
 func (w *Window) SetPreeditInline(bool) {}
 
@@ -909,7 +911,7 @@ func (w *Window) SetTextInputState(s ptypes.TextInputState) {
 		return // already hidden
 	}
 	show, hideFirst := w.editorLocked(s)
-	w.edText = true
+	w.edText = !s.NoSurroundingText
 	w.mu.Unlock()
 	if s.Kind == ptypes.TextInputNone {
 		w.emitAll(w.ime.reset())
@@ -917,7 +919,7 @@ func (w *Window) SetTextInputState(s ptypes.TextInputState) {
 	if hideFirst {
 		w.sendTextInput(ptypes.TextInputState{CompStart: -1, CompEnd: -1}, false, true)
 	}
-	w.sendTextInput(s, show, true)
+	w.sendTextInput(s, show, !s.NoSurroundingText)
 }
 
 // tapShowWindow: an editable that takes the focus (or moves its caret)

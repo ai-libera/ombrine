@@ -45,8 +45,7 @@ func (b *Browser) pageTextInputHook(t *tab) func(engine.TextInputReport) {
 
 // pageTextInputState describes the current tab's focused editable to a
 // soft keyboard; false when there is no description to send (no soft
-// keyboard, none yet for this tab, a contenteditable element: the caller
-// sends the caret only).
+// keyboard, none yet for this tab).
 func (b *Browser) pageTextInputState() bool {
 	ts, ok := b.textInput.(platform.TextInputStater)
 	pt := &b.pageTI
@@ -58,11 +57,11 @@ func (b *Browser) pageTextInputState() bool {
 		b.hideTextInput() // mobile.go: inputmode=none, a read-only field
 		return true
 	}
-	if !rep.HasText {
-		return false
-	}
 	st := rep.State
-	st.Rect = st.Rect.Add(b.pageOrigin())
+	st.NoSurroundingText = !rep.HasText
+	origin := b.pageOrigin()
+	st.Rect = st.Rect.Add(origin)
+	st.FieldRect = st.FieldRect.Add(origin)
 	st.NoLearning = st.NoLearning || b.curPrivate()
 	if rep.Gesture && rep.FocusSeq != pt.seq {
 		// focus() from a tap or click the page handled, maybe later than
