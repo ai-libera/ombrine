@@ -76,7 +76,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         content.addView(view, new FrameLayout.LayoutParams(-1, -1));
         root.addView(content, new FrameLayout.LayoutParams(-1, -1));
         root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
-            public WindowInsets onApplyWindowInsets(View v, WindowInsets ins) { applyInsets(ins); return WindowInsets.CONSUMED; }
+            @SuppressWarnings("deprecation")
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets ins) {
+                applyInsets(ins);
+                return Build.VERSION.SDK_INT >= 30 ? WindowInsets.CONSUMED : ins.consumeSystemWindowInsets();
+            }
         });
         setContentView(root);
         applyTheme();

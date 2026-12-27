@@ -56,7 +56,7 @@ final class VideoLayers {
             view.setClickable(false);
             view.setFocusable(false);
             view.setFocusableInTouchMode(false);
-            if (Build.VERSION.SDK_INT >= 33) {
+            if (Build.VERSION.SDK_INT >= 34) {
                 view.setSurfaceLifecycle(SurfaceView.SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT);
             }
             view.getHolder().addCallback(this);

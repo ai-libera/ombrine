@@ -35,7 +35,7 @@ final class Presenter {
     private ByteBuffer map;
     private int w, h, stride, gen = -1, nbuf;
 
-    // per-HardwareBuffer row damage [y0, y1) for partial copy on API 31+
+    // per-HardwareBuffer row damage [y0, y1) for partial copy on API 34+
     private static final int MAX_TRACKED_BUFS = 8;
     private final long[] hbIds = new long[MAX_TRACKED_BUFS];
     private final int[] hbY0 = new int[MAX_TRACKED_BUFS];
@@ -166,7 +166,7 @@ final class Presenter {
             waitNs += t1 - t0;
             t0 = t1;
             int cy0 = 0, cy1 = Math.min(img.getHeight(), h);
-            if (Build.VERSION.SDK_INT >= 31) {
+            if (Build.VERSION.SDK_INT >= 34) {
                 try (HardwareBuffer hb = img.getHardwareBuffer()) {
                     long id = hb == null ? 0 : hb.getId();
                     if (id != 0) {

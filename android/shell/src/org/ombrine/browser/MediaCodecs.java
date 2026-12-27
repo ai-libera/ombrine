@@ -246,7 +246,10 @@ final class MediaCodecs implements MediaServer.Backend {
                 if (idc >= 0 && !pl.contains(idc) && pl.size() < MediaProto.MAX_LIST) pl.add(idc);
                 c.maxLevel = Math.max(c.maxLevel, levelIdc(e.codec, p.level));
             }
-            if (cc.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)) c.lowLatency = true;
+            if (Build.VERSION.SDK_INT >= 30
+                    && cc.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)) {
+                c.lowLatency = true;
+            }
         }
         List<MediaProto.Cap> out = new ArrayList<>();
         for (Map.Entry<String, MediaProto.Cap> m : merged.entrySet()) {
