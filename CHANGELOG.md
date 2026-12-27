@@ -5,7 +5,7 @@ All notable changes to Ombrine are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## Unreleased
 
 ### Added
 
@@ -13,10 +13,6 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `BROWSER_USE_XINPUT2=1` is set (off by default). Contributed by
   [@ai-libera](https://github.com/ai-libera) in
   [#16](https://github.com/ombrine/ombrine/pull/16).
-## Unreleased
-
-### Added
-
 - Check for security updates: once a week by default (Settings, About),
   Ombrine reads a small signed notice from ombrine.org, says which
   update is available and why it matters, and links to the download
