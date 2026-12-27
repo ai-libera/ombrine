@@ -54,7 +54,17 @@ func (f *Font) LoadGlyph(b *Buffer, g GlyphID) ([]Segment, error) {
 // LoadGlyphVar is LoadGlyph for a CFF2 variable font instance at the
 // normalized coordinates coords (one per fvar axis). Other outline formats
 // ignore coords (glyf variations are applied by gfx/text/otvar).
-func (f *Font) LoadGlyphVar(b *Buffer, g GlyphID, coords []float64) (segs []Segment, err error) {
+func (f *Font) LoadGlyphVar(b *Buffer, g GlyphID, coords []float64) ([]Segment, error) {
+	return f.loadOutline(b, g, coords, false)
+}
+
+// LoadGlyphRaw is LoadGlyph without the CFF FontMatrix. PDF applies
+// that matrix itself to both outlines and advances of bare CFF fonts.
+func (f *Font) LoadGlyphRaw(b *Buffer, g GlyphID) ([]Segment, error) {
+	return f.loadOutline(b, g, nil, true)
+}
+
+func (f *Font) loadOutline(b *Buffer, g GlyphID, coords []float64, raw bool) (segs []Segment, err error) {
 	if b == nil {
 		b = &Buffer{}
 	}
@@ -67,6 +77,9 @@ func (f *Font) LoadGlyphVar(b *Buffer, g GlyphID, coords []float64) (segs []Segm
 		err = f.loadGlyf(b, g)
 	case OutlineCFF, OutlineCFF2:
 		err = f.cff.loadGlyph(b, g, coords)
+		if err == nil && !raw {
+			err = b.transformCFF(float64(f.head.UnitsPerEm))
+		}
 	}
 	if err != nil {
 		b.segs = b.segs[:0]
@@ -101,4 +114,24 @@ func Bounds(segs []Segment) (xMin, yMin, xMax, yMax float64, ok bool) {
 		return 0, 0, 0, 0, false
 	}
 	return xMin, yMin, xMax, yMax, true
+}
+
+// Transform absolute points after charstring execution, including seac
+// offsets. OpenType metrics are already in head units.
+func (b *Buffer) transformCFF(upem float64) error {
+	m := b.t2.fd.matrix
+	if m.A*upem == 1 && m.D*upem == 1 && m.B == 0 && m.C == 0 && m.E == 0 && m.F == 0 {
+		return nil
+	}
+	for i := range b.segs {
+		s := &b.segs[i]
+		for j := range s.Args[:s.Op.points()] {
+			p := &s.Args[j]
+			p.X, p.Y = (m.A*p.X+m.C*p.Y+m.E)*upem, (m.B*p.X+m.D*p.Y+m.F)*upem
+			if !finite(p.X) || !finite(p.Y) {
+				return ErrFormat
+			}
+		}
+	}
+	return nil
 }

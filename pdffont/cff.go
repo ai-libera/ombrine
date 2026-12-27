@@ -777,7 +777,7 @@ func (f *CFF) Glyph(gid int) (segs []sfnt.Segment, width float64, err error) {
 		return nil, 0, ErrNotFound
 	}
 	b := sfntBufPool.Get().(*sfnt.Buffer)
-	s, err := f.sf.LoadGlyph(b, sfnt.GlyphID(gid))
+	s, err := f.sf.LoadGlyphRaw(b, sfnt.GlyphID(gid))
 	segs = copySegs(s)
 	sfntBufPool.Put(b)
 	if err != nil {

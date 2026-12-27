@@ -9,6 +9,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Render gradients, text shadows, and embedded fonts more accurately.
 - Improve image sizing and text alignment in flex layouts.
 - Speed up nested tables and flex boxes and keep later content visible
   on complex pages (reported by drewwells).

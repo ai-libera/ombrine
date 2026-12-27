@@ -50,7 +50,6 @@
 // Malformed glyphs fail individually (ErrFormat/ErrBudget) without
 // affecting the rest of the font.
 //
-// Not supported: CFF FontMatrix scaling (outlines are in font units, as
-// with x/image), CFF Expert charsets for seac, cmap format 8, Apple 'kern'
+// Not supported: CFF Expert charsets for seac, cmap format 8, Apple 'kern'
 // state tables, bitmap glyphs (see gfx/text/otcolor).
 package sfnt

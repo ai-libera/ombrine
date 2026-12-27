@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"browser/gfx/text/otvar"
+	"browser/internal/geom"
 )
 
 // CFF (version 1) and CFF2 font-level structures: header, INDEXes, Top,
@@ -35,6 +36,7 @@ type cffFont struct {
 }
 
 type fdInfo struct {
+	matrix  geom.Matrix // charstring to em space
 	subrs   index
 	bias    int
 	vsindex int
@@ -122,6 +124,7 @@ const (
 	opBlend        = 23
 	opVstore       = 24
 	opCharstrType  = 1206
+	opFontMatrix   = 1207
 	opROS          = 1230
 	opFDArray      = 1236
 	opFDSelect     = 1237
@@ -343,6 +346,19 @@ func dictOffset(v float64) (int, bool) {
 	return int(v), true
 }
 
+// Ignore malformed optional matrices, as for bare CFF in PDF.
+func fontMatrix(a []float64) (geom.Matrix, bool) {
+	if len(a) != 6 {
+		return geom.Matrix{}, false
+	}
+	for _, v := range a {
+		if !finite(v) || math.Abs(v) > 1e6 {
+			return geom.Matrix{}, false
+		}
+	}
+	return geom.Matrix{A: a[0], B: a[1], C: a[2], D: a[3], E: a[4], F: a[5]}, true
+}
+
 func parseCFF(d view, cff2 bool, maxpGlyphs int) (*cffFont, error) {
 	c := &cffFont{cff2: cff2, data: d, charsetID: 0}
 	var topDict view
@@ -389,6 +405,8 @@ func parseCFF(d view, cff2 bool, maxpGlyphs int) (*cffFont, error) {
 	fdArrayOff, fdSelectOff, vstoreOff := -1, -1, -1
 	charsetOff := 0
 	csType := 2
+	top := geom.Scale(.001, .001)
+	explicit := false
 	err = parseDict(topDict, cff2, nil, func(op int, a []float64) error {
 		last := func(i int) (int, bool) {
 			if len(a) < i {
@@ -414,6 +432,11 @@ func parseCFF(d view, cff2 bool, maxpGlyphs int) (*cffFont, error) {
 			charsetOff, ok = last(1)
 		case opROS:
 			c.cid, ok = true, true
+		case opFontMatrix:
+			if m, valid := fontMatrix(a); valid {
+				top, explicit = m, true
+			}
+			ok = true
 		case opCharstrType:
 			var v int
 			v, ok = last(1)
@@ -480,7 +503,17 @@ func parseCFF(d view, cff2 bool, maxpGlyphs int) (*cffFont, error) {
 				return nil, ErrFormat
 			}
 			ps, po := -1, -1
+			matrix := top
 			err := parseDict(fd, cff2, nil, func(op int, a []float64) error {
+				if op == opFontMatrix && c.cid && !cff2 {
+					if m, valid := fontMatrix(a); valid {
+						// An FD matrix alone maps directly to em space.
+						matrix = m
+						if explicit {
+							matrix = top.Mul(m)
+						}
+					}
+				}
 				if op == opPrivate && len(a) >= 2 {
 					var ok1, ok2 bool
 					ps, ok1 = dictOffset(a[len(a)-2])
@@ -497,6 +530,7 @@ func parseCFF(d view, cff2 bool, maxpGlyphs int) (*cffFont, error) {
 			if c.fds[i], err = c.parsePrivate(ps, po); err != nil {
 				return nil, err
 			}
+			c.fds[i].matrix = matrix
 		}
 		if fdSelectOff >= 0 {
 			fs, ok := d.tail(fdSelectOff)
@@ -525,6 +559,7 @@ func parseCFF(d view, cff2 bool, maxpGlyphs int) (*cffFont, error) {
 		if err != nil {
 			return nil, err
 		}
+		fd.matrix = top
 		c.fds = []fdInfo{fd}
 	}
 
