@@ -375,6 +375,7 @@ func (rt *Runtime) initObject() {
 			proto = p.obj()
 		}
 		o := rt.newObjectProto(proto)
+		o.shape = rt.instanceShape(proto)
 		if props := arg(args, 1); props.kind != KindUndefined {
 			if err := rt.objectDefineProperties(o, props); err != nil {
 				return Undefined, err

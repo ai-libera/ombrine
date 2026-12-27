@@ -179,13 +179,13 @@ type Shape struct {
 	idxKeys int32 // array-index keys in props
 	lin     *shapeLineage
 	// A live leaf keeps its path reusable, but parents never pin children.
-	parent  *Shape
-	trans1  weak.Pointer[Shape]
-	trans   map[uint64]weak.Pointer[Shape]
-	enum    *enumCache
-	deleted int32
-	dict    bool
-	tail    bool // props[len:len+1] of the backing array belongs to a child
+	parent   *Shape
+	trans1   weak.Pointer[Shape]
+	branches *shapeBranches
+	enum     *enumCache
+	deleted  int32
+	dict     bool
+	tail     bool // props[len:len+1] of the backing array belongs to a child
 }
 
 // shapeLineage is the lookup index of a props backing array, covering its
@@ -399,6 +399,33 @@ func (o *Object) noEnumerables() bool {
 
 const maxShapeTransitions = 64
 
+// Distinguish instances with identical fields but different inherited
+// methods in shape-indexed caches. Only the root records the initial
+// prototype. Keep checking Object.proto on hits: setPrototypeOf may
+// change it, and exotic objects still share the default root.
+type shapeBranches struct {
+	proto weak.Pointer[Object]
+	more  map[uint64]weak.Pointer[Shape]
+}
+
+func (rt *Runtime) instanceShape(proto *Object) *Shape {
+	if proto == nil || proto == rt.objectProto {
+		return rt.emptyShape
+	}
+	if x := proto.x; x != nil && x.instances != nil {
+		return x.instances
+	}
+	return rt.newInstanceShape(proto)
+}
+
+func (rt *Runtime) newInstanceShape(proto *Object) *Shape {
+	// An IC may outlive every instance. Never root a prototype through it.
+	s := &Shape{branches: &shapeBranches{proto: weak.Make(proto)}}
+	proto.ext().instances = s
+	rt.alloc(allocObject)
+	return s
+}
+
 func newRootShape() *Shape { return &Shape{} }
 
 func (s *Shape) lookup(k PropertyKey) int {
@@ -436,8 +463,8 @@ func (s *Shape) transition(k PropertyKey, f propFlags) *Shape {
 	if c := s.trans1.Value(); c != nil && c.props[n] == want {
 		return c
 	}
-	if s.trans != nil {
-		if c := s.trans[keyHash(k)^uint64(f)].Value(); c != nil && c.props[n] == want {
+	if s.branches != nil {
+		if c := s.branches.more[keyHash(k)^uint64(f)].Value(); c != nil && c.props[n] == want {
 			return c
 		}
 	}
@@ -475,11 +502,14 @@ func (s *Shape) withProp(k PropertyKey, f propFlags) *Shape {
 	if s.trans1.Value() == nil {
 		s.trans1 = weak.Make(ns)
 	} else {
-		if s.trans == nil {
-			s.trans = make(map[uint64]weak.Pointer[Shape])
+		if s.branches == nil {
+			s.branches = &shapeBranches{}
 		}
-		if len(s.trans) < 255 {
-			s.trans[keyHash(k)^uint64(f)] = weak.Make(ns)
+		if s.branches.more == nil {
+			s.branches.more = make(map[uint64]weak.Pointer[Shape])
+		}
+		if len(s.branches.more) < 255 {
+			s.branches.more[keyHash(k)^uint64(f)] = weak.Make(ns)
 		}
 	}
 	return ns
@@ -659,7 +689,8 @@ func (o *Object) setExotic(ex exotic) {
 // objExtra holds the object state most objects do not have, so that
 // Object stays small.
 type objExtra struct {
-	primitive Value // [[BooleanData]], [[NumberData]], [[StringData]], [[DateValue]], ...
+	instances *Shape // root for objects inheriting from this prototype
+	primitive Value  // [[BooleanData]], [[NumberData]], [[StringData]], [[DateValue]], ...
 	host      any
 	priv      []privEntry
 	eph       map[weak.Pointer[weakMap]]Value // WeakMap/WeakSet entries keyed by this object

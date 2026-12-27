@@ -377,7 +377,7 @@ func (rt *Runtime) DefineClass(def ClassDef) *Class {
 			return Undefined, err
 		}
 		rt.alloc(allocObject)
-		obj := &Object{shape: rt.emptyShape, proto: proto, class: classHost}
+		obj := &Object{shape: rt.instanceShape(proto), proto: proto, class: classHost}
 		obj.fn = nil
 		r, err := c.def.Constructor(rt, obj.Value(), args)
 		if err != nil {
@@ -498,6 +498,7 @@ func (rt *Runtime) NewHostObject(c *Class, host any) *Object {
 	o := &Object{shape: rt.emptyShape, proto: rt.objectProto, class: classHost, x: &objExtra{host: host}}
 	if c != nil {
 		o.proto = c.proto
+		o.shape = rt.instanceShape(c.proto)
 	}
 	return o
 }

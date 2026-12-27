@@ -50,6 +50,12 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 - Added optional Certificate Transparency checks with a user-selected log list and separate consent for automatic refreshes.
+## [Unreleased]
+
+### Changed
+
+- JavaScript uses less memory for values and releases unused object layouts.
+  Pages can build small objects and parse short JSON decimals faster.
 
 ## [0.3.0] - 2026-12-27
 

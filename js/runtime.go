@@ -749,6 +749,9 @@ func (rt *Runtime) ordinaryCreateFromCtor(newTarget *Object, def *Object, class 
 		return nil, err
 	}
 	o := rt.newObjectProto(proto)
+	if class == classObject {
+		o.shape = rt.instanceShape(proto)
+	}
 	o.class = class
 	return o, nil
 }

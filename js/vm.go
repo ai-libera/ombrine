@@ -2554,7 +2554,7 @@ redispatch:
 						proto = pv.obj()
 					}
 					rt.alloc(allocObject)
-					this := newObjectSlots(rt.emptyShape, proto, int(fd.instSlots))
+					this := newObjectSlots(rt.instanceShape(proto), proto, int(fd.instSlots))
 					rt.callDepth++
 					vm.frames[len(vm.frames)-1].pc = int32(pc + 2)
 					nf := vm.pushFrame()
@@ -4016,7 +4016,7 @@ func (vm *vm) slowNew(fo *Object) error {
 				proto = pv.obj()
 			}
 			rt.alloc(allocObject)
-			this := newObjectSlots(rt.emptyShape, proto, int(fd.instSlots))
+			this := newObjectSlots(rt.instanceShape(proto), proto, int(fd.instSlots))
 			rt.callDepth++
 			vm.frames[len(vm.frames)-1].pc = int32(pc + 2)
 			nf := vm.pushFrame()

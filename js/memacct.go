@@ -1319,6 +1319,7 @@ func (w *memWalker) walkObject(o *Object) {
 	}
 	if x := o.x; x != nil && w.mark(unsafe.Pointer(x)) {
 		w.total += int64(unsafe.Sizeof(objExtra{}))
+		w.shape(x.instances)
 		if x.primitive.ref != nil {
 			w.val(x.primitive)
 		}
@@ -1398,8 +1399,11 @@ func (w *memWalker) walkShape(s *Shape) {
 	if l := s.lin; l != nil && w.mark(unsafe.Pointer(l)) {
 		w.total += int64(unsafe.Sizeof(shapeLineage{})) + int64(cap(l.tab))*4
 	}
-	if s.trans != nil {
-		w.total += mapBytes(int64(len(s.trans)), 16)
+	if b := s.branches; b != nil {
+		w.total += int64(unsafe.Sizeof(shapeBranches{}))
+		if b.more != nil {
+			w.total += mapBytes(int64(len(b.more)), 16)
+		}
 	}
 }
 
