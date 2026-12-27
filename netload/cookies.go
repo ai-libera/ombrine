@@ -753,7 +753,25 @@ func (c *Cookie) laxAllowUnsafe(ctx CookieContext, now time.Time) bool {
 }
 
 // matching returns the cookies to send to u in ctx, in RFC order.
+// SetHTTPCookie applies the response cookie policy and reports acceptance.
+func (j *CookieJar) SetHTTPCookie(u *url.URL, c *http.Cookie) bool {
+	ok, persist := j.setOneP(u, c, CookieContext{TopLevelNav: true})
+	if persist {
+		j.changed()
+	}
+	return ok
+}
+
+// AssociatedCookies returns a snapshot including HttpOnly and expiry metadata.
+func (j *CookieJar) AssociatedCookies(u *url.URL) []*Cookie {
+	return j.matchingCookies(u, CookieContext{TopLevelNav: true}, true)
+}
+
 func (j *CookieJar) matching(u *url.URL, ctx CookieContext) []*Cookie {
+	return j.matchingCookies(u, ctx, false)
+}
+
+func (j *CookieJar) matchingCookies(u *url.URL, ctx CookieContext, snapshot bool) []*Cookie {
 	if u == nil {
 		return nil
 	}
@@ -791,6 +809,12 @@ func (j *CookieJar) matching(u *url.URL, ctx CookieContext) []*Cookie {
 		}
 		return out[a].seq < out[b].seq
 	})
+	if snapshot {
+		for i, c := range out {
+			copy := *c
+			out[i] = &copy
+		}
+	}
 	return out
 }
 
