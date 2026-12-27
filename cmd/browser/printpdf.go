@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 	"flag"
-	"os"
 	"time"
 
 	"browser/engine"
+	"browser/profile"
 )
 
 // Headless print to PDF (-print-to-pdf, as Chromium's --print-to-pdf).
@@ -17,7 +17,7 @@ var (
 )
 
 // writePrintPDF prints p to *printPDFOut.
-func writePrintPDF(p *engine.Page) int {
+func writePrintPDF(p *engine.Page, prof *profile.Profile) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	out, info, err := p.PrintToPDF(ctx, engine.PrintSettings{HeaderFooter: !*printNoHF, Background: *printBackgrounds, PreferCSSPageSize: true})
@@ -25,7 +25,7 @@ func writePrintPDF(p *engine.Page) int {
 		warn("print to PDF failed:", err)
 		return 1
 	}
-	if err := os.WriteFile(*printPDFOut, out, 0o644); err != nil {
+	if err := safeWriteOutputFile(*printPDFOut, out, prof, info.URL); err != nil {
 		warn(err)
 		return 1
 	}

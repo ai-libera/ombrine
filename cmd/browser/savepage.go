@@ -12,6 +12,7 @@ import (
 
 	"browser/engine"
 	"browser/pagesave"
+	"browser/profile"
 )
 
 // Headless page saving: -save-page FILE (format from the extension or
@@ -61,7 +62,7 @@ func saveFormatFor(name, flagFormat string) (engine.SaveFormat, bool, error) {
 }
 
 // writeHeadlessSave saves p as the flags ask.
-func writeHeadlessSave(p *engine.Page) int {
+func writeHeadlessSave(p *engine.Page, prof *profile.Profile) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	toStdout := *savePageOut == ""
@@ -75,16 +76,19 @@ func writeHeadlessSave(p *engine.Page) int {
 	}
 	var data []byte
 	var files []engine.SavedFile
+	var pageURL string
 	folder := ""
 	if isPDF {
-		data, _, err = p.PrintToPDF(ctx, engine.PrintSettings{HeaderFooter: !*printNoHF, Background: *printBackgrounds, PreferCSSPageSize: true})
+		var info engine.PrintInfo
+		data, info, err = p.PrintToPDF(ctx, engine.PrintSettings{HeaderFooter: !*printNoHF, Background: *printBackgrounds, PreferCSSPageSize: true})
+		pageURL = info.URL
 	} else {
 		if !toStdout {
 			folder = pagesave.FolderName(filepath.Base(*savePageOut))
 		}
 		var sp *engine.SavedPage
 		if sp, err = p.SavePage(ctx, engine.SaveOptions{Format: format, Folder: folder}); err == nil {
-			data, files = sp.Data, sp.Files
+			data, files, pageURL = sp.Data, sp.Files, sp.URL
 		}
 	}
 	if err != nil {
@@ -105,13 +109,13 @@ func writeHeadlessSave(p *engine.Page) int {
 		}
 		return 0
 	}
-	if err := os.WriteFile(*savePageOut, data, 0o644); err != nil {
+	if err := safeWriteOutputFile(*savePageOut, data, prof, pageURL); err != nil {
 		warn(err)
 		return 1
 	}
 	if len(files) > 0 {
 		dir := filepath.Join(filepath.Dir(*savePageOut), folder)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := makeOutputDirectory(dir, prof); err != nil {
 			warn(err)
 			return 1
 		}
@@ -119,7 +123,8 @@ func writeHeadlessSave(p *engine.Page) int {
 			if f.Name == "" || f.Name != filepath.Base(f.Name) || strings.HasPrefix(f.Name, ".") {
 				continue
 			}
-			if err := os.WriteFile(filepath.Join(dir, f.Name), f.Data, 0o644); err != nil {
+			dst := filepath.Join(dir, f.Name)
+			if err := safeWriteOutputFile(dst, f.Data, prof, pageURL); err != nil {
 				warn(err)
 				return 1
 			}

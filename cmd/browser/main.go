@@ -517,10 +517,10 @@ func runHeadless(prof *profile.Profile, target string, w, h int, dpr float64, ou
 	}
 	code := 0
 	if *printPDFOut != "" {
-		code = writePrintPDF(p)
+		code = writePrintPDF(p, prof)
 	}
 	if headlessSave() {
-		code = max(code, writeHeadlessSave(p)) // savepage.go
+		code = max(code, writeHeadlessSave(p, prof)) // savepage.go
 	}
 	if dumpDOM {
 		var s string
@@ -540,7 +540,7 @@ func runHeadless(prof *profile.Profile, target string, w, h int, dpr float64, ou
 			warn("screenshot failed:", err)
 			return 1
 		}
-		f, err := os.Create(out)
+		f, err := safeCreateOutputFile(out, prof)
 		if err != nil {
 			warn(err)
 			return 1
