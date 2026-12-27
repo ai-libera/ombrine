@@ -22,6 +22,7 @@ import (
 	"math/big"
 	"runtime"
 	"strconv"
+	"weak"
 
 	"browser/internal/sharedmem"
 	"browser/js"
@@ -108,6 +109,15 @@ func (ws *wasmState) st() *wasm.Store {
 	if ws.store == nil {
 		rt := ws.w.rt
 		cfg := wasm.Config{Poll: rt.CheckInterrupt, Agent: rt.Agent()}
+		// A cleanup holding the runtime strongly could keep its own
+		// WebAssembly.Memory alive through the JS global object.
+		owner := weak.Make(rt)
+		cfg.ChargeLinear = func(delta int64) error {
+			if r := owner.Value(); r != nil {
+				return r.AdjustExternalMemory(delta)
+			}
+			return nil
+		}
 		if lim := ws.w.opts.MemoryLimit; lim > 0 {
 			cfg.MaxStoreMemory = lim
 		}

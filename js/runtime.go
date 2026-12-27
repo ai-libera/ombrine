@@ -169,6 +169,7 @@ func New() *Runtime {
 		location:        time.Local,
 		weakQ:           &weakQueue{},
 	}
+	rt.mem.externalLimit.Store(rt.memLimit)
 	rt.vm = newVM(rt)
 	rt.initRealm()
 	rt.noIndexedProto = true
@@ -207,6 +208,7 @@ const MaxCallDepthLimit = 100000
 // safety net.
 func (rt *Runtime) SetMemoryLimit(bytes int64) {
 	rt.memLimit = bytes
+	rt.mem.externalLimit.Store(bytes)
 	rt.resetMemAccounting()
 }
 

@@ -40,6 +40,11 @@ type Config struct {
 	// Store (default: DefaultMaxStoreMemory).
 	MaxStoreMemory int64
 
+	// ChargeLinear reserves non-shared linear memory before allocation.
+	// Negative deltas release bytes from a GC cleanup. The callback
+	// must be safe for those calls and must not retain the Store.
+	ChargeLinear func(int64) error
+
 	// MaxHostDepth bounds re-entry (host function calling back into
 	// WebAssembly, recursively); default 200. Each level recurses on the Go
 	// stack.

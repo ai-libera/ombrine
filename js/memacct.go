@@ -102,11 +102,13 @@ type memStats struct {
 	walkCPUTotal time.Duration // cumulative walk CPU across all slices
 	reused       int           // policy decisions answered from the last walk without walking
 
-	usage     atomic.Int64 // last measured usage (read by the watchers)
-	walkHeap  atomic.Int64 // process heap at the last walk
-	walkReqAt atomic.Int64 // unix nanos of the last watcher request
-	walkDur   atomic.Int64 // duration of the last walk
-	pwNextAt  atomic.Int64 // unix nanos of pwNext (read by the watcher)
+	usage         atomic.Int64 // last measured usage (read by the watchers)
+	externalLimit atomic.Int64
+	external      atomic.Int64 // host-owned external memory charged to this Runtime (e.g. Wasm linear memory)
+	walkHeap      atomic.Int64 // process heap at the last walk
+	walkReqAt     atomic.Int64 // unix nanos of the last watcher request
+	walkDur       atomic.Int64 // duration of the last walk
+	pwNextAt      atomic.Int64 // unix nanos of pwNext (read by the watcher)
 }
 
 // Charges for the common allocations of the VM (approximate Go sizes).
@@ -122,29 +124,83 @@ const (
 	flagMemCheck  = 2 // the watcher asks for a memory measurement
 )
 
+// ExternalMemory reports the host-owned external bytes currently charged
+// to this Runtime (AdjustExternalMemory). Safe from any goroutine.
+func (rt *Runtime) ExternalMemory() int64 {
+	if n := rt.mem.external.Load(); n > 0 {
+		return n
+	}
+	return 0
+}
+
+// MemoryLimit reports the Runtime's configured per-runtime memory limit
+// in bytes (0 if disabled).
+func (rt *Runtime) MemoryLimit() int64 {
+	return rt.memLimit
+}
+
+// AdjustExternalMemory adds delta bytes of host-owned memory (such as
+// WebAssembly linear memory) to this Runtime's accounting so that
+// MemoryUsage, MeasureMemory, per-runtime limit checks and process-wide
+// victim selection see the combined footprint. Negative deltas release
+// memory (clamped at 0). Safe to call from any goroutine (including GC
+// cleanups). When delta > 0 would take external memory alone past the
+// per-runtime limit, the adjustment is rolled back and an
+// *InterruptedError is returned.
+func (rt *Runtime) AdjustExternalMemory(delta int64) error {
+	if delta == 0 {
+		return nil
+	}
+	lim := rt.mem.externalLimit.Load()
+	var next int64
+	for {
+		cur := rt.mem.external.Load()
+		next = cur + delta
+		if delta > 0 && next < cur {
+			return &InterruptedError{Reason: oomReason}
+		}
+		if next < 0 {
+			next = 0
+		}
+		if delta > 0 && lim > 0 && next > lim {
+			return &InterruptedError{Reason: oomReason}
+		}
+		if rt.mem.external.CompareAndSwap(cur, next) {
+			break
+		}
+	}
+	if delta > 0 && lim > 0 && rt.mem.usage.Load() > lim-next {
+		rt.interruptFlag.CompareAndSwap(0, flagMemCheck)
+	}
+	return nil
+}
+
 // MemoryUsage reports the Runtime's approximate memory usage in bytes as
-// of its last measurement plus what was charged since. It must be called
-// on the Runtime's goroutine.
+// of its last measurement plus what was charged since and external memory.
+// It must be called on the Runtime's goroutine.
 func (rt *Runtime) MemoryUsage() int64 {
-	return rt.mem.live + rt.mem.alloc
+	return rt.mem.live + rt.mem.alloc + rt.ExternalMemory()
 }
 
 // MeasureMemory walks the memory reachable from the Runtime now and
-// returns its approximate size in bytes. It must be called on the
-// Runtime's goroutine while no script is running.
+// returns its approximate size in bytes (including external memory). It
+// must be called on the Runtime's goroutine while no script is running.
 func (rt *Runtime) MeasureMemory() int64 {
 	rt.dropWalk()
 	n, _ := rt.measure()
+	ext := rt.ExternalMemory()
+	total := n + ext
 	rt.mem.live = n
 	rt.mem.walked, rt.mem.folded = n, 0
 	rt.mem.alloc = 0
-	if rt.memLimit > 0 && n > rt.memLimit {
+	rt.mem.usage.Store(n)
+	if rt.memLimit > 0 && total > rt.memLimit {
 		rt.mem.overLimit = true
 	} else {
 		rt.mem.clearBackoff()
 	}
-	rt.setTrigger(n)
-	return n
+	rt.setTrigger(total)
+	return total
 }
 
 // alloc charges n bytes for an allocation that cannot fail on the spot
@@ -248,6 +304,7 @@ func (rt *Runtime) memCheck(extra int64) bool {
 		return true
 	}
 	limit := rt.memLimit
+	ext := rt.ExternalMemory()
 	// The walk measures what this Runtime can reach, which is part of the
 	// process heap. When the whole heap (live objects plus garbage not yet
 	// swept) fits in the limit, the walk cannot fail: skip it (it costs
@@ -258,7 +315,7 @@ func (rt *Runtime) memCheck(extra int64) bool {
 	// on (the heap of a big page swings around the limit: dropping it
 	// there would restart it from scratch again and again).
 	h := heapObjectBytes()
-	if h+extra <= limit && m.pw == nil {
+	if h+ext+extra <= limit && m.pw == nil {
 		u := m.live + m.alloc + m.inflight
 		if u > h {
 			u = h
@@ -270,9 +327,10 @@ func (rt *Runtime) memCheck(extra int64) bool {
 		m.folded += m.alloc
 		m.alloc = 0
 		m.clearBackoff()
+		total := u + ext
 		m.usage.Store(u)
 		m.walkHeap.Store(h)
-		rt.setTrigger(u)
+		rt.setTrigger(total)
 		return true
 	}
 	now := memNow()
@@ -307,8 +365,8 @@ func (rt *Runtime) memCheck(extra int64) bool {
 		// and rely on marked live-heap growth plus an extreme heap-spike
 		// fallback above normal GC headroom.
 		heapBreak := max(2*limit, m.lastWalkLive+limit/2)
-		breakout := (extra >= limit/16 && m.walked+m.inflight+extra > limit) ||
-			(m.walked+m.inflight > limit) ||
+		breakout := (extra >= limit/16 && m.walked+ext+m.inflight+extra > limit) ||
+			(m.walked+ext+m.inflight > limit) ||
 			(m.folded+m.alloc >= watchMinCharge && liveNow-m.lastWalkLive > liveBreak) ||
 			(m.folded+m.alloc >= headroom && h-m.lastWalkHeap > heapBreak)
 		// The marked live heap and the process heap are process-wide (a
@@ -317,14 +375,14 @@ func (rt *Runtime) memCheck(extra int64) bool {
 		// since the walk, so past limit/4 over by that bound, walk again.
 		// Charges are mostly garbage on a busy page: that walk keeps the
 		// backoff's lenient thresholds (and the CPU cap).
-		chargeBreak := m.walked+m.folded+m.alloc+m.inflight+extra > limit+limit/4
+		chargeBreak := ext+m.walked+m.folded+m.alloc+m.inflight+extra > limit+limit/4
 		if !breakout && !chargeBreak {
 			m.live = min(m.live+m.alloc, h)
 			m.folded += m.alloc
 			m.alloc = 0
 			m.walkHeap.Store(h)
 			m.reused++
-			rt.setTrigger(m.live + m.inflight)
+			rt.setTrigger(m.live + m.inflight + ext)
 			return true
 		}
 		if breakout || (chargeBreak && m.walked < walkSmall) {
@@ -338,7 +396,7 @@ func (rt *Runtime) memCheck(extra int64) bool {
 	// the figure above, the last walk plus every charge since, and the
 	// process heap (on a busy page most of what is charged is garbage, and
 	// the heap is shared with everything else: take the smallest).
-	bound := min(m.live+m.alloc, m.walked+m.folded+m.alloc, h) + m.inflight
+	bound := min(m.live+m.alloc, m.walked+m.folded+m.alloc, h) + m.inflight + ext
 
 	// If an already-over-limit Runtime is running a post-backoff re-check
 	// walk and the script keeps piling on lots of new allocations instead
@@ -395,7 +453,7 @@ func (rt *Runtime) memCheck(extra int64) bool {
 		(heapGrowth > heapUrgent && charged > limit)
 	hurry := grew ||
 		(m.backoff == 0 && bound > limit+limit/4) ||
-		(!m.overLimit && m.walked+m.inflight > limit)
+		(!m.overLimit && m.walked+ext+m.inflight > limit)
 
 	fastSmall := m.lastDur < walkShort && (bound < walkSmall || m.pwCPU < walkShort)
 	cpuCap := walkCPUCap
@@ -424,7 +482,7 @@ func (rt *Runtime) memCheck(extra int64) bool {
 			rt.vm.pcache = nil
 		}
 		m.pw = newMemWalker(rt)
-		m.pw.stopAbove = limit
+		m.pw.stopAbove = max(limit-ext, 1)
 		m.pwBase = m.alloc
 		m.pwHeap = h
 		m.pwLive = liveNow
@@ -491,15 +549,17 @@ func (rt *Runtime) memCheck(extra int64) bool {
 	// What was charged while the walk ran stays pending (mostly garbage
 	// on a busy page; what is still live is seen by the next walk, due
 	// after a trigger's worth of charges counted from the walk's start).
+	extEnd := rt.ExternalMemory()
+	total := n + extEnd
 	m.live = n
 	m.walked, m.folded = n, 0
 	m.alloc = max(m.alloc-m.pwBase, 0)
-	u := n + m.inflight
-	m.usage.Store(u)
+	u := total + m.inflight
+	m.usage.Store(n + m.inflight)
 
-	if n > limit {
-		// Reachable JS heap alone exceeds the limit: reuse this over-limit
-		// decision during an exponentially growing backoff window.
+	if total > limit {
+		// Reachable JS heap plus external memory exceeds the limit: reuse
+		// this over-limit decision during an exponentially growing backoff window.
 		m.overLimit = true
 		m.bumpBackoff(sliceEnd, m.lastDur)
 	} else {
@@ -637,7 +697,7 @@ func (rt *Runtime) rearmAfterAbort() {
 	m.live += m.alloc
 	m.folded += m.alloc
 	m.alloc = 0
-	rt.setTrigger(m.live + m.inflight)
+	rt.setTrigger(m.live + m.inflight + rt.ExternalMemory())
 }
 
 // setOverLimitTrigger arms a small allocation trigger while the Runtime
@@ -1524,7 +1584,7 @@ func ceilingCheck() {
 	bg := false // a background Runtime (SetBackground) is chosen first
 	for rt := range activeRTs {
 		b := rt.background.Load()
-		if u := rt.mem.usage.Load(); (b && !bg) || (b == bg && u > best) {
+		if u := rt.mem.usage.Load() + rt.ExternalMemory(); (b && !bg) || (b == bg && u > best) {
 			best, victim, bg = u, rt, b
 		}
 		// refresh the figures of the others for the next round

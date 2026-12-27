@@ -17,8 +17,9 @@ type Extern interface {
 // chargeBox is the amount a memory or table has charged to its Store; a GC
 // cleanup returns it when the object becomes unreachable.
 type chargeBox struct {
-	acct *storeAcct // never the Store: see Store.acct
-	n    atomic.Int64
+	acct   *storeAcct // never the Store: see Store.acct
+	n      atomic.Int64
+	linear func(int64) error
 }
 
 func newChargeBox[T any](s *Store, owner *T) *chargeBox { return newAcctBox(s.acct, owner) }
@@ -29,6 +30,9 @@ func newAcctBox[T any](a *storeAcct, owner *T) *chargeBox {
 	runtime.AddCleanup(owner, func(b *chargeBox) {
 		if n := b.n.Swap(0); n != 0 {
 			b.acct.charge(-n)
+			if b.linear != nil {
+				_ = b.linear(-n)
+			}
 		}
 	}, b)
 	return b
@@ -38,6 +42,10 @@ func (b *chargeBox) set(total int64) error {
 	d := total - b.n.Load()
 	if err := b.acct.charge(d); err != nil {
 		return err
+	}
+	if b.linear != nil && b.linear(d) != nil {
+		b.acct.charge(-d)
+		return ErrMemoryLimit
 	}
 	b.n.Add(d)
 	return nil
@@ -84,6 +92,7 @@ func (s *Store) NewMemory(t MemoryType) (*Memory, error) {
 		return nil, ErrMemoryLimit
 	}
 	m.charge = newChargeBox(s, m)
+	m.charge.linear = s.cfg.ChargeLinear
 	if err := m.charge.set(int64(t.Min) * PageSize); err != nil {
 		return nil, err
 	}
