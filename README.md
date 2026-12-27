@@ -22,7 +22,7 @@ HTTPS-Only mode in new profiles, and sends no telemetry.
 - **Privacy by default:** a built-in content blocker, third-party cookies
   blocked or kept per site, DNS over HTTPS, HTTPS-Only mode, Global Privacy
   Control, phishing and malware lists checked on your computer, and no
-  telemetry. Choose Strict, Balanced or Chrome-like on the welcome page.
+  telemetry. Choose Strict, Balanced or Permissive on the welcome page.
 - **JavaScript under your control:** one button sets each site to Blocked,
   First-party only or Allowed.
 - **Tabs your way:** pinned tabs, tab groups, vertical tabs, tab search,
@@ -48,7 +48,7 @@ HTTPS-Only mode in new profiles, and sends no telemetry.
   keyboard access to the toolbar, tabs and menus, and caret browsing.
 
 <p align="center">
-  <img src="docs/images/welcome.png" alt="The welcome page: choose Strict, Balanced or Chrome-like" width="49%">
+  <img src="docs/images/welcome.png" alt="The welcome page: choose Strict, Balanced or Permissive" width="49%">
   <img src="docs/images/pdf.png" alt="The PDF viewer filling in a form" width="49%">
 </p>
 

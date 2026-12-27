@@ -2048,11 +2048,14 @@ Requests:
   also turns on HTTPS-Only, "secure DNS only" (Cloudflare) and the
   recommended threat lists; Balanced/Compatible turn secure DNS and the
   threat lists off (TestPosturesSetExactly).
-- DONE (owner decisions 2026-12-24): "Compatible" became "Chrome-like"
-  (`PostureChromeLike`: blocker off, third-party cookies allowed, no GPC,
-  HTTPS-Only and secure DNS as Balanced); every posture turns the
-  recommended threat lists on, and they no longer count in posture
-  detection. No posture id is stored, so nothing to migrate: an old
+- DONE (owner decisions 2026-12-24 / 2026-12-26): "Compatible" became
+  "Permissive" (`PosturePermissive = "permissive"`, previously named
+  "chromelike", which `ApplyPosture` still accepts as a legacy alias:
+  blocker off, third-party cookies allowed, no GPC, HTTPS-Only and secure
+  DNS as Balanced); every posture turns the recommended threat lists on,
+  and they no longer count in posture detection. No posture id is stored,
+  so nothing to migrate: an existing profile keeps its settings and reads
+  as `PosturePermissive` (TestOldChromeLikeProfileAndID), and an old
   Compatible profile keeps its settings and reads as custom
   (TestOldCompatibleProfileKeepsSettings).
 - Left (i18n landed in `welcomepage.go`, verified 2026-12-25): the tour's icons

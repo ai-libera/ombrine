@@ -52,7 +52,7 @@ sessions started with `-no-first-run`.
 A starting point is only a preset. Every part of it stays adjustable in
 Settings. Here is exactly what each one sets:
 
-| Setting | Strict | Balanced | Chrome-like |
+| Setting | Strict | Balanced | Permissive |
 |---|---|---|---|
 | Ad and tracker blocking | On | On | Off |
 | Third-party cookies | Blocked | Kept separate per site | Allowed |
@@ -62,15 +62,16 @@ Settings. Here is exactly what each one sets:
 | Phishing and malware lists | The three recommended lists on | The three recommended lists on | The three recommended lists on |
 | uBlock filters and its Quick fixes | On | On | Unchanged |
 
-- Chrome-like behaves like a default Chrome. It differs from Balanced in
-  three ways: the content blocker is off, third-party cookies are allowed
-  and no Global Privacy Control signal is sent.
+- Permissive gives the fewest protections for the most compatibility. It
+  differs from Balanced in three ways: the content blocker is off,
+  third-party cookies are allowed and no Global Privacy Control signal is
+  sent.
 - Every starting point turns on the phishing and malware lists (like
   Chrome's Safe Browsing), so every new profile has them. You can turn them
   off in Settings; the welcome page still shows your starting point.
-- Chrome-like replaces the earlier "Compatible" starting point. A profile
-  set up with Compatible keeps its settings, and the welcome page shows
-  them as custom.
+- Permissive (previously Chrome-like) replaces the earlier "Compatible"
+  starting point. A profile set up with Compatible keeps its settings, and
+  the welcome page shows them as custom.
 - If you already set up secure DNS with another provider, Strict keeps your
   provider and only switches it to "secure DNS only".
 - Strict and Balanced add uBlock filters and uBlock filters – Quick fixes
@@ -86,9 +87,9 @@ The welcome page's own descriptions are:
 - **Strict** (Recommended): "Most private. A few sites may need an
   exception, such as cross-site sign-ins or plain HTTP pages."
 - **Balanced:** "Nearly every site works. Ads and trackers stay off."
-- **Chrome-like:** "Like a default Chrome: ads, trackers and third-party
-  cookies allowed, no privacy signal sent. Phishing and malware warnings
-  stay on. Least private."
+- **Permissive:** "Fewest protections, most compatible: ads, trackers and
+  third-party cookies allowed, no privacy signal sent. Phishing and malware
+  warnings stay on."
 
 Below the cards, **Privacy settings now** lists the settings in effect, each
 with a **Change** link.
@@ -216,7 +217,7 @@ and tick the lists you want, or click **Turn on the recommended lists**:
 | Phishing URL Blocklist | phishing and scams | Yes |
 | Phishing.Database (large) | phishing and scams | No |
 
-Every starting point (Strict, Balanced and Chrome-like) turns on the three
+Every starting point (Strict, Balanced and Permissive) turns on the three
 recommended lists, so a new profile has them, in text mode and in a
 `-private` run too. Turn them off here if you don't want them. Automation
 (headless runs, `-dump`, the MCP server and `-no-first-run` sessions) keeps
@@ -253,7 +254,7 @@ cookies › Third-party cookies**:
 - **Keep separate per site** (the default, Balanced): an embedded site gets a
   separate cookie jar for each site you visit, so it can't follow you across
   sites. Embedded sign-ins and players still work inside each site.
-- **Allow** (Chrome-like): embedded sites use their usual cookies, as in most
+- **Allow** (Permissive): embedded sites use their usual cookies, as in most
   other browsers.
 - **Block** (Strict): embedded sites get no cookies.
 
@@ -293,7 +294,7 @@ too.
 ## Send Global Privacy Control
 
 **Send a Global Privacy Control signal** (on by default, in Strict and
-Balanced; off in Chrome-like) tells sites that you don't want your data
+Balanced; off in Permissive) tells sites that you don't want your data
 sold or shared. Ombrine sends the `Sec-GPC: 1` header and sets
 `navigator.globalPrivacyControl`. In some places, such as California, sites
 must honor it; elsewhere it is a request. Change it in **Settings › Privacy

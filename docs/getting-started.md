@@ -184,12 +184,12 @@ settings:
 |---|---|
 | **Strict** (Recommended, the default) | Blocks ads and trackers and third-party cookies, sends Global Privacy Control, and turns on HTTPS-Only mode and secure DNS. A few sites may need an exception, such as cross-site sign-ins or plain HTTP pages. |
 | **Balanced** | Blocks ads and trackers, keeps third-party cookies separate per site, and sends Global Privacy Control. Nearly every site works. |
-| **Chrome-like** | Like a default Chrome: ads, trackers and third-party cookies are allowed and no Global Privacy Control signal is sent. The least private. |
+| **Permissive** | Fewest protections, most compatible: ads, trackers and third-party cookies are allowed and no Global Privacy Control signal is sent. |
 
 Each card also says what that starting point downloads, and from where:
 Strict and Balanced download the ad, tracker, phishing and malware lists
 from `easylist.to`, GitHub (uBlock Origin) and GitLab, and refresh them
-when the lists ask; Chrome-like downloads only the phishing and malware
+when the lists ask; Permissive downloads only the phishing and malware
 lists; Strict also uses secure DNS through Cloudflare.
 
 All three warn about phishing and malware sites, using lists kept on your

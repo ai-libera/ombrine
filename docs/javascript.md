@@ -114,7 +114,7 @@ level. They are listed under **Remembered JavaScript choices** in the same
 section, each with a **Forget** button.
 
 The starting points offered on the welcome page (Strict, Balanced and
-Chrome-like) never change JavaScript. See [Privacy and
+Permissive) never change JavaScript. See [Privacy and
 security](privacy-security.md).
 
 ### Pages with scripts blocked

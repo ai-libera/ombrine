@@ -1631,10 +1631,11 @@ First run (engine/welcomepage.go, engine/firstrun.go, ui/firstrun.go):
 (`engine.ApplyPosture`, `engine.CurrentPosture`). Strict, the default:
 third-party cookies blocked, GPC, HTTPS-Only, "secure DNS only"
 (Cloudflare; the doh prefs section). Balanced: the default privacy
-settings of profile/privacy.go, blocker on, secure DNS off. Chrome-like
-(`PostureChromeLike`, which replaced "Compatible"): like a default
-Chrome, blocker off, third-party cookies allowed, no GPC, HTTPS-Only and
-secure DNS as Balanced. Every posture turns the recommended threat lists
+settings of profile/privacy.go, blocker on, secure DNS off. Permissive
+(`PosturePermissive`, formerly "Chrome-like" and "Compatible"; legacy id
+`"chromelike"` is still accepted by `ApplyPosture`): fewest protections,
+most compatible — blocker off, third-party cookies allowed, no GPC,
+HTTPS-Only and secure DNS as Balanced. Every posture turns the recommended threat lists
 on (`contentblock.WithThreatLists`); they don't count in detection.
 No posture id is stored: `CurrentPosture` reads it from the settings. No posture touches JavaScript (on by default; its
 global tier is changed only in about:settings). It also tours the JavaScript

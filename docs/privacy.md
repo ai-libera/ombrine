@@ -51,7 +51,7 @@ On a new profile the welcome page opens, and Ombrine connects nowhere until
 you act: no list or dictionary download and no DNS lookup. One of these
 counts as acting:
 
-- choosing a starting point (Strict, Balanced or Chrome-like);
+- choosing a starting point (Strict, Balanced or Permissive);
 - pressing **Start browsing**, which keeps the settings shown (Strict);
 - opening a site yourself: typing an address or a search, a bookmark, a
   link, or an address given on the command line. That opens the site and
@@ -90,7 +90,7 @@ The Strict and Balanced starting points (the welcome page; a new profile
 starts in Strict) also turn on two uBlock Origin lists, which hold most of
 the rules for sites that fight content blockers, such as YouTube's
 in-player ads. They are refreshed the same way; Quick fixes asks for it
-every few hours. The Chrome-like starting point turns blocking off and
+every few hours. The Permissive starting point turns blocking off and
 leaves the lists as they are.
 
 | List | Address |
@@ -165,7 +165,7 @@ built-in providers by their IP addresses:
 
 Secure DNS is off in the base settings, but a new profile starts in Strict,
 which turns it on with Cloudflare in "secure DNS only" mode. Choose Balanced
-or Chrome-like, or change it in **Settings › Privacy and security › Secure
+or Permissive, or change it in **Settings › Privacy and security › Secure
 DNS**, to use your network's DNS instead.
 
 Some lookups always go to your network's DNS, even with secure DNS on:
