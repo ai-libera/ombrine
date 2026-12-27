@@ -77,6 +77,7 @@ type inputState struct {
 	// text selection in page content
 	selDragging bool
 	selAnchor   textPos
+	selScroll   selScrollState // autoscroll of a selection drag (selscroll.go)
 
 	// pointer position of the last left or right press and whether the pointer
 	// then moved past dragThreshold with the button held: a press-drag
@@ -186,6 +187,7 @@ func (p *Page) handleInput(ev platform.Event) {
 		for _, d := range p.allDocs() {
 			if !e.Focused {
 				d.in.scrollKey = ""
+				d.in.selScroll.on = false // the release may never arrive
 			}
 			d.in.winFocused = e.Focused
 			d.in.blinkStart = time.Now()
@@ -473,15 +475,10 @@ func (ds *docState) handleMouse(e platform.MouseEvent) {
 				ds.listBoxMouseUp() // the button was released elsewhere
 			}
 		}
-		if in.selecting && in.editNode != nil && e.Buttons&1 != 0 {
-			if idx, ok := ds.caretFromPoint(in.editNode); ok {
-				in.caret = idx
-				in.blinkStart = time.Now()
-				p.dirty = true
-				ds.revealFieldCaret(in.editNode)
-			}
-		} else if in.selDragging && e.Buttons&1 != 0 {
-			ds.selectionMouseMove()
+		if e.Buttons&1 != 0 && in.selDragHeld() {
+			ds.selDragMove() // selscroll.go: past an edge it scrolls
+		} else {
+			in.selScroll.on = false
 		}
 		ds.updateCursorStatus()
 	case platform.MouseDown:
@@ -572,6 +569,7 @@ func (ds *docState) handleMouse(e platform.MouseEvent) {
 		}
 		in.selecting = false
 		in.selDragging = false
+		in.selScroll.on = false
 		pressed := in.pressed
 		in.pressed = nil
 		dragged := in.pressDragged

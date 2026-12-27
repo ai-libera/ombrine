@@ -14,6 +14,12 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   counted loops, property and element updates, array pushes, string
   joins and short eval bodies take shorter paths.
 
+### Added
+
+- Selecting text with the mouse scrolls the page, scrollable box or
+  textarea while the pointer is held past its edge, faster the further
+  it is.
+
 ### Fixed
 
 - Keep the text cursor of form fields in step with the text when the page

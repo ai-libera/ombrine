@@ -211,6 +211,7 @@ func (p *Page) wantsFrame() bool {
 		if !p.hidden && ds.win.HasAnimationFrameCallbacks() || ds.renderVer() != ds.frameVer || ds.resGen != ds.frameRes ||
 			len(ds.in.scrollEvents) > 0 || ds.scrollEndReady() || ds.hasSmoothScrolls() ||
 			ds.animPending || ds.animFull || ds.animationsRunning() || ds.smilDue() ||
+			(!p.hidden && ds.in.selScroll.on) || // selscroll.go
 			(!p.hidden && ds.game != nil && ds.game.due(time.Now())) {
 			return true
 		}
@@ -440,6 +441,7 @@ func (p *Page) renderStep() {
 			continue
 		}
 		d.advanceSmoothScrolls(now)
+		d.selScrollStep(now) // selscroll.go
 		d.fireScrollEvents()
 		if p.cur != ds || p.closing.Load() {
 			return

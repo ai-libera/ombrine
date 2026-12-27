@@ -459,6 +459,9 @@ func (ds *docState) scrollOngoing(n *dom.Node) bool {
 	if ds.in.drag != nil && ds.in.drag.node == n {
 		return true
 	}
+	if ds.in.selScroll.on && ds.in.selScroll.node == n {
+		return true // a selection drag past an edge (selscroll.go)
+	}
 	if n == nil && ds.parent == nil {
 		if ds.p.comp.animating() || ds.p.comp.dragging() {
 			return true

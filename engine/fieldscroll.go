@@ -7,8 +7,8 @@ import (
 )
 
 // revealFieldCaret scrolls textarea n, the field being edited, so that
-// its caret is visible: after typing, caret keys and while selecting with
-// the mouse. Other fields do not scroll.
+// its caret is visible: after typing and caret keys (selecting with the
+// mouse scrolls in selscroll.go). Other fields do not scroll.
 func (ds *docState) revealFieldCaret(n *dom.Node) {
 	if n == nil || n != ds.in.editNode || !n.IsHTMLElement("textarea") || !ds.current() {
 		return
