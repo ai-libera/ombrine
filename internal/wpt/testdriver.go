@@ -124,6 +124,90 @@ type tdState struct {
 	mods    platform.Mods
 	x, y    int
 	buttons int
+	touch   tdTouch
+}
+
+type tdTouch struct {
+	id                              string
+	x, y, startX, startY            int
+	down, panning, prevented, moved bool
+	allow                           engine.TouchAllow
+}
+
+// Drive a single contact through the same raw input and gesture APIs
+// as the UI. Mouse events cannot satisfy touchend listeners.
+func (s *session) touchAction(id string, a tdAction) string {
+	t := &s.td.touch
+	if t.down && id != t.id {
+		return "multiple simultaneous touch contacts are unsupported"
+	}
+	oldX, oldY := t.x, t.y
+	var phase platform.TouchPhase
+	changed := 0
+	switch a.Type {
+	case "pointerMove":
+		t.x, t.y = int(a.X), int(a.Y)
+		if a.Origin == "pointer" {
+			t.x += oldX
+			t.y += oldY
+		}
+		if !t.down {
+			return ""
+		}
+		phase, changed = platform.TouchMove, -1
+	case "pointerDown":
+		if t.down {
+			return "touch contact already down"
+		}
+		*t = tdTouch{id: id, x: t.x, y: t.y, startX: t.x, startY: t.y, down: true}
+		phase = platform.TouchStart
+	case "pointerUp", "pointerCancel":
+		if !t.down {
+			return ""
+		}
+		t.down = false
+		phase = platform.TouchEnd
+		if a.Type == "pointerCancel" {
+			phase, changed = platform.TouchCancel, -1
+		}
+	default:
+		return ""
+	}
+	ev := platform.TouchEvent{Phase: phase, Changed: changed, Mods: s.td.mods,
+		Points: []platform.TouchPoint{{X: float64(t.x), Y: float64(t.y), Pressure: 1}}}
+	var ack engine.TouchAck
+	select {
+	case ack = <-s.p.SendTouch(ev, t.panning):
+	case <-time.After(2 * time.Second):
+		return "touch input timed out"
+	}
+	if phase == platform.TouchStart {
+		t.allow = ack.Allow
+	}
+	t.prevented = t.prevented || ack.Prevented || ack.Dropped
+	if t.prevented {
+		return ""
+	}
+	switch phase {
+	case platform.TouchMove:
+		dx, dy := float64(oldX)-float64(t.x), float64(oldY)-float64(t.y)
+		t.moved = t.moved || dx != 0 || dy != 0
+		if t.allow&engine.TouchPanX == 0 {
+			dx = 0
+		}
+		if t.allow&engine.TouchPanY == 0 {
+			dy = 0
+		}
+		if dx != 0 || dy != 0 {
+			t.panning = true
+			s.p.TouchScroll(t.startX, t.startY, dx, dy)
+		}
+	case platform.TouchEnd:
+		if !t.moved {
+			s.p.Tap(t.x, t.y, s.td.mods)
+		}
+	}
+	return ""
 }
 
 func modFor(key string) platform.Mods {
@@ -252,6 +336,14 @@ func (s *session) runActions(srcs []tdSource) string {
 				continue
 			}
 			a := src.Actions[i]
+			params, _ := src.Parameters.(map[string]any)
+			if src.Type == "pointer" && params["pointerType"] == "touch" && a.Type != "pause" {
+				if msg := s.touchAction(src.ID, a); msg != "" {
+					return msg
+				}
+				pause = max(pause, a.Duration)
+				continue
+			}
 			switch a.Type {
 			case "pause":
 				pause = max(pause, a.Duration)
