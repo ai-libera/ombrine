@@ -1314,7 +1314,17 @@ func (p *Page) runTimers(now time.Time) bool {
 	return ran
 }
 
-// safely runs fn, converting a panic into a logged error.
+// maxDocPanics bounds how many task panics a single document may survive
+// before the engine abandons its possibly half-mutated state and commits
+// a static, opaque error page (RES-04).
+const maxDocPanics = 5
+
+// ErrPageCrashed is the error page shown when a document repeatedly panics.
+var ErrPageCrashed = errors.New("This page stopped working due to an internal error. Reload to try again.")
+
+// safely runs fn, converting a panic into a logged, redacted error. If
+// the active document panics repeatedly, its potentially corrupted state
+// is discarded and replaced with a static opaque error page (RES-04).
 func (p *Page) safely(what string, fn func()) {
 	if t := p.cfg.Tracer; t != nil {
 		t.Begin(what)
@@ -1324,13 +1334,41 @@ func (p *Page) safely(what string, fn func()) {
 		if r := recover(); r != nil {
 			p.panics++
 			if p.panics <= 20 {
-				// the panic value may carry page text: no escape sequences
-				// to the terminal
-				fmt.Fprintf(os.Stderr, "engine: panic in %s: %s\n%s\n", what, TerminalSafe(fmt.Sprint(r)), TerminalSafe(trimStack(debug.Stack())))
+				// the panic value may carry page text or URL credentials:
+				// redact secrets and escape terminal sequences
+				fmt.Fprintf(os.Stderr, "engine: panic in %s: %s\n%s\n", what, RedactDiagnostic(fmt.Sprint(r)), RedactDiagnostic(trimStack(debug.Stack())))
+			}
+			if what != "close" && what != "crash-page" {
+				if ds := p.cur; ds != nil && !ds.unloaded && !ds.failed {
+					ds.docPanics++
+					if ds.docPanics >= maxDocPanics && !ds.crashPosted {
+						ds.crashPosted = true
+						ds.interrupt("internal error: document stopped after repeated panics")
+						p.postUrgent("navigation", func() {
+							if p.cur == ds && !ds.unloaded {
+								p.showCrashed()
+							}
+						})
+					}
+				}
 			}
 		}
 	}()
 	fn()
+}
+
+// showCrashed replaces a repeatedly panicking document with a static
+// opaque error page so half-mutated state is not reused (RES-04).
+func (p *Page) showCrashed() {
+	u, _ := url.Parse("about:blank")
+	if p.cur != nil && p.cur.url != nil {
+		u = p.cur.url
+	}
+	p.cancelNav()
+	p.safely("crash-page", func() {
+		p.commit(&pendingNav{req: navRequest{url: u.String()}, u: u, cancel: func() {}}, nil, ErrPageCrashed)
+		p.bfFlush("the page crashed")
+	})
 }
 
 func trimStack(b []byte) string {

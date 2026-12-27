@@ -35,6 +35,9 @@ type docState struct {
 	sw             swDocState // the document's service worker client (serviceworker.go)
 	consoleCount   int        // console messages delivered (top-level document: page-wide)
 	consoleDropped bool
+	docPanics      int  // panics recovered while this document was active (RES-04)
+	crashPosted    bool // showCrashed already scheduled for this document
+	failed         bool // static error page (opaque, script-free)
 	p              *Page
 	gen            uint64
 	ctx            context.Context
@@ -396,6 +399,7 @@ func (p *Page) newDocument(u *url.URL, parent *docState, el *dom.Node, sb sandbo
 		noImages:   !site.Images,
 		jsBlocked:  (!site.JavaScript || thirdFrame) && realm0 && !internal && !failed,
 		jsKnown:    realm0 && !internal && !failed,
+		failed:     failed,
 		jsTier:     site.JSTier,
 		fpOnly:     site.JSTier == profile.JSFirstParty,
 		jsSite:     jsSite,

@@ -348,6 +348,21 @@ func (t *textTrack) startLoad(gen int) {
 	}
 	ctx := w.ctx
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				w.Post("media", func() {
+					if t.loadGen == gen {
+						fail()
+					}
+				})
+			}
+		}()
+		select {
+		case trackFetchSem <- struct{}{}:
+		case <-ctx.Done():
+			return
+		}
+		defer func() { <-trackFetchSem }()
 		var resp *netload.Response
 		var err error
 		if isBlob {
@@ -389,6 +404,9 @@ func (t *textTrack) startLoad(gen int) {
 	}()
 	_ = context.Background
 }
+
+// trackFetchSem bounds concurrent text-track fetch goroutines.
+var trackFetchSem = make(chan struct{}, 16)
 
 // updateCues runs the "time marches on" steps for text track cues:
 // enter/exit events at cues, cuechange at tracks, pauseOnExit.

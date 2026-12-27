@@ -93,3 +93,92 @@ func isBidiControl(r rune) bool {
 	}
 	return false
 }
+
+const maxDiagnosticLen = 4096
+
+// RedactDiagnostic strips URL credentials (scheme://user:pass@host),
+// sensitive HTTP credential header values (Authorization,
+// Proxy-Authorization, Cookie, Set-Cookie), caps the length and escapes
+// terminal control characters before writing diagnostics to stderr/logs
+// (RES-04).
+func RedactDiagnostic(s string) string {
+	if len(s) > maxDiagnosticLen {
+		s = s[:maxDiagnosticLen] + "...(truncated)"
+	}
+	s = redactURLUserinfo(s)
+	s = redactSensitiveHeaders(s)
+	return TerminalSafe(s)
+}
+
+func redactURLUserinfo(s string) string {
+	if !strings.Contains(s, "://") || !strings.Contains(s, "@") {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	i := 0
+	for i < len(s) {
+		idx := strings.Index(s[i:], "://")
+		if idx < 0 {
+			b.WriteString(s[i:])
+			break
+		}
+		authStart := i + idx + 3
+		// Scan authority up to delimiter (/, ?, #, whitespace, quotes, brackets).
+		end := authStart
+		atPos := -1
+		for end < len(s) {
+			c := s[end]
+			if c == '/' || c == '?' || c == '#' || c <= ' ' || c == '"' || c == '\'' || c == '>' || c == ')' || c == ']' {
+				break
+			}
+			if c == '@' {
+				atPos = end
+			}
+			end++
+		}
+		if atPos > authStart {
+			b.WriteString(s[i:authStart])
+			b.WriteString("REDACTED@")
+			i = atPos + 1
+		} else {
+			b.WriteString(s[i:authStart])
+			i = authStart
+		}
+	}
+	return b.String()
+}
+
+var sensitiveHeaderPrefixes = []string{
+	"authorization:",
+	"proxy-authorization:",
+	"cookie:",
+	"set-cookie:",
+}
+
+func redactSensitiveHeaders(s string) string {
+	lower := strings.ToLower(s)
+	found := false
+	for _, p := range sensitiveHeaderPrefixes {
+		if strings.Contains(lower, p) {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return s
+	}
+	lines := strings.Split(s, "\n")
+	for i, line := range lines {
+		ll := strings.ToLower(strings.TrimLeft(line, " \t"))
+		for _, p := range sensitiveHeaderPrefixes {
+			if strings.HasPrefix(ll, p) {
+				if col := strings.IndexByte(line, ':'); col >= 0 {
+					lines[i] = line[:col+1] + " [REDACTED]"
+				}
+				break
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
+}

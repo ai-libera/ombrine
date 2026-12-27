@@ -365,10 +365,17 @@ func (ws *wasmState) compileLater(b []byte, reject func(js.Value), then func(*wa
 		}
 		var m *wasm.Module
 		var err error
-		if !w.halted() {
-			m, err = wasm.Compile(cp)
-		}
-		<-wasmCompileSlots
+		func() {
+			defer func() {
+				<-wasmCompileSlots
+				if r := recover(); r != nil {
+					m, err = nil, &wasm.CompileError{Msg: "internal compiler error"}
+				}
+			}()
+			if !w.halted() {
+				m, err = wasm.Compile(cp)
+			}
+		}()
 		if w.halted() {
 			return
 		}
