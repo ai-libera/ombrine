@@ -154,6 +154,7 @@ type Profile struct {
 	// net is the DNS and TLS session cache state of the profile's
 	// loaders (memory only; no TLS resumption in private profiles)
 	net *netload.NetworkState
+	ct  ctState
 
 	cookieSaver *saver
 	hstsSaver   *saver
@@ -412,9 +413,7 @@ func (p *Profile) ConfigureLoader(l *netload.Loader) {
 	l.Jar = p.jar
 	l.Cache = p.cache
 	l.HSTS = p.hsts
-	l.Net = p.net
-	p.attachSecureDNS()    // DNS over HTTPS per the prefs (securedns.go)
-	p.attachTrustedCerts() // added root certificates (trustedcerts.go)
+	l.Net = p.NetworkState()
 	// settings read per request/cookie operation, so a change in
 	// about:settings applies without reconfiguring loaders
 	l.GPC = p.gpcEnabled
@@ -501,6 +500,7 @@ func (p *Profile) Flush() error {
 // lock. The profile stays usable afterwards, but nothing more is written.
 func (p *Profile) Close() error {
 	p.closeOnce.Do(func() {
+		p.closeCT()
 		if p.parent != nil {
 			p.closeErr = p.closeContainer() // containers.go: its own stores only
 			return

@@ -102,6 +102,7 @@ func (p *Profile) NetworkState() *netload.NetworkState {
 	}
 	p.attachSecureDNS()
 	p.attachTrustedCerts()
+	p.attachCT()
 	return p.net
 }
 
@@ -167,6 +168,12 @@ func (p *Profile) InheritSecureDNS(from *Profile) {
 // InheritSecureDNSFromDir is InheritSecureDNS from the prefs file of the
 // profile in dir ("" for the default profile), which stays closed.
 func (p *Profile) InheritSecureDNSFromDir(dir string) {
+	if dir == "" {
+		dir = defaultDirForRead()
+	}
+	if dir != "" && p.dir == "" {
+		p.ct.once.Do(func() { p.ct.clients = make(map[*netload.NetworkState]bool); p.loadCT(dir) })
+	}
 	if p.prefs == nil {
 		return
 	}
