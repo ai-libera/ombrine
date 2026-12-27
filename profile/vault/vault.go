@@ -331,6 +331,15 @@ type Options struct {
 	Now func() time.Time
 }
 
+// BlobStore is an optional logical key-value backend for profiles
+// without a local filesystem (such as the WebAssembly encrypted
+// profile). Matches profile.BlobStore.
+type BlobStore interface {
+	Get(key string) ([]byte, error)
+	Put(key string, data []byte) error
+	Delete(key string) error
+}
+
 // Vault is an open password store. Goroutine-safe. Methods that only
 // read return copies.
 type Vault struct {
@@ -339,8 +348,9 @@ type Vault struct {
 	// holding it, so readers and ordinary saves are not blocked by them.
 	opMu  sync.Mutex
 	mu    sync.Mutex
-	gen   uint64 // bumped on every change of key, header or state
-	path  string // "" for memory vaults
+	gen   uint64    // bumped on every change of key, header or state
+	path  string    // "" for memory or BlobStore vaults
+	store BlobStore // non-nil for remote BlobStore vaults
 	opts  Options
 	state State
 	err   error // why the vault is locked or broken
@@ -367,6 +377,35 @@ func OpenMemory(opts Options) *Vault {
 	return v
 }
 
+func (v *Vault) hasBackend() bool { return v.path != "" || v.store != nil }
+
+func readVaultData(path string, store BlobStore, limit int64) ([]byte, error) {
+	if store != nil {
+		data, err := store.Get(FileName)
+		if err != nil {
+			return nil, err
+		}
+		if len(data) == 0 {
+			return nil, os.ErrNotExist
+		}
+		if int64(len(data)) > limit {
+			return nil, fmt.Errorf("file exceeds %d bytes", limit)
+		}
+		return data, nil
+	}
+	return readLimited(path, limit)
+}
+
+func writeVaultData(path string, store BlobStore, data []byte) error {
+	if store != nil {
+		if len(data) == 0 {
+			return store.Delete(FileName)
+		}
+		return store.Put(FileName, data)
+	}
+	return writeAtomic(path, data)
+}
+
 // Open opens (or prepares to create) the vault in profile directory dir.
 // It never fails: problems are reported by State/Err, and a damaged file
 // is left untouched. With a keyring it calls the keyring (bounded by
@@ -375,8 +414,21 @@ func Open(dir string, opts Options) *Vault {
 	if opts.NoSave || dir == "" {
 		return OpenMemory(Options{NoSave: true})
 	}
-	v := &Vault{path: filepath.Join(dir, FileName), opts: opts}
-	data, err := readLimited(v.path, MaxFileBytes)
+	return openBackend(filepath.Join(dir, FileName), nil, opts)
+}
+
+// OpenStore opens (or prepares to create) the vault backed by store
+// (passwords.vault). It follows the same rules as Open.
+func OpenStore(store BlobStore, opts Options) *Vault {
+	if opts.NoSave || store == nil {
+		return OpenMemory(Options{NoSave: true})
+	}
+	return openBackend("", store, opts)
+}
+
+func openBackend(path string, store BlobStore, opts Options) *Vault {
+	v := &Vault{path: path, store: store, opts: opts}
+	data, err := readVaultData(v.path, v.store, MaxFileBytes)
 	switch {
 	case err != nil && errors.Is(err, os.ErrNotExist):
 		if opts.Protector == nil {
@@ -468,17 +520,26 @@ func NewPending(dir string) *Vault {
 	return &Vault{path: filepath.Join(dir, FileName), state: StateLocked, err: ErrOpening}
 }
 
-// Load opens a vault from NewPending with opts (see Open). It does
-// nothing for vaults that are not pending.
+// NewPendingStore returns a locked vault backed by store that Load opens
+// later. A nil store gives a disabled vault.
+func NewPendingStore(store BlobStore) *Vault {
+	if store == nil {
+		return OpenMemory(Options{NoSave: true})
+	}
+	return &Vault{store: store, state: StateLocked, err: ErrOpening}
+}
+
+// Load opens a vault from NewPending or NewPendingStore with opts (see
+// Open). It does nothing for vaults that are not pending.
 func (v *Vault) Load(opts Options) {
 	v.mu.Lock()
-	if v.err != ErrOpening || v.path == "" {
+	if v.err != ErrOpening || !v.hasBackend() {
 		v.mu.Unlock()
 		return
 	}
-	path := v.path
+	path, store := v.path, v.store
 	v.mu.Unlock()
-	o := Open(filepath.Dir(path), opts)
+	o := openBackend(path, store, opts)
 	o.mu.Lock()
 	v.mu.Lock()
 	adopted := false
@@ -515,7 +576,7 @@ func (v *Vault) Retry() error {
 	v.opMu.Lock()
 	defer v.opMu.Unlock()
 	v.mu.Lock()
-	if v.state != StateLocked || v.path == "" || v.err == ErrOpening || v.hdr.Mode != ModeKeyring {
+	if v.state != StateLocked || !v.hasBackend() || v.err == ErrOpening || v.hdr.Mode != ModeKeyring {
 		st, err := v.state, v.err
 		v.mu.Unlock()
 		if st == StateOpen {
@@ -526,9 +587,9 @@ func (v *Vault) Retry() error {
 		}
 		return err
 	}
-	opts, gen, path := v.opts, v.gen, v.path
+	opts, gen, path, store := v.opts, v.gen, v.path, v.store
 	v.mu.Unlock()
-	o := Open(filepath.Dir(path), opts)
+	o := openBackend(path, store, opts)
 	o.mu.Lock()
 	v.mu.Lock()
 	changed := v.gen != gen
@@ -848,7 +909,7 @@ func (v *Vault) commitLocked() error {
 	if v.state != StateOpen {
 		return v.writableLocked()
 	}
-	if v.path == "" {
+	if !v.hasBackend() {
 		return nil
 	}
 	if v.key == nil {
@@ -896,7 +957,7 @@ func (v *Vault) writeLocked() error {
 	if buf.Len() > MaxFileBytes {
 		return ErrTooMany
 	}
-	return writeAtomic(v.path, buf.Bytes())
+	return writeVaultData(v.path, v.store, buf.Bytes())
 }
 
 // protection is a freshly made data key with the header that protects
@@ -994,7 +1055,7 @@ func retire(prot Protector, oldHdr header, oldKey []byte, newID string) {
 // ensureKey creates the data key of a new keyring-mode vault (first
 // save) and writes the empty vault. The keyring call runs without v.mu.
 func (v *Vault) ensureKey() error {
-	need := func() bool { return v.state == StateOpen && v.path != "" && v.key == nil }
+	need := func() bool { return v.state == StateOpen && v.hasBackend() && v.key == nil }
 	v.mu.Lock()
 	n := need()
 	v.mu.Unlock()
@@ -1112,7 +1173,7 @@ func (v *Vault) SetPrimaryPassword(old, pw string) error {
 		v.mu.Unlock()
 		return ErrDisabled
 	}
-	if v.path == "" {
+	if !v.hasBackend() {
 		v.mu.Unlock()
 		return ErrDisabled
 	}
@@ -1169,7 +1230,7 @@ func (v *Vault) UsePlaintext() error {
 		v.mu.Unlock()
 		return err
 	}
-	if v.path == "" {
+	if !v.hasBackend() {
 		v.mu.Unlock()
 		return ErrDisabled
 	}
@@ -1193,16 +1254,16 @@ func (v *Vault) ProtectPlaintext() error {
 	v.opMu.Lock()
 	defer v.opMu.Unlock()
 	v.mu.Lock()
-	if v.state != StateLocked || v.err != ErrPlainUnverified || v.path == "" {
+	if v.state != StateLocked || v.err != ErrPlainUnverified || !v.hasBackend() {
 		v.mu.Unlock()
 		return errors.New("vault: there is no unencrypted file to protect")
 	}
-	prot, gen, id, path := v.opts.Protector, v.gen, v.hdr.ID, v.path
+	prot, gen, id, path, store := v.opts.Protector, v.gen, v.hdr.ID, v.path, v.store
 	v.mu.Unlock()
 	if prot == nil {
 		return ErrNoKeyring
 	}
-	data, err := readLimited(path, MaxFileBytes)
+	data, err := readVaultData(path, store, MaxFileBytes)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrCorrupt, err)
 	}
@@ -1274,7 +1335,7 @@ func (v *Vault) Unlock(pw string) error {
 		}
 		return err
 	}
-	id, gen, path := v.hdr.ID, v.gen, v.path
+	id, gen, path, store := v.hdr.ID, v.gen, v.path, v.store
 	v.mu.Unlock()
 	broken := func(err error) error {
 		v.mu.Lock()
@@ -1286,7 +1347,7 @@ func (v *Vault) Unlock(pw string) error {
 		v.notify()
 		return ErrBroken
 	}
-	data, err := readLimited(path, MaxFileBytes)
+	data, err := readVaultData(path, store, MaxFileBytes)
 	if err != nil {
 		return err
 	}
@@ -1388,15 +1449,20 @@ func (v *Vault) Reset() error {
 		v.mu.Unlock()
 		return ErrDisabled
 	}
-	if v.path != "" {
-		if data, err := readLimited(v.path, MaxFileBytes*2); err == nil && len(data) > 0 {
-			if err := writeAtomic(v.path+".bad", data); err != nil {
+	if v.hasBackend() {
+		if data, err := readVaultData(v.path, v.store, MaxFileBytes*2); err == nil && len(data) > 0 {
+			if v.store != nil {
+				if err := v.store.Put(FileName+".bad", data); err != nil {
+					v.mu.Unlock()
+					return err
+				}
+			} else if err := writeAtomic(v.path+".bad", data); err != nil {
 				v.mu.Unlock()
 				return err
 			}
 		}
 		// an empty placeholder: the next save creates a fresh vault
-		if err := writeAtomic(v.path, nil); err != nil {
+		if err := writeVaultData(v.path, v.store, nil); err != nil {
 			v.mu.Unlock()
 			return err
 		}
@@ -1407,14 +1473,14 @@ func (v *Vault) Reset() error {
 	zero(v.key)
 	zeroPayload(&v.d)
 	v.key, v.d, v.hdr, v.pending = nil, payload{}, header{}, nil
-	if v.opts.Protector == nil && v.path != "" {
+	if v.opts.Protector == nil && v.hasBackend() {
 		v.state, v.err = StateNeedsSetup, ErrNeedsSetup
 	} else {
 		v.state, v.err = StateOpen, nil
 	}
 	v.gen++
 	v.mu.Unlock()
-	if v.path != "" && authentic {
+	if v.hasBackend() && authentic {
 		retire(prot, oldHdr, nil, "")
 	}
 	v.notify()

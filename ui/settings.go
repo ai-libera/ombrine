@@ -281,7 +281,7 @@ func (b *Browser) sessionState(pos bool) profile.SessionState {
 // closed with its last tab keeps the tabs of the last tick, so they are
 // restored like Chromium restores the last closed window.
 func (b *Browser) saveSession(final bool) {
-	if b.prof == nil || b.prof.InMemory() {
+	if b.prof == nil || !b.prof.Persistent() {
 		return
 	}
 	if len(b.tabs) > 0 {
@@ -316,7 +316,7 @@ func (b *Browser) saveSession(final bool) {
 // tickSettings runs on the UI ticker: session snapshot (kept every
 // tick, written every sessionSaveEvery).
 func (b *Browser) tickSettings() {
-	if len(b.tabs) > 0 && b.prof != nil && !b.prof.InMemory() {
+	if len(b.tabs) > 0 && b.prof != nil && b.prof.Persistent() {
 		b.set.snap = b.sessionState(false)
 	}
 	if time.Since(b.set.sessAt) < sessionSaveEvery {

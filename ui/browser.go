@@ -88,6 +88,13 @@ type Config struct {
 	ProfileInUse string
 	RetryProfile func() bool
 
+	// WebProfile connects about:webprofile and the non-blocking sync
+	// infobar to the optional encrypted remote profile controller
+	// (webprofile.go); nil on desktop or when disabled.
+	WebProfile       engine.WebProfileHost
+	WebProfileNotice <-chan WebProfileNotice
+	WebProfileReopen <-chan struct{}
+
 	// windows after the first one of a run (windows.go)
 	app   *app // shared state of the run
 	adopt *tab // tab moved into the new window ("Move tab to new window", drag out)
@@ -264,7 +271,8 @@ type Browser struct {
 	gpubar gpuBarState // slow-3D "Use the GPU?" bar (gpuinfobar.go)
 	xl     xlWin       // in-page translation bar and popup (translate_bar.go)
 
-	vt vtabsWin // vertical tabs sidebar (vtabs.go)
+	vt vtabsWin     // vertical tabs sidebar (vtabs.go)
+	wp webProfileUI // remote encrypted profile watcher (webprofile.go)
 
 	winHidden bool // the window is minimized or fully hidden (winstate.go)
 	vlStopped bool // mobile lifecycle stopped: hide hardware video layers (videolayer.go)
@@ -352,6 +360,7 @@ func run(cfg Config, started func(*Browser)) error {
 	b.initBrowse()           // browse.go: bookmarks bar setting
 	b.initDownloads()        // downloads.go
 	b.initAgent()            // agent_ctl.go: AI agent control (MCP)
+	b.initWebProfile()       // webprofile.go: remote encrypted profile notices & reopen
 	if !b.openWindowTabs() { // windows.go: a window opened by Ctrl+N or a dragged-out tab
 		b.openStartupTabs()  // settings.go: home page, restored session or cfg.Home
 		b.openFirstRun()     // firstrun.go: about:welcome once per profile
@@ -369,7 +378,8 @@ func run(cfg Config, started func(*Browser)) error {
 	b.stopSpell()     // spellcheck.go
 	b.closeSettings() // writes the session
 	b.closeDownloads()
-	b.stopBrowse() // browse.go
+	b.stopBrowse()     // browse.go
+	b.stopWebProfile() // webprofile.go
 	pages := make([]*engine.Page, 0, len(b.tabs))
 	for _, t := range b.tabs {
 		if t.page != nil {
@@ -684,6 +694,8 @@ func (b *Browser) newEnginePage(t *tab) *engine.Page {
 	b.xlConfigure(t, &cfg)
 	// inspect.go: about:inspect, the console for people
 	b.inspectConfigure(t, &cfg)
+	// webprofile.go: about:webprofile
+	cfg.WebProfile = b.cfg.WebProfile
 	// videolayer.go: hardware video layers (Android)
 	b.videoLayerConfigure(t, &cfg)
 	p := engine.NewPage(cfg)

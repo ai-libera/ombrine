@@ -14,7 +14,7 @@ import (
 // Ombrine" section (About) of about:settings.
 
 var aboutSettingsTemplates = htmltemplate.Must(htmltemplate.Must(settingsTemplates.Clone()).Funcs(i18n.Funcs()).Parse(`
-{{define "s-profile"}}<div class="opt" data-keywords="folder directory location disk private"><span class="lab">{{T "settings.profile.folder" "Profile folder"}}<div class="desc">{{if .Private}}{{T "settings.profile.private" "Private window: this profile is kept in memory and nothing is written to disk. It is gone when the window closes."}}{{else}}{{T "settings.profile.folder_desc" "Cookies, history, bookmarks, passwords, settings and the cache are kept here."}}{{end}}</div></span>{{if not .Private}}<code class="sname">{{.Dir}}</code>{{end}}</div>{{end}}
+{{define "s-profile"}}<div class="opt" data-keywords="folder directory location disk private"><span class="lab">{{T "settings.profile.folder" "Profile folder"}}<div class="desc">{{if .Remote}}{{T "aboutversion.remote" "encrypted remote profile"}}{{else if .Private}}{{T "settings.profile.private" "Private window: this profile is kept in memory and nothing is written to disk. It is gone when the window closes."}}{{else}}{{T "settings.profile.folder_desc" "Cookies, history, bookmarks, passwords, settings and the cache are kept here."}}{{end}}</div></span>{{if not .Private}}<code class="sname">{{.Dir}}</code>{{end}}</div>{{end}}
 
 {{define "s-about"}}<div class="opt" data-keywords="version build release"><span class="lab">{{T "settings.about.version" "{name} version" "name" .Name}}</span><span>{{.Version}}</span></div>
 <div class="opt" data-keywords="website home page"><span class="lab">{{T "settings.about.website" "Website"}}</span><span>{{.Website}}</span></div>
@@ -28,7 +28,7 @@ func init() {
 	RegisterSettingsSection(SettingsSection{ID: "profile", Title: "Your profile", TitleMsg: i18n.M("settings.section.profile", "Your profile"), Group: SettingsGroupYou, Order: 10,
 		Keywords: "profile data folder",
 		Render: func(c *SettingsContext) htmltemplate.HTML {
-			return execAbout("s-profile", map[string]any{"Private": c.Profile.InMemory(), "Dir": c.Profile.Dir()})
+			return execAbout("s-profile", map[string]any{"Remote": c.Profile.Remote(), "Private": c.Profile.InMemory(), "Dir": c.Profile.Dir()})
 		}})
 	RegisterSettingsSection(SettingsSection{ID: "about", Title: "About " + brand.Name, TitleMsg: i18n.M("settings.section.about", "About {name}"), Group: SettingsGroupAbout, Order: 100,
 		Keywords: "version",

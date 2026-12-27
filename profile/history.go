@@ -34,7 +34,9 @@ type Visit struct {
 // profiles). The journal is compacted when it grows well beyond the live
 // entries. Goroutine-safe.
 type History struct {
-	path string // "" in memory
+	path  string // "" in memory
+	store BlobStore
+	saver *saver
 
 	mu     sync.Mutex
 	visits []Visit // oldest first
@@ -62,6 +64,76 @@ func openHistory(path string) (*History, error) {
 		return nil, err
 	}
 	return h, nil
+}
+
+func openHistoryStore(store BlobStore, delay time.Duration, data []byte) *History {
+	h := &History{}
+	if int64(len(data)) > maxJournalBytes {
+		Logf("history.jsonl is too large (%d bytes): history changes will not be saved in this run", len(data))
+		return h
+	}
+	if len(data) > 0 {
+		r := bufio.NewReaderSize(bytes.NewReader(data), 64<<10)
+		validOps := 0
+		for h.lines < maxJournalLines {
+			line, rerr := readLine(r, maxJournalLine)
+			if len(line) > 0 {
+				if h.apply(bytes.TrimSpace(line)) {
+					validOps++
+				}
+				h.lines++
+			}
+			if rerr != nil {
+				break
+			}
+		}
+		if h.lines > 0 && validOps == 0 {
+			Logf("history.jsonl could not be loaded (corrupt): history changes will not be saved in this run")
+			return h
+		}
+	}
+	h.store = store
+	h.saver = newSaver(delay, h.saveStore)
+	return h
+}
+
+func (h *History) encodeCompactedLocked() ([]byte, int) {
+	var buf bytes.Buffer
+	for _, v := range h.visits {
+		b, _ := json.Marshal(journalRecord{Op: "v", URL: v.URL, Title: v.Title, Time: v.Time.UnixMilli()})
+		buf.Write(b)
+		buf.WriteByte('\n')
+	}
+	typed := 0
+	h.idx.eachTyped(func(url string, n int) {
+		b, _ := json.Marshal(journalRecord{Op: "y", URL: url, N: n})
+		buf.Write(b)
+		buf.WriteByte('\n')
+		typed++
+	})
+	return buf.Bytes(), typed
+}
+
+func (h *History) saveStore() error {
+	h.mu.Lock()
+	if h.store == nil || h.closed {
+		h.mu.Unlock()
+		return nil
+	}
+	data, _ := h.encodeCompactedLocked()
+	store := h.store
+	h.mu.Unlock()
+	if len(data) == 0 {
+		return store.Delete("history.jsonl")
+	}
+	return store.Put("history.jsonl", data)
+}
+
+func (h *History) flush() error {
+	if h == nil || h.saver == nil {
+		return nil
+	}
+	return h.saver.flush()
 }
 
 func (h *History) load() error {
@@ -306,7 +378,14 @@ func (h *History) refreshEntriesLocked(urls map[string]bool) {
 
 // appendLocked writes one record to the journal (no-op in memory).
 func (h *History) appendLocked(rec journalRecord) {
-	if h.f == nil || h.closed {
+	if h.closed {
+		return
+	}
+	if h.store != nil {
+		h.saver.mark()
+		return
+	}
+	if h.f == nil {
 		return
 	}
 	b, err := json.Marshal(rec)
@@ -323,28 +402,23 @@ func (h *History) appendLocked(rec journalRecord) {
 
 // compactLocked rewrites the journal with just the live visits.
 func (h *History) compactLocked() {
-	if h.f == nil || h.closed {
+	if h.closed {
 		return
 	}
-	var buf bytes.Buffer
-	for _, v := range h.visits {
-		b, _ := json.Marshal(journalRecord{Op: "v", URL: v.URL, Title: v.Title, Time: v.Time.UnixMilli()})
-		buf.Write(b)
-		buf.WriteByte('\n')
+	if h.store != nil {
+		h.saver.mark()
+		return
 	}
-	typed := 0
-	h.idx.eachTyped(func(url string, n int) {
-		b, _ := json.Marshal(journalRecord{Op: "y", URL: url, N: n})
-		buf.Write(b)
-		buf.WriteByte('\n')
-		typed++
-	})
+	if h.f == nil {
+		return
+	}
+	data, typed := h.encodeCompactedLocked()
 	if renameNeedsClose {
 		// Windows will not replace a file that is open: close the
 		// journal for the rename (atomic: a crash leaves the old or the
 		// new journal), then reopen whichever is there
 		h.f.Close()
-		werr := writeFileAtomic(h.path, buf.Bytes())
+		werr := writeFileAtomic(h.path, data)
 		f, err := os.OpenFile(h.path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, filePerm)
 		if err != nil {
 			h.f = nil // no journal for the rest of the run
@@ -356,7 +430,7 @@ func (h *History) compactLocked() {
 		}
 		return
 	}
-	if err := writeFileAtomic(h.path, buf.Bytes()); err != nil {
+	if err := writeFileAtomic(h.path, data); err != nil {
 		return
 	}
 	f, err := os.OpenFile(h.path, os.O_WRONLY|os.O_APPEND, filePerm)
@@ -607,6 +681,10 @@ func (h *History) Clear() {
 }
 
 func (h *History) close() error {
+	var serr error
+	if h.saver != nil {
+		serr = h.saver.close()
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.closed = true
@@ -614,7 +692,7 @@ func (h *History) close() error {
 		_ = h.f.Sync() // the appended records survive a crash after close
 		err := h.f.Close()
 		h.f = nil
-		return err
+		return errors.Join(serr, err)
 	}
-	return nil
+	return serr
 }

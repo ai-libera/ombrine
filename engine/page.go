@@ -230,6 +230,9 @@ type Config struct {
 	// Inspect connects about:inspect (the console for people) to the
 	// browser's tabs (inspectpage.go); nil: the console is not available.
 	Inspect InspectHost
+	// WebProfile connects about:webprofile to the optional encrypted
+	// remote profile controller (webprofilepage.go); nil when disabled.
+	WebProfile WebProfileHost
 
 	// Password manager and form autofill (autofill.go). Vault is the
 	// profile's password/address store; nil disables autofill and

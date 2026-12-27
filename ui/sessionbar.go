@@ -21,6 +21,7 @@ const (
 	sessionBarCrash        sessionBarKind = iota // tabs restored without loading
 	sessionBarOffer                              // offer to restore the session
 	sessionBarProfileInUse                       // the profile is held by another instance (profilelocked.go)
+	sessionBarWebProfile                         // remote encrypted profile sync alert (webprofile.go)
 )
 
 const (
@@ -30,14 +31,15 @@ const (
 
 // sessionBar is the infobar's state (Browser.sbar; nil: hidden).
 type sessionBar struct {
-	kind   sessionBarKind
-	st     profile.SessionState // sessionBarOffer: the session to restore
-	target *tab                 // sessionBarCrash: the tab that was active
-	ntp    *tab                 // sessionBarCrash: the new tab page shown in front
-	hover  string
-	press  string
-	busy   bool // sessionBarProfileInUse: a retry is running
-	failed bool // sessionBarProfileInUse: the last retry found the profile still in use
+	kind    sessionBarKind
+	st      profile.SessionState // sessionBarOffer: the session to restore
+	target  *tab                 // sessionBarCrash: the tab that was active
+	ntp     *tab                 // sessionBarCrash: the new tab page shown in front
+	hover   string
+	press   string
+	busy    bool   // sessionBarProfileInUse / sessionBarWebProfile: a retry is running
+	failed  bool   // sessionBarProfileInUse: the last retry found the profile still in use
+	wpState string // sessionBarWebProfile: "offline", "lease-lost", "conflict", "quota-exceeded"
 }
 
 // showSessionBar shows the infobar.
@@ -83,6 +85,9 @@ func (b *Browser) sessionBarRect() geom.Rect {
 func (sb *sessionBar) text() (msg, button string) {
 	if sb.kind == sessionBarProfileInUse {
 		return profileInUseText(sb)
+	}
+	if sb.kind == sessionBarWebProfile {
+		return webProfileBarText(sb)
 	}
 	if sb.kind == sessionBarOffer {
 		return i18n.T("sessionbar.crashed", "The browser did not shut down correctly."), i18n.T("sessionbar.restore", "Restore tabs")
@@ -159,6 +164,10 @@ func (b *Browser) sessionBarAction(name string) {
 	}
 	if sb.kind == sessionBarProfileInUse {
 		b.profileInUseAction(name) // profilelocked.go
+		return
+	}
+	if sb.kind == sessionBarWebProfile {
+		b.webProfileBarAction(name) // webprofile.go
 		return
 	}
 	switch name {

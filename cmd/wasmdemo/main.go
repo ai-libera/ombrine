@@ -80,11 +80,13 @@ func appleTouchIcon() []byte {
 
 // server holds what the handlers serve.
 type server struct {
-	wasm         string   // path of the module (or its .gz copy)
-	config       []byte   // /config.json body
-	rootsPEM     []byte   // nil: no CA bundle
-	hosts        []string // extra host names accepted for /config.json (-host)
-	maxWasmBytes int64    // decompression cap for gz-only mode (0 = defaultMaxWasmBytes)
+	wasm         string        // path of the module (or its .gz copy)
+	config       []byte        // /config.json body
+	rootsPEM     []byte        // nil: no CA bundle
+	hosts        []string      // extra host names accepted for /config.json (-host)
+	maxWasmBytes int64         // decompression cap for gz-only mode (0 = defaultMaxWasmBytes)
+	profileToken string        // shared secret authenticating /profile/v1
+	profile      *profileStore // nil when -profile-dir is unset
 
 	refusedOnce sync.Once
 }
@@ -102,6 +104,10 @@ func main() {
 	clientCA := flag.String("client-ca", "", "PEM CA bundle for required client certificates (applied to every request)")
 	allowNoClientCert := flag.Bool("allow-no-client-cert", false, "allow HTTPS without -client-ca (unsafe unless the network already restricts who can connect, e.g. Tailscale)")
 	genCerts := flag.String("gen-certs", "", "generate a private CA, server cert (for -host), and client cert in DIR, then exit")
+	profileDir := flag.String("profile-dir", "", "directory for the opt-in encrypted WebAssembly profile store (disabled when empty; requires -profile-token or -token)")
+	profileToken := flag.String("profile-token", "", "dedicated token authenticating /profile/v1 (recommended over reusing -token)")
+	profileQuota := flag.Int64("profile-quota", defaultProfileQuota, "maximum total bytes for the encrypted WebAssembly profile")
+	profileLeaseTTL := flag.Duration("profile-lease-ttl", defaultLeaseTTL, "lease duration for the encrypted WebAssembly profile")
 	flag.Parse()
 	if *genCerts != "" {
 		if err := generateCerts(*genCerts, splitList(*hosts)); err != nil {
@@ -132,8 +138,42 @@ func main() {
 	if tlsCfg != nil && strings.HasPrefix(strings.ToLower(*proxy), "ws://") {
 		log.Printf("wasmdemo: warning: -proxy uses ws:// while serving HTTPS; browsers block mixed-content WebSockets, use wss://")
 	}
-	s := &server{wasm: *wasm, rootsPEM: loadRoots(*roots), hosts: splitList(*hosts)}
-	s.config, _ = json.Marshal(map[string]string{"proxy": *proxy, "token": *token, "home": *home})
+	var ps *profileStore
+	pTok := *profileToken
+	if *profileDir != "" {
+		if pTok == "" {
+			if *token == "" {
+				log.Fatalf("wasmdemo: -profile-dir requires -profile-token (or -token)")
+			}
+			pTok = *token
+			log.Printf("wasmdemo: warning: -profile-dir is reusing -token; pass a separate -profile-token so the relay and profile store do not share a secret")
+		}
+		if *profileQuota < minProfileQuota || *profileQuota > maxProfileQuota {
+			log.Fatalf("wasmdemo: -profile-quota must be between %d and %d bytes", minProfileQuota, maxProfileQuota)
+		}
+		if *profileLeaseTTL < minLeaseTTL || *profileLeaseTTL > maxLeaseTTL {
+			log.Fatalf("wasmdemo: -profile-lease-ttl must be between %s and %s", minLeaseTTL, maxLeaseTTL)
+		}
+		if ps, err = newProfileStore(*profileDir, *profileQuota, *profileLeaseTTL); err != nil {
+			log.Fatalf("wasmdemo: -profile-dir: %v", err)
+		}
+		if tlsCfg == nil && !isLoopbackListen(*addr) {
+			log.Printf("wasmdemo: warning: serving -profile-dir over plain HTTP on %s; an active LAN MITM can modify index.html or browser.wasm before boot (pass -cert, -key and -client-ca for HTTPS)", *addr)
+		}
+	}
+	s := &server{
+		wasm:         *wasm,
+		rootsPEM:     loadRoots(*roots),
+		hosts:        splitList(*hosts),
+		profileToken: pTok,
+		profile:      ps,
+	}
+	cfg := map[string]string{"proxy": *proxy, "token": *token, "home": *home}
+	if ps != nil {
+		cfg["profile"] = "/profile/v1"
+		cfg["profileToken"] = pTok
+	}
+	s.config, _ = json.Marshal(cfg)
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
 		log.Fatalf("wasmdemo: listen %s: %v", *addr, err)
@@ -151,6 +191,19 @@ func main() {
 	}
 	log.Printf("wasmdemo: serving http://%s/ (module %s)", *addr, found)
 	log.Fatal(srv.Serve(limited))
+}
+
+func isLoopbackListen(addr string) bool {
+	h, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		h = addr
+	}
+	h = strings.Trim(strings.ToLower(h), "[]")
+	if h == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
 }
 
 // wasmPaths splits a -wasm path into the plain and gzipped module paths.
@@ -230,6 +283,7 @@ func splitList(s string) []string {
 
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/profile/v1/", s.profileHandler)
 	mux.HandleFunc("/config.json", s.configHandler)
 	mux.HandleFunc("/browser.wasm", s.wasmHandler)
 	mux.HandleFunc("/apple-touch-icon.png", s.touchIconHandler)
@@ -247,6 +301,14 @@ func (s *server) handler() http.Handler {
 		if r.URL.Path != "/" && r.URL.Path != "/index.html" && r.URL.Path != "/wasm_exec.js" {
 			http.NotFound(w, r)
 			return
+		}
+		// A shared link must not select the module that receives profile
+		// credentials or override its relay, flags or environment.
+		if s.profile != nil && r.URL.Path != "/wasm_exec.js" && r.URL.RawQuery != "" {
+			if !strings.HasPrefix(r.URL.RawQuery, "url=") || strings.Contains(r.URL.RawQuery, "&") || strings.HasPrefix(r.URL.Query().Get("url"), "-") {
+				http.Error(w, "only a start URL is supported with encrypted profiles", http.StatusBadRequest)
+				return
+			}
 		}
 		w.Header().Set("Cache-Control", "no-cache")
 		static.ServeHTTP(w, r)

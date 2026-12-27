@@ -203,6 +203,12 @@ func main() {
 		os.Exit(0)
 	}
 	prof := openProfile(*profileDir, *private)
+	wpCtrl := initWebProfileSession(target, *private)
+	home := target
+	if wpCtrl != nil {
+		wpCtrl.SetManagedLoop(prof)
+		home = webProfileURL // open about:webprofile until unlocked or user picks temporary session
+	}
 	applyPersonPosture(prof, *profileDir, *private, *noFirstRun) // posture.go
 	// the UI language: -ui-lang, the profile's setting or the OS (uilang.go)
 	initUILanguage(prof, true)
@@ -232,14 +238,23 @@ func main() {
 	var sig os.Signal
 	platform.RunMain(func() {
 		for {
+			firstRun := !*noFirstRun && !*private
+			if wpCtrl != nil && !wpCtrl.Unlocked() {
+				firstRun = false // do not open about:welcome over the unlock page
+			}
 			cfg := ui.Config{
 				Width: *width, Height: *height, DPR: uiDPR, Scripting: *scripting, SearchURL: uiSearch,
-				Home: target, Quiet: *quiet, ForcedDark: *dark, Profile: prof, Private: *private || prof.Private(), // private: also a locked profile with "Always open private windows"
-				FirstRun:        !*noFirstRun && !*private, // ui/firstrun.go: about:welcome once per profile
-				RestoreGeometry: !sizeGiven,                // ui/sessionrestore.go: the restored session's window size
+				Home: home, Quiet: *quiet, ForcedDark: *dark, Profile: prof, Private: *private || prof.Private(), // private: also a locked profile with "Always open private windows"
+				FirstRun:        firstRun,   // ui/firstrun.go: about:welcome once per profile
+				RestoreGeometry: !sizeGiven, // ui/sessionrestore.go: the restored session's window size
 			}
 			if lockedDir != "" {
 				cfg.ProfileInUse, cfg.RetryProfile = lockedDir, retry
+			}
+			if wpCtrl != nil {
+				cfg.WebProfile = wpCtrl
+				cfg.WebProfileNotice = wpCtrl.NoticeChan()
+				cfg.WebProfileReopen = wpCtrl.ReopenChan()
 			}
 			var inst *instanceServer
 			if !prof.InMemory() {
@@ -253,15 +268,29 @@ func main() {
 			n := next
 			next = nil
 			nextMu.Unlock()
-			if errors.Is(runErr, ui.ErrReopenProfile) && n != nil && sig == nil {
-				// "Try again" got the profile: the temporary session ends
-				// and the browser starts again on it
-				prof.Close()
-				prof, lockedDir, runErr = n, "", nil
-				netload.SetDefaultNetworkState(prof.NetworkState())
-				applyPersonPosture(prof, *profileDir, false, *noFirstRun)
-				initUILanguage(prof, true)
-				continue
+			if errors.Is(runErr, ui.ErrReopenProfile) && sig == nil {
+				if n != nil {
+					// "Try again" got the profile: the temporary session ends
+					// and the browser starts again on it
+					prof.Close()
+					prof, lockedDir, runErr = n, "", nil
+					netload.SetDefaultNetworkState(prof.NetworkState())
+					applyPersonPosture(prof, *profileDir, false, *noFirstRun)
+					initUILanguage(prof, true)
+					continue
+				}
+				if wpCtrl != nil {
+					if wpProf, wpHome, ok := wpCtrl.TakePending(); ok && wpProf != nil {
+						// Encrypted web profile unlocked or locked: close old
+						// profile (flushing session, zeroing keys and releasing
+						// lease on Lock) and start again on the new one.
+						prof.Close()
+						prof, home, runErr = wpProf, wpHome, nil
+						netload.SetDefaultNetworkState(prof.NetworkState())
+						initUILanguage(prof, true)
+						continue
+					}
+				}
 			}
 			if n != nil {
 				n.Close()

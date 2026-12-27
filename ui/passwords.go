@@ -44,7 +44,10 @@ var pwVaults struct {
 // subscription holds the run, its windows and their pages.
 func releaseVault(a *app, prof *profile.Profile) {
 	pwVaults.mu.Lock()
-	if _, ok := pwVaults.m[prof]; ok && pwVaults.owner[prof] == a {
+	if v, ok := pwVaults.m[prof]; ok && pwVaults.owner[prof] == a {
+		if prof.Remote() {
+			v.Close()
+		}
 		delete(pwVaults.m, prof)
 		delete(pwVaults.owner, prof)
 	}
@@ -171,7 +174,7 @@ func (b *Browser) vault() *vault.Vault {
 	if testVault != nil {
 		return testVault(prof)
 	}
-	if prof.InMemory() {
+	if !prof.Persistent() {
 		return nil // private profile: nothing is saved, nothing filled
 	}
 	pwVaults.mu.Lock()
@@ -183,7 +186,12 @@ func (b *Browser) vault() *vault.Vault {
 		pwVaults.m = map[*profile.Profile]*vault.Vault{}
 		pwVaults.owner = map[*profile.Profile]*app{}
 	}
-	v := vault.NewPending(prof.Dir())
+	var v *vault.Vault
+	if st := prof.Store(); st != nil {
+		v = vault.NewPendingStore(st)
+	} else {
+		v = vault.NewPending(prof.Dir())
+	}
 	pwVaults.m[prof] = v
 	a := b.app
 	pwVaults.owner[prof] = a
@@ -199,10 +207,16 @@ func (b *Browser) vault() *vault.Vault {
 		})
 	})
 	go func() {
-		prot, _ := keyring.Open() // nil: no keyring (setup asks the user)
 		var p vault.Protector
-		if prot != nil {
-			p = prot
+		if st := prof.Store(); st != nil {
+			if prot, ok := st.(vault.Protector); ok {
+				p = prot
+			}
+		} else {
+			prot, _ := keyring.Open() // nil: no keyring (setup asks the user)
+			if prot != nil {
+				p = prot
+			}
 		}
 		v.Load(vault.Options{Protector: p})
 	}()

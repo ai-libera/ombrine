@@ -36,7 +36,7 @@ type windowRestore struct {
 
 // loadSessionState reads the saved state (none in a private profile).
 func (b *Browser) loadSessionState() profile.SessionState {
-	if b.prof == nil || b.prof.InMemory() {
+	if b.prof == nil || !b.prof.Persistent() {
 		return profile.SessionState{}
 	}
 	return b.prof.LoadSessionState()

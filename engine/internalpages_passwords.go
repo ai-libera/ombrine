@@ -371,7 +371,7 @@ func (p *Page) passwordsPage(q, form url.Values, tokenOK, grantTokenOK func(url.
 	v := p.cfg.Vault
 	if v == nil {
 		d.NoVault = true
-		d.Private = p.cfg.Profile != nil && p.cfg.Profile.InMemory()
+		d.Private = p.cfg.Profile != nil && !p.cfg.Profile.Persistent()
 		return renderPW("passwords", d)
 	}
 	st, _ := v.State()
@@ -664,7 +664,7 @@ func (p *Page) addressesPage(q, form url.Values, tokenOK func(url.Values) bool) 
 	v := p.cfg.Vault
 	if v == nil {
 		d.NoVault = true
-		d.Private = p.cfg.Profile != nil && p.cfg.Profile.InMemory()
+		d.Private = p.cfg.Profile != nil && !p.cfg.Profile.Persistent()
 		return renderPW("addresses", d)
 	}
 	st, _ := v.State()

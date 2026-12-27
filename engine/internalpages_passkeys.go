@@ -109,14 +109,14 @@ func (p *Page) passkeysPage(q url.Values, ic *ipCtx) string {
 	v := p.cfg.Vault
 	if v == nil {
 		d.NoVault = true
-		d.Private = p.cfg.Profile != nil && p.cfg.Profile.InMemory()
+		d.Private = p.cfg.Profile != nil && !p.cfg.Profile.Persistent()
 		return renderPasskeys(d)
 	}
 	st, _ := v.State()
 	d.State, d.Primary = st.String(), v.HasPrimaryPassword()
 	if st == vault.StateDisabled {
 		d.NoVault = true
-		d.Private = p.cfg.Profile != nil && p.cfg.Profile.InMemory()
+		d.Private = p.cfg.Profile != nil && !p.cfg.Profile.Persistent()
 		return renderPasskeys(d)
 	}
 	if st != vault.StateOpen {

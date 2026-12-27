@@ -25,6 +25,7 @@ const (
 // Favicons is the favicon store. Goroutine-safe.
 type Favicons struct {
 	path  string
+	store BlobStore
 	saver *saver
 
 	mu    sync.Mutex
@@ -58,9 +59,25 @@ func openFavicons(path string, delay time.Duration) *Favicons {
 	if err != nil || data == nil {
 		return f
 	}
+	f.loadData(data)
+	return f
+}
+
+func openFaviconsStore(store BlobStore, delay time.Duration) *Favicons {
+	f := &Favicons{store: store, icons: map[string]*favEntry{}}
+	f.saver = newSaver(delay, f.save)
+	data, err := store.Get("favicons.json")
+	if err != nil || data == nil || int64(len(data)) > 4*MaxFavicons*faviconBytes {
+		return f
+	}
+	f.loadData(data)
+	return f
+}
+
+func (f *Favicons) loadData(data []byte) {
 	var ff faviconFile
 	if json.Unmarshal(data, &ff) != nil || ff.Version != 1 {
-		return f
+		return
 	}
 	now := time.Now().Unix()
 	for _, r := range ff.Icons {
@@ -70,7 +87,6 @@ func openFavicons(path string, delay time.Duration) *Favicons {
 		// a corrupt time must not exempt an entry from eviction
 		f.icons[r.Origin] = &favEntry{pix: r.Pix, used: min(max(r.Used, 0), now)}
 	}
-	return f
 }
 
 func (f *Favicons) save() error {
@@ -84,6 +100,9 @@ func (f *Favicons) save() error {
 	data, err := json.Marshal(ff)
 	if err != nil {
 		return err
+	}
+	if f.store != nil {
+		return f.store.Put("favicons.json", data)
 	}
 	return writeFileAtomic(f.path, data)
 }
@@ -176,11 +195,15 @@ func (p *Profile) Favicons() *Favicons {
 	faviconsMu.Lock()
 	defer faviconsMu.Unlock()
 	if p.favicons == nil {
-		path := ""
-		if p.dir != "" && !p.closed { // (opened after Close: memory only)
-			path = filepath.Join(p.dir, "favicons.json")
+		if p.store != nil && !p.closed {
+			p.favicons = openFaviconsStore(p.store, 3*time.Second)
+		} else {
+			path := ""
+			if p.dir != "" && !p.closed { // (opened after Close: memory only)
+				path = filepath.Join(p.dir, "favicons.json")
+			}
+			p.favicons = openFavicons(path, 3*time.Second)
 		}
-		p.favicons = openFavicons(path, 3*time.Second)
 	}
 	return p.favicons
 }

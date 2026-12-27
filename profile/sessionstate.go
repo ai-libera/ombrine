@@ -268,7 +268,7 @@ func decodeSessionStateOK(b []byte) (_ SessionState, ok bool) {
 // windows, and the running mark (no-op in private profiles). A state
 // without windows clears the saved session.
 func (p *Profile) SaveSessionState(st SessionState) error {
-	if p.dir == "" {
+	if p.dir == "" && p.store == nil {
 		return nil
 	}
 	b, err := encodeSessionState(st)
@@ -280,6 +280,9 @@ func (p *Profile) SaveSessionState(st SessionState) error {
 	if p.closed {
 		return nil // nothing is written after Close
 	}
+	if p.store != nil {
+		return p.store.Put("session.json", b)
+	}
 	return writeFileAtomic(p.sessionPath(), b)
 }
 
@@ -287,10 +290,20 @@ func (p *Profile) SaveSessionState(st SessionState) error {
 // in a private profile). A file of an older version without the running
 // mark counts as a clean exit.
 func (p *Profile) LoadSessionState() SessionState {
-	if p.dir == "" {
+	if p.dir == "" && p.store == nil {
 		return SessionState{}
 	}
-	b, err := readFileLimited(p.sessionPath(), maxSessionFile)
+	var b []byte
+	var err error
+	if p.store != nil {
+		b, err = p.store.Get("session.json")
+		if err != nil || b == nil || len(b) > maxSessionFile {
+			return SessionState{}
+		}
+		st, _ := decodeSessionStateOK(b)
+		return st
+	}
+	b, err = readFileLimited(p.sessionPath(), maxSessionFile)
 	if errors.Is(err, errTooLarge) {
 		keepAside(p.sessionPath(), nil, "too large") // the next save replaces it
 	}

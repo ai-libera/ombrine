@@ -103,6 +103,46 @@ config.json), `wasm` (module URL), `args` (extra command-line flags,
 space-separated), `env` (environment variables, comma-separated
 `NAME=value`, e.g. `GOGC=50,GOMEMLIMIT=300MiB`).
 
+## Opt-in encrypted persistent profile (`-profile-dir`)
+
+Profiles stay in memory by default. To persist an end-to-end encrypted
+profile on the serving computer (never on the client device), pass
+`-profile-dir` and a dedicated `-profile-token`:
+
+```sh
+./wasmdemo -wasm browser.wasm \
+    -proxy wss://relay.example:8090/dial -token RELAY_SECRET \
+    -profile-dir ~/.local/share/ombrine-webprofile \
+    -profile-token PROFILE_SECRET \
+    -cert server.crt -key server.key -client-ca ca.crt
+```
+
+With profiles enabled, only the `url` page parameter is available.
+Percent-encode the start URL, including any ampersands.
+
+When `-profile-dir` is set, Ombrine opens `about:webprofile` on launch
+so you can create or unlock the profile with a passphrase (12+
+characters) inside Ombrine's canvas. All encryption, bucket padding and
+key derivation (PBKDF2-HMAC-SHA256, 600,000 iterations) run inside the
+WebAssembly module. The server stores ciphertext under opaque identifiers,
+an encrypted manifest, public key derivation parameters and lease metadata.
+The optional device label is visible to the server.
+
+Use `-cert`, `-key` and `-client-ca` for mutual TLS. Only use
+`-allow-no-client-cert` instead of `-client-ca` when the network already
+restricts access to trusted devices. Plain HTTP lets an active LAN
+attacker modify `index.html` or `browser.wasm` before the module boots.
+Trust the host serving the app. A modified app can read your passphrase.
+
+Sync before leaving the tab. Offline edits stay in memory and may be
+lost on lock or tab eviction. After a fresh start the client cannot
+detect replacement of the entire profile with an older valid backup.
+Check the revision and last save time on `about:webprofile`.
+
+Persistence covers preferences, persistent cookies, HSTS, bookmarks,
+history, tabs, favicons, localStorage and the vault. IndexedDB, Cache API
+and service worker registrations remain in memory.
+
 ## Limits
 
 - Single-threaded: the module runs on the page's main thread, so a long

@@ -852,7 +852,7 @@ func (p *Page) bookmarksPage(q url.Values, ic *ipCtx) string {
 		return renderInternal("bookmarks", d)
 	}
 	bm := prof.Bookmarks()
-	d.Private = prof.InMemory()
+	d.Private = !prof.Persistent()
 	d.Searching = d.Q != ""
 	d.Folder = profile.BarFolderID
 	if id, err := strconv.ParseInt(q.Get("folder"), 10, 64); err == nil {

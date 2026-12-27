@@ -125,7 +125,7 @@ func (a *app) saveCleanExit() { a.saveExit(false) }
 // in a.sessions; running=true marks an unclean exit (e.g. a fatal window
 // backend error) so the next launch offers crash recovery.
 func (a *app) saveExit(running bool) {
-	if a.prof == nil || a.prof.InMemory() {
+	if a.prof == nil || !a.prof.Persistent() {
 		return
 	}
 	a.mu.Lock()

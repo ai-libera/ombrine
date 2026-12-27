@@ -143,7 +143,8 @@ type Profile struct {
 	clearing     map[string]int
 	clearReloads map[string][]func()
 
-	dir      string // "" for in-memory profiles
+	dir      string // "" for in-memory and remote profiles
+	store    BlobStore
 	lockFile *os.File
 
 	jar   *netload.CookieJar
@@ -489,7 +490,11 @@ func (p *Profile) Flush() error {
 	if cs := p.ctrs.Load(); cs != nil {
 		cerr = cs.flush()
 	}
-	return errors.Join(cerr, p.cookieSaver.flush(), p.hstsSaver.flush(), p.storage.flush(), p.sm.flush(), p.faviconStore().flush())
+	err := errors.Join(cerr, p.cookieSaver.flush(), p.hstsSaver.flush(), p.storage.flush(), p.sm.flush(), p.history.flush(), p.faviconStore().flush())
+	if p.store != nil {
+		err = errors.Join(err, p.store.Flush())
+	}
+	return err
 }
 
 // Close flushes pending state, closes files and releases the directory
@@ -549,6 +554,9 @@ func (p *Profile) Close() error {
 			}()
 		}
 		wg.Wait()
+		if p.store != nil {
+			errs = append(errs, p.store.Close())
+		}
 		if p.lockFile != nil {
 			errs = append(errs, p.lockFile.Close())
 		}
@@ -588,8 +596,22 @@ func (p *Profile) loadCookies() bool {
 	if b == nil {
 		return save
 	}
+	return p.decodeCookies(b)
+}
+
+func (p *Profile) decodeCookies(b []byte) bool {
+	if b == nil {
+		return true
+	}
+	if int64(len(b)) > maxStateFile {
+		return false
+	}
 	var f cookieFile
 	if json.Unmarshal(b, &f) != nil || f.Version != formatVersion {
+		if p.store != nil {
+			Logf("cookies.json could not be loaded (corrupt or unknown format): it will not be written in this run")
+			return false
+		}
 		// corrupt or from another version: kept aside before the
 		// (empty) jar saves over it
 		return keepAside(p.cookiePath(), b, "corrupt or unknown format")
@@ -623,6 +645,9 @@ func (p *Profile) saveCookies() error {
 	if err != nil {
 		return err
 	}
+	if p.store != nil {
+		return p.store.Put("cookies.json", b)
+	}
 	return writeFileAtomic(p.cookiePath(), b)
 }
 
@@ -641,8 +666,22 @@ func (p *Profile) loadHSTS() bool {
 	if b == nil {
 		return save
 	}
+	return p.decodeHSTS(b)
+}
+
+func (p *Profile) decodeHSTS(b []byte) bool {
+	if b == nil {
+		return true
+	}
+	if int64(len(b)) > maxStateFile {
+		return false
+	}
 	var f hstsFile
 	if json.Unmarshal(b, &f) != nil || f.Version != formatVersion {
+		if p.store != nil {
+			Logf("hsts.json could not be loaded (corrupt or unknown format): it will not be written in this run")
+			return false
+		}
 		return keepAside(p.hstsPath(), b, "corrupt or unknown format")
 	}
 	p.hsts.Import(f.Entries)
@@ -653,6 +692,9 @@ func (p *Profile) saveHSTS() error {
 	b, err := json.Marshal(hstsFile{Version: formatVersion, Entries: p.hsts.Entries()})
 	if err != nil {
 		return err
+	}
+	if p.store != nil {
+		return p.store.Put("hsts.json", b)
 	}
 	return writeFileAtomic(p.hstsPath(), b)
 }

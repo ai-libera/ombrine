@@ -70,12 +70,13 @@ type Storage struct {
 	// (nor removed) in this run
 	noSave bool
 
-	mu       sync.Mutex
-	m        map[string]string
-	keys     []string
-	size     int // UTF-8 bytes of keys and values
-	units    int // UTF-16 code units of keys and values
-	jsonSize int // approximate marshaled JSON bytes of items
+	mu          sync.Mutex
+	m           map[string]string
+	keys        []string
+	size        int // UTF-8 bytes of keys and values
+	units       int // UTF-16 code units of keys and values
+	remoteLimit int // item budget after reserving the remote file header
+	jsonSize    int // approximate marshaled JSON bytes of items
 
 	used atomic.Int64 // last use (opened or written), Unix ns: eviction order
 
@@ -153,6 +154,13 @@ func (s *Storage) Get(key string) (string, bool) {
 	return v, ok
 }
 
+func (s *Storage) jsonLimit() int {
+	if s.set != nil && s.set.store != nil {
+		return s.remoteLimit
+	}
+	return maxStorageJSONBytes
+}
+
 func (s *Storage) Set(key, value string) error {
 	_, _, err := s.Swap(key, value)
 	return err
@@ -176,7 +184,7 @@ func (s *Storage) Swap(key, value string) (old string, had bool, err error) {
 		return old, true, nil
 	}
 	ns, nu, nj := s.sizesAfterLocked(key, value, old, had)
-	if ns > MaxStorageBytes || nu > StorageQuotaUnits || nj > maxStorageJSONBytes {
+	if ns > MaxStorageBytes || nu > StorageQuotaUnits || nj > s.jsonLimit() {
 		s.mu.Unlock()
 		return old, had, ErrQuotaExceeded
 	}
@@ -204,7 +212,7 @@ func (s *Storage) swapGrow(key, value string) (old string, had bool, err error) 
 		return old, true, nil
 	}
 	ns, nu, nj := s.sizesAfterLocked(key, value, old, had)
-	if ns > MaxStorageBytes || nu > StorageQuotaUnits || nj > maxStorageJSONBytes {
+	if ns > MaxStorageBytes || nu > StorageQuotaUnits || nj > s.jsonLimit() {
 		s.mu.Unlock()
 		return old, had, ErrQuotaExceeded
 	}
@@ -323,7 +331,7 @@ func (s *Storage) evict() {
 func (s *Storage) touch() { s.used.Store(time.Now().UnixNano()) }
 
 func (s *Storage) changed() {
-	if ss := s.set; ss != nil && ss.dir != "" && !s.noSave {
+	if ss := s.set; ss != nil && (ss.dir != "" || ss.store != nil) && !s.noSave {
 		ss.markDirty(s)
 	}
 }
@@ -487,7 +495,8 @@ func (s *Storage) snapshot() storageFile {
 // Lock order: growMu, then an area's mu, then ss.mu; ss.mu is never held
 // while an area's mu is taken, except in get for an area not yet shared.
 type storageSet struct {
-	dir   string // "" in memory
+	dir   string // "" in memory or remote
+	store BlobStore
 	saver *saver
 	limit int64 // the profile's cap (tests lower it)
 
@@ -515,6 +524,12 @@ func newStorageSet(dir string, delay time.Duration) *storageSet {
 	} else {
 		ss.limit = MemoryLocalStorageTotal
 	}
+	return ss
+}
+
+func newStorageSetStore(store BlobStore, delay time.Duration) *storageSet {
+	ss := &storageSet{store: store, areas: map[string]*Storage{}, dirty: map[*Storage]bool{}, limit: MemoryLocalStorageTotal}
+	ss.saver = newSaver(delay, ss.save)
 	return ss
 }
 
@@ -547,16 +562,20 @@ func (ss *storageSet) get(top, origin string) *Storage {
 	}
 	now := time.Now()
 	s := &Storage{origin: origin, top: top, m: map[string]string{}, set: ss}
+	if ss.store != nil {
+		// Allow for the length prefix, fixed JSON fields and escaped partition keys.
+		s.remoteLimit = (16 << 20) - 4 - 128 - jsonStringSize(origin) - jsonStringSize(top)
+	}
 	s.used.Store(now.UnixNano())
 	if top == "" {
 		s.file = storageFileName(origin)
 	} else {
 		s.file = partitionedStorageFileName(top, origin)
 	}
-	if ss.dir != "" {
+	if ss.dir != "" || ss.store != nil {
 		held, save := ss.load(s)
 		s.noSave = !save
-		if held && save {
+		if held && save && ss.dir != "" {
 			// the file's time is the area's last use for eviction
 			// after a restart
 			os.Chtimes(filepath.Join(ss.dir, s.file), now, now)
@@ -578,13 +597,31 @@ func (ss *storageSet) get(top, origin string) *Storage {
 // and an unreadable file, or one that could not be set aside, is never
 // written in this run (save false).
 func (ss *storageSet) load(s *Storage) (held, save bool) {
-	path := filepath.Join(ss.dir, s.file)
-	b, save := readState(path, 2*MaxStorageBytes+1<<20)
-	if b == nil {
-		return false, save
+	var b []byte
+	const limit = 2*MaxStorageBytes + 1<<20
+	if ss.store != nil {
+		var err error
+		b, err = ss.store.Get("localstorage/" + s.file)
+		if err != nil || int64(len(b)) > limit {
+			return false, false
+		}
+		if b == nil {
+			return false, true
+		}
+		save = true
+	} else {
+		path := filepath.Join(ss.dir, s.file)
+		b, save = readState(path, limit)
+		if b == nil {
+			return false, save
+		}
 	}
 	var f storageFile
 	if json.Unmarshal(b, &f) != nil || f.Version != formatVersion || f.Origin != s.origin || f.Top != s.top {
+		if ss.store != nil {
+			return false, false
+		}
+		path := filepath.Join(ss.dir, s.file)
 		if !keepAside(path, b, "corrupt, foreign or unknown format") {
 			return false, false
 		}
@@ -595,7 +632,7 @@ func (ss *storageSet) load(s *Storage) (held, save bool) {
 	for _, it := range f.Items {
 		u := units16(it.K) + units16(it.V)
 		js := jsonItemSize(it.K, it.V)
-		if _, dup := s.m[it.K]; dup || s.size+len(it.K)+len(it.V) > MaxStorageBytes || s.units+u > StorageQuotaUnits || s.jsonSize+js > maxStorageJSONBytes {
+		if _, dup := s.m[it.K]; dup || s.size+len(it.K)+len(it.V) > MaxStorageBytes || s.units+u > StorageQuotaUnits || s.jsonSize+js > s.jsonLimit() {
 			dropped++
 			continue
 		}
@@ -606,8 +643,12 @@ func (ss *storageSet) load(s *Storage) (held, save bool) {
 		s.jsonSize += js
 	}
 	if dropped > 0 {
-		// the next save would lose them: keep the whole file
-		save = keepAside(path, b, fmt.Sprintf("%d items over the quota or duplicated", dropped))
+		if ss.store != nil {
+			save = false
+		} else {
+			// the next save would lose them: keep the whole file
+			save = keepAside(filepath.Join(ss.dir, s.file), b, fmt.Sprintf("%d items over the quota or duplicated", dropped))
+		}
 	}
 	return len(s.keys) > 0, save
 }
@@ -627,7 +668,7 @@ func (ss *storageSet) scanLocked() {
 	}
 	ss.scanned = true
 	ss.disk = map[string]diskArea{}
-	if ss.dir == "" {
+	if ss.dir == "" && ss.store == nil {
 		return
 	}
 	loaded := make(map[string]bool, len(ss.areas))
@@ -725,7 +766,11 @@ func (ss *storageSet) evictFile(name string) {
 	if !ok {
 		return // loaded or removed meanwhile
 	}
-	if err := os.Remove(filepath.Join(ss.dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if ss.store != nil {
+		if err := ss.store.Delete("localstorage/" + name); err != nil {
+			return
+		}
+	} else if err := os.Remove(filepath.Join(ss.dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return
 	}
 	ss.total -= d.size
@@ -757,11 +802,13 @@ func (ss *storageSet) save() error {
 		return nil
 	}
 	saveOne := func(s *Storage, dirSync bool) error {
-		path := filepath.Join(ss.dir, s.file)
 		snap := s.snapshot()
 		if len(snap.Items) == 0 {
+			if ss.store != nil {
+				return ss.store.Delete("localstorage/" + s.file)
+			}
 			// an empty area leaves no trace on disk
-			if err := os.Remove(path); !errors.Is(err, os.ErrNotExist) {
+			if err := os.Remove(filepath.Join(ss.dir, s.file)); !errors.Is(err, os.ErrNotExist) {
 				return err
 			}
 			return nil
@@ -773,6 +820,10 @@ func (ss *storageSet) save() error {
 			return err
 		}
 		b := bytes.TrimSuffix(buf.Bytes(), []byte{'\n'})
+		if ss.store != nil {
+			return ss.store.Put("localstorage/"+s.file, b)
+		}
+		path := filepath.Join(ss.dir, s.file)
 		if dirSync {
 			return writeFileAtomic(path, b)
 		}
@@ -811,7 +862,9 @@ func (ss *storageSet) save() error {
 			}()
 		}
 		wg.Wait()
-		syncDir(ss.dir)
+		if ss.dir != "" {
+			syncDir(ss.dir)
+		}
 	}
 	if len(failed) > 0 {
 		// still dirty: the saver retries on its next flush or close
@@ -853,8 +906,39 @@ func (ss *storageSet) each(fn func(top, origin string, size int64)) {
 	})
 }
 
-// eachFile calls fn for every well-formed area file in the directory.
+// eachFile calls fn for every well-formed area file in the directory or store.
 func (ss *storageSet) eachFile(fn func(name, top, origin string, size int64, mod time.Time)) {
+	if ss.store != nil {
+		keys, err := ss.store.List("localstorage/")
+		if err != nil {
+			return
+		}
+		for i, k := range keys {
+			if i >= maxStorageFiles {
+				break
+			}
+			name := strings.TrimPrefix(k, "localstorage/")
+			if len(name) != 37 || !strings.HasSuffix(name, ".json") {
+				continue
+			}
+			b, err := ss.store.Get(k)
+			if err != nil || b == nil {
+				continue
+			}
+			top, origin, ok := readStorageHeaderReader(bytes.NewReader(b))
+			if !ok {
+				continue
+			}
+			want := storageFileName(origin)
+			if top != "" {
+				want = partitionedStorageFileName(top, origin)
+			}
+			if want == name {
+				fn(name, top, origin, int64(len(b)), time.Time{})
+			}
+		}
+		return
+	}
 	if ss.dir == "" {
 		return
 	}
@@ -896,15 +980,23 @@ func readStorageHeader(path string) (top, origin string, size int64, mod time.Ti
 	if err != nil {
 		return "", "", 0, time.Time{}, false
 	}
-	dec := json.NewDecoder(io.LimitReader(f, 64<<10))
-	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+	top, origin, ok = readStorageHeaderReader(f)
+	if !ok {
 		return "", "", 0, time.Time{}, false
+	}
+	return top, origin, st.Size(), st.ModTime(), true
+}
+
+func readStorageHeaderReader(r io.Reader) (top, origin string, ok bool) {
+	dec := json.NewDecoder(io.LimitReader(r, 64<<10))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return "", "", false
 	}
 	version := 0
 	for i := 0; i < 8 && dec.More(); i++ {
 		t, err := dec.Token()
 		if err != nil {
-			return "", "", 0, time.Time{}, false
+			return "", "", false
 		}
 		k, _ := t.(string)
 		if k == "items" {
@@ -912,7 +1004,7 @@ func readStorageHeader(path string) (top, origin string, size int64, mod time.Ti
 		}
 		var v any
 		if dec.Decode(&v) != nil {
-			return "", "", 0, time.Time{}, false
+			return "", "", false
 		}
 		switch k {
 		case "version":
@@ -926,9 +1018,9 @@ func readStorageHeader(path string) (top, origin string, size int64, mod time.Ti
 		}
 	}
 	if version != formatVersion || origin == "" {
-		return "", "", 0, time.Time{}, false
+		return "", "", false
 	}
-	return top, origin, st.Size(), st.ModTime(), true
+	return top, origin, true
 }
 
 // clearMatching empties the loaded areas that match and removes the
@@ -947,7 +1039,11 @@ func (ss *storageSet) clearMatching(match func(top, origin string) bool) {
 			clear = append(clear, s)
 			if s.noSave {
 				// never written, but clearing removes what is stored
-				os.Remove(filepath.Join(ss.dir, s.file))
+				if ss.store != nil {
+					_ = ss.store.Delete("localstorage/" + s.file)
+				} else {
+					os.Remove(filepath.Join(ss.dir, s.file))
+				}
 			}
 		}
 	}
@@ -957,7 +1053,11 @@ func (ss *storageSet) clearMatching(match func(top, origin string) bool) {
 			top = SiteOf(origin)
 		}
 		if !loaded[name] && match(top, origin) {
-			os.Remove(filepath.Join(ss.dir, name))
+			if ss.store != nil {
+				_ = ss.store.Delete("localstorage/" + name)
+			} else {
+				os.Remove(filepath.Join(ss.dir, name))
+			}
 			if d, ok := ss.disk[name]; ok {
 				ss.total -= d.size
 				delete(ss.disk, name)

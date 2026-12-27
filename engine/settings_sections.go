@@ -947,7 +947,7 @@ func (p *Page) settingsPage(q url.Values, ic *ipCtx) string {
 			}
 		}
 	}
-	d.Private = c.Profile.InMemory()
+	d.Private = !c.Profile.Persistent()
 	d.Dir = c.Profile.Dir()
 	d.PrivateWin = c.PrivateWindow
 	// sections by group, filtered by the search box (settings_layout.go)

@@ -285,7 +285,8 @@ type PrefsChange struct {
 
 // PrefStore holds the preferences of a profile. Goroutine-safe.
 type PrefStore struct {
-	path string // "" in memory
+	path  string // "" in memory
+	store BlobStore
 
 	mu     sync.Mutex
 	p      Prefs
@@ -378,6 +379,27 @@ func openPrefs(path string) *PrefStore {
 		Logf("%s could not be loaded nor kept as .bad: settings changes will not be saved in this run", path)
 		s.path = ""
 	}
+	return s
+}
+
+func openPrefsStore(store BlobStore, data []byte) *PrefStore {
+	s := NewMemoryPrefs(DefaultPrefs())
+	if int64(len(data)) > maxPrefsFile {
+		Logf("%s is too large (%d bytes): settings changes will not be saved in this run", prefsFileName, len(data))
+		return s
+	}
+	if data != nil {
+		p, sites, raw, derr := decodePrefs(data)
+		if derr != nil {
+			Logf("%s could not be loaded (%v): settings changes will not be saved in this run", prefsFileName, derr)
+			return s
+		}
+		s.p, s.sites, s.raw = p, sites, raw
+		if !s.p.JavaScriptSet {
+			s.jsDef = s.p.JavaScript
+		}
+	}
+	s.store = store
 	return s
 }
 
@@ -930,7 +952,7 @@ func (s *PrefStore) notify(c PrefsChange) {
 
 // snapshotLocked encodes the current state (nil for in-memory stores).
 func (s *PrefStore) snapshotLocked() []byte {
-	if s.path == "" || s.closed {
+	if (s.path == "" && s.store == nil) || s.closed {
 		return nil
 	}
 	m := make(map[string]any, len(s.raw)+len(prefKeys)+2)
@@ -973,6 +995,9 @@ func (s *PrefStore) save(data []byte) error {
 	s.mu.Unlock()
 	if data == nil {
 		return nil
+	}
+	if s.store != nil {
+		return s.store.Put(prefsFileName, data)
 	}
 	return writeFileAtomic(s.path, data)
 }

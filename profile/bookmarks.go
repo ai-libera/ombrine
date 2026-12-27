@@ -58,7 +58,8 @@ type Bookmark struct {
 // Bookmarks is the bookmark tree, saved (atomically) on every change.
 // Goroutine-safe.
 type Bookmarks struct {
-	path string // "" in memory
+	path  string // "" in memory
+	store BlobStore
 
 	mu     sync.Mutex
 	items  []Bookmark // tree in a flat list; siblings in list order
@@ -123,6 +124,31 @@ func openBookmarks(path string) *Bookmarks {
 		b.loadV2(f.Bookmarks)
 	}
 	b.reindexLocked()
+	return b
+}
+
+func openBookmarksStore(store BlobStore, data []byte) *Bookmarks {
+	b := &Bookmarks{}
+	b.initLocked()
+	if int64(len(data)) > maxStateFile {
+		Logf("bookmarks.json is too large (%d bytes): bookmark changes will not be saved in this run", len(data))
+		return b
+	}
+	if data != nil {
+		var f bookmarkFile
+		if json.Unmarshal(data, &f) != nil || (f.Version != 1 && f.Version != bookmarkFormat) {
+			Logf("bookmarks.json could not be loaded (corrupt or unknown format): bookmark changes will not be saved in this run")
+			return b
+		}
+		switch f.Version {
+		case 1:
+			b.loadV1(f.Bookmarks)
+		case bookmarkFormat:
+			b.loadV2(f.Bookmarks)
+		}
+		b.reindexLocked()
+	}
+	b.store = store
 	return b
 }
 
@@ -261,12 +287,15 @@ func (b *Bookmarks) changedLocked() error {
 }
 
 func (b *Bookmarks) saveLocked() error {
-	if b.path == "" || b.closed {
+	if (b.path == "" && b.store == nil) || b.closed {
 		return nil
 	}
 	data, err := json.Marshal(bookmarkFile{Version: bookmarkFormat, Bookmarks: b.items})
 	if err != nil {
 		return err
+	}
+	if b.store != nil {
+		return b.store.Put("bookmarks.json", data)
 	}
 	return writeFileAtomic(b.path, data)
 }
