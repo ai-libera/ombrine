@@ -565,7 +565,15 @@ func (hk *windowProxyHooks) SetOwn(rt *js.Runtime, key js.PropertyKey, v js.Valu
 		if err != nil {
 			return true, err
 		}
-		t.navigateFrom(w, s, false)
+		if err := t.navigateFrom(w, s, false); err != nil {
+			ex := DOMErr("SyntaxError", "Invalid location URL.")
+			if !hk.sameOrigin() {
+				return true, w.toJSError(ex)
+			}
+			// The Location setter belongs to the target realm.
+			t.inRealm(func() { err = t.toJSError(ex) })
+			return true, w.foreignError(t, err)
+		}
 		return true, nil
 	}
 	if !hk.sameOrigin() {
@@ -801,7 +809,9 @@ func (hk *windowProxyHooks) crossOriginLocation() js.Value {
 	nav := func(replace bool) Fn {
 		return func(c *Call) js.Value {
 			if t != nil {
-				t.navigateFrom(w, c.Str(0), replace)
+				if err := t.navigateFrom(w, c.Str(0), replace); err != nil {
+					c.DOMError("SyntaxError", "Invalid location URL.")
+				}
 			}
 			return js.Undefined
 		}
@@ -821,25 +831,26 @@ func (hk *windowProxyHooks) crossOriginLocation() js.Value {
 // javascript: URL runs only if from is same origin-domain with t's
 // document (HTML "navigate", javascript: URL steps), otherwise it is
 // ignored.
-func (t *Window) navigateFrom(from *Window, rawURL string, replace bool) {
+func (t *Window) navigateFrom(from *Window, rawURL string, replace bool) error {
 	u, err := from.resolveURLEnc(rawURL)
 	if err != nil || t.closed {
-		return
+		return err
 	}
 	isJS := strings.EqualFold(u.Scheme, "javascript")
 	if isJS && !from.sameOriginWith(t) {
 		from.consoleOut("error", "Unsafe attempt to navigate a cross-origin frame to a javascript: URL was blocked.")
-		return
+		return nil
 	}
 	if cn, ok := t.host.(CrossNavigator); ok {
 		cn.NavigateFrom(from.host, u.String(), replace)
-		return
+		return nil
 	}
 	if isJS {
 		t.navigateFromWindow(u, replace, from) // same origin-domain: runs in t (from's CSP applies)
-		return
+		return nil
 	}
 	t.host.Navigate(u.String(), replace)
+	return nil
 }
 
 // ---------------------------------------------------------------------------
