@@ -376,7 +376,7 @@ func (p *Page) newDocument(u *url.URL, parent *docState, el *dom.Node, sb sandbo
 	if arc != nil {
 		ctx = withArchive(ctx, arc)
 	}
-	scripting := !preview && p.cfg.ScriptingEnabled && windowFactory != nil
+	scripting := !preview && p.cfg.ScriptingEnabled && p.scriptWindowFactory() != nil
 	// realm: the document gets a script window. A sandboxed frame without
 	// allow-scripts still has one (as in browsers: a same-origin parent
 	// may use iframe.contentWindow.eval, its builtins and its document),
@@ -539,7 +539,7 @@ func (p *Page) newDocument(u *url.URL, parent *docState, el *dom.Node, sb sandbo
 					doc.ScriptingEnabled = false
 				}
 			}()
-			if w := windowFactory(ds.h); w != nil {
+			if w := ds.p.scriptWindowFactory()(ds.h); w != nil {
 				ds.win = w
 				markIdleDriven(w)
 				if in, ok := w.(interrupter); ok {

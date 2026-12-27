@@ -66,15 +66,13 @@ type testPage struct {
 func newTestPage(t *testing.T, js bool, mod ...func(*Config)) *testPage {
 	t.Helper()
 	tp := &testPage{t: t, logs: &logRecorder{}}
-	if js {
-		old := windowFactory
-		windowFactory = newStubWindow
-		t.Cleanup(func() { windowFactory = old })
-	}
 	cfg := Config{Width: 800, Height: 600, ScriptingEnabled: js, OnConsole: tp.logs.add,
 		ScriptTimeLimit: 5 * time.Second * raceSlowdown,
 		OnOpenTab:       func(u string) { tp.mu.Lock(); tp.tabs = append(tp.tabs, u); tp.mu.Unlock() },
 		OnFrame:         func(*image.RGBA, image.Rectangle) {},
+	}
+	if js {
+		cfg.newWindow = newStubWindow
 	}
 	for _, m := range mod {
 		m(&cfg)

@@ -27,12 +27,10 @@ var (
 // shared by every iteration of a fuzz worker.
 func fuzzPage(t *testing.T, scripting bool) *Page {
 	fuzzPagesOnce.Do(func() {
-		old := windowFactory
-		windowFactory = newStubWindow
-		defer func() { windowFactory = old }()
 		for i := range fuzzPages {
 			p := NewPage(Config{Width: 800, Height: 600, ScriptingEnabled: i == 1,
-				ScriptTimeLimit: time.Second, OnFrame: func(*image.RGBA, image.Rectangle) {}})
+				ScriptTimeLimit: time.Second, OnFrame: func(*image.RGBA, image.Rectangle) {},
+				newWindow: newStubWindow})
 			p.Navigate("about:blank")
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			p.WaitIdle(ctx)

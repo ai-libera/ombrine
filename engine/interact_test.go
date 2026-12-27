@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,13 +18,12 @@ import (
 // interact cases) and hostile-page robustness of the input paths:
 // contenteditable editing, drag and drop, pointer capture.
 
-var evalSeq int
+var evalSeq atomic.Int64
 
 // evalJS evaluates expr in the page and returns its JSON.
 func evalJS(tp *testPage, expr string) string {
 	tp.t.Helper()
-	evalSeq++
-	tag := fmt.Sprintf("R%d:", evalSeq)
+	tag := fmt.Sprintf("R%d:", evalSeq.Add(1))
 	tp.Eval(`console.log(` + strconv.Quote(tag) + `+JSON.stringify(` + expr + `))`)
 	tp.idle()
 	var out []string

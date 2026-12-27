@@ -34,6 +34,14 @@ type interrupter interface {
 // the webapi glue; nil means "no scripting available".
 var windowFactory func(h *host) scriptWindow
 
+// scriptWindowFactory returns the script window factory for this page.
+func (p *Page) scriptWindowFactory() func(h *host) scriptWindow {
+	if p.cfg.newWindow != nil {
+		return p.cfg.newWindow
+	}
+	return windowFactory
+}
+
 // nullWindow is used when scripting is disabled: events still propagate
 // through the DOM (so activation behaviour such as link navigation and
 // checkbox toggling works); the only listeners called are the engine's

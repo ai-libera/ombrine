@@ -370,6 +370,11 @@ type Config struct {
 	// the table of its ? overlay); nil: a page pointing to the manual's
 	// keyboard shortcuts (abouthelp.go).
 	HelpKeys []HelpGroup
+
+	// newWindow, when set, replaces windowFactory for this page's
+	// documents (tests use a stub script window without changing the
+	// process-wide factory, so they can run in parallel).
+	newWindow func(h *host) scriptWindow
 }
 
 // Page is one browsing context (a tab).

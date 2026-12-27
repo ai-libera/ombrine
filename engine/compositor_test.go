@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"maps"
 	"strings"
 	"sync"
 	"testing"
@@ -165,9 +166,12 @@ func compStatsOf(tp *testPage) compStats {
 	cp.mu.Lock()
 	defer cp.mu.Unlock()
 	s := cp.stats
-	s.declined = map[string]int{}
-	for k, v := range cp.stats.declined {
-		s.declined[k] = v
+	// the page keeps writing to the maps: return copies
+	s.declined = maps.Clone(cp.stats.declined)
+	s.commits = maps.Clone(cp.stats.commits)
+	s.touchDeclined = maps.Clone(cp.stats.touchDeclined)
+	if s.declined == nil {
+		s.declined = map[string]int{}
 	}
 	return s
 }
