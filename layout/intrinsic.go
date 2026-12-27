@@ -98,14 +98,29 @@ func (l *lctx) contentWidthsForcedH(b *Box, cbW, contentH float64) (float64, flo
 
 // contentWidthsUncached computes contentWidths; basisH (< 0: none) is
 // b's percentage-resolution height.
-func (l *lctx) contentWidthsUncached(b *Box, cbW, basisH float64) (float64, float64) {
+func (l *lctx) contentWidthsUncached(b *Box, cbW, basisH float64) (mn, mx float64) {
 	l.depth++
 	defer func() { l.depth-- }()
 	l.work++
 	l.t.tick()
-	if l.depth > maxLayoutDepth || l.overBudget() {
+	if l.depth > maxLayoutDepth {
 		l.degraded++
 		return 0, 0
+	}
+	if l.overBudget() {
+		// Give untouched items one intrinsic measurement. Reuse it for
+		// every basis so flex and table columns still have readable widths.
+		l.degraded++
+		if m := b.mm; m != nil {
+			if m.gen == l.gen {
+				return m.min, m.max
+			}
+			if m.gen2 == l.gen {
+				return m.min2, m.max2
+			}
+		}
+		l.storeMM(b, -1, 0, 0) // guard reentry
+		defer func() { l.storeMM(b, -1, mn, mx) }()
 	}
 	bc := math.Max(cbW, 0)
 	if cbW < 0 {
@@ -119,7 +134,6 @@ func (l *lctx) contentWidthsUncached(b *Box, cbW, basisH float64) (float64, floa
 		// collapsed borders: the cell's half of the winning borders
 		bp = b.border.H() + fc.Padding(b.Style, math.Max(bc, 0)).H()
 	}
-	var mn, mx float64
 	if inlineSizeContained(b) {
 		// size / inline-size containment (container-type, contain): the
 		// content does not contribute to the intrinsic inline size

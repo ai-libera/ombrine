@@ -1190,6 +1190,10 @@ func (st *state) resolveFlexible(line []*item) {
 	}
 }
 
+func (f *item) stretches() bool {
+	return f.align == alignStretch && f.crossAuto && !f.autoCrossStart && !f.autoCrossEnd
+}
+
 // crossSizes computes hypothetical cross sizes, line cross sizes and the
 // container's cross size (§9.4).
 func (st *state) crossSizes() {
@@ -1199,6 +1203,12 @@ func (st *state) crossSizes() {
 			continue
 		}
 		if st.row {
+			// A definite single line gets its height from the container.
+			// placeItems lays stretched items out at that height and takes
+			// their baselines there. Neither hypothetical result is used.
+			if st.singleLine && st.cbH >= 0 && f.stretches() {
+				continue
+			}
 			r := f.layout(f.target, fc.Indefinite, st.cbW, st.cbH)
 			f.hypCross = r.Height
 			f.setBaselines(r)
@@ -1369,7 +1379,7 @@ func (st *state) placeItems() {
 				continue
 			}
 			stretched := false
-			if f.align == alignStretch && f.crossAuto && !f.autoCrossStart && !f.autoCrossEnd {
+			if f.stretches() {
 				f.cross = nonneg(fc.ClampSize(lc-f.mCrossStart-f.mCrossEnd, f.minCross, f.maxCross))
 				stretched = true
 			} else {

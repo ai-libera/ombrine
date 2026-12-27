@@ -78,6 +78,9 @@ type Column struct {
 
 // Table is the input of Layout.
 type Table struct {
+	// MeasureOnly omits the final cell layout when only the grid size
+	// and baseline are needed during an enclosing cell measurement.
+	MeasureOnly bool
 	// Style is the table grid box style: border, padding, width/height,
 	// border-spacing, border-collapse, table-layout, direction, etc. Its
 	// margins are already zero (they belong to the wrapper box).
@@ -128,6 +131,19 @@ type Result struct {
 	// Baseline is the first row's baseline from the border-box top (NaN if
 	// the table has no rows).
 	Baseline float64
+}
+
+// Width computes the used grid width without measuring row heights or
+// positioning cells. The wrapper needs this before it lays out the grid.
+func Width(t *Table, cbW, availW float64) float64 {
+	if t == nil {
+		return 0
+	}
+	cbW = sanitizeBase(cbW)
+	g := build(t)
+	g.setupBorders(cbW)
+	w, _ := g.widths(cbW, availW)
+	return fc.Clamp(w)
 }
 
 // Layout lays out the table grid box. cbW/cbH are the containing block

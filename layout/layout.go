@@ -180,6 +180,8 @@ type lctx struct {
 	budget    int
 	quirks    bool // quirks-mode document (body/html fill and percentage height quirks)
 
+	measuringCell *Box // natural height pass, before row sizing
+
 	clamp *clampState // active -webkit-line-clamp context (lineclamp.go)
 
 	anchors *anchorIndex // anchor names and tree order of this pass (anchor.go; built on first use)

@@ -55,15 +55,27 @@ func (l *lctx) layoutInside(b *Box, f *bfc, bx, by, cbH, forcedH float64) blockR
 		l.clamp = nil
 		defer func() { l.clamp = saved }()
 	}
+	l.work++
+	l.t.tick()
+	if l.overBudget() {
+		// Keep the last complete layout rather than collapsing its content
+		// to zero. Still visit each untouched box once so later siblings
+		// (including the rest of the document) can paint.
+		l.degraded++
+		if b.ipass == l.pass || b.inLay != 0 {
+			if forcedH >= 0 {
+				b.H = math.Max(b.H, clampf(forcedH))
+			}
+			return simpleMargins(b)
+		}
+	}
 	if b.memo != nil {
 		b.memo.cur = 0
 	}
 	b.mirrored = false
 	b.autoH = -1      // set by usedHeight
 	b.setCellShift(0) // content is positioned anew (unshifted)
-	l.work++
-	l.t.tick()
-	if l.depth > maxLayoutDepth || l.work > l.budget {
+	if l.depth > maxLayoutDepth {
 		l.degraded++
 		if b.lc != nil {
 			b.lc.valid = false

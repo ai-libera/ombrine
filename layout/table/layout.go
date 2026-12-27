@@ -249,19 +249,23 @@ func (g *grid) layout(W float64, colW []float64, cbH float64) Result {
 	// 5. final cell layout
 	for i := range g.cells {
 		c := &g.cells[i]
-		h := nonNeg(g.spanH(rowH, c.row, c.rspan))
-		c.cell.Layout(c.w, h, contentW, fc.Indefinite)
-		avail, content := h-c.bpV, c.natH-c.bpV
-		dy := 0.0
-		switch c.valign {
-		case vaMiddle:
-			dy = (avail - content) / 2
-		case vaBottom:
-			dy = avail - content
-		case vaBaseline:
-			dy = rowBase[c.row] - c.base
+		if !g.t.MeasureOnly {
+			h := nonNeg(g.spanH(rowH, c.row, c.rspan))
+			c.cell.Layout(c.w, h, contentW, fc.Indefinite)
+			avail, content := h-c.bpV, c.natH-c.bpV
+			dy := 0.0
+			switch c.valign {
+			case vaMiddle:
+				dy = (avail - content) / 2
+			case vaBottom:
+				dy = avail - content
+			case vaBaseline:
+				dy = rowBase[c.row] - c.base
+			}
+			c.cell.ShiftContent(nonNeg(dy))
 		}
-		c.cell.ShiftContent(nonNeg(dy))
+		// Keep cells in their rows even if the work limit prevents
+		// the enclosing cell's final layout.
 		vc := c.col
 		if g.rtl {
 			vc = c.col + c.cspan - 1
@@ -272,8 +276,10 @@ func (g *grid) layout(W float64, colW []float64, cbH float64) Result {
 		if g.collapse {
 			d.SetCollapsedBorder(fc.Edges{})
 		}
-		d.Layout(0, 0, contentW, fc.Indefinite)
-		d.ShiftContent(0)
+		if !g.t.MeasureOnly {
+			d.Layout(0, 0, contentW, fc.Indefinite)
+			d.ShiftContent(0)
+		}
 		d.SetPosition(g.bp.Left, g.bp.Top)
 	}
 

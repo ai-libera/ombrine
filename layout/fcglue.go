@@ -175,7 +175,8 @@ func (it *item) Layout(w, h, cbW, cbH float64) fc.Result {
 				if h >= 0 && m.cur != i+1 {
 					l.degraded++
 				}
-				if h < 0 && m.cur != i+1 && l.noCache == 0 && !l.overBudget() {
+				// Tables use natural heights for sizing only. Never defer cell layout.
+				if b.kind != kindCell && h < 0 && m.cur != i+1 && l.noCache == 0 && !l.overBudget() {
 					// the subtree was laid out otherwise since: callers
 					// may keep it as measured, so it is laid out again
 					// this way unless a later call supersedes it
@@ -210,11 +211,13 @@ func (it *item) Layout(w, h, cbW, cbH float64) fc.Result {
 				ent := *e
 				ent.pass = l.pass
 				l.storeEntry(b, ent)
-				if !b.pend {
-					l.pend = append(l.pend, b)
+				if b.kind != kindCell {
+					if !b.pend {
+						l.pend = append(l.pend, b)
+					}
+					b.pend, m.pendCBH = true, cbH
+					touchUp(b.Parent)
 				}
-				b.pend, m.pendCBH = true, cbH
-				touchUp(b.Parent)
 				l.replayEsc(b)
 				return e.result()
 			}
@@ -622,6 +625,11 @@ func (c *cellItem) Layout(w, h, cbW, cbH float64) fc.Result {
 	// layoutInside resets cellShift when it positions the content anew; a
 	// cached layout keeps the content (and the shift already applied), so
 	// resetting here would apply vertical-align twice
+	if h < 0 {
+		prev := c.l.measuringCell
+		c.l.measuringCell = c.b
+		defer func() { c.l.measuringCell = prev }()
+	}
 	return c.item.Layout(w, h, cbW, cbH)
 }
 
@@ -746,8 +754,7 @@ func (l *lctx) tableWrapperWidth(w *Box, cbW, avail float64) float64 {
 		return 0
 	}
 	t, _ := l.buildTable(g)
-	res := table.Layout(t, cbW, -1, math.Max(0, avail-w.margin.H()))
-	width := res.Width
+	width := table.Width(t, cbW, math.Max(0, avail-w.margin.H()))
 	for _, c := range w.Kids {
 		if c.kind == kindTable {
 			continue
@@ -794,6 +801,9 @@ func (l *lctx) layoutTableWrapper(w *Box, cbH, forcedH float64) {
 		t.ForcedHeight = math.Max(0, forcedH-captionsH)
 	}
 	l.resolveEdges(g, math.Max(cbW, 0))
+	// The enclosing cell only needs the grid size and baseline. Its
+	// final layout will size the nested cells at the used height.
+	t.MeasureOnly = l.measuringCell != nil && w.Parent == l.measuringCell && !l.overBudget()
 	res := table.Layout(t, cbW, cbH, w.W)
 	g.W, g.H = res.Width, res.Height
 	g.rareData().tableRes = &tableResult{res: res}

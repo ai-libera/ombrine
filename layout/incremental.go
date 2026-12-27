@@ -1018,7 +1018,11 @@ func sameWalk(a, b []*Box) bool {
 // cacheable reports whether b's layoutInside result may be recorded and
 // reused in the current state of the layout.
 func (l *lctx) cacheable(b *Box) bool {
-	return l.noCache == 0 && b.vert == vertNone && !isMulticol(b) && b.Style != nil &&
+	// A cell measurement may omit the final layout of its child tables.
+	if l.measuringCell != nil && (b == l.measuringCell || b.kind == kindTableWrapper && b.Parent == l.measuringCell) {
+		return false
+	}
+	return !l.overBudget() && l.noCache == 0 && b.vert == vertNone && !isMulticol(b) && b.Style != nil &&
 		vertKind(b.Style.WritingMode) == vertNone
 }
 
