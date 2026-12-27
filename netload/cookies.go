@@ -98,6 +98,7 @@ type CookieJar struct {
 	byDomain map[string]map[string]*Cookie // registrable domain -> id -> cookie
 	count    int
 	seq      uint64
+	clearGen atomic.Uint64 // bumped on Clear / RemoveSite: pre-clear responses do not store
 	now      func() time.Time
 	// policy decides third-party contexts (SetThirdPartyPolicy,
 	// cookiepartition.go)
@@ -262,14 +263,26 @@ func (j *CookieJar) Cookies(u *url.URL) []*http.Cookie {
 	return j.CookiesForRequest(u, CookieContext{})
 }
 
+// ClearGen returns the jar's clear generation counter; bumped on Clear
+// and RemoveSite so in-flight responses started before a clear do not
+// restore cookies.
+func (j *CookieJar) ClearGen() uint64 { return j.clearGen.Load() }
+
 // SetCookiesFromResponse stores cookies received in a response to u.
 func (j *CookieJar) SetCookiesFromResponse(u *url.URL, cookies []*http.Cookie, ctx CookieContext) {
+	j.setCookiesGen(u, cookies, ctx, 0, false)
+}
+
+func (j *CookieJar) setCookiesGen(u *url.URL, cookies []*http.Cookie, ctx CookieContext, expectedGen uint64, checkGen bool) {
+	if checkGen && j.clearGen.Load() != expectedGen {
+		return
+	}
 	if len(cookies) > 200 {
 		cookies = cookies[:200]
 	}
 	changed := false
 	for _, c := range cookies {
-		if _, p := j.setOneP(u, c, ctx); p {
+		if _, p := j.setOneGenP(u, c, ctx, expectedGen, checkGen); p {
 			changed = true
 		}
 	}
@@ -294,6 +307,10 @@ func (j *CookieJar) setOne(u *url.URL, c *http.Cookie, ctx CookieContext) bool {
 // (a persistent cookie was stored, or a stored persistent cookie was
 // replaced or deleted).
 func (j *CookieJar) setOneP(u *url.URL, c *http.Cookie, ctx CookieContext) (ok, persist bool) {
+	return j.setOneGenP(u, c, ctx, 0, false)
+}
+
+func (j *CookieJar) setOneGenP(u *url.URL, c *http.Cookie, ctx CookieContext, expectedGen uint64, checkGen bool) (ok, persist bool) {
 	if u == nil || c == nil {
 		return false, false
 	}
@@ -418,6 +435,9 @@ func (j *CookieJar) setOneP(u *url.URL, c *http.Cookie, ctx CookieContext) (ok, 
 	reg := bucketKey(registrableDomain(domain), partition)
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if checkGen && j.clearGen.Load() != expectedGen {
+		return false, false
+	}
 	if j.byDomain == nil {
 		j.byDomain = map[string]map[string]*Cookie{}
 	}
@@ -901,6 +921,7 @@ func (j *CookieJar) Len() int {
 // Clear removes all cookies.
 func (j *CookieJar) Clear() {
 	j.mu.Lock()
+	j.clearGen.Add(1)
 	j.byDomain = map[string]map[string]*Cookie{}
 	j.count = 0
 	j.mu.Unlock()

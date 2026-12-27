@@ -166,6 +166,8 @@ func (p *warmPool) size() int {
 func (l *Loader) CloseIdleConnections() {
 	l.pools.clear()
 	l.acceptCH.clear()
+	l.mux.clear()
+	l.spaces.clear()
 }
 
 // ErrPreconnectSkipped reports a preconnect or DNS prefetch that was not

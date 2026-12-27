@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Prevent pages and workers from keeping access to site data while you
+  clear it.
 - Limit memory and processing time used by WebSocket connections.
 - Improve animations of intrinsic sizes and colors, and render more CSS
   math expressions correctly.

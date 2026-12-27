@@ -666,27 +666,35 @@ func (f *webFace) trySource(i int) {
 			continue
 		}
 		next := i + 1
-		df.fetch(u, func(raw []byte, valid bool, err error) {
-			if f.gen != g || f.status != webapi.FontFaceLoading {
-				return
-			}
-			if err == nil && !valid {
-				err = text.ValidateWebFont(raw)
-			}
-			if err == nil && f.wf != nil && !f.expired && f.wf.Status() != text.WebFaceLoaded {
-				err = f.wf.SetData(raw) // (not when Preload already made it loaded)
-			}
-			if err != nil {
-				f.netErr = true
-				if !errors.Is(err, errFontLimit) {
-					ds.p.console("warn", "Failed to load font: "+redactURL(u)+" ("+err.Error()+")")
+		startFetch := func() {
+			df.fetch(u, func(raw []byte, valid bool, err error) {
+				if f.gen != g || f.status != webapi.FontFaceLoading {
+					return
 				}
-				f.trySource(next)
-				return
+				if err == nil && !valid {
+					err = text.ValidateWebFont(raw)
+				}
+				if err == nil && f.wf != nil && !f.expired && f.wf.Status() != text.WebFaceLoaded {
+					err = f.wf.SetData(raw) // (not when Preload already made it loaded)
+				}
+				if err != nil {
+					f.netErr = true
+					if !errors.Is(err, errFontLimit) {
+						ds.p.console("warn", "Failed to load font: "+redactURL(u)+" ("+err.Error()+")")
+					}
+					f.trySource(next)
+					return
+				}
+				f.raw = raw
+				f.succeed()
+			})
+		}
+		if f.cssConn && f.rule != nil && f.rule.BaseURL != "" {
+			if sr, ok := ds.sheetRefForURL(f.rule.BaseURL); ok {
+				defer ds.pushRefSource(sr.url, sr.policy)()
 			}
-			f.raw = raw
-			f.succeed()
-		})
+		}
+		startFetch()
 		return
 	}
 	f.status = webapi.FontFaceError

@@ -79,6 +79,13 @@ type WindowOpener interface {
 	OpenWindow(url, target string, noopener bool) OpenedWindow
 }
 
+// WindowOpenerRef is an optional Host extension of WindowOpener that
+// also receives the "noreferrer" window feature so window.open with
+// noreferrer suppresses the Referer header.
+type WindowOpenerRef interface {
+	OpenWindowRef(url, target string, noopener, noreferrer bool) OpenedWindow
+}
+
 // frameState is the window's place in the frame tree.
 type frameState struct {
 	parent       *Window
@@ -550,15 +557,18 @@ func (hk *windowProxyHooks) SetOwn(rt *js.Runtime, key js.PropertyKey, v js.Valu
 		return true, nil
 	}
 	k := key.String()
-	if !hk.sameOrigin() {
-		if k == "location" && t != nil {
-			s, err := rt.ToString(v)
-			if err != nil {
-				return true, err
-			}
-			t.navigateFrom(w, s)
-			return true, nil
+	if k == "location" && t != nil {
+		// Both cross-origin and same-origin frames[i].location = url
+		// navigate t on behalf of the calling window w (incumbent source
+		// and base URL per HTML Location / navigate).
+		s, err := rt.ToString(v)
+		if err != nil {
+			return true, err
 		}
+		t.navigateFrom(w, s, false)
+		return true, nil
+	}
+	if !hk.sameOrigin() {
 		return true, hk.securityError(k)
 	}
 	if t == nil {
@@ -788,28 +798,30 @@ func (hk *windowProxyHooks) crossOriginLocation() js.Value {
 	h := hk.h
 	w, t := h.w, h.target
 	o := w.rt.NewHostObject(nil, &crossOriginLocationHost{})
-	nav := func(c *Call) js.Value {
-		if t != nil {
-			t.navigateFrom(w, c.Str(0))
+	nav := func(replace bool) Fn {
+		return func(c *Call) js.Value {
+			if t != nil {
+				t.navigateFrom(w, c.Str(0), replace)
+			}
+			return js.Undefined
 		}
-		return js.Undefined
 	}
-	o.DefineDataProperty("replace", w.Func("replace", 1, nav).Value(), false, false, false)
-	o.DefineDataProperty("assign", w.Func("assign", 1, nav).Value(), false, false, false)
+	o.DefineDataProperty("replace", w.Func("replace", 1, nav(true)).Value(), false, false, false)
+	o.DefineDataProperty("assign", w.Func("assign", 1, nav(false)).Value(), false, false, false)
 	o.DefineAccessor("href", w.Func("get href", 0, func(c *Call) js.Value {
 		c.DOMError("SecurityError", "Blocked a frame from accessing a cross-origin frame (property 'href').")
 		return js.Undefined
-	}), w.Func("set href", 1, nav), false, false)
+	}), w.Func("set href", 1, nav(false)), false, false)
 	return o.Value()
 }
 
 // navigateFrom navigates window t on behalf of a script of window from
-// (cross-origin location assignment). The URL is resolved against from's
+// (cross-window location assignment). The URL is resolved against from's
 // base URL and the navigation carries from as its initiator: a
 // javascript: URL runs only if from is same origin-domain with t's
 // document (HTML "navigate", javascript: URL steps), otherwise it is
 // ignored.
-func (t *Window) navigateFrom(from *Window, rawURL string) {
+func (t *Window) navigateFrom(from *Window, rawURL string, replace bool) {
 	u, err := from.resolveURLEnc(rawURL)
 	if err != nil || t.closed {
 		return
@@ -820,14 +832,14 @@ func (t *Window) navigateFrom(from *Window, rawURL string) {
 		return
 	}
 	if cn, ok := t.host.(CrossNavigator); ok {
-		cn.NavigateFrom(from.host, u.String(), false)
+		cn.NavigateFrom(from.host, u.String(), replace)
 		return
 	}
 	if isJS {
-		t.navigateFromWindow(u, false, from) // same origin-domain: runs in t (from's CSP applies)
+		t.navigateFromWindow(u, replace, from) // same origin-domain: runs in t (from's CSP applies)
 		return
 	}
-	t.host.Navigate(u.String(), false)
+	t.host.Navigate(u.String(), replace)
 }
 
 // ---------------------------------------------------------------------------
@@ -1009,7 +1021,10 @@ func (w *Window) importValue(from *Window, v js.Value) js.Value {
 				return r, rerr
 			} else {
 				fthis := from.importValue(w, this)
+				prev := from.navCaller
+				from.navCaller = w
 				from.inRealm(func() { res, err = from.rt.Call(o.Value(), fthis, fargs...) })
+				from.navCaller = prev
 			}
 			if err != nil {
 				return js.Undefined, w.foreignError(from, err)
@@ -1365,7 +1380,10 @@ func (m *membraneHooks) MetaSet(rt *js.Runtime, key js.PropertyKey, v js.Value, 
 	fv, frecv := m.out(v), m.out(recv)
 	var ok bool
 	var err error
+	prev := m.from.navCaller
+	m.from.navCaller = m.w
 	m.from.inRealm(func() { ok, err = m.orig.SetWithReceiver(m.from.rt, key, fv, frecv) })
+	m.from.navCaller = prev
 	if err != nil {
 		return false, m.fail(err)
 	}

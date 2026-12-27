@@ -235,6 +235,7 @@ func (h *HSTS) RemoveSite(site string) int {
 	}
 	reg := registrableDomain(host)
 	h.mu.Lock()
+	h.clearGen.Add(1)
 	var hosts []string
 	for x := range h.site[reg] {
 		hosts = append(hosts, x)

@@ -467,6 +467,29 @@ func (c *DiskCache) DeleteURL(url string) {
 	}
 }
 
+// DeleteOrigin removes every entry whose URL has the serialized origin
+// orig (scheme://host[:port]), in every partition, for Clear-Site-Data.
+func (c *DiskCache) DeleteOrigin(orig string) {
+	if orig == "" || orig == "null" {
+		return
+	}
+	match := func(raw string) bool {
+		u, err := netload.ParseURL(raw)
+		return err == nil && netload.Origin(u) == orig
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return
+	}
+	c.cancelPendingLocked(func(p *pendingSave) bool { return match(p.url) })
+	for _, e := range c.index {
+		if match(e.url) {
+			c.removeLocked(e)
+		}
+	}
+}
+
 // Clear removes every entry.
 func (c *DiskCache) Clear() {
 	c.mu.Lock()

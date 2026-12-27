@@ -812,6 +812,138 @@ func (s *Stylesheet) CSSText() string {
 	return b.String()
 }
 
+// URLRefs returns up to max resolved url(...) references found in the
+// stylesheet's style declarations (skipping lazy rules whose source
+// contains no "url(" so lazy declaration parsing is preserved). Used to
+// attribute CSS-initiated subresource fetches to their declaring sheet
+// for Referrer-Policy.
+func (s *Stylesheet) URLRefs(max int) []string {
+	if s == nil || max <= 0 {
+		return nil
+	}
+	// Include repeated base URL resolution in the work budget.
+	budget := 4 << 20
+	var out []string
+	seen := map[string]struct{}{}
+	add := func(raw string) {
+		if len(out) >= max || raw == "" {
+			return
+		}
+		if len(raw) > budget || len(s.BaseURL) > budget-len(raw) {
+			return
+		}
+		budget -= len(raw) + len(s.BaseURL)
+		u := ResolveURL(s.BaseURL, raw)
+		if u == "" {
+			return
+		}
+		if _, dup := seen[u]; dup {
+			return
+		}
+		seen[u] = struct{}{}
+		out = append(out, u)
+	}
+	var walkCVs func(cvs []ComponentValue, depth int)
+	walkCVs = func(cvs []ComponentValue, depth int) {
+		if depth > 32 || len(out) >= max {
+			return
+		}
+		for i := range cvs {
+			cv := &cvs[i]
+			switch {
+			case cv.Type == URLToken:
+				add(cv.Value)
+			case cv.IsFunction("url"):
+				for j := range cv.Children {
+					if cv.Children[j].Type == StringToken {
+						add(cv.Children[j].Value)
+						break
+					}
+				}
+			case len(cv.Children) > 0:
+				walkCVs(cv.Children, depth+1)
+			}
+		}
+	}
+	walkDecls := func(ds []Declaration, lazy *lazyDecls) {
+		if len(out) >= max {
+			return
+		}
+		if ds == nil && lazy != nil && lazy.src != "" {
+			if !containsASCIIFold(lazy.src, "url(") {
+				return
+			}
+			ds = lazy.decls(nil)
+		}
+		for i := range ds {
+			walkCVs(ds[i].Value, 0)
+			if len(out) >= max {
+				return
+			}
+		}
+	}
+	var walkRules func(rs []Rule, depth int)
+	walkRules = func(rs []Rule, depth int) {
+		if depth > 64 || len(out) >= max {
+			return
+		}
+		for _, r := range rs {
+			if len(out) >= max {
+				return
+			}
+			switch r := r.(type) {
+			case *StyleRule:
+				walkDecls(r.Decls, &r.lazy)
+				walkRules(r.Rules, depth+1)
+			case *NestedDeclarationsRule:
+				walkDecls(r.Decls, &r.lazy)
+			case *MediaRule:
+				walkRules(r.Rules, depth+1)
+			case *SupportsRule:
+				walkRules(r.Rules, depth+1)
+			case *LayerBlockRule:
+				walkRules(r.Rules, depth+1)
+			case *ContainerRule:
+				walkRules(r.Rules, depth+1)
+			case *ScopeRule:
+				walkRules(r.Rules, depth+1)
+			case *StartingStyleRule:
+				walkRules(r.Rules, depth+1)
+			}
+		}
+	}
+	walkRules(s.Rules, 0)
+	return out
+}
+
+// containsASCIIFold reports whether s contains needle (ASCII lowercase)
+// case-insensitively without allocating.
+func containsASCIIFold(s, needle string) bool {
+	if len(needle) == 0 {
+		return true
+	}
+	if len(s) < len(needle) {
+		return false
+	}
+	for i := 0; i <= len(s)-len(needle); i++ {
+		ok := true
+		for j := 0; j < len(needle); j++ {
+			c := s[i+j]
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != needle[j] {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
+}
+
 // FontFaces returns all @font-face rules of the sheet (recursing into
 // conditional rules whose conditions hold in env and into loaded imports).
 func (s *Stylesheet) FontFaces(env *MediaEnv) []*FontFaceRule {

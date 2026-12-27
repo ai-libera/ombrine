@@ -455,7 +455,7 @@ func (l *Loader) httpHop(ctx context.Context, req *Request, u *url.URL, earlier 
 	class := l.netClassFor(req, u, method, redirected)
 	ctx, di := withDialInfo(ctx)
 	di.partition = netPartition(req, u)
-	ctx = httptrace.WithClientTrace(ctx, l.muxTrace(di.trace(), u))
+	ctx = httptrace.WithClientTrace(ctx, l.muxTrace(di.trace(), di.partition, u))
 	ctx = l.withProxyAuth(ctx, req) // httpauth_fetch.go
 	hreq, err := httpRequest(ctx, method, u)
 	if err != nil {
@@ -492,6 +492,20 @@ func (l *Loader) httpHop(ctx context.Context, req *Request, u *url.URL, earlier 
 	if referer != "" {
 		hreq.Header.Set("Referer", referer)
 	}
+	// Snapshot clear generations before sending so a response that was
+	// already in flight when Clear / ClearSite / Clear-Site-Data ran
+	// cannot write stale cookies, HTTP cache entries or HSTS back.
+	var jarGen, cacheGen, hstsGen uint64
+	if j, ok := l.Jar.(*CookieJar); ok {
+		jarGen = j.ClearGen()
+	}
+	if l.Cache != nil {
+		cacheGen = l.Cache.ClearGen()
+	}
+	if l.HSTS != nil {
+		hstsGen = l.HSTS.ClearGen()
+	}
+
 	useCookiesAllowed := l.credentialsAllowed(req, u) // else the uncredentialed pool (pools.go)
 	useCookies := l.Jar != nil && useCookiesAllowed
 	cctx := l.cookieContext(req, u, method)
@@ -606,7 +620,26 @@ func (l *Loader) httpHop(ctx context.Context, req *Request, u *url.URL, earlier 
 	}()
 	respTime := now()
 	if hresp.ProtoMajor == 2 {
-		l.mux.add(muxKey(u.Scheme, u.Host))
+		l.mux.add(di.partition, u.Scheme, u.Host)
+	}
+
+	// Clear-Site-Data (W3C Clear Site Data): honoured only on
+	// potentially trustworthy responses (and verified TLS chains over
+	// https). Runs before caching this response and wipes any cookies
+	// set by this response as well as prior state.
+	var csd ClearSiteData
+	if useCookiesAllowed && IsPotentiallyTrustworthy(u) && (hresp.TLS == nil || len(hresp.TLS.VerifiedChains) > 0) {
+		if vals := hresp.Header.Values("Clear-Site-Data"); len(vals) > 0 {
+			csd = ParseClearSiteData(vals)
+		}
+	}
+
+	var resume func()
+	if !csd.Empty() && l.PrepareClearSiteData != nil {
+		resume, err = l.PrepareClearSiteData(u, csd)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	// Strict-Transport-Security counts only over https with a verified
@@ -616,23 +649,45 @@ func (l *Loader) httpHop(ctx context.Context, req *Request, u *url.URL, earlier 
 	// (isolation.go).
 	if l.HSTS != nil && hresp.TLS != nil && len(hresp.TLS.VerifiedChains) > 0 && hstsHeaderAllowed(req, u) {
 		if v := hresp.Header.Values("Strict-Transport-Security"); len(v) > 0 {
-			l.HSTS.ProcessHeader(u, v)
+			l.HSTS.processHeaderGen(u, v, hstsGen, true)
 		}
 	}
 
 	if useCookies {
-		if cs := responseCookies(hresp.Header); len(cs) > 0 {
+		if csd.Cookies {
 			if j, ok := l.Jar.(*CookieJar); ok {
-				j.SetCookiesFromResponse(u, cs, cctx)
+				j.RemoveSite(canonicalHost(u))
+			}
+		} else if cs := responseCookies(hresp.Header); len(cs) > 0 {
+			if j, ok := l.Jar.(*CookieJar); ok {
+				j.setCookiesGen(u, cs, cctx, jarGen, true)
 			} else {
 				l.Jar.SetCookies(u, cs)
 			}
 		}
 	}
 
+	if !csd.Empty() {
+		if csd.Cache {
+			if cache != nil {
+				cache.ClearOrigin(u)
+			}
+			l.Preflights().Clear()
+			mode = CacheNoStore
+		}
+		if l.OnClearSiteData != nil {
+			l.OnClearSiteData(u, csd)
+		}
+		if resume != nil {
+			resume()
+		}
+	}
+
 	if hresp.StatusCode == http.StatusNotModified && cached != nil {
-		if e := cache.freshenWithReq(partition, u, hreq.Header, hresp.Header, reqTime, respTime, cached); e != nil {
-			return e.toHopLimited(limit)
+		if !csd.Cache {
+			if e := cache.freshenWithReqGen(partition, u, hreq.Header, hresp.Header, reqTime, respTime, cached, cacheGen, true); e != nil {
+				return e.toHopLimited(limit)
+			}
 		}
 		return cached.toHopLimited(limit)
 	}
@@ -654,7 +709,7 @@ func (l *Loader) httpHop(ctx context.Context, req *Request, u *url.URL, earlier 
 			var store func([]byte)
 			var maxStore int64
 			if method == "GET" && mode != CacheNoStore {
-				store, maxStore = l.cacheStoreFunc(cache, partition, u, hreq.Header, hresp.StatusCode, hresp.Header, reqTime, respTime, di.space())
+				store, maxStore = l.cacheStoreFunc(cache, partition, u, hreq.Header, hresp.StatusCode, hresp.Header, reqTime, respTime, di.space(), cacheGen)
 			}
 			pre, st, err := l.streamHop(hresp, codings, liveStreamLimit(req, limit), store, maxStore, req.Live)
 			if err != nil {
@@ -698,7 +753,7 @@ func (l *Loader) httpHop(ctx context.Context, req *Request, u *url.URL, earlier 
 	if cache != nil {
 		switch {
 		case method == "GET" && mode != CacheNoStore:
-			cache.storeSpace(partition, u, hreq.Header, h.status, h.header, h.body, reqTime, respTime, h.space)
+			cache.storeSpaceGen(partition, u, hreq.Header, h.status, h.header, h.body, reqTime, respTime, h.space, cacheGen, true)
 		case !safeMethod(method):
 			cache.invalidateUnsafe(basePartition, u, h.status, h.header)
 		}

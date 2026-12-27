@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -166,7 +167,8 @@ type HSTS struct {
 	// bySize groups the registrable domains of site by their entry count
 	// (index: count, at most maxHSTSPerSite+1), for eviction.
 	bySize    []map[string]struct{}
-	lastSweep time.Time // last purge of expired entries (enforceLimitLocked)
+	lastSweep time.Time     // last purge of expired entries (enforceLimitLocked)
+	clearGen  atomic.Uint64 // bumped on Clear / Delete / RemoveSite
 	now       func() time.Time
 }
 
@@ -316,12 +318,24 @@ func splitSTSDirectives(v string) []string {
 	return append(out, v[start:])
 }
 
+// ClearGen returns the HSTS store's clear generation counter; bumped on
+// Clear, Delete and RemoveSite so pre-clear in-flight responses do not
+// restore HSTS entries.
+func (h *HSTS) ClearGen() uint64 { return h.clearGen.Load() }
+
 // ProcessHeader applies Strict-Transport-Security header values received
 // in a response from u. Callers must only pass headers of responses that
 // arrived over https without certificate errors; values for http URLs and
 // IP-address hosts are ignored. Only the first header is considered.
 // It reports whether the store changed.
 func (h *HSTS) ProcessHeader(u *url.URL, values []string) bool {
+	return h.processHeaderGen(u, values, 0, false)
+}
+
+func (h *HSTS) processHeaderGen(u *url.URL, values []string, expectedGen uint64, checkGen bool) bool {
+	if checkGen && h.clearGen.Load() != expectedGen {
+		return false
+	}
 	if u == nil || len(values) == 0 || !strings.EqualFold(u.Scheme, "https") {
 		return false
 	}
@@ -335,6 +349,10 @@ func (h *HSTS) ProcessHeader(u *url.URL, values []string) bool {
 	}
 	now := h.clock()
 	h.mu.Lock()
+	if checkGen && h.clearGen.Load() != expectedGen {
+		h.mu.Unlock()
+		return false
+	}
 	changed := false
 	if maxAge == 0 {
 		changed = h.delLocked(host)
@@ -529,6 +547,7 @@ func (h *HSTS) Import(entries []HSTSEntry) {
 func (h *HSTS) Delete(host string) {
 	host = normalizeHSTSHost(host)
 	h.mu.Lock()
+	h.clearGen.Add(1)
 	had := h.delLocked(host)
 	h.mu.Unlock()
 	if had && h.OnChange != nil {
@@ -539,6 +558,7 @@ func (h *HSTS) Delete(host string) {
 // Clear removes all dynamic entries.
 func (h *HSTS) Clear() {
 	h.mu.Lock()
+	h.clearGen.Add(1)
 	had := len(h.dyn) > 0
 	h.dyn, h.site, h.bySize = nil, nil, nil
 	h.mu.Unlock()

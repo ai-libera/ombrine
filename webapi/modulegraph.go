@@ -270,10 +270,8 @@ func (w *Window) modFetchIntegrity(u, integrity string) *modEntry {
 	}
 	ok := pu.Scheme + "://" + pu.Host
 	if m.sem[ok] == nil {
-		n := modFetchPerHost
-		if ld := w.host.Loader(); ld != nil && ld.Multiplexed(pu) {
-			n = modFetchConcurrency
-		}
+		req := netload.Request{URL: pu, Initiator: w.docURL(), TopLevel: w.topDocURL(), CrossSiteAncestor: w.crossSiteAncestor(), Dest: netload.DestScript}
+		n := moduleFetchLimit(w.host.Loader(), &req)
 		m.sem[ok] = make(chan struct{}, n)
 	}
 	e := &modEntry{ch: make(chan struct{})}
@@ -402,4 +400,11 @@ func moduleRequests(ctx context.Context, url, src string) []string {
 		out[i] = reqs[i].Specifier
 	}
 	return out
+}
+
+func moduleFetchLimit(ld *netload.Loader, req *netload.Request) int {
+	if ld != nil && ld.MultiplexedIn(netload.NetworkPartition(req, req.URL), req.URL) {
+		return modFetchConcurrency
+	}
+	return modFetchPerHost
 }

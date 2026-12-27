@@ -345,7 +345,7 @@ func (l *Loader) streamHop(hresp *http.Response, codings []string, limit int64, 
 // cacheStoreFunc returns the function that stores a streamed body in the
 // cache once complete, or nil if the response is not cacheable.
 func (l *Loader) cacheStoreFunc(cache *Cache, partition string, u *url.URL, reqHeader http.Header, status int, header http.Header,
-	reqTime, respTime time.Time, space AddressSpace) (func([]byte), int64) {
+	reqTime, respTime time.Time, space AddressSpace, cacheGen uint64) (func([]byte), int64) {
 	if cache == nil {
 		return nil, 0
 	}
@@ -354,7 +354,7 @@ func (l *Loader) cacheStoreFunc(cache *Cache, partition string, u *url.URL, reqH
 		return nil, 0
 	}
 	return func(body []byte) {
-		cache.storeSpace(partition, u, reqHeader, status, header, body, reqTime, respTime, space)
+		cache.storeSpaceGen(partition, u, reqHeader, status, header, body, reqTime, respTime, space, cacheGen, true)
 	}, maxEntry
 }
 

@@ -302,6 +302,7 @@ func (j *CookieJar) RemoveSite(site string) int {
 	reg := strings.TrimSuffix(registrableDomain(site), ".")
 	n, persist := 0, false
 	j.mu.Lock()
+	j.clearGen.Add(1)
 	for bk, b := range j.byDomain {
 		creg, part, _ := strings.Cut(bk, " ")
 		creg = strings.TrimSuffix(creg, ".")

@@ -27,6 +27,11 @@ import (
 
 // docState is everything the engine keeps for one loaded document.
 type docState struct {
+	siteCleared  atomic.Bool
+	stoppingSite atomic.Bool
+	unwatchSite  func()
+	siteDone     chan struct{}
+
 	sw             swDocState // the document's service worker client (serviceworker.go)
 	consoleCount   int        // console messages delivered (top-level document: page-wide)
 	consoleDropped bool
@@ -516,6 +521,29 @@ func (p *Page) newDocument(u *url.URL, parent *docState, el *dom.Node, sb sandbo
 			}
 		}()
 	}
+	if prof := p.cfg.Profile; prof != nil && !ds.org.IsOpaque() {
+		ds.siteDone = make(chan struct{})
+		origin := ds.origin()
+		ds.unwatchSite = prof.WatchClearContext(func(target string, execution bool) ([]<-chan struct{}, func()) {
+			if target != origin {
+				return nil, nil
+			}
+			ds.siteCleared.Store(true)
+			if !execution {
+				return nil, nil
+			}
+			if !ds.stoppingSite.Swap(true) {
+				ds.interrupt("clearing site data")
+				ds.p.postUrgent("navigation", ds.stopForSiteClear)
+			}
+			return []<-chan struct{}{ds.siteDone}, func() { ds.p.post("navigation", ds.reloadAfterClear) }
+		})
+	}
+	// Registration may discover a clear already in progress. This realm
+	// has not run script yet, so tear it down on its owning loop now.
+	if ds.stoppingSite.Load() {
+		ds.stopForSiteClear()
+	}
 	return ds
 }
 
@@ -636,6 +664,10 @@ func (ds *docState) unload() {
 	if ds.unloaded {
 		return
 	}
+	if ds.stoppingSite.Load() {
+		ds.destroy()
+		return
+	}
 	ds.unloading = true // until destroy: the document never runs again
 	for _, c := range ds.childFrames() {
 		c.unload()
@@ -659,6 +691,10 @@ func (ds *docState) destroy() {
 		return
 	}
 	ds.unloaded = true
+	if ds.unwatchSite != nil {
+		defer ds.unwatchSite()
+		defer close(ds.siteDone)
+	}
 	ds.smoothScrolls = nil
 	ds.in.scrollEvents = nil
 	ds.in.scrollEndEvents = nil

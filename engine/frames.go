@@ -420,7 +420,7 @@ func (ds *docState) navigateFrame(el *dom.Node, req navRequest) {
 	if req.contentType != "" {
 		nreq.Header = map[string][]string{"Content-Type": {req.contentType}}
 	}
-	nreq.CheckRedirect = cspFormActionHook(req, u) // csp.go
+	nreq.CheckRedirect = chainRedirectCheck(cspFormActionHook(req, u), coiRedirectHook(ds, netload.CredentialsInclude, true)) // csp.go, coi.go
 	fut := ds.trackRes(ds.p.fetch.startObserved(ctx, nreq, ds.mixedContentObserver(u, netload.DestIframe)), netload.DestIframe, false)
 	ds.onDone(fut, "networking", func() { ds.commitFrame(el, nav, sb, req, fut.resp, fut.err) })
 }

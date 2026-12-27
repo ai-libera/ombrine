@@ -554,7 +554,7 @@ func (w *Window) importScript(u *url.URL) (string, string, bool, error) {
 	if l := w.CSPList(); !l.Empty() {
 		cspSecfetch(&sr, l, csp.Request{Directive: csp.ScriptSrcElem}, w.cspPostReport)
 	}
-	coiNoCORSRequest(w.opts.EmbedderPolicy, &sr) // coi.go
+	coiNoCORSRequestReport(w.opts.EmbedderPolicy, &sr, w.coiReporter()) // coi.go
 	resp, err := secfetch.Fetch(ctx, ld, sr)
 	if err != nil {
 		return "", "", false, err

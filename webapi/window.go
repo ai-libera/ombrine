@@ -153,6 +153,7 @@ type Window struct {
 	arrayIterNext               js.Value
 	promiseThen                 js.Value
 	importDepth                 int         // importProto recursion (frames.go)
+	navCaller                   *Window     // incumbent window during cross-realm Location access (frames.go)
 	fnIntrinsics                [3]js.Value // Function.prototype.toString, call, apply (frames.go)
 
 	hostPoll hostPollState // interrupt polling inside host work (hostinterrupt.go)

@@ -448,6 +448,14 @@ type Loader struct {
 	// the request context carries no prompter (WithAuthPrompter). nil:
 	// challenges that need the user fail with their 401 response.
 	AuthPrompt AuthPrompter
+	// PrepareClearSiteData stops affected contexts before any deletion.
+	// The returned function schedules reloads after clearing completes.
+	PrepareClearSiteData func(*url.URL, ClearSiteData) (func(), error)
+	// OnClearSiteData, if set, is invoked when a potentially trustworthy
+	// HTTP(S) response carries a valid Clear-Site-Data header (W3C Clear
+	// Site Data). Cookies and HTTP cache are cleared directly by the
+	// loader; the callback clears origin storage and execution state.
+	OnClearSiteData func(u *url.URL, d ClearSiteData)
 
 	once     sync.Once
 	authOnce sync.Once

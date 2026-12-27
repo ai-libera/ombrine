@@ -66,7 +66,7 @@ var (
 func (r *SWRegistry) startWorker(v *swVersion, install bool) (*swWorker, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.closed {
+	if r.closed || v.reg.removed || r.clearing[v.reg.key.Origin] > 0 {
 		return nil, errSWStopped
 	}
 	if sw := v.worker; sw != nil && !sw.stopped {

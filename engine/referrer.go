@@ -41,6 +41,11 @@ import (
 	"browser/webapi"
 )
 
+type sheetRef struct {
+	url    *url.URL
+	policy string
+}
+
 // refState is a document's referrer state.
 type refState struct {
 	policy   string // the document's referrer policy ("" = strict-origin-when-cross-origin)
@@ -52,7 +57,9 @@ type refState struct {
 	nextSet bool
 	// nextRef, when non-nil, overrides the request's referrer URL (e.g. an
 	// external stylesheet's URL for its @import requests).
-	nextRef *url.URL
+	nextRef            *url.URL
+	sheetByURL, cssImg map[string]sheetRef
+	cssImgBytes        int
 }
 
 // Referrer implements webapi.Referrerer (document.referrer).
@@ -125,6 +132,60 @@ func (ds *docState) pushRefPolicy(p string) func() {
 	old := ds.ref.next
 	ds.ref.next = p
 	return func() { ds.ref.next = old }
+}
+
+// recordSheetRef stores the referrer URL and response Referrer-Policy of
+// an external style sheet so its @import, @font-face and url() fetches
+// send the sheet's URL under the sheet's policy (Referrer Policy / CSS).
+func (ds *docState) recordSheetRef(key string, sr sheetRef) {
+	if key == "" || sr.url == nil {
+		return
+	}
+	if ds.ref.sheetByURL == nil {
+		ds.ref.sheetByURL = map[string]sheetRef{}
+	}
+	if _, ok := ds.ref.sheetByURL[key]; !ok && len(ds.ref.sheetByURL) >= maxSheetProv {
+		return
+	}
+	ds.ref.sheetByURL[key] = sr
+}
+
+// sheetRefForURL looks up the referrer source for a CSS base URL.
+func (ds *docState) sheetRefForURL(baseURL string) (sheetRef, bool) {
+	if baseURL == "" {
+		return sheetRef{}, false
+	}
+	if sr, ok := ds.ref.sheetByURL[baseURL]; ok {
+		return sr, true
+	}
+	if ds.url != nil && baseURL == ds.url.String() {
+		return sheetRef{}, false
+	}
+	if u, err := netload.ParseURL(baseURL); err == nil && u != nil && (u.Scheme == "http" || u.Scheme == "https") {
+		return sheetRef{url: u}, true
+	}
+	return sheetRef{}, false
+}
+
+// recordCSSImageRef associates a resolved CSS image URL with its
+// declaring external stylesheet's referrer info.
+func (ds *docState) recordCSSImageRef(imgURL string, sr sheetRef) {
+	if imgURL == "" || sr.url == nil {
+		return
+	}
+	if ds.ref.cssImg == nil {
+		ds.ref.cssImg = map[string]sheetRef{}
+	}
+	if _, ok := ds.ref.cssImg[imgURL]; !ok && len(ds.ref.cssImg) >= maxSheetProv {
+		return
+	}
+	if _, exists := ds.ref.cssImg[imgURL]; !exists {
+		if len(imgURL) > 4<<20-ds.ref.cssImgBytes {
+			return
+		}
+		ds.ref.cssImgBytes += len(imgURL)
+	}
+	ds.ref.cssImg[imgURL] = sr
 }
 
 // startImageRef is startImageMode for <img> element n, with its
@@ -239,6 +300,14 @@ func (r *navRequest) referrerPolicy() string {
 // navigation r.
 func (r *navRequest) refApply(nreq *netload.Request) {
 	nreq.ReferrerPolicy = r.referrerPolicy()
+	if r.hasHistRef {
+		if r.histRef == nil {
+			nreq.NoReferrer = true
+		} else {
+			nreq.Referrer = r.histRef
+		}
+		return
+	}
 	if r.source != nil {
 		nreq.Referrer, nreq.NoReferrer = r.source.refURL(), r.source.refNone()
 	}

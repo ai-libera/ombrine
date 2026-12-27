@@ -249,13 +249,13 @@ func coiGateRequest(ctx context.Context, req *netload.Request) {
 			req.Credentials = netload.CredentialsSameOrigin
 		}
 	}
-	req.CheckRedirect = chainRedirectCheck(req.CheckRedirect, coiRedirectHook(ds, req.Credentials))
+	req.CheckRedirect = chainRedirectCheck(req.CheckRedirect, coiRedirectHook(ds, req.Credentials, false))
 }
 
 // coiRedirectHook returns a netload.Request.CheckRedirect hook that checks
 // each cross-origin redirect response's own CORP header before the next hop
 // is followed. Goroutine-safe.
-func coiRedirectHook(ds *docState, creds netload.CredentialsMode) func(*netload.RedirectHop) error {
+func coiRedirectHook(ds *docState, creds netload.CredentialsMode, navigation bool) func(*netload.RedirectHop) error {
 	return func(h *netload.RedirectHop) error {
 		if h == nil || h.From == nil || h.Index > 32 {
 			return nil
@@ -270,6 +270,7 @@ func coiRedirectHook(ds *docState, creds netload.CredentialsMode) func(*netload.
 			URL:                 h.From,
 			Header:              h.Header,
 			CredentialsIncluded: credIncl,
+			ForNavigation:       navigation,
 		})
 		if v.ReportOnly {
 			msg := "[Report Only] " + coi.CORPBlockMessage(v, h.From)

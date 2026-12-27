@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -49,9 +50,13 @@ type Cache struct {
 	// Invalidate/Clear propagate to it. Memory LRU eviction does not.
 	Store CacheStore
 
-	mu      sync.Mutex
-	entries map[string]*cacheEntry
-	lru     *list.List // front = most recently used
+	// Hold across persistent loads and saves, including 304 updates. A
+	// clear must not split a generation check from a store operation.
+	// Acquire before mu so disk I/O never needs the memory lock.
+	persistence sync.RWMutex
+	mu          sync.Mutex
+	entries     map[string]*cacheEntry
+	lru         *list.List // front = most recently used
 	// The entries that the Store holds too (cacheEntry.inStore) are in
 	// one of two more lists, front = most recently used: hot while their
 	// body is in memory, cold once it was offloaded; hotSize and
@@ -60,6 +65,7 @@ type Cache struct {
 	hotSize, coldSize int64
 	maxCold           int64 // budget of the cold entries (0: MaxStoredBytes; tests)
 	size              int64
+	clearGen          atomic.Uint64 // bumped on Clear / ClearOrigin: pre-clear responses do not store
 	now               func() time.Time
 }
 
@@ -374,6 +380,8 @@ func (c *Cache) lookup(u *url.URL, reqHeader http.Header) *cacheEntry {
 
 // lookupIn is lookup within a cache partition.
 func (c *Cache) lookupIn(partition string, u *url.URL, reqHeader http.Header) *cacheEntry {
+	c.persistence.RLock()
+	defer c.persistence.RUnlock()
 	key := partitionedKey(partition, u)
 	c.mu.Lock()
 	e := c.entries[key]
@@ -503,9 +511,32 @@ func (c *Cache) maxEntry() int64 {
 	return DefaultCacheEntryBytes
 }
 
+// CacheStoreOriginDeleter is an optional interface of a CacheStore that
+// deletes every entry belonging to one serialized origin (scheme://host[:port]),
+// for the Clear-Site-Data: "cache" response header.
+type CacheStoreOriginDeleter interface {
+	DeleteOrigin(origin string)
+}
+
+// ClearGen returns the cache's clear generation counter; bumped on
+// Clear and ClearOrigin so in-flight responses started before a clear
+// do not repopulate the cache.
+func (c *Cache) ClearGen() uint64 { return c.clearGen.Load() }
+
 // storeSpace is storeIn for a response from a server in address space
 // space.
 func (c *Cache) storeSpace(partition string, u *url.URL, reqHeader http.Header, status int, respHeader http.Header, body []byte, reqTime, respTime time.Time, space AddressSpace) {
+	c.storeSpaceGen(partition, u, reqHeader, status, respHeader, body, reqTime, respTime, space, 0, false)
+}
+
+// storeSpaceGen is storeSpace that, when checkGen is true, aborts under
+// the cache lock if Clear or ClearOrigin ran since expectedGen was sampled.
+func (c *Cache) storeSpaceGen(partition string, u *url.URL, reqHeader http.Header, status int, respHeader http.Header, body []byte, reqTime, respTime time.Time, space AddressSpace, expectedGen uint64, checkGen bool) {
+	c.persistence.RLock()
+	defer c.persistence.RUnlock()
+	if checkGen && c.clearGen.Load() != expectedGen {
+		return
+	}
 	maxEntry := c.maxEntry()
 	if !storable("GET", status, reqHeader, respHeader, int64(len(body)), maxEntry) {
 		return
@@ -533,6 +564,10 @@ func (c *Cache) storeSpace(partition string, u *url.URL, reqHeader http.Header, 
 		e.markStored()
 	}
 	c.mu.Lock()
+	if checkGen && c.clearGen.Load() != expectedGen {
+		c.mu.Unlock()
+		return
+	}
 	c.initLocked()
 	c.removeLocked(e.key)
 	c.insertLocked(e)
@@ -685,8 +720,21 @@ func (c *Cache) freshenWith(partition string, u *url.URL, h304 http.Header, reqT
 }
 
 func (c *Cache) freshenWithReq(partition string, u *url.URL, reqHeader, h304 http.Header, reqTime, respTime time.Time, have *cacheEntry) *cacheEntry {
+	return c.freshenWithReqGen(partition, u, reqHeader, h304, reqTime, respTime, have, 0, false)
+}
+
+func (c *Cache) freshenWithReqGen(partition string, u *url.URL, reqHeader, h304 http.Header, reqTime, respTime time.Time, have *cacheEntry, expectedGen uint64, checkGen bool) *cacheEntry {
+	c.persistence.RLock()
+	defer c.persistence.RUnlock()
+	if checkGen && c.clearGen.Load() != expectedGen {
+		return nil
+	}
 	key := partitionedKey(partition, u)
 	c.mu.Lock()
+	if checkGen && c.clearGen.Load() != expectedGen {
+		c.mu.Unlock()
+		return nil
+	}
 	e := c.entries[key]
 	if e == nil {
 		c.mu.Unlock()
@@ -844,9 +892,47 @@ func (c *Cache) Trim(target int64) int64 {
 	return before - c.size
 }
 
+// ClearOrigin removes every entry whose URL has the same origin as u
+// (across every partition), bumping ClearGen so in-flight responses
+// started before the clear do not repopulate the cache.
+func (c *Cache) ClearOrigin(u *url.URL) {
+	c.persistence.Lock()
+	defer c.persistence.Unlock()
+	if u == nil {
+		return
+	}
+	orig := Origin(u)
+	if orig == "" || orig == "null" {
+		return
+	}
+	var keys []string
+	c.mu.Lock()
+	c.clearGen.Add(1)
+	for key, e := range c.entries {
+		if eu, err := ParseURL(e.url); err == nil && Origin(eu) == orig {
+			c.removeLocked(key)
+			keys = append(keys, key)
+		}
+	}
+	c.mu.Unlock()
+	if c.Store == nil {
+		return
+	}
+	if od, ok := c.Store.(CacheStoreOriginDeleter); ok {
+		od.DeleteOrigin(orig)
+		return
+	}
+	for _, k := range keys {
+		c.Store.Delete(k)
+	}
+}
+
 // Clear empties the cache (and its Store).
 func (c *Cache) Clear() {
+	c.persistence.Lock()
+	defer c.persistence.Unlock()
 	c.mu.Lock()
+	c.clearGen.Add(1)
 	c.entries = map[string]*cacheEntry{}
 	c.lru = list.New()
 	c.hot, c.cold = list.New(), list.New()

@@ -77,6 +77,7 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sync"
@@ -137,6 +138,11 @@ func DefaultCacheDir() (string, error) { return appdirs.CacheDir() }
 
 // Profile is an open user profile. All methods are goroutine-safe.
 type Profile struct {
+	contextMu    sync.Mutex
+	contexts     map[*ClearContext]struct{}
+	clearing     map[string]int
+	clearReloads map[string][]func()
+
 	dir      string // "" for in-memory profiles
 	lockFile *os.File
 
@@ -381,6 +387,24 @@ func (p *Profile) Bookmarks() *Bookmarks { return p.bookmarks }
 // Prefs returns the settings store (never nil).
 func (p *Profile) Prefs() *PrefStore { return p.prefs }
 
+var clearDataHook atomic.Pointer[func()]
+
+// SetClearDataHook installs a process-wide callback invoked for explicit user
+// clearing. Response headers use profile-local observers instead.
+func SetClearDataHook(fn func()) {
+	if fn == nil {
+		clearDataHook.Store(nil)
+		return
+	}
+	clearDataHook.Store(&fn)
+}
+
+func notifyClearData() {
+	if fn := clearDataHook.Load(); fn != nil && *fn != nil {
+		(*fn)()
+	}
+}
+
 // ConfigureLoader points l's cookie jar, cache and HSTS store at this
 // profile. Call it before l's first Fetch.
 func (p *Profile) ConfigureLoader(l *netload.Loader) {
@@ -393,6 +417,8 @@ func (p *Profile) ConfigureLoader(l *netload.Loader) {
 	// settings read per request/cookie operation, so a change in
 	// about:settings applies without reconfiguring loaders
 	l.GPC = p.gpcEnabled
+	l.PrepareClearSiteData = p.prepareClearSiteData
+	l.OnClearSiteData = p.handleClearSiteData
 	p.jar.SetThirdPartyPolicy(p.thirdPartyCookiePolicy) // privacy.go
 	// pages may never read the profile or its disk caches through file: URLs
 	addProtected := func(path string) {
@@ -417,6 +443,20 @@ func (p *Profile) ConfigureLoader(l *netload.Loader) {
 			addProtected(r.disk.dir)
 			addProtected(filepath.Join(filepath.Dir(r.disk.dir), "container-cache"))
 		}
+	}
+}
+
+func (p *Profile) handleClearSiteData(u *url.URL, d netload.ClearSiteData) {
+	if u == nil || d.Empty() {
+		return
+	}
+	if d.Storage {
+		if orig := netload.Origin(u); orig != "" && orig != "null" {
+			p.clearOriginData(orig)
+		}
+	}
+	if d.Cache {
+		p.ClearNetworkState()
 	}
 }
 
@@ -615,4 +655,120 @@ func (p *Profile) saveHSTS() error {
 		return err
 	}
 	return writeFileAtomic(p.hstsPath(), b)
+}
+
+// ClearContext marks matching documents ineligible for BFCache and, for
+// executionContexts, stops their scripts. The channels signal teardown;
+// reloads run only after the loader finishes clearing data.
+type ClearContext func(origin string, execution bool) ([]<-chan struct{}, func())
+
+// WatchClearContext subscribes a document or worker registry for its lifetime.
+// A registration during clearing receives the fence before returning. New
+// documents must tear down on their owning loop before running any script;
+// registries must reject startup until their release callback runs.
+func (p *Profile) WatchClearContext(fn ClearContext) func() {
+	p.contextMu.Lock()
+	if p.contexts == nil {
+		p.contexts = make(map[*ClearContext]struct{})
+	}
+	p.contexts[&fn] = struct{}{}
+	origins := make([]string, 0, len(p.clearing))
+	for origin := range p.clearing {
+		origins = append(origins, origin)
+	}
+	p.contextMu.Unlock()
+	for _, origin := range origins {
+		_, reload := fn(origin, true)
+		if reload != nil {
+			p.contextMu.Lock()
+			if p.clearing[origin] > 0 {
+				if p.clearReloads == nil {
+					p.clearReloads = make(map[string][]func())
+				}
+				// Excess arrivals remain stopped rather than retaining unbounded reloads.
+				if len(p.clearReloads[origin]) < 256 {
+					p.clearReloads[origin] = append(p.clearReloads[origin], reload)
+				}
+				p.contextMu.Unlock()
+			} else {
+				p.contextMu.Unlock()
+				reload()
+			}
+		}
+	}
+	return func() { p.contextMu.Lock(); delete(p.contexts, &fn); p.contextMu.Unlock() }
+}
+
+func (p *Profile) prepareClearSiteData(u *url.URL, d netload.ClearSiteData) (func(), error) {
+	if !d.Storage && !d.Cookies && !d.ExecutionContexts {
+		return nil, nil
+	}
+	origin := netload.Origin(u)
+	if origin == "" || origin == "null" {
+		return nil, nil
+	}
+	p.contextMu.Lock()
+	if d.ExecutionContexts {
+		if p.clearing == nil {
+			p.clearing = make(map[string]int)
+		}
+		if len(p.clearing) >= 64 {
+			p.contextMu.Unlock()
+			return nil, errors.New("too many concurrent site clears")
+		}
+		p.clearing[origin]++
+	}
+	listeners := make([]ClearContext, 0, len(p.contexts))
+	for f := range p.contexts {
+		listeners = append(listeners, *f)
+	}
+	p.contextMu.Unlock()
+	release := func() {
+		if d.ExecutionContexts {
+			p.contextMu.Lock()
+			p.clearing[origin]--
+			var late []func()
+			if p.clearing[origin] == 0 {
+				delete(p.clearing, origin)
+				late = p.clearReloads[origin]
+				delete(p.clearReloads, origin)
+			}
+			p.contextMu.Unlock()
+			for _, fn := range late {
+				fn()
+			}
+		}
+	}
+	var waits []<-chan struct{}
+	var reloads []func()
+	for _, fn := range listeners {
+		done, reload := fn(origin, d.ExecutionContexts)
+		waits = append(waits, done...)
+		if reload != nil {
+			reloads = append(reloads, reload)
+		}
+	}
+	// A synchronous script request may itself be waiting on this response.
+	// Fail the fetch instead of clearing under a still-running writer.
+	if len(waits) > 0 {
+		timer := time.NewTimer(2 * time.Second)
+		defer timer.Stop()
+		for _, done := range waits {
+			select {
+			case <-done:
+			case <-timer.C:
+				release()
+				for _, reload := range reloads {
+					reload()
+				}
+				return nil, errors.New("timed out stopping site execution contexts")
+			}
+		}
+	}
+	return func() {
+		release()
+		for _, reload := range reloads {
+			reload()
+		}
+	}, nil
 }

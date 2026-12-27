@@ -32,9 +32,12 @@ package webapi
 //     response tainting is "cors").
 
 import (
+	"strings"
+
 	"browser/internal/coi"
 	"browser/internal/origin"
 	"browser/internal/secfetch"
+	"browser/netload"
 )
 
 // CrossOriginIsolated reports the global's cross-origin isolated
@@ -53,15 +56,46 @@ type errCOEPBlocked struct{ msg string }
 func (e *errCOEPBlocked) Error() string { return e.msg }
 
 // coiNoCORSRequest applies COEP credentialless to a no-cors request made
-// by a global with embedder policy coep: credentials only on same-origin
-// hops (secfetch decides per hop, and a request redirected across
-// origins is not credentialed again).
+// by a global with embedder policy coep (credentials only on same-origin
+// hops) and enforces Cross-Origin-Resource-Policy on every redirect hop
+// before it is followed (Fetch "HTTP-redirect fetch").
 func coiNoCORSRequest(coep coi.EmbedderPolicy, sr *secfetch.Request) {
-	if sr.Mode != secfetch.NoCORS || coep.Value != coi.EmbedderCredentialless {
+	coiNoCORSRequestReport(coep, sr, nil)
+}
+
+func coiNoCORSRequestReport(coep coi.EmbedderPolicy, sr *secfetch.Request, report func(level, msg string)) {
+	if sr.Mode != secfetch.NoCORS {
 		return
 	}
-	if sr.Credentials == secfetch.CredInclude {
+	if coep.Value == coi.EmbedderCredentialless && sr.Credentials == secfetch.CredInclude {
 		sr.Credentials = secfetch.CredSameOrigin
+	}
+	prev := sr.CheckRedirect
+	org := sr.Origin
+	creds := sr.Credentials == secfetch.CredInclude && coep.Value != coi.EmbedderCredentialless
+	sr.CheckRedirect = func(h *netload.RedirectHop) error {
+		if prev != nil {
+			if err := prev(h); err != nil {
+				return err
+			}
+		}
+		if h == nil || h.From == nil || origin.SameOriginURL(org, h.From) {
+			return nil
+		}
+		if !strings.HasPrefix(strings.ToLower(h.From.Scheme), "http") {
+			return nil
+		}
+		v := coi.CheckCORP(coi.CORPCheck{Origin: org, Embedder: coep, URL: h.From, Header: h.Header, CredentialsIncluded: creds})
+		if v.ReportOnly && report != nil {
+			report("warn", "[Report Only] "+coi.CORPBlockMessage(v, h.From))
+		}
+		if v.Allowed {
+			return nil
+		}
+		if report != nil {
+			report("error", coi.CORPBlockMessage(v, h.From))
+		}
+		return &errCOEPBlocked{msg: "net::ERR_BLOCKED_BY_RESPONSE"}
 	}
 }
 
@@ -110,11 +144,13 @@ func (w *Window) coiFetch() *coiFetch {
 	return &coiFetch{coep: w.opts.EmbedderPolicy, report: w.coiReporter()}
 }
 
-// adjust is coiNoCORSRequest with c's policy.
+// adjust is coiNoCORSRequest with c's policy (or default CORP alone when c is nil).
 func (c *coiFetch) adjust(sr *secfetch.Request) {
 	if c != nil {
-		coiNoCORSRequest(c.coep, sr)
+		coiNoCORSRequestReport(c.coep, sr, c.report)
+		return
 	}
+	coiNoCORSRequest(coi.EmbedderPolicy{}, sr)
 }
 
 // check is coiCheckResponse with c's policy (CORP alone when c is nil).

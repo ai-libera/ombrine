@@ -183,8 +183,13 @@ func (w *Window) installWindow() {
 			}
 		}
 		if wo, ok := w.host.(WindowOpener); ok {
-			noopener, _ := openFeatures(c.StrOr(2, "")) // winproxy.go
-			r := wo.OpenWindow(u, target, noopener)
+			noopener, noreferrer := openFeatures(c.StrOr(2, "")) // winproxy.go
+			var r OpenedWindow
+			if wor, ok := w.host.(WindowOpenerRef); ok {
+				r = wor.OpenWindowRef(u, target, noopener, noreferrer)
+			} else {
+				r = wo.OpenWindow(u, target, noopener)
+			}
 			switch {
 			case noopener:
 			case r.Remote != nil:
@@ -347,18 +352,34 @@ func (w *Window) installLocation() {
 	}, nil)
 	loc.UnforgeableMethod("assign", 1, func(c *Call) js.Value {
 		c.Need(1)
-		u, err := w.resolveURLEnc(c.Str(0))
+		raw := c.Str(0)
+		if caller := w.navCaller; caller != nil && caller != w {
+			if _, err := caller.resolveURLEnc(raw); err != nil {
+				c.DOMError("SyntaxError", "'"+raw+"' is not a valid URL.")
+			}
+			w.navigateFrom(caller, raw, false)
+			return js.Undefined
+		}
+		u, err := w.resolveURLEnc(raw)
 		if err != nil {
-			c.DOMError("SyntaxError", "'"+c.Str(0)+"' is not a valid URL.")
+			c.DOMError("SyntaxError", "'"+raw+"' is not a valid URL.")
 		}
 		w.navigate(u, false)
 		return js.Undefined
 	})
 	loc.UnforgeableMethod("replace", 1, func(c *Call) js.Value {
 		c.Need(1)
-		u, err := w.resolveURLEnc(c.Str(0))
+		raw := c.Str(0)
+		if caller := w.navCaller; caller != nil && caller != w {
+			if _, err := caller.resolveURLEnc(raw); err != nil {
+				c.DOMError("SyntaxError", "'"+raw+"' is not a valid URL.")
+			}
+			w.navigateFrom(caller, raw, true)
+			return js.Undefined
+		}
+		u, err := w.resolveURLEnc(raw)
 		if err != nil {
-			c.DOMError("SyntaxError", "'"+c.Str(0)+"' is not a valid URL.")
+			c.DOMError("SyntaxError", "'"+raw+"' is not a valid URL.")
 		}
 		w.navigate(u, true)
 		return js.Undefined
@@ -380,6 +401,13 @@ func (w *Window) installLocation() {
 // on a copy of the document's URL record and the copy is navigated to.
 func (w *Window) setLocationPart(c *Call, part, v string) {
 	if part == "href" {
+		if caller := w.navCaller; caller != nil && caller != w {
+			if _, err := caller.resolveURLEnc(v); err != nil {
+				c.DOMError("SyntaxError", "Failed to set the 'href' property on 'Location': '"+v+"' is not a valid URL.")
+			}
+			w.navigateFrom(caller, v, false)
+			return
+		}
 		u, err := w.resolveURLEnc(v)
 		if err != nil {
 			c.DOMError("SyntaxError", "Failed to set the 'href' property on 'Location': '"+v+"' is not a valid URL.")
@@ -779,7 +807,21 @@ func (w *Window) installNavigator(win *Class) {
 		return Bool(true)
 	})
 	n.Method("vibrate", 1, func(c *Call) js.Value { return Bool(false) })
-	n.Method("registerProtocolHandler", 2, func(c *Call) js.Value { return js.Undefined })
+	if w.secureContext() {
+		// HTML "Custom scheme handlers" ([SecureContext]): enforce the
+		// standard's scheme, placeholder and same-origin checks before
+		// declining OS registration (Ombrine registers no OS handlers).
+		n.Method("registerProtocolHandler", 2, func(c *Call) js.Value {
+			c.Need(2)
+			w.validateProtocolHandler(c, "registerProtocolHandler", c.Str(0), c.Str(1))
+			return js.Undefined
+		})
+		n.Method("unregisterProtocolHandler", 2, func(c *Call) js.Value {
+			c.Need(2)
+			w.validateProtocolHandler(c, "unregisterProtocolHandler", c.Str(0), c.Str(1))
+			return js.Undefined
+		})
+	}
 	w.installUserActivation(n) // useractivation.go
 	obj := w.rt.NewHostObject(n.JS, &struct{ nav bool }{true})
 	w.navigatorObj = obj

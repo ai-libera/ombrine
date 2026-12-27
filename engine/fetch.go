@@ -282,7 +282,7 @@ func (f *fetcher) limitFor(j *fetchJob, mux map[string]bool) int {
 	}
 	m, ok := mux[j.host]
 	if !ok {
-		m = f.proto[j.host] == protoMux || f.loader != nil && f.loader.Multiplexed(j.req.URL)
+		m = f.proto[j.host] == protoMux || f.loader != nil && f.loader.MultiplexedIn(netload.NetworkPartition(&j.req, j.req.URL), j.req.URL)
 		mux[j.host] = m
 	}
 	switch {

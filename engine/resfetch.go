@@ -49,8 +49,10 @@ func (ds *docState) fetchCORSPolicy(u *url.URL, dest netload.Destination, cred w
 	if !ds.cspPrecheck(dest, u, &ri) { // Content Security Policy (csp.go)
 		return cspBlockedFuture(u)
 	}
-	if f := ds.takeCORSPreload(u, dest, cred, prov, ri.integrity); f != nil {
-		return f
+	if ds.ref.nextRef == nil {
+		if f := ds.takeCORSPreload(u, dest, cred, prov, ri.integrity); f != nil {
+			return f
+		}
 	}
 	key := u.String()
 	if ds.resCount >= maxResourcesPerDoc || ds.resBytes >= maxBytesPerDoc {
@@ -70,9 +72,10 @@ func (ds *docState) fetchCORSPolicy(u *url.URL, dest netload.Destination, cred w
 		return f
 	}
 	ds.resCount++
+	refURL, noRef := ds.reqRefURL()
 	req := secfetch.Request{URL: u, Dest: dest, Mode: secfetch.CORS, Origin: ds.org,
 		Initiator: ds.url, TopLevel: ds.top().url, InitiatorAddressSpace: ds.addrSpace, ReferrerPolicy: ds.reqRefPolicy(refPolicy),
-		Referrer: ds.refURL(), NoReferrer: ds.refNone(), // referrer.go
+		Referrer: refURL, NoReferrer: noRef, // referrer.go
 		CrossSiteAncestor: ds.crossSiteAncestor()}
 	if cred == webapi.CORSUseCredentials {
 		req.Credentials = secfetch.CredInclude

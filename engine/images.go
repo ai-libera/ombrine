@@ -918,7 +918,15 @@ func (pr provider) Image(n *dom.Node, u string) (image.Image, bool) {
 			abs = r.String()
 		}
 	}
-	e := ds.startImage(abs)
+	var e *imgEntry
+	if sr, ok := ds.ref.cssImg[abs]; ok {
+		func() {
+			defer ds.pushRefSource(sr.url, sr.policy)()
+			e = ds.startImage(abs)
+		}()
+	} else {
+		e = ds.startImage(abs)
+	}
 	e.bgUse = true
 	if n != nil && !e.bgMany && !e.bgNodes[n] {
 		if len(e.bgNodes) >= maxBgNodes {
@@ -949,7 +957,15 @@ func (pr provider) SVGImage(u string) (*dom.Document, bool) {
 		if e := ds.images[r.String()]; e != nil {
 			return e.svg, e.state == imgOK && e.svg != nil
 		}
-		e := ds.startImage(r.String())
+		var e *imgEntry
+		if sr, ok := ds.ref.cssImg[r.String()]; ok {
+			func() {
+				defer ds.pushRefSource(sr.url, sr.policy)()
+				e = ds.startImage(r.String())
+			}()
+		} else {
+			e = ds.startImage(r.String())
+		}
 		return e.svg, e.state == imgOK && e.svg != nil
 	}
 	return nil, false

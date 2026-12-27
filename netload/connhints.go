@@ -23,11 +23,15 @@ type muxHosts struct {
 	m  map[string]struct{}
 }
 
-func muxKey(scheme, host string) string {
-	return strings.ToLower(scheme) + "://" + strings.ToLower(host)
+func muxKey(partition, scheme, host string) string {
+	return partition + "\x00" + strings.ToLower(scheme) + "://" + strings.ToLower(host)
 }
 
-func (h *muxHosts) add(key string) {
+func (h *muxHosts) add(partition, scheme, host string) {
+	if partition == "" {
+		return // opaque top-level contexts keep no shared hints
+	}
+	key := muxKey(partition, scheme, host)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if _, ok := h.m[key]; ok {
@@ -39,35 +43,58 @@ func (h *muxHosts) add(key string) {
 	h.m[key] = struct{}{}
 }
 
-func (h *muxHosts) has(key string) bool {
+func (h *muxHosts) has(partition, scheme, host string) bool {
+	if partition == "" {
+		return false
+	}
+	key := muxKey(partition, scheme, host)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	_, ok := h.m[key]
 	return ok
 }
 
+func (h *muxHosts) clear() {
+	h.mu.Lock()
+	h.m = nil
+	h.mu.Unlock()
+}
+
 // Multiplexed reports whether requests to u's origin (scheme and host,
-// with port) have been seen going over HTTP/2: a scheduler may then run
-// many of them at once. It is a hint (the server may change); false for
-// unknown origins.
+// with port) have been seen going over HTTP/2 in u's own first-party
+// network partition: a scheduler may then run many of them at once.
 func (l *Loader) Multiplexed(u *url.URL) bool {
 	if u == nil {
 		return false
 	}
-	return l.mux.has(muxKey(u.Scheme, u.Host))
+	return l.MultiplexedIn(partitionSite(u), u)
+}
+
+// MultiplexedIn reports whether requests to u's origin have been seen
+// going over HTTP/2 within the given network partition (NetworkPartition).
+// Hints are partitioned so HTTP/2 capability cannot act as a cross-site
+// tracking channel.
+func (l *Loader) MultiplexedIn(partition string, u *url.URL) bool {
+	if u == nil || partition == "" {
+		return false
+	}
+	return l.mux.has(partition, u.Scheme, u.Host)
 }
 
 // muxTrace wraps t so a connection that negotiated h2 marks u's origin
-// as multiplexed as soon as the request gets it (before the response).
-func (l *Loader) muxTrace(t *httptrace.ClientTrace, u *url.URL) *httptrace.ClientTrace {
-	key := muxKey(u.Scheme, u.Host)
+// as multiplexed in partition as soon as the request gets it.
+func (l *Loader) muxTrace(t *httptrace.ClientTrace, partition string, u *url.URL) *httptrace.ClientTrace {
+	if partition == "" {
+		return t
+	}
+	scheme, host := u.Scheme, u.Host
 	got := t.GotConn
 	t.GotConn = func(ci httptrace.GotConnInfo) {
 		if got != nil {
 			got(ci)
 		}
 		if tc, ok := ci.Conn.(interface{ ConnectionState() tls.ConnectionState }); ok && tc.ConnectionState().NegotiatedProtocol == "h2" {
-			l.mux.add(key)
+			l.mux.add(partition, scheme, host)
 		}
 	}
 	return t

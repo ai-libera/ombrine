@@ -40,8 +40,9 @@ var swRegistries = struct {
 }{m: map[any]*swRegEntry{}}
 
 type swRegEntry struct {
-	r    *webapi.SWRegistry
-	refs int
+	unwatch func()
+	r       *webapi.SWRegistry
+	refs    int
 }
 
 // pageSW is a page's service worker state.
@@ -80,6 +81,15 @@ func (p *Page) swRegistry() *webapi.SWRegistry {
 	e := swRegistries.m[owner]
 	if e == nil {
 		e = &swRegEntry{r: webapi.NewSWRegistry(p.swConfig())}
+		if prof := p.cfg.Profile; prof != nil {
+			reg := e.r
+			e.unwatch = prof.WatchClearContext(func(origin string, execution bool) ([]<-chan struct{}, func()) {
+				if execution {
+					return reg.StopOrigin(origin), func() { reg.ResumeOrigin(origin) }
+				}
+				return nil, nil
+			})
+		}
 		swRegistries.m[owner] = e
 	}
 	e.refs++
@@ -110,6 +120,9 @@ func (p *Page) swShutdown() {
 	}
 	swRegistries.mu.Unlock()
 	if last {
+		if e.unwatch != nil {
+			e.unwatch()
+		}
 		r.Close()
 	}
 }

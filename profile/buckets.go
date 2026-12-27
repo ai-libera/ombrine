@@ -1199,11 +1199,20 @@ func (p *Profile) ClearSiteData(site string) {
 	p.sm.wipeMatching(func(k StorageKey) bool { return match(k.TopSite, k.Origin) })
 	p.storage.clearMatching(match)
 	p.ClearNetworkState() // not per site: all of it
+	notifyClearData()
 }
 
 // ClearOriginData deletes the IndexedDB databases, Cache API caches and
 // localStorage of one serialized origin, in every partition.
 func (p *Profile) ClearOriginData(origin string) {
+	if origin == "" || origin == "null" {
+		return
+	}
+	p.clearOriginData(origin)
+	notifyClearData()
+}
+
+func (p *Profile) clearOriginData(origin string) {
 	if origin == "" || origin == "null" {
 		return
 	}
@@ -1224,6 +1233,7 @@ func (p *Profile) ClearAllSiteData() {
 		removeAside(p.dir) // cookies.json, hsts.json
 	}
 	p.ClearNetworkState()
+	notifyClearData()
 }
 
 // bookmarkedSite reports whether some bookmark belongs to site.

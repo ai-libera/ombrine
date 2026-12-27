@@ -247,7 +247,7 @@ func (sc scriptFetchCtx) fetch(ctx context.Context, u *url.URL, module bool, cor
 	if sc.csp != nil {
 		cspSecfetch(&sr, sc.csp, sc.cspBase, sc.w.cspPostReport) // each redirect, before it is followed
 	}
-	coiNoCORSRequest(sc.coep, &sr) // coi.go
+	coiNoCORSRequestReport(sc.coep, &sr, sc.coiReport) // coi.go
 	resp, err := secfetch.Fetch(ctx, ld, sr)
 	if err != nil {
 		return nil, err

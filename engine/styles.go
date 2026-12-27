@@ -77,11 +77,29 @@ func (ds *docState) recordSheetProv(sl *sheetLoad, sheet *css.Stylesheet) {
 	if sheet == nil {
 		return
 	}
+	if sl.finalURL != "" && sl.fut != nil && sl.fut.resp != nil && sl.fut.resp.URL != nil {
+		sr := sheetRef{sl.fut.resp.URL, sl.refPolicy}
+		ds.recordSheetRef(sl.finalURL, sr)
+		ds.recordSheetRef(sheet.BaseURL, sr)
+		ds.indexSheetImageRefs(sheet, sr)
+	}
 	if ds.sheetProv == nil {
 		ds.sheetProv = map[*css.Stylesheet]*sheetLoad{}
 	}
 	if len(ds.sheetProv) < maxSheetProv {
 		ds.sheetProv[sheet] = sl
+	}
+}
+
+// indexSheetImageRefs records the resolved url(...) references of an
+// external stylesheet so CSS-initiated image fetches carry the sheet's
+// URL and response Referrer-Policy (referrer.go).
+func (ds *docState) indexSheetImageRefs(sheet *css.Stylesheet, sr sheetRef) {
+	if sheet == nil || sr.url == nil {
+		return
+	}
+	for _, u := range sheet.URLRefs(maxSheetProv - len(ds.ref.cssImg)) {
+		ds.recordCSSImageRef(u, sr)
 	}
 }
 

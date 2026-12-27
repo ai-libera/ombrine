@@ -217,8 +217,16 @@ func (ds *docState) openTabRef(href, refPolicy string) {
 		return
 	}
 	if p.cfg.OnNewTab != nil {
-		// the new tab's navigation keeps its initiator (NavigateFrom)
-		r := NewTabRequest{URL: u.String(), Initiator: ds.url.String(), ReferrerPolicy: ds.reqRefPolicy(refPolicy)}
+		// the new tab's navigation keeps its initiator (NavigateFrom);
+		// an opaque non-file opener (e.g. sandbox="allow-popups") must
+		// not pass its document URL as a same-site initiator.
+		initURL := ds.url.String()
+		pol := ds.reqRefPolicy(refPolicy)
+		if ds.org.IsOpaque() && !strings.EqualFold(ds.url.Scheme, "file") {
+			initURL = "about:blank"
+			pol = netload.PolicyNoReferrer
+		}
+		r := NewTabRequest{URL: u.String(), Initiator: initURL, ReferrerPolicy: pol}
 		r.Popup = p.takePopupLink() // window.open's context (popup.go)
 		if sb != nil {
 			r.Sandbox = *sb

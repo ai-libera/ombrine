@@ -54,8 +54,11 @@ import (
 	"browser/js"
 	"browser/layout"
 	"browser/netload"
+	"browser/profile"
 	"browser/webapi"
 )
+
+func init() { profile.SetClearDataHook(bfSiteDataCleared) }
 
 // Cache bounds (Chromium: 6 entries, 600 s). Variables for tests.
 //
@@ -454,6 +457,9 @@ func (p *Page) bfBlockers(top *docState, e *histEntry) []string {
 		}
 	}
 	for _, d := range bfTree(top) {
+		if d.siteCleared.Load() {
+			add("cache-flushed")
+		}
 		if !d.loadFired || d.parsing {
 			add("loading")
 		}
@@ -793,7 +799,7 @@ func (p *Page) bfExpire() {
 	now := time.Now()
 	for _, be := range slices.Clone(p.bf.entries) {
 		switch {
-		case be.epoch != bfClearEpoch.Load():
+		case be.invalidated():
 			p.bfEvict(be, "cache-flushed")
 		case !now.Before(be.at.Add(time.Duration(bfTimeout.Load()))):
 			p.bfEvict(be, "timeout")
@@ -909,7 +915,7 @@ func (p *Page) bfRestore(idx int, pageInit bool) bool {
 	if be == nil {
 		return false
 	}
-	if be.epoch != bfClearEpoch.Load() {
+	if be.invalidated() {
 		p.bfEvict(be, "cache-flushed")
 		return false
 	}
@@ -1087,3 +1093,49 @@ func (h webHost) EvictFromBFCache(reason string) {
 
 // BFCacheLen reports the number of cached documents (tests, tools).
 func (d *Doc) BFCacheLen() int { return len(d.ds.p.bf.entries) }
+
+func (be *bfEntry) invalidated() bool {
+	if be.epoch != bfClearEpoch.Load() {
+		return true
+	}
+	for _, d := range bfTree(be.ds) {
+		if d.siteCleared.Load() {
+			return true
+		}
+	}
+	return false
+}
+
+// Retire the realm on its owning loop, without invoking unload handlers.
+// Window.Close also terminates dedicated workers and closes storage handles.
+func (ds *docState) stopForSiteClear() {
+	if ds.unloaded {
+		return
+	}
+	if ds.bf.frozen {
+		ds.p.bfEvictDoc(ds, "cache-flushed")
+		return
+	}
+	ds.destroy()
+}
+
+// A pending navigation (possibly the clearing response itself) supersedes
+// the reload. Never replay a form submission automatically.
+func (ds *docState) reloadAfterClear() {
+	p := ds.p
+	if parent := ds.parent; parent != nil {
+		if parent.current() && parent.frames[ds.frameEl] == ds && parent.frameNavs[ds.frameEl] == nil {
+			parent.frameNavigateFromAttrs(ds.frameEl, false)
+		}
+		return
+	}
+	if p.cur != ds || p.histIdx < 0 || p.histIdx >= len(p.hist) || p.hist[p.histIdx].method == "POST" {
+		return
+	}
+	p.mu.Lock()
+	pending := p.nav != nil
+	p.mu.Unlock()
+	if !pending {
+		p.reloadFrom(true)
+	}
+}

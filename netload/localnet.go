@@ -357,6 +357,14 @@ func (h *hostSpaces) record(host string, s AddressSpace) {
 	h.m[host] = s
 }
 
+func (h *hostSpaces) clear() {
+	h.mu.Lock()
+	h.m = nil
+	h.order = nil
+	h.next = 0
+	h.mu.Unlock()
+}
+
 func normHost(host string) string {
 	return strings.ToLower(strings.TrimRight(strings.Trim(host, "[]"), ".")) // "localhost.." too
 }

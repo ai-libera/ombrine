@@ -53,6 +53,11 @@ type navRequest struct {
 	// refPolicy: the initiating element's referrer policy ("" = the
 	// source document's; referrer.go referrerPolicy)
 	refPolicy string
+	// hasHistRef: reload or history traversal carries the history entry's
+	// original referrer (histRef, nil = no referrer) instead of the
+	// current document's URL.
+	hasHistRef bool
+	histRef    *url.URL
 }
 
 type pendingNav struct {
@@ -88,6 +93,11 @@ type histEntry struct {
 	// sent it (Sec-Fetch-Site, SameSite cookies, private network
 	// access), never upgraded to a browser-initiated request.
 	initiator *url.URL
+	// referrer and refPolicy record the Referer actually sent on the
+	// entry's initial navigation and the policy that governed it, so
+	// reloads and history traversals resend it (HTML / Chromium).
+	referrer  string
+	refPolicy string
 	initial   bool // the initial about:blank
 	reader    bool // the entry shows the reader view (reader.go)
 	size      int  // approximate retained bytes (pushHist, setHist)
@@ -104,7 +114,7 @@ const maxHistEntries = 200
 var maxHistBytes = 64 << 20 // a variable for tests
 
 func histEntrySize(e *histEntry) int {
-	n := 256 + len(e.title) + len(e.body) + len(e.contentType)
+	n := 256 + len(e.title) + len(e.body) + len(e.contentType) + len(e.referrer) + len(e.refPolicy)
 	if e.url != nil {
 		n += len(e.url.String())
 	}
@@ -585,7 +595,7 @@ func (p *Page) commit(nav *pendingNav, resp *netload.Response, err error) {
 	if old := p.cur; old != nil {
 		p.saveScroll()
 		p.whileLeaving(func() { // req.histIdx stays valid (bfcache.go)
-			if !p.bfStore(old, req) { // kept in the back/forward cache (bfcache.go)?
+			if !old.unloaded && !p.bfStore(old, req) { // kept in the back/forward cache (bfcache.go)?
 				nav.perf.unload(old, finalURL) // old.unload(), timed
 			}
 		})
@@ -620,7 +630,10 @@ func (p *Page) commit(nav *pendingNav, resp *netload.Response, err error) {
 	ds.rd.req = req.reader     // reader.go
 	p.relCommit(ds, resp, err) // popup.go: Cross-Origin-Opener-Policy
 	p.install(ds)
-	entry := &histEntry{url: finalURL, docGen: ds.gen, reader: req.reader != nil}
+	entry := &histEntry{url: finalURL, docGen: ds.gen, reader: req.reader != nil, refPolicy: req.referrerPolicy()}
+	if resp != nil {
+		entry.referrer = resp.Referrer
+	}
 	// A POST entry records the POST as it reached finalURL: a POST that
 	// a 301/302/303 redirect turned into a GET leaves a GET entry (its
 	// body was never sent to finalURL, so it is never resubmitted there).
@@ -824,7 +837,28 @@ func (p *Page) historyGoFrom(delta int, pageInit bool) {
 		p.confirmResubmit(idx, true, pageInit) // never re-POST without confirmation
 		return
 	}
+	var init *url.URL
+	if pageInit && p.cur != nil && (e.url.Scheme == "http" || e.url.Scheme == "https") {
+		// Page-initiated history traversal (history.back()/go()) to an
+		// HTTP(S) entry carries the calling document as initiator so
+		// Fetch Metadata (no Sec-Fetch-User, proper Sec-Fetch-Site),
+		// SameSite=Strict and network-class checks do not treat it as
+		// browser-initiated. Non-HTTP entries already in session history
+		// (e.g. about:history/about:settings) keep initiator nil so
+		// history.back() can return to them (protected by channelInputOK).
+		if p.cur.org.IsOpaque() && (p.cur.url == nil || !strings.EqualFold(p.cur.url.Scheme, "file")) {
+			init = &url.URL{Scheme: "about", Opaque: "blank"}
+		} else if p.cur.url != nil {
+			u := *p.cur.url
+			init = &u
+		}
+	}
+	var histRef *url.URL
+	if e.referrer != "" {
+		histRef, _ = netload.ParseURL(e.referrer)
+	}
 	p.navigate(navRequest{url: e.url.String(), method: e.method, body: e.body, contentType: e.contentType, histIdx: idx, traversal: true, pageInit: pageInit,
+		initiator: init, hasHistRef: true, histRef: histRef, refPolicy: e.refPolicy,
 		unloadAsked: true, reader: readerReqFor(e)})
 }
 
@@ -853,16 +887,28 @@ func (p *Page) reloadFrom(pageInit bool) {
 		method, body = "", nil // view-source of a POST result: GET, never re-POST
 	}
 	// location.reload() is initiated by the document (Fetch Metadata
-	// Sec-Fetch-Site: same-origin, no Sec-Fetch-User, the document as
-	// Referer, as in Chromium); the reload button is the browser's
-	// (Sec-Fetch-Site: none, Sec-Fetch-User: ?1).
+	// Sec-Fetch-Site: same-origin, no Sec-Fetch-User, as in Chromium);
+	// the reload button is the browser's (Sec-Fetch-Site: none,
+	// Sec-Fetch-User: ?1). Both resend the entry's original Referer.
 	var init *url.URL
-	if pageInit && p.cur != nil && p.cur.url != nil && !vs && (e.url.Scheme == "https" || e.url.Scheme == "http") &&
-		origin.SameOriginURL(p.cur.org, e.url) {
-		init = p.cur.url
+	if pageInit && p.cur != nil && !vs {
+		if p.cur.org.IsOpaque() && (p.cur.url == nil || !strings.EqualFold(p.cur.url.Scheme, "file")) {
+			init = &url.URL{Scheme: "about", Opaque: "blank"}
+		} else if p.cur.url != nil && (e.url.Scheme == "https" || e.url.Scheme == "http") &&
+			origin.SameOriginURL(p.cur.org, e.url) {
+			init = p.cur.url
+		}
 	}
+	var histRef *url.URL
+	if e.referrer != "" {
+		histRef, _ = netload.ParseURL(e.referrer)
+	}
+	// Preserve the entry's original Referer when present (and on browser
+	// reload); location.reload() on a direct/typed entry (no original
+	// Referer) sends the document itself as Referer (Chromium).
+	hasHistRef := histRef != nil || !pageInit
 	p.navigate(navRequest{url: u, method: method, body: body, contentType: e.contentType, reload: true, pageInit: pageInit,
-		initiator: init, reader: readerReqFor(e)})
+		initiator: init, hasHistRef: hasHistRef, histRef: histRef, refPolicy: e.refPolicy, reader: readerReqFor(e)})
 }
 
 func (p *Page) stop() {
@@ -904,6 +950,7 @@ func (p *Page) pushState(state any, title, rawURL string, replace bool) error {
 		old := p.hist[p.histIdx]
 		entry.scrollX, entry.scrollY, entry.scrollSaved = old.scrollX, old.scrollY, old.scrollSaved
 		entry.method, entry.body, entry.contentType, entry.initiator = old.method, old.body, old.contentType, old.initiator
+		entry.referrer, entry.refPolicy = old.referrer, old.refPolicy
 		p.setHist(p.histIdx, entry)
 	} else {
 		p.pushHist(entry)

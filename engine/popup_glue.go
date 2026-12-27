@@ -16,6 +16,19 @@ import (
 // (popup.go), unless noopener; a name this page already opened a popup
 // with reuses (navigates) that popup.
 func (h webHost) OpenWindow(rawURL, target string, noopener bool) webapi.OpenedWindow {
+	return h.OpenWindowRef(rawURL, target, noopener, false)
+}
+
+// OpenWindowRef implements webapi.WindowOpenerRef (window.open with
+// noreferrer).
+func (h webHost) OpenWindowRef(rawURL, target string, noopener, noreferrer bool) webapi.OpenedWindow {
+	if noreferrer {
+		noopener = true
+	}
+	refPol := ""
+	if noreferrer {
+		refPol = netload.PolicyNoReferrer
+	}
 	ds := h.ds
 	emptyURL := strings.TrimSpace(rawURL) == ""
 	if emptyURL {
@@ -27,7 +40,7 @@ func (h webHost) OpenWindow(rawURL, target string, noopener bool) webapi.OpenedW
 	t, newTab := ds.chooseTarget(target)
 	if !newTab {
 		if !emptyURL {
-			ds.navigateNamed(target, navRequest{url: rawURL})
+			ds.navigateNamed(target, navRequest{url: rawURL, refPolicy: refPol})
 		}
 		if noopener || t == nil || !allowedToNavigate(ds, t) {
 			return webapi.OpenedWindow{}
@@ -54,13 +67,13 @@ func (h webHost) OpenWindow(rawURL, target string, noopener bool) webapi.OpenedW
 	}
 	isJS := strings.HasPrefix(strings.ToLower(strings.TrimSpace(rawURL)), "javascript:")
 	if isJS || !ds.p.canOpenTabs() {
-		ds.navigateNamed(target, navRequest{url: rawURL})
+		ds.navigateNamed(target, navRequest{url: rawURL, refPolicy: refPol})
 		return webapi.OpenedWindow{}
 	}
 	p := ds.p
 	s := p.newPopupSnap(ds, noopener)
 	p.rel.pending = s
-	ds.openTab(rawURL) // takes p.rel.pending when it opens the tab
+	ds.openTabRef(rawURL, refPol) // takes p.rel.pending when it opens the tab
 	taken := p.rel.pending == nil
 	p.rel.pending = nil
 	if !taken || noopener {

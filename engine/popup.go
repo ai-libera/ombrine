@@ -273,8 +273,12 @@ func (r bcRef) Navigate(from webapi.Host, raw string, replace bool) {
 	}
 	p := r.livePage()
 	init := *src.url
-	target := u.String()
 	pol := src.ref.policy // the source document's referrer policy (referrer.go)
+	if src.org.IsOpaque() && !strings.EqualFold(src.url.Scheme, "file") {
+		init = url.URL{Scheme: "about", Opaque: "blank"}
+		pol = netload.PolicyNoReferrer
+	}
+	target := u.String()
 	if p == nil && r.early(navRequest{url: target, initiator: &init, replace: replace, refPolicy: pol}) {
 		return
 	}

@@ -113,7 +113,8 @@ type SWConfig struct {
 
 // SWRegistry holds the service worker registrations of one profile.
 type SWRegistry struct {
-	cfg SWConfig
+	cfg      SWConfig
+	clearing map[string]int
 
 	mu      sync.Mutex
 	regs    map[string]*swRegistration // key.id() + "\x00" + scope
@@ -1563,5 +1564,43 @@ func (r *SWRegistry) softUpdate(reg *swRegistration, delay time.Duration) {
 func (r *SWRegistry) console(key SWKey, level, msg string) {
 	if r.cfg.Console != nil {
 		r.cfg.Console(key, level, msg)
+	}
+}
+
+// StopOrigin interrupts live service workers before site data is cleared.
+// Do not hold the registry lock while stopping a worker.
+func (r *SWRegistry) StopOrigin(origin string) []<-chan struct{} {
+	r.mu.Lock()
+	if r.clearing == nil {
+		r.clearing = make(map[string]int)
+	}
+	r.clearing[origin]++
+	var workers []*swWorker
+	for _, reg := range r.regs {
+		if reg.key.Origin == origin {
+			for _, v := range reg.versions() {
+				if v.worker != nil {
+					workers = append(workers, v.worker)
+				}
+			}
+		}
+	}
+	r.mu.Unlock()
+	var waits []<-chan struct{}
+	for _, w := range workers {
+		w.stop("clearing site data")
+		waits = append(waits, w.h.done)
+	}
+	return waits
+}
+
+// ResumeOrigin permits fresh execution after the deletion barrier.
+func (r *SWRegistry) ResumeOrigin(origin string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.clearing[origin] <= 1 {
+		delete(r.clearing, origin)
+	} else {
+		r.clearing[origin]--
 	}
 }

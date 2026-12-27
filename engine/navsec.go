@@ -32,13 +32,19 @@ var errPushStateOrigin = &dom.DOMException{Name: "SecurityError", Message: "a hi
 // jsURLAllowed reports whether the javascript: URL of req may run in
 // target's active document.
 func jsURLAllowed(req navRequest, target *docState) bool {
-	if target == nil || target.unloaded {
+	if target == nil || target.unloaded || !target.scripting {
 		return false
 	}
 	if req.source == nil {
 		// browser-initiated (address bar, bookmarklet) only; a
 		// page-initiated request that lost its source fails closed
 		return req.initiator == nil
+	}
+	// A sandboxed document without allow-scripts (or any document whose
+	// scripting is disabled) cannot execute javascript: URLs even in a
+	// same-origin target (e.g. sandbox="allow-same-origin" targeting _parent).
+	if !req.source.scripting || (req.source.sandbox.on && !req.source.sandbox.scripts) {
+		return false
 	}
 	return sameOriginDocs(req.source, target)
 }
