@@ -1516,6 +1516,14 @@ outer:
 						}
 					}
 				}
+				if n := stack[r+1]; n.kind == KindObject && n.obj() == rt.genNext {
+					if value, ok := vm.stepGenerator(stack[r], sp); ok {
+						stack[sp] = value
+						sp++
+						pc += 3
+						continue
+					}
+				}
 			case opArrayPush:
 				if a := stack[sp-2].ref.(*Object); len(a.elems) < cap(a.elems) {
 					sp--
