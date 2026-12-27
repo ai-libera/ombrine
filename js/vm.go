@@ -501,7 +501,7 @@ outer:
 				stack[f.base+insns[pc+1]] = stack[sp]
 				pc += 2
 				continue
-			case opGetEnv:
+			case opGetEnv, opGetEnvChk:
 				e := f.env
 				d := insns[pc+1]
 				for d >= 2 {
@@ -511,9 +511,28 @@ outer:
 				if d == 1 {
 					e = e.parent
 				}
-				stack[sp] = e.slots[insns[pc+2]]
+				v := e.slots[insns[pc+2]]
+				next := pc + 3
+				if op == opGetEnvChk {
+					if v.kind == kindEmpty {
+						break
+					}
+					next++
+				}
+				// Read a captured object's ordinary own field without
+				// materializing the receiver. On a miss keep the original
+				// stack and PC at the property access.
+				if v.kind == KindObject && next < len(insns) && insns[next] == opGetProp {
+					o := v.obj()
+					ic := &f.code.ics[insns[next+2]]
+					if o.flags&ofExotic == 0 && o.shape == ic.shape && o.shape.version == ic.version && ic.holder == nil {
+						v = o.slots[ic.slot]
+						next += 3
+					}
+				}
+				stack[sp] = v
 				sp++
-				pc += 3
+				pc = next
 				continue
 			case opPutEnv:
 				e := f.env
@@ -553,6 +572,23 @@ outer:
 						continue
 					}
 				}
+			case opFEnvPrivate:
+				// The environment slot contains the private name itself.
+				// Match by identity on every read. A brand miss or getter
+				// executes the original pair at its original positions.
+				if ov := stack[sp-1]; ov.kind == KindObject {
+					e := vm.envAt(f.env, insns[pc+1])
+					if pn, ok := e.slots[insns[pc+2]].ref.(*privateName); ok {
+						o := ov.obj()
+						if i := o.findPriv(pn); i >= 0 && o.x.priv[i].kind != 2 {
+							// The ordinary pair would pop and clear the name.
+							stack[sp] = Value{}
+							stack[sp-1] = o.x.priv[i].value
+							pc += 4
+							continue
+						}
+					}
+				}
 			case opFEnvJumpTK:
 				e := f.env
 				d := insns[pc+1]
@@ -578,22 +614,6 @@ outer:
 				sp++
 				pc += 3
 				continue
-			case opGetEnvChk:
-				e := f.env
-				d := insns[pc+1]
-				for d >= 2 {
-					e = e.grand
-					d -= 2
-				}
-				if d == 1 {
-					e = e.parent
-				}
-				if v := e.slots[insns[pc+2]]; v.kind != kindEmpty {
-					stack[sp] = v
-					sp++
-					pc += 4
-					continue
-				}
 			case opGetGlobal:
 				if ic := &f.code.gics[insns[pc+2]]; ic.lex == nil {
 					if g := rt.global; g.shape == ic.shape && g.shape.version == ic.version {
@@ -3329,7 +3349,7 @@ redispatch:
 		}
 		op = opThis
 		goto redispatch
-	case opFEnvJumpTK, opFEnvBitXor:
+	case opFEnvPrivate, opFEnvJumpTK, opFEnvBitXor:
 		op = opGetEnv
 		goto redispatch
 	case opFEnvChkBitXor:
@@ -4004,6 +4024,8 @@ func fastStrictEquals(a, b Value) (eq, ok bool) {
 		return a.num == b.num, true
 	case KindUndefined, KindNull:
 		return true, true
+	case KindSymbol:
+		return a.sym() == b.sym(), true
 	case KindObject:
 		return a.ref.(*Object) == b.ref.(*Object), true
 	case KindString:

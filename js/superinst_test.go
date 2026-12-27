@@ -28,7 +28,7 @@ func TestOpcodeAndStructLayout(t *testing.T) {
 		opFPutLocalGetLocal, opFPutPropPop,
 		opFLtJumpF, opFGtJumpF, opFLeJumpF, opFGeJumpF,
 		opFSeqJumpF, opFSneJumpF, opFSeqJumpT, opFSneJumpT,
-		opFEnvJumpTK, opFEnvBitXor, opFEnvChkBitXor,
+		opFEnvPrivate, opFEnvJumpTK, opFEnvBitXor, opFEnvChkBitXor,
 		opFLocalGetElem, opFLocalLtLocalJumpF, opFLocalLeLocalJumpF,
 		opFLocalIntLtJumpF, opFIncLocal, opFDecLocal,
 	}

@@ -114,6 +114,7 @@ const (
 	opFSneJumpF          // [sne][jumpiffalse t]
 	opFSeqJumpT          // [seq][jumpiftrue t]
 	opFSneJumpT          // [sne][jumpiftrue t]
+	opFEnvPrivate        // [getenv d i][getprivate]
 	opFEnvJumpTK         // [getenv d i][jumpiftruekeep t] (lazy init: x || (x = ...))
 	opFEnvBitXor         // [getenv d i][bitxor] (obfuscated constants: 0x3f8e493e ^ key)
 	opFEnvChkBitXor      // [getenvchk d i k][bitxor]
@@ -344,7 +345,8 @@ var opInfo = [numOps]opDesc{
 	opFLtJumpF: {"f:lt+jumpiffalse", 0}, opFGtJumpF: {"f:gt+jumpiffalse", 0}, opFLeJumpF: {"f:le+jumpiffalse", 0},
 	opFGeJumpF: {"f:ge+jumpiffalse", 0}, opFSeqJumpF: {"f:seq+jumpiffalse", 0}, opFSneJumpF: {"f:sne+jumpiffalse", 0},
 	opFSeqJumpT: {"f:seq+jumpiftrue", 0}, opFSneJumpT: {"f:sne+jumpiftrue", 0},
-	opFEnvJumpTK: {"f:getenv+jumpiftruekeep", 2}, opFEnvBitXor: {"f:getenv+bitxor", 2}, opFEnvChkBitXor: {"f:getenvchk+bitxor", 3},
+	opFEnvPrivate: {"f:getenv+getprivate", 2},
+	opFEnvJumpTK:  {"f:getenv+jumpiftruekeep", 2}, opFEnvBitXor: {"f:getenv+bitxor", 2}, opFEnvChkBitXor: {"f:getenvchk+bitxor", 3},
 	opFLocalGetElem:      {"f:getlocal+getlocal+getelem", 1},
 	opFLocalLtLocalJumpF: {"f:getlocal+getlocal+lt+jf", 1},
 	opFLocalLeLocalJumpF: {"f:getlocal+getlocal+le+jf", 1},
@@ -362,6 +364,7 @@ var fusedOps = map[[2]int32]int32{
 	{opLt, opJumpIfFalse}: opFLtJumpF, {opGt, opJumpIfFalse}: opFGtJumpF, {opLe, opJumpIfFalse}: opFLeJumpF,
 	{opGe, opJumpIfFalse}: opFGeJumpF, {opSeq, opJumpIfFalse}: opFSeqJumpF, {opSne, opJumpIfFalse}: opFSneJumpF,
 	{opSeq, opJumpIfTrue}: opFSeqJumpT, {opSne, opJumpIfTrue}: opFSneJumpT,
+	{opGetEnv, opGetPrivate}:     opFEnvPrivate,
 	{opGetEnv, opJumpIfTrueKeep}: opFEnvJumpTK, {opGetEnv, opBitXor}: opFEnvBitXor, {opGetEnvChk, opBitXor}: opFEnvChkBitXor,
 }
 
