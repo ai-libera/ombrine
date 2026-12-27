@@ -82,6 +82,11 @@ done
 echo "javac + d8"
 javac -nowarn -Xlint:-options -encoding UTF-8 -source 8 -target 8 -bootclasspath "$AJ" -d "$classes" \
     $(find "$repo/android/shell/src" -name '*.java' | sort)
+if command -v python3 >/dev/null 2>&1 && [ -f "$ANDROID_SDK/platforms/$PLATFORM/data/api-versions.xml" ]; then
+  python3 "$repo/android/check-api.py" --sdk "$ANDROID_SDK" --platform "$PLATFORM" \
+      --manifest "$repo/android/shell/AndroidManifest.xml" --src "$repo/android/shell/src" \
+      --classes "$classes"
+fi
 "$BT/d8" --release --min-api 29 --lib "$AJ" --output "$stage" $(find "$classes" -name '*.class' -newer "$stamp" | LC_ALL=C sort)
 
 # 3. manifest and resources
