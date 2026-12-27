@@ -4,6 +4,7 @@ package webdriver
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -85,11 +86,17 @@ func (d *driver) end() {
 func (d *driver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	path, ok := strings.CutPrefix(r.URL.Path, d.prefix)
-	if !ok || r.Host != d.host || r.URL.IsAbs() || r.Header.Values("Origin") != nil || r.Header.Values("Referer") != nil || r.Header.Values("Sec-Fetch-Mode") != nil {
+	if r.Host != d.host || r.URL.IsAbs() || r.Header.Values("Origin") != nil || r.Header.Values("Referer") != nil || r.Header.Values("Sec-Fetch-Mode") != nil {
 		http.NotFound(w, r)
 		return
 	}
+	n := len(d.prefix)
+	if n == 0 || len(r.URL.Path) < n || subtle.ConstantTimeCompare([]byte(r.URL.Path[:n]), []byte(d.prefix)) != 1 {
+		http.NotFound(w, r)
+		return
+	}
+	path := r.URL.Path[n:]
+	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	if !d.busy.CompareAndSwap(false, true) {
 		respond(w, nil, &fault{"unknown error", "command in progress"})

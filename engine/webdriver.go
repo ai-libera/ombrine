@@ -114,7 +114,7 @@ func (p *Page) WebDriverScript(ctx context.Context, prefix, body string, args []
 				result := agentEvalResult{}
 				defer func() {
 					if recover() != nil {
-						result.err = errors.New("cannot clone result")
+						result.err = errDriverClone
 					}
 					ch <- result
 				}()
@@ -122,11 +122,11 @@ func (p *Page) WebDriverScript(ctx context.Context, prefix, body string, args []
 					result.err = agentRejection(rt, agentArg(a))
 					return js.Undefined, nil
 				}
-				s := agentSer{rt: rt, w: w, max: 4 << 20, driver: clone}
-				s.value(agentArg(a), 0)
-				result.s, result.err = s.b.String(), clone.err
-				if s.full {
-					result.err = errors.New("cyclic or oversized result")
+				s := driverResult{driverClone: clone, rt: rt, ctx: ctx, remaining: driverMaxVisits - 1}
+				s.value(agentArg(a))
+				result.err = clone.err
+				if result.err == nil {
+					result.s = s.b.String()
 				}
 				return js.Undefined, nil
 			}).Value()

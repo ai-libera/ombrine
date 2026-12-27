@@ -166,3 +166,38 @@ func TestIndependentMouseSources(t *testing.T) {
 		t.Fatal("pointer positions shared")
 	}
 }
+
+func TestWebDriverCloneResponse(t *testing.T) {
+	d := &driver{host: "127.0.0.1:1234", prefix: "/secret/"}
+	defer d.end()
+	for _, tc := range []struct{ path, header string }{
+		{"/secret/status", "Referer"}, {"/secrex/status", ""}, {"/secret", ""}, {"/secretXstatus", ""},
+	} {
+		r := httptest.NewRequest("GET", tc.path, nil)
+		r.Host = d.host
+		if tc.header != "" {
+			r.Header.Set(tc.header, "")
+		}
+		w := httptest.NewRecorder()
+		d.ServeHTTP(w, r)
+		if w.Code != 404 {
+			t.Errorf("%v: %d", tc, w.Code)
+		}
+	}
+	d.session = newSession()
+	d.session.current = d.session.open(nil)
+	for _, tc := range []struct{ mode, script string }{
+		{"sync", "return {toJSON(){throw Error()}}"},
+		{"sync", "return new Proxy({}, {ownKeys(){throw Error()}})"},
+		{"async", "arguments[0]({get x(){throw Error()}})"},
+	} {
+		r := httptest.NewRequest("POST", d.prefix+"session/"+d.session.id+"/execute/"+tc.mode, strings.NewReader(fmt.Sprintf(`{"script":%q,"args":[]}`, tc.script)))
+		r.Host = d.host
+		w := httptest.NewRecorder()
+		d.ServeHTTP(w, r)
+		var resp struct{ Value struct{ Error string } }
+		if w.Code != 500 || w.Header().Get("Cache-Control") != "no-cache" || json.Unmarshal(w.Body.Bytes(), &resp) != nil || resp.Value.Error != "javascript error" {
+			t.Errorf("%s: %d %.300s", tc.script, w.Code, w.Body.String())
+		}
+	}
+}

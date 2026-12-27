@@ -260,6 +260,19 @@ func (o *Object) SetPrototype(p *Object) bool { return o != nil && o.ordinarySet
 // IsArray reports whether o is an Array.
 func (o *Object) IsArray() bool { return o != nil && o.class == classArray }
 
+// IsArguments identifies an arguments object without consulting script.
+func (o *Object) IsArguments() bool { return o != nil && o.class == classArguments }
+
+// IsArrayValue performs ECMAScript IsArray, including proxy unwrapping.
+func (rt *Runtime) IsArrayValue(v Value) (array bool, err error) {
+	err = rt.guardErr(func() error {
+		var e error
+		array, e = rt.isArrayValue(v)
+		return e
+	})
+	return array, err
+}
+
 // IsFunction reports whether o is callable.
 func (o *Object) IsFunction() bool { return o != nil && o.isCallable() }
 

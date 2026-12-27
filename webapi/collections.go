@@ -201,6 +201,16 @@ func (w *Window) NewList(cl *Class, host any, h *ListHooks) *js.Object {
 	return w.rt.NewExoticObject(cl.JS, host, h)
 }
 
+// IsWebDriverCollection recognizes indexed DOM collections by their
+// backing object, even if script has changed the prototype or tag.
+func IsWebDriverCollection(o *js.Object) bool {
+	switch o.Host().(type) {
+	case *nodeList, *formsCtlList, *allCollection, *tokenListHost, *formsFileList:
+		return true
+	}
+	return false
+}
+
 // nodeList is the host of NodeList / HTMLCollection objects.
 type nodeList struct {
 	live   *dom.Collection
