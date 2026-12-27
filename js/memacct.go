@@ -830,6 +830,7 @@ const watchMinCharge = 256 << 10
 type memInterval struct{ lo, hi uintptr }
 
 type memWalker struct {
+	summary   *HeapSummary // only during a manual DevTools snapshot
 	rt        *Runtime
 	seen      map[uintptr]struct{}
 	objs      []*Object
@@ -1299,6 +1300,15 @@ func (w *memWalker) rv(v reflect.Value) {
 }
 
 func (w *memWalker) walkObject(o *Object) {
+	if h := w.summary; h != nil {
+		h.Objects++
+		if o.isArray() {
+			h.Arrays++
+		}
+		if o.fn != nil {
+			h.Functions++
+		}
+	}
 	w.total += sizeObject + o.deadInlineSlots()
 	w.shape(o.shape)
 	w.vals(o.slots)
@@ -1358,6 +1368,9 @@ func (w *memWalker) walkObject(o *Object) {
 }
 
 func (w *memWalker) walkString(s *jsString) {
+	if w.summary != nil {
+		w.summary.Strings++
+	}
 	w.total += sizeString
 	if s.left != nil && s.left != unitsLeaf {
 		w.str(s.left)

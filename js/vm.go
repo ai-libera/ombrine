@@ -481,11 +481,19 @@ outer:
 		sp := vm.sp
 		for {
 			op := insns[pc]
-			// A debugger statement passes through the slow layer exactly
-			// once, even when resuming from a step rearms a breakpoint.
-			if rt.tracing && op != opDebugger {
-				vm.debugStep(f, pc)
-				op = debugOpcode[op]
+			if rt.dispatchHook {
+				if s := rt.sampler; s != nil {
+					s.remaining--
+					if s.remaining == 0 {
+						vm.sampleStack(s, pc)
+					}
+				}
+				// A debugger statement passes through the slow layer once.
+				// Sampling alone must not split fused instructions.
+				if rt.tracing && op != opDebugger {
+					vm.debugStep(f, pc)
+					op = debugOpcode[op]
+				}
 				if rt.interruptFlag.Load() == flagInterrupt {
 					vm.sp = sp
 					f.pc = int32(pc)
@@ -1884,7 +1892,7 @@ redispatch:
 	case opDebugger:
 		if rt.debug != nil && (rt.debug.waiting || rt.tracing) {
 			rt.debug.waiting = false
-			rt.tracing = true
+			rt.setTracing(true)
 			vm.debugStep(f, pc)
 			if rt.interruptFlag.Load() == flagInterrupt {
 				if err = rt.checkInterrupt(); err != nil {

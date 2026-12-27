@@ -42,6 +42,8 @@ type Runtime struct {
 	entryProfiler func(string) func()
 	debug         *debugRecording
 	tracing       bool
+	dispatchHook  bool // tracing or stack sampling
+	sampler       *stackSampler
 	vm            *vm
 	emptyShape    *Shape
 	// arrayShape is the root shape of Array exotic objects. Arrays keep

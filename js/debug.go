@@ -122,7 +122,7 @@ func (rt *Runtime) StartDebugTrace(s *DebugSession, wait bool) {
 		return
 	}
 	rt.debug = &debugRecording{session: s, waiting: wait, remaining: debugInstructions}
-	rt.tracing = !wait
+	rt.setTracing(!wait)
 }
 
 // StartDebugLine searches up to 100,000 instructions in at most 128
@@ -133,7 +133,7 @@ func (rt *Runtime) StartDebugLine(s *DebugSession, id [32]byte, line int) {
 		return
 	}
 	rt.debug = &debugRecording{session: s, remaining: debugInstructions, targetID: id, targetLine: line}
-	rt.tracing = true
+	rt.setTracing(true)
 }
 
 // Keep source identity local to the recording. Weak keys avoid retaining
@@ -200,7 +200,7 @@ func (vm *vm) debugStep(f *frame, pc int) {
 	rt := vm.rt
 	d := rt.debug
 	if d.session.stopped.Load() {
-		rt.tracing = false
+		rt.setTracing(false)
 		d.waiting = false
 		return
 	}
@@ -220,7 +220,7 @@ func (vm *vm) debugStep(f *frame, pc int) {
 	if d.point == nil || d.mode != "" {
 		d.remaining--
 		if d.remaining == 0 && d.point == nil {
-			rt.tracing = false
+			rt.setTracing(false)
 		}
 	}
 	if fc.source == nil {
@@ -228,7 +228,7 @@ func (vm *vm) debugStep(f *frame, pc int) {
 	}
 	if d.targetLine != 0 && d.sourceID(fc) != d.targetID {
 		if len(d.ids) >= debugMaxSources {
-			rt.tracing = false
+			rt.setTracing(false)
 		}
 		return
 	}
@@ -244,7 +244,7 @@ func (vm *vm) debugStep(f *frame, pc int) {
 		}
 		d.targetLine = 0
 		d.remaining = debugInstructions - 1
-		rt.tracing = true
+		rt.setTracing(true)
 	}
 	marker := fc.code[pc] == opDebugger
 	same := d.last.Value() == fc && d.depth == depth && d.line == line && pc > d.pc
@@ -282,7 +282,7 @@ func (vm *vm) recordDebugStep(d *debugRecording, f *frame, pc, line, col int, re
 		d.mode = rt.awaitDebugger(d.session, step)
 		// Keep the full stack of bindings only while paused.
 		step.Frames = nil
-		rt.tracing = d.mode != "resume" && !d.session.stopped.Load()
+		rt.setTracing(d.mode != "resume" && !d.session.stopped.Load())
 		d.remaining = debugInstructions
 		if d.mode == "resume" && d.point != nil {
 			rt.rearmBreakpoint(d)
@@ -295,7 +295,7 @@ func (vm *vm) recordDebugStep(d *debugRecording, f *frame, pc, line, col int, re
 	}
 	d.steps = append(d.steps, step)
 	if len(d.steps) == debugMaxSteps && d.point == nil {
-		rt.tracing = false
+		rt.setTracing(false)
 	}
 }
 
@@ -415,7 +415,7 @@ func (vm *vm) debugValue(v Value) string {
 // ClearDebugTrace drops the recording if it still belongs to s.
 func (rt *Runtime) ClearDebugTrace(s *DebugSession) {
 	if rt.debug != nil && rt.debug.session == s {
-		rt.tracing = false
+		rt.setTracing(false)
 		rt.debug = nil
 	}
 }

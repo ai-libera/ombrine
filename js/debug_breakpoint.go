@@ -131,7 +131,7 @@ func (rt *Runtime) StartDebugBreakpoints(s *DebugSession) {
 		rt.vm.frames[i].debugPC = 0
 	}
 	rt.debug = &debugRecording{session: s, live: true, point: &debugBreakpoint{}, remaining: debugInstructions}
-	rt.tracing = true
+	rt.setTracing(true)
 }
 
 // Cache a bounded number of instructions of the current function. A tight
@@ -194,7 +194,7 @@ func (b *debugBreakpoint) visit(vm *vm, d *debugRecording, f *frame, pc int) str
 func (rt *Runtime) rearmBreakpoint(d *debugRecording) {
 	d.mode = ""
 	d.remaining = debugInstructions
-	rt.tracing = !d.session.stopped.Load() && rt.interruptFlag.Load() != flagInterrupt
+	rt.setTracing(!d.session.stopped.Load() && rt.interruptFlag.Load() != flagInterrupt)
 }
 
 func (rt *Runtime) finishDebugEntry(d *debugRecording) {
@@ -202,7 +202,7 @@ func (rt *Runtime) finishDebugEntry(d *debugRecording) {
 		// A one-shot search can span callbacks until it first pauses.
 		if d.mode != "" {
 			d.live = false
-			rt.tracing = false
+			rt.setTracing(false)
 		}
 		return
 	}
@@ -216,7 +216,7 @@ func (rt *Runtime) finishDebugEntry(d *debugRecording) {
 	if d.session.stopped.Load() {
 		// Keep the previews for review. Drop all active search state.
 		d.live, d.waiting = false, false
-		rt.tracing = false
+		rt.setTracing(false)
 		d.point, d.ids = nil, nil
 	}
 }
