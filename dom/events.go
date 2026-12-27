@@ -3,6 +3,7 @@ package dom
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"sync/atomic"
 )
 
@@ -540,10 +541,22 @@ func DispatchTo(target EventTarget, ev *Event, invoke InvokeFunc) bool {
 			}
 			ev.invokeStruct(i, false, invoke)
 		}
+		// the link a button hands its click to is found on the path,
+		// which finishDispatch drops
+		var link *Node
+		if activationTarget != nil && !ev.canceled {
+			link = ev.linkTakingClick(activationTarget)
+		}
 		ev.finishDispatch(clearTargets)
 		if activationTarget != nil {
 			if !ev.canceled {
-				activationTarget.activationBehavior(ev, invoke, preState)
+				// a disabled button that hands its click on has nothing to run
+				if link == nil || !activationTarget.IsDisabled() {
+					activationTarget.activationBehavior(ev, invoke, preState)
+				}
+				if link != nil {
+					link.activationBehavior(ev, invoke, nil)
+				}
 			} else if preState != nil {
 				activationTarget.legacyCanceledActivation(preState)
 			}
@@ -680,6 +693,76 @@ func (n *Node) hasActivationBehavior() bool {
 		return p.IsHTMLElement("details") && p.firstSummary() == n
 	}
 	return false
+}
+
+// linkTakingClick returns the link to follow after n's activation
+// behavior: n is a button that does not keep the click, inside a link. The
+// HTML Standard gives every button activation behavior, but browsers follow
+// the link (https://github.com/whatwg/html/issues/10032).
+//
+// Like them it looks along the event's path, as built at dispatch, so a
+// listener that moves or removes n changes nothing, and a click that does
+// not bubble or does not leave a shadow tree stays where it is. The button
+// and the link's href are judged after the listeners ran. Another element
+// with activation behavior (a label, say) ends the search, which also keeps
+// it linear for buttons nested by script.
+func (ev *Event) linkTakingClick(n *Node) *Node {
+	if !ev.Bubbles || !n.isIdleButton() {
+		return nil
+	}
+	i := 0
+	for i < len(ev.structs) && ev.structs[i].item != EventTarget(n) {
+		i++
+	}
+	for i++; i < len(ev.structs); i++ {
+		pn := nodeOfTarget(ev.structs[i].item)
+		if pn == nil {
+			break // the window
+		}
+		if pn.IsLink() {
+			return pn
+		}
+		if pn.hasActivationBehavior() {
+			break
+		}
+	}
+	return nil
+}
+
+// isIdleButton reports whether n is a button that does not keep a click
+// from a link around it: a plain button, a submit or reset button without
+// a form, or a disabled <input> button. popovertarget and commandfor do not count:
+// browsers run them and still follow the link, so n's own activation
+// behavior runs first. (Neither attribute is implemented here yet, so no
+// popover opens and no command fires.)
+func (n *Node) isIdleButton() bool {
+	if !n.IsHTML() {
+		return false
+	}
+	switch n.LocalName {
+	case "button":
+		if strings.EqualFold(n.GetAttr("type"), "button") {
+			return true
+		}
+	case "input":
+		switch n.InputType() {
+		case "button":
+			return true
+		case "submit", "image", "reset":
+		default:
+			return false
+		}
+	default:
+		return false
+	}
+	// a <button> that submits or resets keeps the click for as long as
+	// it has a form, disabled or not, so that disabling it against a
+	// second submit does not navigate; Firefox does the same, but hands
+	// on the click of a disabled <input>
+	if n.LocalName == "button" {
+		return n.FormOwner() == nil
+	}
+	return n.IsDisabled() || n.FormOwner() == nil
 }
 
 func (n *Node) legacyPreActivation() *activationState {
