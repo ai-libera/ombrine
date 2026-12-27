@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Monitor and control background downloads on Android. On iOS, receive
+  local notifications and continue downloads briefly in the background.
 - Pull down at the top of a page to reload on Android and iOS phones.
   Turn the gesture off in **Settings › Appearance**.
 - Make touch scrolling smoother on phones.

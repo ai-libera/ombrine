@@ -20,6 +20,16 @@ final class Shell {
     private let shareSlot = ShareSlot()
     private let axInbox = AXInbox()
 
+    private var openDownloadsPending = false
+
+    func openDownloads() {
+        stateLock.lock()
+        let ready = socket != nil
+        openDownloadsPending = !ready
+        stateLock.unlock()
+        if ready { downloadAction(4, scope: 0) }
+    }
+
     private var socket: WireSocket?
     private var started = false
     private var seq: UInt32 = 0
@@ -149,6 +159,8 @@ final class Shell {
         self.socket = pair.shell
         let cfg = lastConfig
         let lc = lifecycleState
+        let open = openDownloadsPending
+        openDownloadsPending = false
         let intents = queuedIntents
         queuedIntents.removeAll()
         stateLock.unlock()
@@ -162,6 +174,7 @@ final class Shell {
             e.u32(lc)
             pair.shell.send(type: Wire.sLifecycle, payload: e.done())
         }
+        if open { downloadAction(4, scope: 0) }
         for it in intents {
             pair.shell.send(type: Wire.sIntent, payload: it)
         }
@@ -244,6 +257,7 @@ final class Shell {
         presenter.resumeFromBackground()
         updateMemoryLimit()
         sendLifecycle(Wire.lifecycleStarted)
+        DownloadBackground.shared.resume()
         DispatchQueue.main.async { [weak self] in
             self?.viewController?.setPrivacyCurtainVisible(false)
         }
@@ -267,6 +281,7 @@ final class Shell {
     }
 
     func didEnterBackground() {
+        DownloadBackground.shared.begin()
         var bgTask: UIBackgroundTaskIdentifier = .invalid
         let endTask: () -> Void = {
             if bgTask != .invalid {
@@ -441,15 +456,26 @@ final class Shell {
                 self?.viewController?.presentShareSheet(title: title, text: text)
             }
 
+        case Wire.gDownloads:
+            let json = try d.str(max: 16384)
+            if let status = try? JSONDecoder().decode(DownloadBackground.Status.self, from: Data(json.utf8)) {
+                if let id = status.Checkpoint {
+                    DownloadBackground.shared.replies.acknowledge(id, scope: status.Private)
+                } else {
+                    DispatchQueue.main.async { DownloadBackground.shared.update(status) }
+                }
+            }
+
         case Wire.gNotify:
-            let id = try d.u32()
-            // System notifications are deferred in v1: report failed so Go falls back to toast.
-            let enc = WireEnc(capacity: 8)
-            enc.u32(id).u32(3)
-            send(type: Wire.sNotifyEvent, payload: enc.done())
+            let id = try d.u32(), flags = try d.u32()
+            let title = try d.str(max: 1000), body = try d.str(max: 4000), source = try d.str(max: 300)
+            DispatchQueue.main.async {
+                LocalNotifications.shared.show(id, flags: flags, title: title, body: body, source: source)
+            }
 
         case Wire.gNotifyDone:
-            break
+            let id = try d.u32()
+            DispatchQueue.main.async { LocalNotifications.shared.close(id) }
 
         case Wire.gFullscreen:
             let on = (try d.u32()) != 0

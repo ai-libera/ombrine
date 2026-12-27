@@ -21,8 +21,13 @@ The first native iOS version is an early preview:
   with the iOS Keychain), dark mode, portrait and landscape rotation,
   file uploads, share sheet, content blocker, reader view, and left-edge
   swipe to go back.
-- **Not yet supported:** sound, camera, microphone, system notifications
-  (in-browser toasts are used instead).
+- **Local notifications** for sites and completed downloads ask for
+  permission on first use. Tap a site alert to return to its open tab.
+  There is no remote push.
+- **Downloads** can finish briefly in the background. iOS then suspends
+  Ombrine. Return to the app to continue, or retry interrupted transfers
+  from Downloads if iOS closed the app.
+- **Not yet supported:** sound, camera, and microphone.
 - **Downloads** appear in Files under On My iPhone or On My iPad → Ombrine.
   This includes downloads from private tabs. The browser keeps a separate
   copy. Deleting one copy leaves the other in place. Choose Open in the

@@ -28,28 +28,29 @@ const (
 
 // Message types, shell to Go.
 const (
-	sHello     = 1  // version u32, sdk u32, token str
-	sConfig    = 2  // see parseConfig
-	sTouch     = 3  // see parseTouch
-	sKey       = 4  // down, keycode, scancode, unicode, meta, repeat, seq, time
-	sCommit    = 5  // cursor i32, text str
-	sCompose   = 6  // cursor i32, text str
-	sFinish    = 7  // (finishComposingText)
-	sDelete    = 8  // before u32, after u32 (UTF-16 units)
-	sAction    = 9  // editor action u32
-	sSelect    = 10 // start i32, end i32
-	sRegion    = 11 // start i32, end i32
-	sAck       = 12 // gen u32, buf u32
-	sBack      = 13 //
-	sLifecycle = 14 // state u32 (LifecycleState)
-	sTrim      = 15 // level u32 (ComponentCallbacks2.TRIM_MEMORY_*)
-	sIntent    = 16 // kind u32 (1 view, 2 send text), text str
-	sReply     = 17 // req u32, status u32, n u32, n × str; nfds fds for the items
-	sNetwork   = 18 // dns str, private str (as OMBRINE_PRIVATE_DNS), metered u32
-	sNotifyEv  = 19 // id u32, event u32 (hostsvc.Notify*)
-	sLocales   = 20 // str (comma-separated BCP 47)
-	sOOMAdj    = 21 // adj i32: the shell's oom_score_adj
-	sDebug     = 22 // kind u32; 1 fd (a pipe the browser writes the dump into)
+	sHello          = 1  // version u32, sdk u32, token str
+	sConfig         = 2  // see parseConfig
+	sTouch          = 3  // see parseTouch
+	sKey            = 4  // down, keycode, scancode, unicode, meta, repeat, seq, time
+	sCommit         = 5  // cursor i32, text str
+	sCompose        = 6  // cursor i32, text str
+	sFinish         = 7  // (finishComposingText)
+	sDelete         = 8  // before u32, after u32 (UTF-16 units)
+	sAction         = 9  // editor action u32
+	sSelect         = 10 // start i32, end i32
+	sRegion         = 11 // start i32, end i32
+	sAck            = 12 // gen u32, buf u32
+	sBack           = 13 //
+	sLifecycle      = 14 // state u32 (LifecycleState)
+	sTrim           = 15 // level u32 (ComponentCallbacks2.TRIM_MEMORY_*)
+	sIntent         = 16 // kind u32 (1 view, 2 send text), text str
+	sReply          = 17 // req u32, status u32, n u32, n × str; nfds fds for the items
+	sNetwork        = 18 // dns str, private str (as OMBRINE_PRIVATE_DNS), metered u32
+	sNotifyEv       = 19 // id u32, event u32 (hostsvc.Notify*)
+	sLocales        = 20 // str (comma-separated BCP 47)
+	sOOMAdj         = 21 // adj i32: the shell's oom_score_adj
+	sDownloadAction = 25 // private u32, action u32, id str
+	sDebug          = 22 // kind u32; 1 fd (a pipe the browser writes the dump into)
 )
 
 // Message types, Go to shell.
@@ -71,6 +72,7 @@ const (
 	gHaptic      = 115 // kind u32 (1 long press)
 	gOpenFile    = 116 // mime str; 1 fd (superseded by reqOpenFile, which answers; the shell still accepts it)
 	gVideoLayers = 117 // count u32 (0..4), then count × {id, dst(4), clip(4), flags, z}
+	gDownloads   = 120 // status JSON str
 	gSecure      = 118 // on u32 (1 sets FLAG_SECURE, 0 clears it)
 )
 

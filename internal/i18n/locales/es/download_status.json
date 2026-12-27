@@ -1,0 +1,5 @@
+{
+  "download_status.complete": {"en": "Download complete", "es": "Descarga completada"},
+  "download_status.failed": {"en": "Download failed", "es": "Error en la descarga"},
+  "download_status.paused": {"en": "Downloads paused", "es": "Descargas en pausa"}
+}

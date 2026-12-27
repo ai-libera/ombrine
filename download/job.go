@@ -32,14 +32,16 @@ type job struct {
 	req Request
 	it  Item
 
-	running  bool          // a transfer goroutine owns the download
-	done     chan struct{} // closed when that goroutine ends
-	gen      int           // transfer generation (a stale goroutine's updates are ignored)
-	cancel   context.CancelFunc
-	abortReq func() // aborts a handed-over navigation request (nil: none)
-	stop     stopReason
-	paused   bool
-	resumeCh chan struct{} // closed by Resume while paused
+	running   bool          // a transfer goroutine owns the download
+	done      chan struct{} // closed when that goroutine ends
+	gen       int           // transfer generation (a stale goroutine's updates are ignored)
+	cancel    context.CancelFunc
+	abortReq  func() // aborts a handed-over navigation request (nil: none)
+	stop      stopReason
+	paused    bool
+	suspended bool          // paused by the OS, not the user
+	interrupt func()        // abort only the current range-capable exchange
+	resumeCh  chan struct{} // closed by Resume while paused
 
 	dir       string // canonical target directory
 	tmp       string // partial file ("" none)
@@ -300,8 +302,20 @@ func (j *job) attempt(ctx context.Context, gen int, resp *netload.Response, st *
 	partial := false
 	switch {
 	case offset > 0 && resp.Status == http.StatusPartialContent:
-		start, _, ok := parseContentRange(resp.Header.Get("Content-Range"))
-		if !ok || start != offset {
+		start, size, ok := parseContentRange(resp.Header.Get("Content-Range"))
+		// A broken server can ignore If-Range yet still send a 206.
+		// Never splice a conflicting representation onto the saved prefix.
+		m.mu.Lock()
+		valid := j.resumable && size == j.it.Total
+		if j.etag != "" {
+			if tag := resp.Header.Get("ETag"); tag != "" && strongETag(tag) != j.etag {
+				valid = false
+			}
+		} else if mod := resp.Header.Get("Last-Modified"); j.lastMod == "" || mod != "" && mod != j.lastMod {
+			valid = false
+		}
+		m.mu.Unlock()
+		if !ok || start != offset || !valid {
 			return errRestart
 		}
 		partial = true
@@ -381,6 +395,16 @@ func (j *job) attempt(ctx context.Context, gen int, resp *netload.Response, st *
 			abortReq()
 		}
 	}
+	m.mu.Lock()
+	if j.resumable && j.retryable() {
+		j.interrupt = abort
+	}
+	suspended := j.suspended && j.interrupt != nil
+	m.mu.Unlock()
+	defer func() { m.mu.Lock(); j.interrupt = nil; m.mu.Unlock() }()
+	if suspended {
+		return errNetwork
+	}
 	watchdog := time.AfterFunc(stallTimeout, func() { stalled.Store(true); abort() })
 	defer watchdog.Stop()
 
@@ -414,6 +438,9 @@ func (j *job) attempt(ctx context.Context, gen int, resp *netload.Response, st *
 		// pause: stop reading (the connection stays open as long as the
 		// server allows)
 		if wait := j.pauseWait(gen); wait != nil {
+			if reqCtx.Err() != nil {
+				return errNetwork
+			}
 			watchdog.Stop()
 			select {
 			case <-wait:
@@ -594,6 +621,7 @@ func (j *job) end(gen int, err error) {
 	}
 	j.running = false
 	j.paused = false
+	j.suspended = false
 	j.it.Speed = 0
 	j.it.Waiting = ""
 	j.cancel, j.abortReq = nil, nil

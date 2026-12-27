@@ -1,0 +1,5 @@
+{
+  "download_status.complete": {"en": "Download complete", "zh-CN": "下载完成"},
+  "download_status.failed": {"en": "Download failed", "zh-CN": "下载失败"},
+  "download_status.paused": {"en": "Downloads paused", "zh-CN": "下载已暂停"}
+}

@@ -82,6 +82,12 @@ func (b *Browser) handleLifecycle(e platform.LifecycleEvent) {
 		if iosenv.Active() && b.prof != nil {
 			// iOS silently reclaims TCP sockets while suspended.
 			b.prof.NetworkState().CloseConnections()
+			if p := b.privTabs.prof; p != nil {
+				p.NetworkState().CloseConnections()
+			}
+			if shell, ok := b.win.(interface{ DownloadNetworkReady() }); ok {
+				shell.DownloadNetworkReady()
+			}
 		}
 		if t != nil {
 			t.page.SetVisible(!b.winHidden) // winstate.go

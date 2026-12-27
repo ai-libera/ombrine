@@ -194,6 +194,7 @@ func (w *Window) inProcessHost() *hostsvc.Host {
 		Keyring:   keystore{w: w, name: name},
 		Opener:    opener{w},
 		Publisher: publisher{w},
+		Notifier:  notifier{w},
 		Languages: w.opts.Languages,
 	}
 }
@@ -256,6 +257,9 @@ func (n notifier) Notify(title, body, source string, silent bool, events func(in
 	}
 	w.notifMu.Unlock()
 	var flags uint32
+	if w.inProcess && events == nil {
+		flags |= 2
+	} // download completion
 	if silent {
 		flags |= 1
 	}
@@ -410,4 +414,43 @@ func (o opener) Share(title, text string) error {
 		return errClosed
 	}
 	return nil
+}
+
+// SetDownloadHandler separates regular and private managers, whose IDs overlap.
+// The callback must not block the connection reader.
+func (w *Window) SetDownloadHandler(private bool, fn func(uint32, string)) {
+	scope := 0
+	if private {
+		scope = 1
+	}
+	w.notifMu.Lock()
+	w.downloadHandlers[scope] = fn
+	open := fn != nil && w.pendingDownloads
+	if open {
+		w.pendingDownloads = false
+	}
+	w.notifMu.Unlock()
+	if open {
+		fn(4, "")
+	}
+}
+
+// DownloadStatus sends one coalesced snapshot to the native shell.
+func (w *Window) DownloadStatus(status string) {
+	w.c.send(gDownloads, new(enc).str(status).b)
+}
+
+// DownloadNetworkReady releases iOS Wake actions after the UI has
+// discarded stale connections. The wire reader can outrun the UI.
+func (w *Window) DownloadNetworkReady() {
+	w.notifMu.Lock()
+	pending, handlers := w.pendingWake, w.downloadHandlers
+	w.pendingWake = [2]bool{}
+	w.startingDownloads = false
+	w.notifMu.Unlock()
+	for scope, wake := range pending {
+		if wake && handlers[scope] != nil {
+			handlers[scope](6, "")
+		}
+	}
 }

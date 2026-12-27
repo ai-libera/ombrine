@@ -296,12 +296,35 @@ func (b *toastBackend) Show(ctx context.Context, n Notification, events func(Eve
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	st := &toastState{events: events}
-	var err error
-	if rerr := b.run(ctx, func() { err = b.show(st, toastXML(n)) }); rerr != nil {
-		return nil, rerr // a late toast stays (cannot be withdrawn safely)
+	// Hand ownership to the caller only if it is still waiting. A
+	// timeout during Show otherwise strands the toast and its delegates.
+	result := make(chan error)
+	select {
+	case b.work <- func() {
+		if ctx.Err() != nil {
+			return
+		}
+		err := b.show(st, toastXML(n))
+		select {
+		case result <- err:
+		case <-ctx.Done():
+			if err == nil {
+				st.closed.Store(true)
+				comCall(b.notifier, vtNotifierHide, st.toast)
+				comRelease(&st.toast)
+			}
+		}
+	}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
-	if err != nil {
-		return nil, err
+	select {
+	case err := <-result:
+		if err != nil {
+			return nil, err
+		}
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 	b.live.Add(1)
 	var once sync.Once

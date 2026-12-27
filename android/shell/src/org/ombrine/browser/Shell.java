@@ -595,6 +595,7 @@ final class Shell {
         } catch (Exception e) {
             Log.i(TAG, "connection ended: " + e.getMessage());
         } finally {
+            main.post(new Runnable() { public void run() { DownloadService.reset(); } });
             r.closeQueued();
             presenter.reset();
             videoLayers.clearAll();
@@ -618,6 +619,7 @@ final class Shell {
         Wire.Dec d = new Wire.Dec(m.payload);
         switch (m.type) {
             case Wire.G_HELLO:
+                main.post(new Runnable() { public void run() { if (openDownloadsPending) openDownloads(); } });
                 Log.i(TAG, "browser protocol " + d.u32() + ", pid " + d.u32());
                 break;
             case Wire.G_BUFFERS: {
@@ -671,6 +673,11 @@ final class Shell {
                     if (!t.isEmpty()) i.putExtra(Intent.EXTRA_SUBJECT, t);
                     startActivity(Intent.createChooser(i, null));
                 }});
+                break;
+            }
+            case Wire.G_DOWNLOADS: {
+                final String status = d.str(16384);
+                main.post(new Runnable() { public void run() { DownloadService.update(Shell.this, status); } });
                 break;
             }
             case Wire.G_NOTIFY: {
@@ -1076,6 +1083,24 @@ final class Shell {
                 .setDeleteIntent(PendingIntent.getBroadcast(app, id, del, pf))
                 .build();
         nm.notify(TAG, id, n);
+    }
+
+    private boolean openDownloadsPending;
+
+    void openDownloads() {
+        openDownloadsPending = !send(Wire.S_DOWNLOAD_ACTION,
+                Wire.downloadAction(0, 4, ""));
+    }
+
+    PendingIntent downloadIntent(String retry) {
+        Intent it = new Intent(app, MainActivity.class).setAction(DownloadService.OPEN)
+                .putExtra("token", notifyToken).putExtra("retry", retry);
+        return PendingIntent.getActivity(app, retry.isEmpty() ? 0 : 1, it,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    void downloadAction(int scope, int code, String id) {
+        send(Wire.S_DOWNLOAD_ACTION, Wire.downloadAction(scope, code, id));
     }
 
     boolean validNotifyToken(String tok) { return Intents.validNotifyToken(notifyToken, tok); }

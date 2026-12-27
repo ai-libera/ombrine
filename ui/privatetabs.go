@@ -249,7 +249,7 @@ func (b *Browser) privateTabDownloads() *download.Manager {
 		},
 	})
 	m.Subscribe(func() { b.post(func() { b.downloadsChanged(true) }) })
-	b.privTabs.dlStop = publishDownloads(m)
+	b.privTabs.dlStop = b.watchDownloads(m, true)
 	b.privTabs.dl = m
 	return m
 }

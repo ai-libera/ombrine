@@ -123,9 +123,13 @@ type Window struct {
 
 	oomWarned bool // connection goroutine only
 
-	notifMu  sync.Mutex
-	notifID  uint32
-	notifEvs map[uint32]func(int)
+	notifMu           sync.Mutex
+	notifID           uint32
+	notifEvs          map[uint32]func(int)
+	downloadHandlers  [2]func(uint32, string)
+	pendingDownloads  bool
+	startingDownloads bool
+	pendingWake       [2]bool
 
 	uploadSeq int
 }
@@ -406,6 +410,25 @@ func (w *Window) handle(m msg) {
 		if v, ok := parseU32(m.p); ok {
 			w.applyOOMAdj(int(int32(v)))
 		}
+	case sDownloadAction:
+		d := newDec(m.p)
+		scope, action, id := d.u32(), d.u32(), d.str(20)
+		if d.ok && scope < 2 {
+			w.notifMu.Lock()
+			fn := w.downloadHandlers[scope]
+			if action == 6 && w.startingDownloads {
+				w.pendingWake[scope] = true
+				fn = nil
+			}
+			if fn == nil && action == 4 && scope == 0 {
+				fn = w.downloadHandlers[1]
+				w.pendingDownloads = fn == nil
+			}
+			w.notifMu.Unlock()
+			if fn != nil {
+				fn(action, id)
+			}
+		}
 	case sNotifyEv:
 		if id, ev, ok := parsePair(m.p); ok {
 			w.notifyEvent(uint32(id), ev)
@@ -477,6 +500,11 @@ func (w *Window) allocLocked(bw, bh int) error {
 }
 
 func (w *Window) lifecycle(s ptypes.LifecycleState) {
+	if w.inProcess && s == ptypes.LifecycleStarted {
+		w.notifMu.Lock()
+		w.startingDownloads = true
+		w.notifMu.Unlock()
+	}
 	w.mu.Lock()
 	wasVisible := w.visible
 	switch s {

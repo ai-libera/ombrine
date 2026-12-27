@@ -17,6 +17,7 @@
 		AA0000070000000000000001 /* Wire.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000070000000000000001 /* Wire.swift */; };
 		AA0000080000000000000001 /* TextState.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000080000000000000001 /* TextState.swift */; };
 		AA0000F80000000000000001 /* DownloadFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000F80000000000000001 /* DownloadFile.swift */; };
+		AAD0771F0000000000000001 /* LocalNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBD0771F0000000000000001 /* LocalNotifications.swift */; };
 		AA0000090000000000000001 /* KeychainVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000090000000000000001 /* KeychainVault.swift */; };
 		AA00000A0000000000000001 /* KeyMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB00000A0000000000000001 /* KeyMap.swift */; };
 		AA00000B0000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BB00000B0000000000000001 /* Assets.xcassets */; };
@@ -33,6 +34,7 @@
 		BB0000070000000000000001 /* Wire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wire.swift; sourceTree = "<group>"; };
 		BB0000080000000000000001 /* TextState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextState.swift; sourceTree = "<group>"; };
 		BB0000F80000000000000001 /* DownloadFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadFile.swift; sourceTree = "<group>"; };
+		BBD0771F0000000000000001 /* LocalNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalNotifications.swift; sourceTree = "<group>"; };
 		BB0000090000000000000001 /* KeychainVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainVault.swift; sourceTree = "<group>"; };
 		BB00000A0000000000000001 /* KeyMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyMap.swift; sourceTree = "<group>"; };
 		BB00000B0000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -97,6 +99,7 @@
 				BB0000070000000000000001 /* Wire.swift */,
 				BB0000080000000000000001 /* TextState.swift */,
 				BB0000F80000000000000001 /* DownloadFile.swift */,
+				BBD0771F0000000000000001 /* LocalNotifications.swift */,
 				BB0000090000000000000001 /* KeychainVault.swift */,
 				BB00000A0000000000000001 /* KeyMap.swift */,
 			);
@@ -225,6 +228,7 @@
 				AA0000070000000000000001 /* Wire.swift in Sources */,
 				AA0000080000000000000001 /* TextState.swift in Sources */,
 				AA0000F80000000000000001 /* DownloadFile.swift in Sources */,
+				AAD0771F0000000000000001 /* LocalNotifications.swift in Sources */,
 				AA0000090000000000000001 /* KeychainVault.swift in Sources */,
 				AA00000A0000000000000001 /* KeyMap.swift in Sources */,
 			);

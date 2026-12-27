@@ -62,6 +62,32 @@ In Settings › Downloads:
 Ombrine uses your system's save dialog. Where there is none, it shows its
 own: type a full path, or pick a folder from the list.
 
+### Background downloads and notifications
+
+On Android, you can leave Ombrine while a file downloads. Android 13 and
+later may ask for notification permission on the first download or site
+notification. If you decline, you can still download with Ombrine open.
+One progress notification shows the number of active transfers when there
+are several. **Pause** and **Cancel** affect the displayed transfer. Open
+Downloads to resume a paused file. Tap a completion to see the list, or
+use **Retry** after a failure when available. If Android limits background
+time, return to Ombrine to continue.
+
+On iPhone and iPad, Ombrine asks before showing its first local alert.
+A download has only a short time to finish after you switch apps. Return
+to Ombrine to continue. Keep it open for large files. Site notifications
+work while the page is running. Tap one to return to its tab.
+
+On desktop, Ombrine can notify you of completion when all windows of
+the profile are unfocused. Private downloads omit names from progress
+notifications and produce no completion or failure alerts. The downloaded
+file itself stays on your device.
+
+If the system closes Ombrine, open **Downloads** and choose **Resume**
+or **Retry**. Continuing from saved progress depends on the server
+supporting byte ranges and the file still matching its saved version.
+Other downloads may need to start again.
+
 ### Downloads that need a decision
 
 Some downloads wait for you before they finish. The Downloads button shows a

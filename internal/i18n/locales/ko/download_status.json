@@ -1,0 +1,5 @@
+{
+  "download_status.complete": {"en": "Download complete", "ko": "다운로드 완료"},
+  "download_status.failed": {"en": "Download failed", "ko": "다운로드 실패"},
+  "download_status.paused": {"en": "Downloads paused", "ko": "다운로드 일시중지됨"}
+}

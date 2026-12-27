@@ -34,6 +34,7 @@ enum Wire {
     static let sNotifyEvent: UInt32 = 19
     static let sLocales: UInt32 = 20
     static let sOOMAdj: UInt32 = 21
+    static let sDownloadAction: UInt32 = 25
     static let sDebug: UInt32 = 22
 
     // browser -> shell
@@ -54,6 +55,7 @@ enum Wire {
     static let gHaptic: UInt32 = 115
     static let gOpenFile: UInt32 = 116
     static let gVideoLayers: UInt32 = 117
+    static let gDownloads: UInt32 = 120
     static let gSecure: UInt32 = 118
 
     // REQUEST kinds
@@ -701,5 +703,38 @@ enum FilePickerLimits {
     static func selectionLimitError(count: Int) -> String? {
         guard count > maxFiles else { return nil }
         return "You selected \(count) files, but at most \(maxFiles) can be chosen at once."
+    }
+}
+
+/// Only the wire reader can signal while UIKit's expiration handler waits.
+final class DownloadCheckpoint {
+    private let lock = NSLock()
+    private var token = ""
+    private var pending = Set<Bool>()
+    private var group = DispatchGroup()
+
+    func start(_ id: String, scopes: Set<Bool>) -> DispatchGroup {
+        lock.lock()
+        defer { lock.unlock() }
+        token = id
+        pending = scopes
+        group = DispatchGroup()
+        for _ in scopes { group.enter() }
+        return group
+    }
+
+    // A disconnected manager may never acknowledge. Balance its enter
+    // when the app returns so the group can release its completion block.
+    func reset() {
+        lock.lock()
+        defer { lock.unlock() }
+        for _ in pending { group.leave() }
+        pending.removeAll()
+    }
+
+    func acknowledge(_ id: String, scope: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        if token == id && pending.remove(scope) != nil { group.leave() }
     }
 }

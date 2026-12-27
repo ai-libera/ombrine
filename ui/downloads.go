@@ -80,6 +80,22 @@ func (s *dlShared) window() *Browser {
 	return s.wins[0]
 }
 
+// Only one window reports a completion, and only while the whole
+// profile is in the background.
+func (s *dlShared) shouldAlert(b *Browser) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.wins) == 0 || s.wins[0] != b {
+		return false
+	}
+	for _, w := range s.wins {
+		if !w.dl.unfocused {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *dlShared) each(fn func(w *Browser), user bool) {
 	s.mu.Lock()
 	ws := append([]*Browser(nil), s.wins...)
@@ -105,30 +121,31 @@ type dlPrompt struct {
 
 // downloadsUI is the window's downloads state (Browser.dl).
 type downloadsUI struct {
-	s        *dlShared
-	m        *download.Manager
-	session  map[int64]bool           // downloads started in this run
-	states   map[int64]download.State // last seen states of regular downloads
-	lastPriv bool                     // whether items/bubble currently show the private session
-	items    []download.Item
-	open     bool
-	auto     bool // opened by a download start: closes by itself
-	opened   time.Time
-	over     bool   // the pointer is over the bubble
-	focus    string // keyboard-focused bubble control id ("" when unfocused)
-	hover    string
-	press    string
-	prompts  []dlPrompt
-	waiting  []dlPrompt // prompts of background tabs, shown with their tab
-	confirm  int64      // "open anyway?" asked for this download
-	msg      string
-	unseen   bool // a download finished since the bubble was last open
-	dirty    bool
-	shown    image.Rectangle
-	save     *saveDialog
-	saveQ    []saveQueued // waiting file dialogs (filedialogs.go)
-	native   bool         // a system file dialog is open (filedialogs.go)
-	eatUp    bool
+	unfocused bool // guarded by dlShared.mu
+	s         *dlShared
+	m         *download.Manager
+	session   map[int64]bool           // downloads started in this run
+	states    map[int64]download.State // last seen states of regular downloads
+	lastPriv  bool                     // whether items/bubble currently show the private session
+	items     []download.Item
+	open      bool
+	auto      bool // opened by a download start: closes by itself
+	opened    time.Time
+	over      bool   // the pointer is over the bubble
+	focus     string // keyboard-focused bubble control id ("" when unfocused)
+	hover     string
+	press     string
+	prompts   []dlPrompt
+	waiting   []dlPrompt // prompts of background tabs, shown with their tab
+	confirm   int64      // "open anyway?" asked for this download
+	msg       string
+	unseen    bool // a download finished since the bubble was last open
+	dirty     bool
+	shown     image.Rectangle
+	save      *saveDialog
+	saveQ     []saveQueued // waiting file dialogs (filedialogs.go)
+	native    bool         // a system file dialog is open (filedialogs.go)
+	eatUp     bool
 }
 
 func init() {
@@ -197,7 +214,7 @@ func (b *Browser) initDownloads() {
 			},
 		})
 		s.m.Subscribe(func() { s.each(func(w *Browser) { w.downloadsChanged(false) }, false) })
-		s.dlStop = publishDownloads(s.m) // mobile.go: Android's shared Downloads
+		s.dlStop = b.watchDownloads(s.m, prof.InMemory())
 		dlReg.byProf[prof] = s
 	}
 	s.mu.Lock()
@@ -363,6 +380,11 @@ func (b *Browser) downloadsChanged(priv bool) {
 			continue
 		}
 		prev, ok := (*states)[it.ID]
+		if ok && prev != it.State && it.State == download.StateComplete && !priv && b.dl.s != nil && b.dl.s.shouldAlert(b) && !b.prof.InMemory() {
+			if _, mobile := b.win.(downloadShell); !mobile {
+				go showDownloadNotification(it.Name)
+			}
+		}
 		if ok && prev != it.State && it.State == download.StateComplete && !(b.dl.open && active) {
 			if priv {
 				b.privTabs.dlUnseen = true

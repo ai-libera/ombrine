@@ -981,6 +981,11 @@ func (b *Browser) handle(ev platform.Event) {
 	case platform.ExposeEvent:
 		b.dirtyCh, b.dirtyPg = true, true
 	case platform.FocusEvent:
+		if s := b.dl.s; s != nil {
+			s.mu.Lock()
+			b.dl.unfocused = !e.Focused
+			s.mu.Unlock()
+		}
 		if !e.Focused {
 			b.frame.drag = csdDragState{}
 		}

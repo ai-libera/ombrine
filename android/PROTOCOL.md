@@ -104,6 +104,7 @@ Every message is a 12-byte header of three big-endian `uint32`:
 | 20 | LOCALES | str |
 | 21 | OOM_ADJ | adj i32: the shell's `/proc/self/oom_score_adj` |
 | 22 | DEBUG | kind u32 (1 heap profile, pprof binary; 2 memory counters, text); 1 fd: a pipe the browser writes the dump into and closes. Sent only for `adb shell dumpsys activity org.ombrine.browser/.MainActivity ombrine-heap` or `ombrine-mem` (DUMP permission) |
+| 25 | DOWNLOAD_ACTION | private u32 (0 regular, 1 private), action u32 (1 pause, 2 cancel, 3 retry, 4 open downloads, 5 suspend, 6 wake), decimal item ID str (empty for 4–6 except an iOS checkpoint token for 5) |
 
 Validation on the Go side (`messages.go`):
 
@@ -129,7 +130,7 @@ Validation on the Go side (`messages.go`):
 | 107 | REQUEST | req u32, kind u32, flags u32, n u32, n × str (answered by REPLY) |
 | 108 | OPEN_URI | str (mailto, tel, sms, geo, market, http, https only) |
 | 109 | SHARE | title str, text str |
-| 110 | NOTIFY | id u32, flags u32 (1 silent), title str, body str, source str |
+| 110 | NOTIFY | id u32, flags u32 (1 silent, 2 iOS download completion), title str, body str, source str |
 | 111 | NOTIFY_DONE | id u32 |
 | 112 | FULLSCREEN | on u32 (immersive mode) |
 | 113 | LOG | str (to logcat) |
@@ -138,6 +139,7 @@ Validation on the Go side (`messages.go`):
 | 116 | OPEN_FILE | mime str, name str; 1 fd (a regular file to open with ACTION_VIEW); superseded by REQUEST 8, which answers |
 | 117 | VIDEO_LAYERS | count u32 (0..4), then count × { id u32 (non-zero, unique), dstX0 i32, dstY0 i32, dstX1 i32, dstY1 i32, clipX0 i32, clipY0 i32, clipX1 i32, clipY1 i32, flags u32 (bit 0: visible), z i32 }; the shell rejects the whole message on a bad count, length, zero or duplicate id, clamps coordinates, confines the clip to dst and the surface, and hides a layer whose dst or clip is empty. Sent only when the active tab's hardware video layers or their device-pixel geometry change. Each layer maps to a `SurfaceView` stacked behind `GoView` (`RGBA_8888`, `ZOrderMediaOverlay`) whose `Surface` is sent over Binder to `MediaService` so `MediaCodec` decodes directly to it while the page punches a transparent hole |
 | 118 | SECURE | on u32 (1 sets `WindowManager.LayoutParams.FLAG_SECURE`, 0 clears it): set while a private tab is active or visible in the tab switcher, hiding private content from screenshots and Android Recents |
+| 120 | DOWNLOADS | str (JSON, at most 16 KiB). Private bool and Count int for each manager. An iOS Checkpoint string acknowledges the matching suspend token after saving and does not change progress. Android also reads Failed bool, ID, Name, Progress, Title, Pause, Cancel, Stopped, Result, ResultName, Retry and RetryID strings and Percent int (-1 unknown). Empty actions are unavailable. Count zero removes ongoing progress. |
 
 REQUEST kinds (the reply items):
 

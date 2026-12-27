@@ -656,6 +656,7 @@ func (m *Manager) Resume(id int64) error {
 		return ErrNotFound
 	}
 	if j.running && j.paused {
+		j.suspended = false
 		j.paused = false
 		j.it.State = StateInProgress
 		if j.resumeCh != nil {

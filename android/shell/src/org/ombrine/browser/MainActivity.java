@@ -206,7 +206,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         if (shell.act != this) return;
         shell.sendLifecycle(3);
     }
-    @Override protected void onResume() { super.onResume(); if (shell.act == this) shell.sendLifecycle(0); }
+    @Override protected void onResume() { super.onResume(); if (shell.act == this) { shell.sendLifecycle(0); DownloadService.resumed(shell); } }
     @Override protected void onPause() { super.onPause(); if (shell.act == this) shell.sendLifecycle(1); }
     @Override protected void onStop() { super.onStop(); if (shell.act == this) shell.sendLifecycle(2); } // the browser saves its session now
 
@@ -284,6 +284,15 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 case Intent.ACTION_WEB_SEARCH: {
                     String q = it.getStringExtra(android.app.SearchManager.QUERY);
                     if (q != null && !q.isEmpty()) shell.sendIntent(2, Intents.clipText(q, Intents.MAX_TEXT_LEN));
+                    break;
+                }
+                case DownloadService.OPEN: {
+                    String retry = it.getStringExtra("retry");
+                    if (shell.validNotifyToken(it.getStringExtra("token")) && retry != null && !retry.isEmpty()) {
+                        DownloadService.clearRetry(shell, retry);
+                        shell.downloadAction(0, 3, retry);
+                    }
+                    shell.openDownloads();
                     break;
                 }
                 case "org.ombrine.browser.NOTIFICATION": {
@@ -419,11 +428,12 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     }
 
     private boolean askedNotifications;
+    boolean requestingNotifications;
 
     void askNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33 && !askedNotifications
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            askedNotifications = true;
+            askedNotifications = requestingNotifications = true;
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         }
     }
@@ -484,6 +494,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode == 1) {
+            requestingNotifications = false;
+            DownloadService.permissionResult(shell, grantResults != null && grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED);
+        }
         if (permActive != null && requestCode == permActive.code) {
             PendingPerm p = permActive;
             permActive = null;
