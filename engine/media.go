@@ -41,6 +41,7 @@ type mediaUI struct {
 	menu    controls.Menu
 	hover   bool
 	started bool
+	poster  bool
 	vidW    int // intrinsic size last laid out
 	vidH    int
 	// media_ui.go: last pointer movement over the element (idle hide),
@@ -139,7 +140,8 @@ func (h webHost) MediaFrameChanged(n *dom.Node) {
 		if mw := ds.mediaWin(); mw != nil {
 			if st, ok := mw.MediaElementState(n); ok {
 				u := mediaUIOf(n)
-				if st.VideoWidth != u.vidW || st.VideoHeight != u.vidH {
+				if st.VideoWidth != u.vidW || st.VideoHeight != u.vidH || st.ShowingPoster != u.poster {
+					u.poster = st.ShowingPoster
 					u.vidW, u.vidH = st.VideoWidth, st.VideoHeight
 					ds.imgChanged(n) // rebuilds the element's box (natural size)
 				}
@@ -231,6 +233,13 @@ func (pr provider) MediaSize(n *dom.Node) (w, h int) {
 	st, ok := mw.MediaElementState(n)
 	if !ok {
 		return 0, 0
+	}
+	// Use the displayed poster's natural dimensions until playback
+	// starts. Metadata remains available through videoWidth/videoHeight.
+	if st.ShowingPoster {
+		if e := pr.ds.images[n.ResolveURLAttr("poster")]; e != nil && e.state == imgOK {
+			return 0, 0
+		}
 	}
 	return st.VideoWidth, st.VideoHeight
 }

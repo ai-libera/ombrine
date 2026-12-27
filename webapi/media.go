@@ -1887,6 +1887,7 @@ type MediaState struct {
 	Buffered                               [][2]float64
 	ReadyState, NetworkState               int
 	HasVideo, HasAudio                     bool
+	ShowingPoster                          bool
 	VideoWidth, VideoHeight                int // intrinsic size (0 before metadata)
 	Error                                  bool
 	Captions                               []string // labels of caption/subtitle tracks
@@ -1910,6 +1911,7 @@ func (w *Window) MediaElementState(n *dom.Node) (MediaState, bool) {
 	if m.video && m.readyState >= haveMetadata {
 		s.VideoWidth, s.VideoHeight = m.videoW, m.videoH
 	}
+	s.ShowingPoster = m.video && m.showPoster && n.HasAttribute("poster")
 	s.HasVideo = m.video && m.videoW > 0
 	s.HasAudio = !m.video
 	if m.textTracks != nil {
