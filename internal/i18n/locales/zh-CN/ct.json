@@ -50,5 +50,17 @@
   "ct.reason": {
     "en": "Certificate Transparency failed. The certificate lacks enough valid log signatures.",
     "zh-CN": "证书透明度检查失败。证书的有效日志签名数量不足。"
+  },
+  "ct.paused": {
+    "en": "CT checks paused — outdated list",
+    "zh-CN": "列表已过期，CT 检查已暂停"
+  },
+  "ct.checked": {
+    "en": "Age from last verified download",
+    "zh-CN": "从上次下载并验证成功时算起"
+  },
+  "ct.published": {
+    "en": "Age from list publication",
+    "zh-CN": "从列表发布时算起"
   }
 }

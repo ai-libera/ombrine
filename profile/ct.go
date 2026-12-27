@@ -1,6 +1,7 @@
 package profile
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -43,7 +44,7 @@ func (c CTProvider) Valid() bool {
 
 type CTStatus struct {
 	CTProvider
-	Published           time.Time
+	Published, Checked  time.Time
 	Busy, Failed, Stale bool
 }
 
@@ -54,17 +55,17 @@ type ctRecord struct {
 }
 
 type ctState struct {
-	once           sync.Once
-	mu             sync.Mutex
-	record         ctRecord
-	policy         *netload.CTPolicy
-	clients        map[*netload.NetworkState]bool
-	failed, closed bool
-	timer          *time.Timer
-	generation     uint64
-	retry          time.Time
-	cancel         context.CancelFunc
-	wg             sync.WaitGroup
+	once                   sync.Once
+	mu                     sync.Mutex
+	record                 ctRecord
+	policy                 *netload.CTPolicy
+	clients                map[*netload.NetworkState]bool
+	failed, closed, warned bool
+	timer                  *time.Timer
+	generation             uint64
+	retry                  time.Time
+	cancel                 context.CancelFunc
+	wg                     sync.WaitGroup
 }
 
 func (p *Profile) ctOwner() *Profile {
@@ -114,7 +115,7 @@ func (r *Profile) loadCT(dir string) {
 		return
 	}
 	s.record = v
-	s.policy, err = netload.ParseCT(v.Data, v.Proof, v.Key, nil)
+	s.policy, err = netload.ParseCTAt(v.Data, v.Proof, v.Key, nil, v.Updated)
 	s.failed = err != nil
 }
 
@@ -157,6 +158,7 @@ func (p *Profile) CTStatus() CTStatus {
 	v := CTStatus{CTProvider: s.record.CTProvider, Busy: s.cancel != nil, Failed: s.failed}
 	if s.policy != nil {
 		v.Published = s.policy.Published()
+		v.Checked = s.record.Updated
 		v.Stale = !s.policy.Fresh(time.Now())
 	}
 	return v
@@ -203,12 +205,7 @@ func (r *Profile) startCT(c CTProvider, auto bool) {
 		s.retry = time.Now().Add(time.Hour)
 		if !skip {
 			// Preserve the last verified list across failed refreshes.
-			s.failed = true
-			old := s.record.CTProvider
-			old.Auto = c.Auto
-			if policy != nil && (old != c || s.policy == nil || !policy.Published().Before(s.policy.Published())) {
-				s.failed = !r.commitCT(rec, policy)
-			}
+			s.failed = policy == nil || !r.commitCT(rec, policy)
 		}
 		r.scheduleCT()
 	}()
@@ -238,15 +235,21 @@ func fetchCT(ctx context.Context, l *netload.Loader, c CTProvider) (ctRecord, *n
 			return empty, nil
 		}
 	}
-	policy, err := netload.ParseCT(data, sig, c.Key, nil)
-	if err != nil || policy.Published().After(time.Now()) {
+	checked := time.Now().UTC()
+	policy, err := netload.ParseCTAt(data, sig, c.Key, nil, checked)
+	if err != nil || policy.Published().After(checked) || ctx.Err() != nil {
 		return empty, nil
 	}
-	return ctRecord{c, data, sig, time.Now()}, policy
+	return ctRecord{c, data, sig, checked}, policy
 }
 
 func (r *Profile) commitCT(rec ctRecord, policy *netload.CTPolicy) bool {
 	s := &r.ct
+	old := s.record.CTProvider
+	old.Auto = rec.Auto
+	if policy != nil && s.policy != nil && old == rec.CTProvider && !policy.CanReplace(s.policy, bytes.Equal(rec.Data, s.record.Data)) {
+		return false
+	}
 	if r.dir != "" {
 		b, err := json.Marshal(rec)
 		if err != nil || writeFileAtomic(filepath.Join(r.dir, ctFile), b) != nil {
@@ -301,4 +304,17 @@ func (p *Profile) closeCT() {
 	if r == p {
 		s.wg.Wait()
 	}
+}
+
+// ClaimCTWarning shares one notice across regular, private and container windows.
+func (p *Profile) ClaimCTWarning(now time.Time) bool {
+	p.attachCT()
+	s := &p.ctOwner().ct
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.warned || s.policy == nil || s.policy.Fresh(now) {
+		return false
+	}
+	s.warned = true
+	return true
 }

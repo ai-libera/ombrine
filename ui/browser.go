@@ -261,8 +261,9 @@ type Browser struct {
 	as    *assistWin // active AI assistant panel state (&asReg or privTabs.as; assistant_panel.go)
 	asReg assistWin  // regular-tab (or private-window) assistant panel state
 
-	perm permUI      // permission prompt, screen picker, capture indicators (permission.go)
-	sbar *sessionBar // session infobar (sessionbar.go)
+	perm   permUI // permission prompt, screen picker, capture indicators (permission.go)
+	ctNext time.Time
+	sbar   *sessionBar // session infobar (sessionbar.go)
 
 	jsui jsUIState // JavaScript buttons' tooltip and first-run hint (jsbutton.go)
 
@@ -945,6 +946,7 @@ func (b *Browser) loop() {
 			b.syncURL()
 			b.blinkTick() // browse.go
 			b.tickSettings()
+			b.tickCT(time.Now())
 			b.i18nTick()
 			b.tickTabs() // tabs_overlay.go: hover cards, memory saver, audio
 			b.tickFullscreenNotice()

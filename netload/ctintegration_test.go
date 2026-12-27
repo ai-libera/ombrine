@@ -6,6 +6,7 @@ import (
 	"encoding/asn1"
 	"errors"
 	"net"
+	"strings"
 	"testing"
 	"time"
 )
@@ -82,8 +83,8 @@ func TestCTFreshnessBoundary(t *testing.T) {
 	if !p.Fresh(now.Add(70*24*time.Hour-time.Nanosecond)) || p.Fresh(now.Add(70*24*time.Hour)) || p.Fresh(now.Add(-time.Nanosecond)) {
 		t.Fatal("freshness boundary")
 	}
-	if len(ctPublicRoots) < 100 {
-		t.Fatal("missing public anchors")
+	if len(ctPublicRoots) < 100 || len(ctPublicRoots) != len(strings.Fields(ctRootIDs)) {
+		t.Fatal("missing, malformed or duplicate public anchors")
 	}
 }
 

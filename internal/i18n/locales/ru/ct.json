@@ -50,5 +50,17 @@
   "ct.reason": {
     "en": "Certificate Transparency failed. The certificate lacks enough valid log signatures.",
     "ru": "Проверка прозрачности сертификатов не пройдена. У сертификата недостаточно действительных подписей журналов."
+  },
+  "ct.paused": {
+    "en": "CT checks paused — outdated list",
+    "ru": "CT на паузе — список устарел"
+  },
+  "ct.checked": {
+    "en": "Age from last verified download",
+    "ru": "Срок с последней проверенной загрузки"
+  },
+  "ct.published": {
+    "en": "Age from list publication",
+    "ru": "Срок с публикации списка"
   }
 }

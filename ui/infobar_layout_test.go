@@ -103,7 +103,7 @@ func checkOtherBars(t *testing.T, b *Browser, p *painter) {
 	if !ok || xl.Min.Y != top.Max.Y || len(bs) != 2 || bs[0].r.Min.Y < msg.Max.Y || len(infoBarLines(p, msg, []string{text})) == 0 {
 		t.Errorf("%s %g: stacked translation %v %v %v", i18n.Current(), b.uiW(), top, xl, bs)
 	}
-	for _, k := range []sessionBarKind{sessionBarCrash, sessionBarOffer, sessionBarProfileInUse} {
+	for _, k := range []sessionBarKind{sessionBarCrash, sessionBarOffer, sessionBarProfileInUse, sessionBarCT} {
 		b.sbar = &sessionBar{kind: k}
 		btn, _ := b.sessionBarButtons(p)
 		msg, _, _, _ := b.sessionBarParts(p)

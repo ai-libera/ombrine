@@ -37,7 +37,7 @@ var ctSettings = htmltemplate.Must(htmltemplate.New("ct").Funcs(i18n.Funcs()).Pa
 {{end}}
 <button type="submit" name="op" value="cancel" data-cancel>{{T "common.cancel" "Cancel"}}</button></div></form></div></div>
 {{else if .S.List}}
-<p><bdi>{{.S.List}}</bdi> {{.Date}}<br><bdi>{{.S.Signature}}</bdi></p>
+<p><bdi>{{.S.List}}</bdi>{{if .Date}}<br>{{if .S.Published.IsZero}}{{T "ct.checked" "Age from last verified download"}}{{else}}{{T "ct.published" "Age from list publication"}}{{end}} · {{.Date}}{{end}}<br><bdi>{{.S.Signature}}</bdi></p>
 {{if not .S.Signature}}<p>{{T "ct.warning" "This list is authenticated only by HTTPS. Download without a signature?"}}</p>{{end}}
 {{if .S.Auto}}<p>✓ {{T "ct.auto" "Keep the list up to date"}}</p>{{end}}
 <form action="about:settings" method="get">{{.C.Hidden}}
@@ -45,14 +45,21 @@ var ctSettings = htmltemplate.Must(htmltemplate.New("ct").Funcs(i18n.Funcs()).Pa
 <button type="submit" name="op" value="edit">{{T "common.edit" "Edit"}}</button></form>
 {{end}}`))
 
+func ctAgeDate(s profile.CTStatus) time.Time {
+	if s.Published.IsZero() {
+		return s.Checked
+	}
+	return s.Published
+}
+
 func renderCT(c *SettingsContext) htmltemplate.HTML {
 	if c.Profile == nil {
 		return ""
 	}
 	s := c.Profile.CTStatus()
 	date := ""
-	if !s.Published.IsZero() {
-		date = s.Published.UTC().Format(time.RFC3339)
+	if stamp := ctAgeDate(s); !stamp.IsZero() {
+		date = stamp.UTC().Format(time.RFC3339)
 	}
 	var b strings.Builder
 	if err := ctSettings.Execute(&b, map[string]any{"C": c, "S": s, "CForm": c.ctForm, "Review": c.ctReview, "Date": date}); err != nil {
@@ -107,7 +114,7 @@ func init() {
 				return 0
 			}
 			s := p.CTStatus()
-			v := uint64(s.Published.Unix()) << 3
+			v := uint64(ctAgeDate(s).UnixNano()) << 3
 			if s.Busy {
 				v |= 1
 			}

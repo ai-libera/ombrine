@@ -232,6 +232,9 @@ func (b *Browser) siteInfoItems() []popItem {
 		sec = demoteSecurity(sec)
 	}
 	items = append(items, sec)
+	if b.prof != nil && b.prof.CTStatus().Stale {
+		items = append(items, popItem{kind: itemNote, id: "ct-paused", label: ctPauseText()})
+	}
 	if kind == siteSecure && len(warns) == 0 && u != nil && b.verifiedByAddedRoot(b.pop.tab, u.Hostname()) {
 		// a root from about:settings "Trusted certificates" or -extra-ca
 		// (netload/trust.go): the icon of the address bar (tabSecurityKind)

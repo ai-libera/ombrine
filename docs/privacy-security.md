@@ -569,13 +569,22 @@ connections to public sites. This check is off in every starting point.
 Use **Check status** while a download is in progress. A failed download
 or signature check leaves the previous verified list in place. If you see
 **Certificate Transparency list is out of date**, checks have paused.
-Choose **Refresh**. The ten weeks start at publication, even if you
-downloaded the list today. Check your device clock if the date looks wrong.
+A bar offers **Settings** once per session. The site information panel
+also shows the pause. Choose **Refresh** in Settings.
+
+Settings shows which date starts the ten weeks. For v3 lists it is the
+publication date, even after another download. For versioned lists
+without a publication date it is the last successful download and
+verification, including a successful check of the same version and
+content. This confirms availability, not how recently the publisher
+updated the list. Reopening the browser never resets the date.
 
 A certificate error about missing log signatures means the site did
 not present enough valid evidence for your list. Check the list and
 contact the site operator. Localhost, direct private network connections
-and private trust anchors are exempt. Existing certificate checks still
+and private trust anchors are exempt. Checks cover public roots in
+Ombrine’s built-in fingerprint list. A newly trusted public root may
+remain outside that list until a browser update. Existing certificate checks still
 apply when this option is off or paused.
 
 ### Trust your own certificate authority

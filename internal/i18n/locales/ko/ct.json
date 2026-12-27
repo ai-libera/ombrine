@@ -50,5 +50,17 @@
   "ct.reason": {
     "en": "Certificate Transparency failed. The certificate lacks enough valid log signatures.",
     "ko": "인증서 투명성 확인에 실패했습니다. 인증서에 유효한 로그 서명이 부족합니다."
+  },
+  "ct.paused": {
+    "en": "CT checks paused — outdated list",
+    "ko": "목록 만료로 CT 검사 일시 중지"
+  },
+  "ct.checked": {
+    "en": "Age from last verified download",
+    "ko": "마지막 다운로드 및 검증 시점 기준"
+  },
+  "ct.published": {
+    "en": "Age from list publication",
+    "ko": "목록 게시 시점 기준"
   }
 }

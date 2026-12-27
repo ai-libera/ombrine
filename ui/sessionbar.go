@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"time"
+
 	"browser/a11y"
 	"browser/internal/geom"
 	"browser/internal/i18n"
@@ -18,10 +20,11 @@ import (
 type sessionBarKind int
 
 const (
-	sessionBarCrash        sessionBarKind = iota // tabs restored without loading
-	sessionBarOffer                              // offer to restore the session
-	sessionBarProfileInUse                       // the profile is held by another instance (profilelocked.go)
-	sessionBarWebProfile                         // remote encrypted profile sync alert (webprofile.go)
+	sessionBarCrash sessionBarKind = iota // tabs restored without loading
+	sessionBarCT
+	sessionBarOffer        // offer to restore the session
+	sessionBarProfileInUse // the profile is held by another instance (profilelocked.go)
+	sessionBarWebProfile   // remote encrypted profile sync alert (webprofile.go)
 )
 
 const (
@@ -40,6 +43,26 @@ type sessionBar struct {
 	busy    bool   // sessionBarProfileInUse / sessionBarWebProfile: a retry is running
 	failed  bool   // sessionBarProfileInUse: the last retry found the profile still in use
 	wpState string // sessionBarWebProfile: "offline", "lease-lost", "conflict", "quota-exceeded"
+}
+
+func ctPauseText() string {
+	return i18n.T("ct.paused", "CT checks paused — outdated list")
+}
+
+func (b *Browser) tickCT(now time.Time) {
+	if b.prof == nil || now.Before(b.ctNext) || !b.chromeShown() {
+		return
+	}
+	b.ctNext = now.Add(time.Second)
+	if b.sbar != nil {
+		if b.sbar.kind == sessionBarCT && !b.prof.CTStatus().Stale {
+			b.hideSessionBar()
+		}
+		return
+	}
+	if !b.dl.unfocused && b.prof.ClaimCTWarning(now) {
+		b.showSessionBar(sessionBarCT, profile.SessionState{}, nil)
+	}
 }
 
 // showSessionBar shows the infobar.
@@ -88,6 +111,9 @@ func (b *Browser) sessionBarRect() geom.Rect {
 }
 
 func (sb *sessionBar) text() (msg, button string) {
+	if sb.kind == sessionBarCT {
+		return ctPauseText(), i18n.T("common.settings", "Settings")
+	}
 	if sb.kind == sessionBarProfileInUse {
 		return profileInUseText(sb)
 	}
@@ -197,6 +223,10 @@ func (b *Browser) sessionBarAction(name string) {
 		b.hideSessionBar()
 	case "sessbarbtn":
 		b.hideSessionBar()
+		if sb.kind == sessionBarCT {
+			b.openSettings("about:settings#ct")
+			return
+		}
 		if sb.kind == sessionBarOffer {
 			ws := append([]profile.SessionWindow(nil), sb.st.Windows...)
 			for i := range ws {

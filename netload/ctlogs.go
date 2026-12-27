@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -60,6 +61,8 @@ func (l ctLog) operatorAt(stamp time.Time) string {
 
 type CTPolicy struct {
 	published time.Time
+	checked   time.Time
+	revision  ctRevision
 	roots     map[[32]byte]bool
 	logs      map[[32]byte]ctLog
 	exempt    func([32]byte) bool
@@ -68,6 +71,11 @@ type CTPolicy struct {
 // ParseCT checks the original bytes before interpreting the list.
 // exempt lets the certificate manager identify managed anchors.
 func ParseCT(data, sig []byte, key string, exempt func([32]byte) bool) (*CTPolicy, error) {
+	return ParseCTAt(data, sig, key, exempt, time.Now())
+}
+
+// ParseCTAt restores the original check time when revalidating saved bytes.
+func ParseCTAt(data, sig []byte, key string, exempt func([32]byte) bool, checked time.Time) (*CTPolicy, error) {
 	if len(data) > 4<<20 || len(sig) > 512 || len(key) > 8192 {
 		return nil, errCTList
 	}
@@ -94,7 +102,7 @@ func ParseCT(data, sig []byte, key string, exempt func([32]byte) bool) (*CTPolic
 			return nil, errCTList
 		}
 	}
-	p, err := parseCTList(data)
+	p, err := parseCTListAt(data, checked)
 	if err == nil {
 		p.exempt = exempt
 	}
@@ -103,7 +111,7 @@ func ParseCT(data, sig []byte, key string, exempt func([32]byte) bool) (*CTPolic
 
 func (p *CTPolicy) Published() time.Time { return p.published }
 func (p *CTPolicy) Fresh(now time.Time) bool {
-	age := now.Sub(p.published)
+	age := now.Sub(p.FreshnessDate())
 	return age >= 0 && age < 70*24*time.Hour
 }
 
@@ -132,60 +140,108 @@ type ctOperator struct {
 	ctLogGroups
 }
 
+func (p *CTPolicy) FreshnessDate() time.Time {
+	if !p.published.IsZero() {
+		return p.published
+	}
+	return p.checked
+}
+
+type ctRevision struct {
+	version, asset, assetV2 uint64
+}
+
+// CanReplace prevents rollback and switching age sources on refresh.
+func (p *CTPolicy) CanReplace(old *CTPolicy, identical bool) bool {
+	if p.published.IsZero() != old.published.IsZero() {
+		return false
+	}
+	if !p.published.IsZero() {
+		return !p.published.Before(old.published)
+	}
+	a, b := p.revision, old.revision
+	if identical {
+		return a == b
+	}
+	return a != b && a.version >= b.version && a.asset >= b.asset && a.assetV2 >= b.assetV2
+}
+
 // Normalize grouped and per-log operators before checking quorum. The
 // submission and monitoring endpoints are irrelevant to SCT verification.
-func decodeCTList(data []byte) (time.Time, []ctOperator, error) {
+func decodeCTList(data []byte, p *CTPolicy) ([]ctOperator, error) {
 	var list struct {
-		LogListTimestamp *time.Time `json:"log_list_timestamp"`
-		Timestamp        *time.Time
+		LogListTimestamp json.RawMessage `json:"log_list_timestamp"`
+		Timestamp        json.RawMessage
+		Version          string
+		AssetVersion     *uint64
+		AssetVersionV2   uint64
 		Operators        []ctOperator
 		ctLogGroups
 	}
 	// Cap container and field counts before allocating decoded slices.
 	if len(data) > 4<<20 {
-		return time.Time{}, nil, errCTList
+		return nil, errCTList
 	}
 	count := 0
 	for _, b := range data {
 		if b == '{' || b == '[' || b == ',' {
 			count++
 			if count > 100000 {
-				return time.Time{}, nil, errCTList
+				return nil, errCTList
 			}
 		}
 	}
-	if json.Unmarshal(data, &list) != nil || (list.LogListTimestamp == nil) == (list.Timestamp == nil) {
-		return time.Time{}, nil, errCTList
+	if json.Unmarshal(data, &list) != nil || (list.LogListTimestamp != nil && list.Timestamp != nil) {
+		return nil, errCTList
 	}
 	stamp := list.LogListTimestamp
 	if stamp == nil {
 		stamp = list.Timestamp
 	}
+	if stamp != nil {
+		if json.Unmarshal(stamp, &p.published) != nil || p.published.IsZero() {
+			return nil, errCTList
+		}
+	} else {
+		if p.checked.IsZero() || list.Operators == nil || list.AssetVersion == nil || len(list.Version) > 20 {
+			return nil, errCTList
+		}
+		version, err := strconv.ParseUint(list.Version, 10, 64)
+		if err != nil {
+			return nil, errCTList
+		}
+		p.revision = ctRevision{version, *list.AssetVersion, list.AssetVersionV2}
+	}
 	ops := list.Operators
 	for _, group := range [][]ctListEntry{list.Logs, list.Tiled, list.Static} {
 		if len(group) != 0 && list.Operators != nil {
-			return time.Time{}, nil, errCTList
+			return nil, errCTList
 		}
 		for _, entry := range group {
 			if len(ops) >= 2048 {
-				return time.Time{}, nil, errCTList
+				return nil, errCTList
 			}
 			ops = append(ops, ctOperator{Name: entry.Operator, ctLogGroups: ctLogGroups{Logs: []ctListEntry{entry}}})
 		}
 	}
-	if stamp.IsZero() || len(ops) > 2048 {
-		return time.Time{}, nil, errCTList
+	if len(ops) > 2048 {
+		return nil, errCTList
 	}
-	return *stamp, ops, nil
+	return ops, nil
 }
 
 // Static tiles and RFC 6962 logs use the same v1 SCT signature format.
 func parseCTList(data []byte) (*CTPolicy, error) {
-	published, operators, err := decodeCTList(data)
+	return parseCTListAt(data, time.Now())
+}
+
+func parseCTListAt(data []byte, checked time.Time) (*CTPolicy, error) {
+	p := &CTPolicy{checked: checked, roots: ctPublicRoots, logs: make(map[[32]byte]ctLog)}
+	operators, err := decodeCTList(data, p)
 	if err != nil {
 		return nil, err
 	}
-	p := &CTPolicy{published: published, roots: ctPublicRoots, logs: make(map[[32]byte]ctLog)}
+	cutoff := p.FreshnessDate()
 	seen := map[[32]byte]bool{}
 	live := map[string]bool{}
 	for _, op := range operators {
@@ -211,7 +267,7 @@ func parseCTList(data []byte) (*CTPolicy, error) {
 				return nil, errCTList
 			}
 			for i, old := range entry.Previous {
-				if len(old.Name) > 512 || old.Name == "" || old.End.IsZero() || old.End.After(p.published) {
+				if len(old.Name) > 512 || old.Name == "" || old.End.IsZero() || old.End.After(cutoff) {
 					return nil, errCTList
 				}
 				for _, other := range entry.Previous[:i] {
@@ -224,7 +280,7 @@ func parseCTList(data []byte) (*CTPolicy, error) {
 			for state, info := range entry.State {
 				log.state, log.since = state, info.Timestamp
 			}
-			if log.since.IsZero() || log.since.After(p.published) {
+			if log.since.IsZero() || log.since.After(cutoff) {
 				return nil, errCTList
 			}
 			switch log.state {

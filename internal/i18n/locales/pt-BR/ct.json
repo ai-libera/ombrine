@@ -50,5 +50,17 @@
   "ct.reason": {
     "en": "Certificate Transparency failed. The certificate lacks enough valid log signatures.",
     "pt-BR": "Falha na verificação de transparência de certificados. O certificado não tem assinaturas válidas de registros suficientes."
+  },
+  "ct.paused": {
+    "en": "CT checks paused — outdated list",
+    "pt-BR": "CT pausada — lista desatualizada"
+  },
+  "ct.checked": {
+    "en": "Age from last verified download",
+    "pt-BR": "Idade desde o último download verificado"
+  },
+  "ct.published": {
+    "en": "Age from list publication",
+    "pt-BR": "Idade desde a publicação da lista"
   }
 }

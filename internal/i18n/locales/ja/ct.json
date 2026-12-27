@@ -50,5 +50,17 @@
   "ct.reason": {
     "en": "Certificate Transparency failed. The certificate lacks enough valid log signatures.",
     "ja": "証明書の透明性の確認に失敗しました。証明書の有効なログ署名が不足しています。"
+  },
+  "ct.paused": {
+    "en": "CT checks paused — outdated list",
+    "ja": "リストが古いため CT 検証を一時停止"
+  },
+  "ct.checked": {
+    "en": "Age from last verified download",
+    "ja": "最後にダウンロードして検証した日時が基準"
+  },
+  "ct.published": {
+    "en": "Age from list publication",
+    "ja": "リストの公開日時が基準"
   }
 }

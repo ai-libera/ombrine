@@ -122,3 +122,96 @@ func TestCTDownload(t *testing.T) {
 		t.Fatal("redirect followed")
 	}
 }
+
+func TestCTAssetDownload(t *testing.T) {
+	stamp := time.Now().UTC().Add(-90 * 24 * time.Hour)
+	var ops []any
+	for i, name := range []string{"east", "west"} {
+		k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		der, _ := x509.MarshalPKIXPublicKey(&k.PublicKey)
+		id := sha256.Sum256(der)
+		log := map[string]any{"description": name, "mmd": 86400, "key": der, "log_id": id[:], "state": map[string]any{"usable": map[string]any{"timestamp": stamp, "version": "1"}}}
+		op := map[string]any{"name": name, "email": []string{}, "logs": []any{}, "tiled_logs": []any{}}
+		if i == 0 {
+			log["url"] = "https://log.example.test/"
+			op["logs"] = []any{log}
+		} else {
+			log["submission_url"] = "https://submit.example.test/"
+			log["monitoring_url"] = "https://tiles.example.test/"
+			log["tls_only"] = false
+			op["tiled_logs"] = []any{log}
+		}
+		ops = append(ops, op)
+	}
+	doc := map[string]any{"$schema": "https://example.test/log_list_schema_v5.json", "version": "525", "assetVersion": 42, "assetVersionV2": 43, "operators": ops}
+	data, _ := json.Marshal(doc)
+	status := 200
+	l := &netload.Loader{Client: &http.Client{Transport: ctTransport(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(data))), Request: r}, nil
+	})}}
+	fetch := func() (ctRecord, *netload.CTPolicy) {
+		return fetchCT(context.Background(), l, CTProvider{List: "https://example.test/list"})
+	}
+	rec, policy := fetch()
+	if policy == nil || !policy.Fresh(rec.Updated) {
+		t.Fatal("timestamp-free list rejected")
+	}
+
+	dir := t.TempDir()
+	open := func() *Profile {
+		p, err := Open(Options{Dir: dir, CacheBytes: -1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.CTStatus()
+		return p
+	}
+	rec.Updated = time.Now().UTC().Add(-71 * 24 * time.Hour)
+	old, err := netload.ParseCTAt(data, nil, "", nil, rec.Updated)
+	p := open()
+	if err != nil || !p.commitCT(rec, old) {
+		t.Fatal("save", err)
+	}
+	p.Close()
+	p = open()
+	if s := p.CTStatus(); !s.Stale || !s.Published.IsZero() || !s.Checked.Equal(rec.Updated) {
+		t.Fatal("restart changed age", s)
+	}
+	status = 503
+	if _, failed := fetch(); failed != nil || !p.CTStatus().Stale {
+		t.Fatal("failed download renewed list")
+	}
+	status = 200
+	fresh, next := fetch()
+	if next == nil || !next.CanReplace(p.ct.policy, true) || !p.commitCT(fresh, next) || p.CTStatus().Stale {
+		t.Fatal("successful identical check did not renew list")
+	}
+	p.Close()
+	p = open()
+	defer p.Close()
+	if s := p.CTStatus(); s.Stale || !s.Checked.Equal(fresh.Updated) {
+		t.Fatal("lost verified check", s)
+	}
+	expiry := fresh.Updated.Add(70 * 24 * time.Hour)
+	if p.ClaimCTWarning(expiry.Add(-time.Nanosecond)) || !p.ClaimCTWarning(expiry) || p.ClaimCTWarning(expiry.Add(time.Hour)) {
+		t.Fatal("session warning boundary")
+	}
+	for _, tc := range []struct {
+		version string
+		asset   int
+		accept  bool
+	}{{"524", 43, false}, {"526", 41, false}, {"526", 43, true}, {"bad", 42, false}} {
+		doc["version"], doc["assetVersion"] = tc.version, tc.asset
+		data, _ = json.Marshal(doc)
+		_, candidate := fetch()
+		if (candidate != nil && candidate.CanReplace(next, false)) != tc.accept {
+			t.Errorf("revision %+v", tc)
+		}
+	}
+	doc["version"] = "526"
+	doc["log_list_timestamp"] = nil
+	data, _ = json.Marshal(doc)
+	if _, candidate := fetch(); candidate != nil {
+		t.Error("null publication used download time")
+	}
+}
