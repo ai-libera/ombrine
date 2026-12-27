@@ -55,10 +55,35 @@ func PreferHardwareCodecs() bool { return preferHW.Load() != 2 }
 // serves codec. Only asked once an OS H.264 decoder is registered, i.e.
 // after the backends' probes answered, so hw.Capabilities does not wait.
 func hwDecodes(codec string) bool {
-	for _, c := range hw.Capabilities() {
-		if c.Codec == codec && !c.Encode && (c.Accel == hw.AccelHardware || c.Accel == hw.AccelSoftware) {
+	for _, c := range hwCapabilities() {
+		if c.Codec == codec && !c.Encode && efficientAccel(c.Accel) {
 			return true
 		}
+	}
+	return false
+}
+
+// hwCapabilities lists the platform codecs (a variable for tests).
+var hwCapabilities = hw.Capabilities
+
+// mobileOS: phone and tablet CPUs. There the OS's software video
+// decoders (Android's c2.android.*, Apple's software codecs) cannot keep
+// up with streaming video: on a Snapdragon 765G, YouTube's software AV1
+// stalls while the hardware VP9 and H.264 decoders play at 30 fps. So
+// on phones only a hardware decoder counts as efficient, and MSE steers
+// pages away from a codec that only a software decoder handles. Desktop
+// OS software decoders (Media Foundation, VideoToolbox software) are
+// fast enough and keep counting. A variable for tests.
+var mobileOS = runtime.GOOS == "android" || runtime.GOOS == "ios"
+
+// efficientAccel reports whether a decoder of this kind counts as a
+// hardware/OS decoder for the MSE preference and powerEfficient.
+func efficientAccel(a hw.Accel) bool {
+	switch a {
+	case hw.AccelHardware:
+		return true
+	case hw.AccelSoftware:
+		return !mobileOS
 	}
 	return false
 }
@@ -139,8 +164,8 @@ func mseHiddenEntry(canon, entry string) bool {
 	if !ok {
 		return false
 	}
-	for _, c := range hw.Capabilities() {
-		if c.Codec != canon || c.Encode || (c.Accel != hw.AccelHardware && c.Accel != hw.AccelSoftware) {
+	for _, c := range hwCapabilities() {
+		if c.Codec != canon || c.Encode || !efficientAccel(c.Accel) {
 			continue
 		}
 		if cs.Profile >= 0 && c.Profiles != nil && !slices.Contains(c.Profiles, cs.Profile) {

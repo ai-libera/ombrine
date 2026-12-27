@@ -37,6 +37,11 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Same-origin SVG documents loaded in iframes and objects are now
   accessible through `contentDocument` and `getSVGDocument()`.
+### Fixed
+
+- On phones and tablets, sites like YouTube no longer pick a video format
+  that only a slow software decoder plays (AV1 on many older phones), and
+  stream one the hardware decodes instead.
 
 ## [0.3.0] - 2026-12-27
 
