@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -235,7 +236,7 @@ func isCJKFallbackRune(r rune) bool {
 var platformCache = map[string]*platformFonts{}
 
 func init() {
-	for _, g := range []string{"linux", "windows", "darwin"} {
+	for _, g := range []string{"linux", "windows", "darwin", "ios"} {
 		platformCache[g] = buildPlatformFonts(g)
 	}
 }
@@ -245,9 +246,6 @@ func init() {
 // systems put their native fonts first and keep the base entries after
 // them (they cost nothing when absent).
 func platformFontsFor(goos string) *platformFonts {
-	if goos == "ios" {
-		goos = "darwin"
-	}
 	if goos == "android" { // read from the system's fonts.xml on first use (androidfonts.go)
 		androidPlatformOnce.Do(func() { androidPlatform = buildPlatformFonts("android") })
 		return androidPlatform
@@ -259,6 +257,20 @@ func platformFontsFor(goos string) *platformFonts {
 }
 
 func buildPlatformFonts(goos string) *platformFonts {
+	if goos == "ios" {
+		// Keep the Mac lists independent. Text symbols still try Apple
+		// outlines before color fonts in ordinary fallback.
+		p := buildPlatformFonts("darwin")
+		p.generic["emoji"] = mergeFamilies([]string{"Noto Color Emoji"}, p.generic["emoji"])
+		p.cjkFallback['s'] = mergeFamilies([]string{"Noto Sans SC"}, p.cjkFallback['s'])
+		// Menlo has text outlines for symbols such as ❤ and ❄ that
+		// would otherwise be found only in the final all-family scan.
+		if i := slices.Index(p.fallback, "Noto Color Emoji"); i >= 0 {
+			p.fallback = slices.Insert(p.fallback, i, "Menlo")
+		}
+		p.fallback = append(p.fallback, "Noto Sans SC")
+		return p
+	}
 	var gen, ali map[string][]string
 	var fb []string
 	switch goos {

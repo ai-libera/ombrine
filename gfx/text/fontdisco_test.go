@@ -240,8 +240,10 @@ func TestPlatformFamilyTables(t *testing.T) {
 			t.Errorf("darwin %s: %q", k, mac.generic[k])
 		}
 	}
-	if platformFontsFor("ios") != mac {
-		t.Error("ios should use the darwin tables")
+	ios := platformFontsFor("ios")
+	if !reflect.DeepEqual(ios.generic["system-ui"], mac.generic["system-ui"]) ||
+		ios.generic["emoji"][0] != "Noto Color Emoji" || ios.cjkFallback['s'][0] != "Noto Sans SC" {
+		t.Error("ios should retain Mac UI fonts and prefer bundled emoji and Simplified Chinese")
 	}
 	idx := func(l []string, s string) int {
 		for i, v := range l {
@@ -899,5 +901,89 @@ func TestIOSMixedSbix(t *testing.T) {
 	}
 	if f := db.fallbackForCJK('☀', 400, StyleNormal, 100, 0); f != nil {
 		t.Errorf("dummy fallback: %s", f.Family())
+	}
+}
+
+func TestIOSBundleFallback(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"Hiragino Sans", "Noto Sans SC", "Apple Symbols", "Menlo"} {
+		ranges := [][2]rune{{'中', '中'}}
+		switch name {
+		case "Noto Sans SC":
+			ranges = append(ranges, [2]rune{'该', '该'})
+		case "Menlo":
+			ranges = [][2]rune{{'❄', '❄'}}
+		case "Apple Symbols":
+			ranges = [][2]rune{{'❤', '❤'}}
+		}
+		writeFile(t, filepath.Join(dir, name+".ttf"), fontWithCmap(t, goregular.TTF, name, "Regular", cmapFormat12(ranges...)))
+	}
+	png := []byte{137, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R',
+		0, 0, 0, 16, 0, 0, 0, 16, 8, 6, 0, 0, 0, 0, 0, 0, 0}
+	for _, name := range []string{"Apple Color Emoji", "Noto Color Emoji"} {
+		writeFile(t, filepath.Join(dir, name+".ttc"), buildTTC(sbixFontWithGraphic(t, goregular.TTF, name, "png ", png,
+			[2]rune{'❄', '❄'}, [2]rune{'❤', '❤'}, [2]rune{'😀', '😀'})))
+	}
+	db := newFontDB("ios", []string{dir})
+	db.ensureScanned()
+	for _, e := range db.entries {
+		if e.origin == 1 && (e.face != nil || len(e.data) != 0) {
+			t.Fatalf("eager load of %s", e.family)
+		}
+	}
+	for _, tc := range []struct{ text, lang, want string }{
+		{"中", "zh-Hans", "Noto Sans SC"}, {"中", "ja", "Hiragino Sans"},
+		{"该", "", "Noto Sans SC"}, {"❤︎", "", "Apple Symbols"},
+		{"❄︎", "", "Menlo"}, {"❄️", "", "Noto Color Emoji"},
+		{"❤️", "", "Noto Color Emoji"}, {"😀", "", "Noto Color Emoji"},
+	} {
+		face := db.Match([]string{"system-ui"}, 400, StyleNormal, 100)
+		gs := Shape(face, 32, tc.text, ShapeOptions{Language: tc.lang})
+		if len(gs) == 0 || gs[0].Face.Family() != tc.want {
+			t.Errorf("%s (%s) shaped %v, want %s", tc.text, tc.lang, gs, tc.want)
+		}
+	}
+}
+
+// Set IOS_BUNDLE_FONTS to a built app's Fonts directory to exercise
+// the actual COLRv1 and CFF2 data without checking in font binaries.
+func TestIOSBundleRendering(t *testing.T) {
+	dir := os.Getenv("IOS_BUNDLE_FONTS")
+	if dir == "" {
+		t.Skip("requires staged iOS fonts")
+	}
+	db := newFontDB("ios", []string{dir})
+	draw := func(r rune, weight int, family string) []byte {
+		t.Helper()
+		f := db.Match([]string{"system-ui"}, weight, StyleNormal, 100)
+		gs := Shape(f, 48, string(r), ShapeOptions{Language: "zh-Hans"})
+		if len(gs) == 0 || gs[0].ID == 0 || gs[0].Face.Family() != family {
+			t.Fatalf("%c at %d: want %s, got %v", r, weight, family, gs)
+		}
+		c, img := whiteCanvas(80, 80)
+		DrawText(c, gs, geom.Pt(10, 55), magenta)
+		if bytes.Count(img.Pix, []byte{255}) == len(img.Pix) {
+			t.Fatalf("%c at %d: no ink", r, weight)
+		}
+		return img.Pix
+	}
+	for _, r := range "😀🎉🚀🌍🍎📚🔬" {
+		pix := draw(r, 400, "Noto Color Emoji")
+		// Magenta on white keeps red and blue equal.
+		color := false
+		for i := 0; i+3 < len(pix); i += 4 {
+			if pix[i] != pix[i+2] {
+				color = true
+				break
+			}
+		}
+		if !color {
+			t.Errorf("%c: no color layers", r)
+		}
+	}
+	for _, r := range "该仅获许这项务" {
+		if bytes.Equal(draw(r, 400, "Noto Sans SC"), draw(r, 700, "Noto Sans SC")) {
+			t.Errorf("%c: identical regular and bold glyphs", r)
+		}
 	}
 }

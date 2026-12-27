@@ -23,6 +23,7 @@ also fails when a Go file outside the known list gains a "Ported from",
 - Go standard library and runtime: BSD-3-Clause, The Go Authors
 - golang.org/x/image, golang.org/x/net, golang.org/x/text: BSD-3-Clause,
   The Go Authors
+- Noto Color Emoji and Noto Sans SC (iOS): OFL-1.1, Google Inc. and Adobe
 - Go fonts (golang.org/x/image/font/gofont): BSD-3-Clause, Bigelow &
   Holmes Inc.
 - Public Suffix List (inside golang.org/x/net/publicsuffix): MPL-2.0
@@ -108,6 +109,17 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## Noto fonts for iOS
+
+- Noto Color Emoji COLRv1 (https://github.com/googlefonts/noto-emoji)
+  and Noto Sans SC variable (https://github.com/notofonts/noto-cjk)
+  are bundled in iOS builds, downloaded at build time.
+- Noto Color Emoji — Copyright 2022 Google Inc.
+- Noto Sans SC — © 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+- Both use the SIL Open Font License 1.1 (OFL-1.1). See
+  ios/OFL.txt, included as Fonts/OFL.txt in the app.
+  The pinned versions are listed in ios/fonts.lock.
 
 ## Go fonts
 

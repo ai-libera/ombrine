@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Display color emoji and Simplified Chinese with bundled Noto fonts on
+  iOS.
 - Make release builds easier to reproduce and verify.
 - Unlock saved passkeys directly from a passkey-only sign-in field.
 - Explore web pages and edit text with TalkBack on Android.

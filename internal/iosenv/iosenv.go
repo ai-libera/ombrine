@@ -12,6 +12,7 @@ package iosenv
 
 import (
 	"math"
+	"os"
 	"path"
 	"runtime"
 	"strings"
@@ -56,6 +57,16 @@ func Configure(data, cache, lang string, memLimitBytes int64, displayScale float
 		scale = 0
 	}
 	mu.Unlock()
+}
+
+// BundleDir locates the app resources beside the iOS executable. The
+// writable data and cache directories belong to a separate container.
+func BundleDir() string {
+	exe, err := os.Executable()
+	if err != nil || runtime.GOOS != "ios" || !path.IsAbs(exe) {
+		return ""
+	}
+	return path.Dir(exe)
 }
 
 // DataDir returns the application data directory passed by the iOS shell

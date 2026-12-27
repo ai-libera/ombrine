@@ -22,6 +22,8 @@
 #   SIM_ARCH            simulator arch: x86_64 or arm64 (default: host uname -m)
 #   CONFIGURATION       Xcode build configuration: Release (default) or Debug
 #   OUT                 output directory (default: ios/out in the repo; git-ignored)
+#   IOS_FONT_CACHE      verified downloads (default: ios/out/fonts)
+#   IOS_REQUIRE_FONTS   1 to fail if fonts are unavailable offline
 #   VERSION_NAME        CFBundleShortVersionString (default: 0.0.0)
 #   VERSION_CODE        CFBundleVersion (default: 1)
 #   GO                  go command (default: go)
@@ -125,6 +127,7 @@ build_app() {
     CODE_SIGN_IDENTITY="" \
     DEVELOPMENT_TEAM="" \
     "$@" build
+  python3 "$repo/ios/fonts.py" "$builddir/Ombrine.app/Fonts"
 }
 
 sign_device_app() {

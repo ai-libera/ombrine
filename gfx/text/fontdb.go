@@ -29,6 +29,7 @@ import (
 	"browser/gfx"
 	"browser/gfx/text/sfnt"
 	"browser/gfx/text/woff"
+	"browser/internal/iosenv"
 )
 
 // faceEntry is one indexed face (embedded, system or web).
@@ -171,7 +172,7 @@ var fallbackFamilies = []string{
 // friends on Linux/BSD; %WINDIR%\Fonts and the per-user
 // %LOCALAPPDATA%\Microsoft\Windows\Fonts on Windows; /System/Library/Fonts
 // (+Supplemental), /Library/Fonts, ~/Library/Fonts and the OS font assets
-// on macOS. iOS scans /System/Library/Fonts and system and private
+// on macOS. iOS scans the app bundle, /System/Library/Fonts and private and system
 // MobileAsset font directories under AssetsV2. IPHONE_SIMULATOR_ROOT
 // or SIMULATOR_ROOT selects the simulator's copy when present.
 // A '*' in the last element is a glob expanded at scan time.
@@ -180,7 +181,14 @@ func DefaultFontDirs() []string {
 	if err != nil {
 		home = ""
 	}
-	return fontDirsFor(hostFontOS(), os.Getenv, home)
+	goos := hostFontOS()
+	dirs := fontDirsFor(goos, os.Getenv, home)
+	if goos == "ios" {
+		if bundle := iosenv.BundleDir(); bundle != "" {
+			dirs = append([]string{filepath.Join(bundle, "Fonts")}, dirs...)
+		}
+	}
+	return dirs
 }
 
 // NewFontDB returns a database containing the embedded Go fonts. System

@@ -873,9 +873,9 @@ EOF
 	OMBRINE_RELEASE_LDFLAGS=$ldbase
 	export OMBRINE_RELEASE_GO OMBRINE_RELEASE_LDFLAGS
 	note "ios/build.sh (TARGETS=device, VERSION_NAME $version, VERSION_CODE $vcode)"
-	logcmd env TARGETS=device OUT="$iout" VERSION_NAME="$version" VERSION_CODE="$vcode" \
+	logcmd env IOS_REQUIRE_FONTS=1 TARGETS=device OUT="$iout" VERSION_NAME="$version" VERSION_CODE="$vcode" \
 		GO="go, with -ldflags=$ldbase" sh ios/build.sh
-	(cd "$repo" && TARGETS=device OUT="$iout" VERSION_NAME="$version" \
+	(cd "$repo" && IOS_REQUIRE_FONTS=1 TARGETS=device OUT="$iout" VERSION_NAME="$version" \
 		VERSION_CODE="$vcode" GO="$wrap" sh ios/build.sh) >&2
 	[ -f "$iout/Ombrine-unsigned.ipa" ] || die "ios/build.sh wrote no unsigned IPA"
 	iosipa=$(sha256 "$iout/Ombrine-unsigned.ipa" | cut -d' ' -f1)

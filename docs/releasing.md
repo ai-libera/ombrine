@@ -277,6 +277,14 @@ release `-ldflags` (`Version`, `Commit`, `BuildDate`), writes
 Xcode version, SHA-256 and exact command to `BUILDINFO.txt`, and refreshes
 `SHA256SUMS`.
 
+- **Fonts.** The release helper sets `IOS_REQUIRE_FONTS=1`. Build on a
+  Mac with Xcode and network access or prepopulate `ios/out/fonts`
+  (override with `IOS_FONT_CACHE`) using a previous build. The cache
+  stores each download under its SHA-256. The build checks both byte
+  count and SHA-256 against `ios/fonts.lock` on every use. Verify that
+  `Payload/Ombrine.app/Fonts/` contains both fonts and `OFL.txt`.
+  Direct developer builds warn and continue if a download is offline.
+  Never commit downloaded fonts.
 - **Reproducibility.** `ios/build.sh` sorts the `.ipa` zip entries and
   stamps them with `SOURCE_DATE_EPOCH`, and builds `libombrine.a` with
   `-trimpath -buildvcs=false -ldflags="-s -w -buildid="`. However,
