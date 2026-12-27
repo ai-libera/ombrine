@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 
 	"browser/css"
-	"browser/gfx"
 	"browser/gfx/text"
 	"browser/internal/geom"
 )
@@ -234,16 +233,12 @@ func (p *painter) paintEmphasisShadow(it *ditem, cs *css.ComputedStyle, ox, base
 		})
 		return
 	}
-	mat := p.c.Transform()
-	sc := p.deviceScale()
-	cb := p.c.ClipBounds()
-	k := (cb.W()+cb.H())/sc + fr.w + 6*s.Blur + 100
-	p.c.Save()
-	d := mat.ApplyVec(geom.Pt(s.OffsetX-k, s.OffsetY))
-	p.c.SetShadow(gfx.Shadow{OffsetX: d.X, OffsetY: d.Y, Blur: s.Blur * sc, Color: nrgba(s.Color)})
+	if !p.beginTextShadow(fr, geom.Pt(ox-m.center, y), s) {
+		return
+	}
 	paint := solid(css.Color{R: s.Color.R, G: s.Color.G, B: s.Color.B, A: 255})
 	emphasisCenters(fr, func(x float64) {
-		text.DrawText(p.c, m.glyphs, geom.Pt(ox+x-m.center+k, y), paint)
+		text.DrawText(p.c, m.glyphs, geom.Pt(ox+x-m.center, y), paint)
 	})
 	p.c.Restore()
 }

@@ -223,15 +223,44 @@ func (p *painter) shadowRun(fr *frag, origin geom.Point, s css.Shadow) {
 	if len(fr.glyphs) == 0 {
 		return
 	}
+	if !p.beginTextShadow(fr, origin, s) {
+		return
+	}
+	text.DrawText(p.c, fr.glyphs, origin, solid(css.Color{R: s.Color.R, G: s.Color.G, B: s.Color.B, A: 255}))
+	p.c.Restore()
+}
+
+// beginTextShadow moves a run or its emphasis marks outside the clip.
+// On success the caller draws the source and restores the canvas.
+func (p *painter) beginTextShadow(fr *frag, origin geom.Point, s css.Shadow) bool {
 	m := p.c.Transform()
 	sc := p.deviceScale()
 	cb := p.c.ClipBounds()
-	k := (cb.W()+cb.H())/sc + fr.w + 6*s.Blur + 100
+	blur := s.Blur * sc
+	d := m.ApplyVec(geom.Pt(s.OffsetX, s.OffsetY))
+	// Translate in whole device pixels so clip size cannot change the
+	// rounding of a rotated offset. Keep the blur grid aligned too.
+	step := 1.0
+	if sigma := math.Min(blur, gfx.MaxShadowBlur) / 2; sigma > 32 {
+		step = math.Ceil(sigma / 16)
+	}
+	// Place the source beyond the right edge, allowing for the projected
+	// run and glyph overhang. Never clamp the shift back into the clip.
+	pad := fr.h
+	for _, g := range fr.glyphs {
+		pad = max(pad, g.Size)
+	}
+	reach := math.Abs(m.A)*(math.Abs(fr.w)+2*pad) + math.Abs(m.C)*2*pad + 100
+	k := math.Ceil((cb.Max.X-m.Apply(origin).X+reach)/step) * step
+	d.X = math.Round(d.X) - k
+	if !(math.Abs(d.X) <= gfx.MaxShadowOffset) {
+		return false
+	}
 	p.c.Save()
-	d := m.ApplyVec(geom.Pt(s.OffsetX-k, s.OffsetY))
-	p.c.SetShadow(gfx.Shadow{OffsetX: d.X, OffsetY: d.Y, Blur: s.Blur * sc, Color: nrgba(s.Color)})
-	text.DrawText(p.c, fr.glyphs, geom.Pt(origin.X+k, origin.Y), solid(css.Color{R: s.Color.R, G: s.Color.G, B: s.Color.B, A: 255}))
-	p.c.Restore()
+	m.E += k
+	p.c.SetTransform(m)
+	p.c.SetShadow(gfx.Shadow{OffsetX: d.X, OffsetY: d.Y, Blur: blur, Color: nrgba(s.Color)})
+	return true
 }
 
 func (p *painter) paintDecorations(it *ditem, dx, dy float64, col *css.Color) {
