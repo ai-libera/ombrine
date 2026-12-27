@@ -40,6 +40,8 @@ type Env struct {
 type Runtime struct {
 	bytecode      *bytecodeArchive
 	entryProfiler func(string) func()
+	debug         *debugRecording
+	tracing       bool
 	vm            *vm
 	emptyShape    *Shape
 	// arrayShape is the root shape of Array exotic objects. Arrays keep
@@ -375,6 +377,7 @@ func (rt *Runtime) enterAPI() {
 // limitTimer is the time limit timer of a Runtime. Its fields are guarded
 // by Runtime.interruptMu.
 type limitTimer struct {
+	paused   bool // interpreter suspended at a live breakpoint (interruptMu)
 	t        *time.Timer
 	armed    bool
 	entry    uint64    // epoch of the entry it watches
@@ -414,7 +417,7 @@ func (rt *Runtime) timeLimitFired() {
 	rt.interruptMu.Lock()
 	defer rt.interruptMu.Unlock()
 	lt := rt.timer
-	if lt.entry != rt.entryEpoch {
+	if lt.paused || lt.entry != rt.entryEpoch {
 		lt.armed = false // that entry returned; none is running
 		return
 	}
@@ -524,6 +527,10 @@ func (rt *Runtime) memWatchTick() {
 func (rt *Runtime) exitAPI() {
 	rt.apiDepth--
 	if rt.apiDepth == 0 {
+		if d := rt.debug; d != nil && d.live {
+			// Also finish entries abandoned by a host error or interrupt.
+			rt.finishDebugEntry(d)
+		}
 		// (the limit timers notice the epoch bump below)
 		if rt.memLimit > 0 || rt.memWatch != nil {
 			unregisterActive(rt)

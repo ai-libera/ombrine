@@ -671,6 +671,8 @@ func compareCode(a, b *FuncCode) string {
 		return "parameters"
 	case !slices.Equal(a.lines, b.lines) || !slices.Equal(a.callNames, b.callNames):
 		return "positions"
+	case !slices.Equal(a.debugNames, b.debugNames):
+		return "debug bindings"
 	}
 	for i := range a.consts {
 		x, y := a.consts[i], b.consts[i]

@@ -95,7 +95,7 @@ type scope struct {
 	order      []*binding
 	byName     map[string]*binding
 	desc       *scopeDesc
-	descIdx    int
+	debugStart int // offset in the current function’s debugNames
 	envSize    int
 	funcDecls  []*syntax.Function // hoisted function declarations to instantiate on entry
 	annexB     []*syntax.Function // block functions also assigned to var scope

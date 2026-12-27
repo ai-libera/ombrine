@@ -409,7 +409,7 @@ func (cs *codeSizer) template(cooked, raw []Value) {
 func (cs *codeSizer) body(c *funcBody) {
 	cs.n += sizeFuncBody + 4*int64(cap(c.code)) + sizeKey*int64(len(c.names)) +
 		16*int64(len(c.paramNames)) + 8*int64(len(c.lines)) + 24*int64(len(c.callNames)) +
-		4*int64(len(c.argMap))
+		4*int64(len(c.argMap)) + int64(unsafe.Sizeof(debugBinding{}))*int64(len(c.debugNames))
 	for _, d := range c.descs {
 		cs.n += 8 + sizeScopeDesc + 16*int64(len(d.names)) + int64(len(d.tdz)+len(d.consts)+len(d.strictC)+len(d.lex))
 	}

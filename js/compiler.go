@@ -122,7 +122,7 @@ func (c *compiler) leave() { c.depth-- }
 func stackEffect(op int32, args []int32) int {
 	switch op {
 	case opPop, opPutLocal, opPutArg, opPutEnv, opPutEvalAnnexB, opPutLocalChk, opPutEnvChk, opPushWith, opPutGlobal, opPutName,
-		opJumpIfFalse, opJumpIfTrue, opThrow, opArrayPush, opArraySpread, opDefineFieldName, opCopyData, opSetProtoLit,
+		opJumpIfFalse, opJumpIfTrue, opThrow, opRethrow, opArrayPush, opArraySpread, opDefineFieldName, opCopyData, opSetProtoLit,
 		opGetElem, opDeleteElem, opIn, opPrivateIn, opGetSuper, opGetPrivate, opSetHome, opSetClassFields, opThrowSuperTwice,
 		opAdd, opSub, opMul, opDiv, opMod, opExp, opBitAnd, opBitOr, opBitXor, opShl, opSar, opShr,
 		opEq, opNe, opSeq, opSne, opLt, opGt, opLe, opGe, opInstanceOf, opReturn, opPutProp, opImportCall, opPutRef,
@@ -448,6 +448,7 @@ func compileProgram(prog *syntax.Program, ec *evalContext) (fc *FuncCode, err er
 	c.scope = top
 	c.complReg = c.allocReg()
 	c.allocScope(top)
+	c.debugBindings(top)
 	if top.hasEnv {
 		c.emit(opPushScope, c.descIndex(top))
 	}
@@ -492,6 +493,7 @@ func (c *compiler) finish() {
 	fc := c.fc
 	fc.names, fc.consts, fc.funcs = clipSlice(fc.names), clipSlice(fc.consts), clipSlice(fc.funcs)
 	fc.descs, fc.callNames = clipSlice(fc.descs), clipSlice(fc.callNames)
+	fc.debugNames = clipSlice(fc.debugNames)
 	fc.seal()
 	// inline caches are allocated when the code first runs (setupFrame)
 }
@@ -548,27 +550,8 @@ func (c *compiler) allocScope(s *scope) {
 		return
 	}
 	desc := &scopeDesc{}
-	// The pseudo-bindings (this, new.target, arguments) get their slots
-	// last, in a fixed order: the analyzer adds them in the order it meets
-	// their uses, which differs when a lazy re-parse replays a skipped
-	// function's summary instead of walking it, and lazily compiled code
-	// must be the same as eager code.
-	pseudo := false
-	for _, b := range s.order {
-		if b.kind == bThis || b.kind == bNewTarget || b.kind == bArguments {
-			pseudo = true
-			continue
-		}
+	for b := range s.bindingsInSlotOrder {
 		c.allocBinding(s, desc, b)
-	}
-	if pseudo {
-		for _, k := range [...]bindKind{bThis, bNewTarget, bArguments} {
-			for _, b := range s.order {
-				if b.kind == k {
-					c.allocBinding(s, desc, b)
-				}
-			}
-		}
 	}
 	desc.size = len(desc.names)
 	desc.isFuncScope = s.kind == scFunction
@@ -576,6 +559,32 @@ func (c *compiler) allocScope(s *scope) {
 	// A slotless block cannot answer a lookup or be the target of an
 	// eval var declaration. Resolve names in the enclosing environment.
 	s.hasEnv = desc.size > 0 || s.kind == scWith || s.dynamic && s.kind != scScript && s.kind != scBlock
+}
+
+// Slot allocation and debugger metadata must use the same order. The
+// analyzer adds pseudo-bindings in the order it meets their uses, which
+// can differ when a lazy re-parse replays a skipped function's summary.
+// Always put these bindings last in a fixed order.
+func (s *scope) bindingsInSlotOrder(yield func(*binding) bool) {
+	pseudo := false
+	for _, b := range s.order {
+		if b.kind == bThis || b.kind == bNewTarget || b.kind == bArguments {
+			pseudo = true
+			continue
+		}
+		if !yield(b) {
+			return
+		}
+	}
+	if pseudo {
+		for _, k := range [...]bindKind{bThis, bNewTarget, bArguments} {
+			for _, b := range s.order {
+				if b.kind == k && !yield(b) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // allocBinding gives b of scope s its location (allocScope).
@@ -618,6 +627,7 @@ func (c *compiler) descIndex(s *scope) int32 {
 // enterScope allocates and (if needed) pushes an environment for s.
 func (c *compiler) enterScope(s *scope) {
 	c.allocScope(s)
+	c.debugBindings(s)
 	c.scope = s
 	if s.hasEnv && s.kind != scWith {
 		c.emit(opPushScope, c.descIndex(s))
@@ -639,6 +649,11 @@ func (c *compiler) enterScope(s *scope) {
 }
 
 func (c *compiler) exitScope(s *scope) {
+	for i := s.debugStart; i < len(c.fc.debugNames); i++ {
+		if c.fc.debugNames[i].end == 0 {
+			c.fc.debugNames[i].end = int32(len(c.code))
+		}
+	}
 	if s.hasEnv && s.kind != scWith {
 		c.emit(opPopScope)
 		c.ctl = c.ctl.parent
@@ -1354,7 +1369,7 @@ func (c *compiler) forOfStmt(s *syntax.ForOfStmt, labels []string) {
 	} else {
 		c.emit(opIterCloseQuiet, int32(r))
 	}
-	c.emit(opThrow)
+	c.emit(opRethrow)
 	c.bind(end)
 	c.freeRegs(r)
 }
@@ -1622,7 +1637,7 @@ func (c *compiler) tryStmt(s *syntax.TryStmt) {
 		c.jump(after)
 		c.bind(rethrow)
 		c.emit(opGetLocal, int32(fin.valReg))
-		c.emit(opThrow)
+		c.emit(opRethrow)
 		if retL != nil {
 			c.bind(retL)
 			c.emit(opGetLocal, int32(fin.valReg))
@@ -1692,7 +1707,8 @@ func (c *compiler) switchStmt(s *syntax.SwitchStmt, labels []string) {
 	c.popCtl()
 	c.bind(end)
 	if sb != nil {
-		c.fc.switches = append(c.fc.switches, sb.finish(caseLabels, noMatch))
+		r := c.fc.rare()
+		r.switches = append(r.switches, sb.finish(caseLabels, noMatch))
 		ti := int32(len(c.fc.switches) - 1)
 		c.code[scanAt+2] = ti
 		for _, at := range sb.resumes {

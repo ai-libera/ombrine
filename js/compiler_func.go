@@ -36,6 +36,7 @@ func (fc *compiler) functionBody(f *syntax.Function, fs *funcScope, name string)
 	fc.scope = top
 	fc.markPos(f.Start)
 	fc.allocScope(top)
+	fc.debugBindings(top)
 	if fs.isModule {
 		// the module environment is created when the module is linked
 		code.rare().moduleDesc = top.desc
@@ -364,7 +365,7 @@ func (c *compiler) arrayPattern(t *syntax.ArrayPattern, kind string) {
 	c.jump(end)
 	c.bind(handler)
 	c.emit(opIterCloseQuiet, int32(r))
-	c.emit(opThrow)
+	c.emit(opRethrow)
 	c.bind(end)
 	c.freeRegs(r)
 }

@@ -276,6 +276,8 @@ const (
 	opDeferArguments // charge for a private unmapped arguments object
 	opApplyArguments // r: private arguments in final position before a two-argument call
 
+	opRethrow // propagation through compiler-generated cleanup (finally, iterator close)
+
 	numOps
 )
 
@@ -332,7 +334,7 @@ var opInfo = [numOps]opDesc{
 	opJumpIfFalseKeep: {"jumpiffalsekeep", 1}, opJumpIfTrueKeep: {"jumpiftruekeep", 1},
 	opJumpIfNotNullishKeep: {"jumpifnotnullishkeep", 1}, opJumpIfNullish: {"jumpifnullish", 1},
 	opJumpIfNotUndef: {"jumpifnotundef", 1}, opJumpIfEqInt: {"jumpifeqint", 3},
-	opThrow: {"throw", 0}, opTryEnter: {"tryenter", 1}, opTryExit: {"tryexit", 0}, opThrowRef: {"throwref", 1},
+	opThrow: {"throw", 0}, opRethrow: {"rethrow", 0}, opTryEnter: {"tryenter", 1}, opTryExit: {"tryexit", 0}, opThrowRef: {"throwref", 1},
 	opThrowConst: {"throwconst", 1}, opThrowTypeError: {"throwtypeerror", 1}, opCheckCoercible: {"checkcoercible", 0},
 	opGetIterator: {"getiterator", 0}, opGetAsyncIterator: {"getasynciterator", 0}, opGetIteratorV: {"getiteratorv", 0}, opIterStep: {"iterstep", 2},
 	opIterClose: {"iterclose", 1}, opIterCloseQuiet: {"itercloseq", 1}, opIterCallNext: {"itercallnext", 1},
@@ -665,7 +667,7 @@ type funcBody struct {
 	code          []int32
 	names         []PropertyKey
 	descs         []*scopeDesc
-	switches      []*switchTable // opSwitchScan tables
+	debugNames    []debugBinding // register/argument names and lifetimes
 	lines         []pcPos
 	callNames     []callName // by increasing pc
 	paramsEnd     int32      // pc where parameter initialization ends
@@ -685,7 +687,8 @@ type funcBody struct {
 
 // bodyRare holds the parts of a funcBody that few functions have.
 type bodyRare struct {
-	matchLocals uint64 // registers whose exec results stay private
+	switches    []*switchTable // opSwitchScan tables
+	matchLocals uint64         // registers whose exec results stay private
 	globals     []*globalDecls
 	argMap      []int32  // mapped arguments: param index -> env slot (-1 unmapped)
 	paramNames  []string // bindings of the parameter scope (non-simple parameters only)

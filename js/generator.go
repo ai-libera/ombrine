@@ -88,6 +88,7 @@ func (vm *vm) suspend(f *frame, op int32) {
 	f.lb -= f.base
 	f.base = 0
 	g.frame = *f
+	g.frame.debugPC = 0 // resuming is a new entry, possibly under a different breakpoint
 	vm.popFrame()
 	vm.rt.callDepth--
 	g.lastOp = op

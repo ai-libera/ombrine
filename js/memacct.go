@@ -883,8 +883,9 @@ var (
 	// Runtime fields written by other goroutines (Interrupt, the time
 	// limit timer, the memory watcher) under interruptMu: skipped by the
 	// walk (reading them would race; none holds JS-reachable memory)
-	// (atom: the agent and waitAsync waiters, shared with other agents)
-	runtimeSkipField = runtimeFieldSet("interruptReason", "memWatch", "timer", "atom")
+	// (atom: the agent and waitAsync waiters, shared with other agents;
+	// debug: inspector state, including cross-goroutine pause commands)
+	runtimeSkipField = runtimeFieldSet("interruptReason", "memWatch", "timer", "atom", "debug")
 	// buffers reached by reflection (a DataView's) go through any(): a
 	// SharedArrayBuffer's store is shared state, accounted by its creator
 	typArrayBuffer = reflect.TypeOf((*arrayBuffer)(nil))

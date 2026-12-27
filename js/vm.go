@@ -21,6 +21,7 @@ type frame struct {
 	argc      int32
 	entry     bool
 	construct bool
+	debugPC   int32 // previous PC + 1 when watching persistent breakpoints
 	this      Value
 	newTarget Value
 	gen       *generator
@@ -453,6 +454,11 @@ func (vm *vm) run() (Value, error) {
 	m.inNative = false
 	v, err := vm.run1()
 	m.inNative = inNative
+	// A single host API call can run several independent JS callbacks
+	// (e.g. Promise reactions). A step belongs to this stack alone.
+	if d := vm.rt.debug; d != nil && d.live && len(vm.frames) == 0 {
+		vm.rt.finishDebugEntry(d)
+	}
 	return v, err
 }
 
@@ -475,6 +481,18 @@ outer:
 		sp := vm.sp
 		for {
 			op := insns[pc]
+			// A debugger statement passes through the slow layer exactly
+			// once, even when resuming from a step rearms a breakpoint.
+			if rt.tracing && op != opDebugger {
+				vm.debugStep(f, pc)
+				op = debugOpcode[op]
+				if rt.interruptFlag.Load() == flagInterrupt {
+					vm.sp = sp
+					f.pc = int32(pc)
+					err = rt.checkInterrupt()
+					goto called
+				}
+			}
 			// Fast layer: the common cases of hot instructions, touching
 			// only locals, the stack and inline caches. A case either
 			// completes the instruction and continues, or breaks without
@@ -1038,7 +1056,7 @@ outer:
 						vm.sp = sp
 						if err := vm.callClosureInline(fo, fd, fnIdx, argc); err != nil {
 							vm.frames[len(vm.frames)-1].pc -= 2
-							if v, done, err := vm.runSlow(err); done {
+							if v, done, err := vm.runSlow(0, err); done {
 								return v, err
 							}
 						}
@@ -1090,6 +1108,7 @@ outer:
 					f.code, f.fn, f.env, f.gen, f.argsObj = nil, nil, nil, nil, nil
 					f.this, f.newTarget = Value{}, Value{}
 					f.entry, f.construct = false, false
+					f.debugPC = 0
 					vm.frames = vm.frames[:len(vm.frames)-1]
 					// Exclude the result slot. Smaller calls usually leave
 					// only primitive arguments on the stack. A scalar
@@ -1829,7 +1848,7 @@ outer:
 			}
 			vm.sp = sp
 			f.pc = int32(pc)
-			if v, done, err := vm.runSlow(nil); done {
+			if v, done, err := vm.runSlow(op, nil); done {
 				return v, err
 			}
 			continue outer
@@ -1837,7 +1856,7 @@ outer:
 	called:
 		// a fast case completed its instruction out of line
 		if err != nil {
-			if v, done, err := vm.runSlow(err); done {
+			if v, done, err := vm.runSlow(0, err); done {
 				return v, err
 			}
 			err = nil
@@ -1845,26 +1864,36 @@ outer:
 	}
 }
 
-// runSlow runs the instruction at the top frame's pc (every instruction,
-// complete) with vm.sp and f.pc current, or, if err is set, unwinds the
+// runSlow runs the opcode selected by run1 (including an unfused first
+// operation) with vm.sp and f.pc current, or, if err is set, unwinds the
 // exception err thrown by that instruction. done reports that the entry
 // frame returned (v, err) or suspended.
 //
 //go:noinline
-func (vm *vm) runSlow(err error) (Value, bool, error) {
+func (vm *vm) runSlow(op int32, err error) (Value, bool, error) {
 	rt := vm.rt
 	f := &vm.frames[len(vm.frames)-1]
 	code := f.code
 	insns := code.code
 	pc := int(f.pc)
-	var op int32
 	if err != nil {
 		goto throw
 	}
-	op = insns[pc]
 redispatch:
 	switch op {
-	case opNop, opLoopHint, opDebugger:
+	case opDebugger:
+		if rt.debug != nil && (rt.debug.waiting || rt.tracing) {
+			rt.debug.waiting = false
+			rt.tracing = true
+			vm.debugStep(f, pc)
+			if rt.interruptFlag.Load() == flagInterrupt {
+				if err = rt.checkInterrupt(); err != nil {
+					goto throw
+				}
+			}
+		}
+		pc++
+	case opNop, opLoopHint:
 		pc++
 	case opSwitchScan:
 		pc = vm.switchTarget(f, code.switches[insns[pc+2]], vm.stack, vm.stack[f.lb+insns[pc+1]], 0)
@@ -3481,7 +3510,7 @@ redispatch:
 			pc += 3
 		}
 
-	case opThrow:
+	case opThrow, opRethrow:
 		var v Value
 		v = vm.pop()
 		err = rt.makeException(v)
@@ -3928,6 +3957,9 @@ throw:
 	// unwind to the nearest handler within this run invocation
 	f = &vm.frames[len(vm.frames)-1]
 	f.pc = int32(pc)
+	if rt.debug != nil {
+		err = vm.debugException(f, pc, err)
+	}
 	if isCatchable(err) {
 		for {
 			if len(vm.handlers) > int(f.hbase) {
