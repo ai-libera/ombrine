@@ -23,7 +23,7 @@ also fails when a Go file outside the known list gains a "Ported from",
 - Go standard library and runtime: BSD-3-Clause, The Go Authors
 - golang.org/x/image, golang.org/x/net, golang.org/x/text: BSD-3-Clause,
   The Go Authors
-- Noto Color Emoji (Android and iOS) and Noto Sans SC (iOS): OFL-1.1,
+- Noto Color Emoji (every release build) and Noto Sans SC (iOS): OFL-1.1,
   Google Inc. and Adobe
 - Go fonts (golang.org/x/image/font/gofont): BSD-3-Clause, Bigelow &
   Holmes Inc.

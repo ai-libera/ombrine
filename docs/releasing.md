@@ -215,6 +215,19 @@ go run ./cmd/mkapp -zip ombrine-$V-macos.zip -version $V -mtime $DATE \
   commit, the build date and the build tags, and link to the releases
   page.
 
+## The bundled emoji font
+
+Every Linux, Windows, macOS and Debian release file carries Noto Color
+Emoji (`Noto-COLRv1.ttf`, about 5 MB) and its licence (`OFL.txt`): in
+`fonts/` next to the executable in the Linux and Windows archives and
+the Windows installer, in `Ombrine.app/Contents/Resources` and in
+`/usr/share/ombrine/fonts` in the .deb. The browser finds it there and
+uses it for emoji unless Settings, Appearance, Emoji style is System.
+These targets need Python 3; `scripts/release.sh` fetches the font once
+per run with `ios/fonts.py --emoji`, which checks its size and SHA-256
+against `ios/fonts.lock` (the cache is `android/out/fonts`, or
+`ANDROID_FONT_CACHE`). Never commit the downloaded font.
+
 ## The Android APK
 
 Both Android build targets require Python 3 and the Noto Color Emoji

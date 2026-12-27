@@ -1,4 +1,4 @@
-"""Install verified font resources for iOS and Android."""
+"""Install verified font resources for iOS, Android and desktop builds."""
 import hashlib
 import http.client
 import os
@@ -86,7 +86,7 @@ def install(dest, cache, required, *, emoji_only=False):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--android":
+    if sys.argv[1] in ("--android", "--emoji"):  # the emoji font alone
         cache = Path(os.getenv("ANDROID_FONT_CACHE") or ROOT.parent / "android/out/fonts")
         install(Path(sys.argv[2]), cache, True, emoji_only=True)
     else:

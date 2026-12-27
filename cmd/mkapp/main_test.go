@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"debug/macho"
 	"encoding/binary"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -141,5 +142,30 @@ func TestPackZip(t *testing.T) {
 	}
 	if err := packZip(filepath.Join(dir, "dup.zip"), ts, []string{fTxt, fTxt}); err == nil {
 		t.Error("duplicate basename must fail")
+	}
+}
+
+func TestPackZipNamedEntries(t *testing.T) {
+	dir := t.TempDir()
+	font := filepath.Join(dir, "Noto-COLRv1.ttf")
+	if err := os.WriteFile(font, []byte("font"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	z := filepath.Join(dir, "a.zip")
+	if err := packZip(z, "2026-12-24T10:00:00Z", []string{"fonts/Noto-COLRv1.ttf=" + font}); err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.OpenReader(z)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	if len(zr.File) != 1 || zr.File[0].Name != "fonts/Noto-COLRv1.ttf" {
+		t.Errorf("entries %v", zr.File)
+	}
+	for i, bad := range []string{"/abs=", "../x=", "a//b=", "a\\b=", "c:x=", "a/./b="} {
+		if err := packZip(filepath.Join(dir, fmt.Sprint(i, ".zip")), "", []string{bad + font}); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
 	}
 }

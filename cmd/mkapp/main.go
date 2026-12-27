@@ -103,8 +103,10 @@ func writeUniversal(out string, bins []string) error {
 }
 
 // packZip writes paths into a reproducible zip archive at out (sorted by
-// basename, fixed mtime, normalized 0755/0644 Unix permissions; .gz
-// entries are stored uncompressed).
+// name, fixed mtime, normalized 0755/0644 Unix permissions; .gz entries
+// are stored uncompressed). An entry is named by the file's base name,
+// or NAME in a NAME=PATH argument (a relative slash-separated path such
+// as fonts/Noto-COLRv1.ttf).
 func packZip(out, mtimeFlag string, paths []string) error {
 	if len(paths) == 0 {
 		return errors.New("no input files")
@@ -122,6 +124,12 @@ func packZip(out, mtimeFlag string, paths []string) error {
 	entries := make([]entry, 0, len(paths))
 	for _, p := range paths {
 		base := filepath.Base(p)
+		if name, src, ok := strings.Cut(p, "="); ok {
+			if !zipEntryName(name) {
+				return fmt.Errorf("bad entry name %q", name)
+			}
+			base, p = name, src
+		}
 		if base == "" || base == "." || base == ".." || seen[base] {
 			return fmt.Errorf("bad or duplicate file name %q", p)
 		}
@@ -225,4 +233,18 @@ func zipTime(flagValue string) (time.Time, error) {
 		return time.Unix(n, 0).UTC(), nil
 	}
 	return time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC), nil
+}
+
+// zipEntryName reports whether name is a relative slash-separated path
+// without empty, "." or ".." elements.
+func zipEntryName(name string) bool {
+	if name == "" || strings.ContainsAny(name, "\\:") {
+		return false
+	}
+	for _, el := range strings.Split(name, "/") {
+		if el == "" || el == "." || el == ".." {
+			return false
+		}
+	}
+	return true
 }

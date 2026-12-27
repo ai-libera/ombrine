@@ -439,7 +439,9 @@ if want_prefix linux- || want web; then
 fi
 if [ "$android" = 1 ]; then
 	need zip "Info-ZIP, for the APK"
-	need python3 "Python 3, for the Android emoji font"
+fi
+if [ "$android" = 1 ] || want_prefix linux- || want_prefix windows- || want_prefix macos- || want deb-amd64; then
+	need python3 "Python 3, for the bundled emoji font"
 fi
 if want deb-amd64; then
 	need dpkg-buildpackage "dpkg-dev, for the .deb (or leave out deb-amd64)"
@@ -682,6 +684,19 @@ check_static() {
 	fi
 }
 
+# emoji_fonts: the color emoji font every desktop build ships (pinned in
+# ios/fonts.lock, downloaded once and verified by ios/fonts.py) and its
+# licence, in one directory per run; prints that directory.
+emoji_fonts() {
+	d=$run/fonts
+	if [ ! -f "$d/Noto-COLRv1.ttf" ]; then
+		logcmd python3 ios/fonts.py --emoji "\$WORK/fonts"
+		(cd "$repo" && python3 ios/fonts.py --emoji "$d") >&2 ||
+			die "cannot fetch the emoji font (ios/fonts.py)"
+	fi
+	printf '%s\n' "$d"
+}
+
 build_linux() { # build_linux ARCH VARIANT
 	suffix=${2:+-static}
 	name=ombrine-$version-linux-$1$suffix.tar.gz
@@ -694,9 +709,12 @@ build_linux() { # build_linux ARCH VARIANT
 	for f in $docs; do x cp "$f" "$st/$f"; done
 	# the desktop entry and hicolor icons (Exec=ombrine, found on PATH)
 	x "$(hosttool mkicons)" -xdg "$st/share" -exec ombrine >/dev/null
+	fonts=$(emoji_fonts)
+	mkdir "$st/fonts"
+	x cp "$fonts/Noto-COLRv1.ttf" "$fonts/OFL.txt" "$st/fonts/"
 	normalize "$st" ombrine
 	# shellcheck disable=SC2086 # docs is a list of plain names
-	entries=$(printf '%s\n' $docs ombrine share | sort | tr '\n' ' ')
+	entries=$(printf '%s\n' $docs fonts ombrine share | sort | tr '\n' ' ')
 	logcmd sh -c "cd $st && tar --sort=name --format=ustar --mtime=@$epoch --owner=0 --group=0 --numeric-owner -cf - $entries| gzip -9n > \$WORK/$name"
 	# shellcheck disable=SC2086 # entries is a list of plain names
 	(cd "$st" && "$TAR" --sort=name --format=ustar --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
@@ -735,6 +753,9 @@ build_deb() {
 	mkdir -p "$src/debian/.build/target" "$src/debian/.build/host"
 	cp "$bin" "$src/debian/.build/target/ombrine"
 	cp "$(hosttool mkicons)" "$src/debian/.build/host/mkicons"
+	fonts=$(emoji_fonts)
+	mkdir -p "$src/debian/.build/fonts"
+	cp "$fonts/Noto-COLRv1.ttf" "$fonts/OFL.txt" "$src/debian/.build/fonts/"
 	touch "$src/debian/.build/stamp-build"
 	logcmd sh -c "cd \$STAGE/ombrine-$version && dpkg-buildpackage -us -uc -b -nc -a$1"
 	(cd "$src" && env -u DEB_BUILD_OPTIONS GO="$GO" dpkg-buildpackage -us -uc -b -nc "-a$1") >"$st/dpkg-buildpackage.log" 2>&1 ||
@@ -753,10 +774,14 @@ build_windows() { # build_windows ARCH
 	st=$(newstage "windows-$1")
 	x cp "$bin" "$st/ombrine.exe"
 	for f in $docs; do x cp "$f" "$st/$f"; done
+	fonts=$(emoji_fonts)
+	mkdir "$st/fonts"
+	x cp "$fonts/Noto-COLRv1.ttf" "$fonts/OFL.txt" "$st/fonts/"
 	normalize "$st" ombrine.exe
 	x "$(hosttool mkapp)" -pack-zip "$run/$name" -mtime "$builddate" \
 		"$st/LICENSE" "$st/README.md" "$st/THIRD_PARTY_NOTICES.md" \
-		"$st/ombrine.exe" >/dev/null
+		"$st/ombrine.exe" "fonts/Noto-COLRv1.ttf=$st/fonts/Noto-COLRv1.ttf" \
+		"fonts/OFL.txt=$st/fonts/OFL.txt" >/dev/null
 
 	if [ "$1" = amd64 ]; then
 		setup=${name%.zip}-setup.exe
@@ -775,9 +800,11 @@ build_macos() { # build_macos NAME ARCH...
 	for a in "$@"; do
 		bins="$bins $(gobuild darwin "$a" "")"
 	done
+	fonts=$(emoji_fonts)
 	# shellcheck disable=SC2086 # bins holds paths without spaces (the run directory)
 	x "$(hosttool mkapp)" -zip "$run/$name" -version "$version" -mtime "$builddate" \
-		-resource LICENSE -resource THIRD_PARTY_NOTICES.md -resource README.md $bins >/dev/null
+		-resource LICENSE -resource THIRD_PARTY_NOTICES.md -resource README.md \
+		-resource "$fonts/Noto-COLRv1.ttf" -resource "$fonts/OFL.txt" $bins >/dev/null
 	publish "$run/$name" "$name"
 }
 

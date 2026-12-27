@@ -33,7 +33,10 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A Debian/Ubuntu package for amd64 (`ombrine-VERSION-linux-amd64.deb`),
   which adds Ombrine to the applications menu and offers it as a default
   web browser.
-- Android bundles Noto Color Emoji, so recent emoji show on older phones.
+- Ombrine ships its own color emoji (Noto Color Emoji) on every
+  platform, so emoji look the same everywhere and recent ones show on
+  older systems. Settings, Appearance, Emoji style switches to the
+  system's emoji.
 
 ### Changed
 

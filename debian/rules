@@ -149,6 +149,13 @@ binary-arch: build-arch
 	gzip -9nc README.md > "$(PKGDIR)/usr/share/doc/$(PACKAGE)/README.md.gz"
 	gzip -9nc THIRD_PARTY_NOTICES.md > "$(PKGDIR)/usr/share/doc/$(PACKAGE)/THIRD_PARTY_NOTICES.md.gz"
 	gzip -9nc debian/ombrine.1 > "$(PKGDIR)/usr/share/man/man1/ombrine.1.gz"
+	# the emoji font the release build bundles (scripts/release.sh puts it
+	# here); without it Ombrine uses the system's emoji
+	if [ -f "$(BUILDDIR)/fonts/Noto-COLRv1.ttf" ]; then \
+		install -d -m 0755 "$(PKGDIR)/usr/share/$(PACKAGE)/fonts" && \
+		install -m 0644 "$(BUILDDIR)/fonts/Noto-COLRv1.ttf" "$(BUILDDIR)/fonts/OFL.txt" \
+			"$(PKGDIR)/usr/share/$(PACKAGE)/fonts/"; \
+	fi
 	install -m 0755 debian/postinst "$(PKGDIR)/DEBIAN/postinst"
 	install -m 0755 debian/prerm "$(PKGDIR)/DEBIAN/prerm"
 	: > debian/$(PACKAGE).substvars
