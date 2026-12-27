@@ -27,6 +27,7 @@ type ListHooks struct {
 	DeleteNamed      func(name string) bool
 	OverrideBuiltins bool
 	proto            *js.Object
+	form             *dom.Node
 }
 
 func (h *ListHooks) protoHas(rt *js.Runtime, key js.PropertyKey) bool {
@@ -82,6 +83,18 @@ func (h *ListHooks) SetOwn(rt *js.Runtime, key js.PropertyKey, v js.Value) (bool
 			return false, nil
 		}
 		return h.SetNamed(key.String(), v)
+	}
+	// A control can shadow a form accessor on reads. Assignment still
+	// consults the prototype setter with the form as receiver.
+	if h.form != nil {
+		if _, ok := h.Named(key.String()); ok {
+			recv := h.W.Wrap(h.form)
+			proto, err := recv.Object().GetPrototypeOf(rt)
+			if err != nil || proto == nil {
+				return false, err
+			}
+			return proto.SetWithReceiver(rt, key, v, recv)
+		}
 	}
 	return false, nil
 }

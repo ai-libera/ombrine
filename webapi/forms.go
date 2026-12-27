@@ -522,6 +522,7 @@ func (w *Window) formsElementHooks(n *dom.Node) js.HostHooks {
 			W:                w,
 			proto:            cl.Proto(),
 			OverrideBuiltins: true,
+			form:             n,
 			Length:           func() int { return len(w.formsCache(n).controls) },
 			Item: func(i int) js.Value {
 				l := w.formsCache(n).controls
