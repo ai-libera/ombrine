@@ -21,7 +21,10 @@ import UIKit
 @main
 struct InputSimulator {
     @MainActor static func main() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
         let controller = BrowserViewController(shell: .shared)
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
         let commands = controller.keyCommands ?? []
         precondition(commands.count == 5)
         for key in ["l", "t", "w", "r", "f"] {
@@ -38,7 +41,36 @@ struct InputSimulator {
             precondition(traits.autocorrectionType == .no && traits.spellCheckingType == .no)
             precondition(traits.smartQuotesType == .no && traits.smartDashesType == .no)
         }
+        // Address bar (search layout + Go): space key, Go return key, no correction.
+        state.kind = TextState.kindSearch
+        state.action = TextState.actionGo
+        view.applyTextState(state)
+        precondition(traits.keyboardType == .webSearch && traits.returnKeyType == .go)
+        precondition(traits.autocorrectionType == .no && traits.spellCheckingType == .no)
+        // Signed number field vs unsigned decimal pad.
+        state.kind = TextState.kindDecimal
+        state.action = TextState.actionDefault
+        state.flags = TextState.flagHasText | TextState.flagSigned
+        view.applyTextState(state)
+        precondition(traits.keyboardType == .numbersAndPunctuation)
+        state.flags = TextState.flagHasText
+        view.applyTextState(state)
+        precondition(traits.keyboardType == .decimalPad)
+        // Command-L, T and F must activate first responder without a touch tap.
+        for (cmd, action) in [("l", TextState.actionGo), ("t", TextState.actionGo), ("f", TextState.actionSearch)] {
+            view.applyTextState(TextState())
+            precondition(!view.isFirstResponder)
+            view.browserCommand(cmd)
+            var focus = TextState()
+            focus.kind = TextState.kindSearch
+            focus.action = action
+            focus.flags = TextState.flagHasText
+            view.applyTextState(focus)
+            precondition(view.isFirstResponder)
+        }
         state.kind = TextState.kindText
+        state.action = TextState.actionDefault
+        state.flags = TextState.flagHasText
         view.applyTextState(state)
         precondition(traits.autocorrectionType == .yes && traits.isSecureTextEntry == false)
         view.setMarkedText("にほん", selectedRange: NSRange(location: 0, length: 2))

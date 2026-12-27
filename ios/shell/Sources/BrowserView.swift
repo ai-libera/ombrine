@@ -28,7 +28,7 @@ final class BrowserTextRange: UITextRange {
 final class BrowserView: UIView, UITextInput, UITextInputTraits {
     private let shell: Shell
     private let mirror = EditableMirror()
-    private var shortcutFocus: (kind: Int, deadline: DispatchTime)?
+    private var shortcutFocus: (kind: Int, action: Int, deadline: DispatchTime)?
     private var activeTouches: [ObjectIdentifier: Int32] = [:]
     private var edgeBackGesture: UIScreenEdgePanGestureRecognizer?
 
@@ -272,7 +272,8 @@ final class BrowserView: UIView, UITextInput, UITextInputTraits {
         commitMarkedFromView()
         shortcutFocus = nil
         if input == "l" || input == "t" || input == "f" {
-            shortcutFocus = (input == "f" ? TextState.kindSearch : TextState.kindURL, .now() + .seconds(1))
+            let action = input == "f" ? TextState.actionSearch : TextState.actionGo
+            shortcutFocus = (TextState.kindSearch, action, .now() + .seconds(1))
         }
         // The shared Go UI uses Control for accelerators on GOOS=ios.
         sendKeyPress(keycode: 29 + letter.value - 97, unicode: letter.value, meta: KeyMap.metaCtrl)
@@ -306,7 +307,9 @@ final class BrowserView: UIView, UITextInput, UITextInputTraits {
             if isFirstResponder { resignFirstResponder() }
             return
         }
-        let requested = shortcutFocus.map { $0.kind == s.kind && DispatchTime.now() < $0.deadline } ?? false
+        let requested = shortcutFocus.map {
+            $0.kind == s.kind && $0.action == s.action && DispatchTime.now() < $0.deadline
+        } ?? false
         if requested { shortcutFocus = nil }
         if !isFirstResponder && (s.shouldShow || requested) {
             becomeFirstResponder()
