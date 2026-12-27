@@ -732,7 +732,7 @@ func (st *state) resolveAlign(f *item) {
 			f.alignAt, f.alignSafe = selfStart(), true
 		}
 	case css.AlignKeywordLastBaseline:
-		if st.row && !autoCross {
+		if (st.row || verticalItem(f)) && !autoCross {
 			f.align = alignLastBaseline
 		} else {
 			f.alignAt, f.alignSafe = selfStart().opposite(), true
@@ -758,6 +758,21 @@ func (st *state) resolveAlign(f *item) {
 	default:
 		f.alignAt = placeStart
 	}
+	// CSS Align §9.2: opposite block flows share a group when their
+	// baseline preferences are opposite. Wrap reversal moves the group
+	// as a whole, without changing its members.
+	if !st.row && verticalItem(f) && (f.cs.WritingMode == css.WritingModeVerticalRl) != st.rtl {
+		switch f.align {
+		case alignBaseline:
+			f.align = alignLastBaseline
+		case alignLastBaseline:
+			f.align = alignBaseline
+		}
+	}
+}
+
+func verticalItem(f *item) bool {
+	return f.cs.WritingMode == css.WritingModeVerticalLr || f.cs.WritingMode == css.WritingModeVerticalRl
 }
 
 // columnWidth is the cross size (border-box width) of an item in a column
@@ -1194,6 +1209,24 @@ func (f *item) stretches() bool {
 	return f.align == alignStretch && f.crossAuto && !f.autoCrossStart && !f.autoCrossEnd
 }
 
+// Flexbox §9.4 steps 7–8 need the actual block size and baseline of
+// an orthogonal item before measuring the line's baseline groups.
+func (st *state) columnBaseline(f *item) {
+	it, ok := f.it.(interface {
+		ColumnBaseline(last bool) (width, x float64, ok bool)
+	})
+	if !ok {
+		return
+	}
+	f.layout(f.colW, f.target, st.cbW, st.cbH)
+	opposite := (f.cs.WritingMode == css.WritingModeVerticalRl) != st.rtl
+	last := (f.align == alignLastBaseline) != opposite
+	if w, x, ok := it.ColumnBaseline(last); ok {
+		f.hypCross = nonneg(w)
+		f.baseline, f.lastBaseline = fc.Clamp(x), fc.Clamp(x)
+	}
+}
+
 // crossSizes computes hypothetical cross sizes, line cross sizes and the
 // container's cross size (§9.4).
 func (st *state) crossSizes() {
@@ -1227,6 +1260,9 @@ func (st *state) crossSizes() {
 			// border-box left edge for first baseline, right edge for last.
 			f.baseline = 0
 			f.lastBaseline = f.hypCross
+			if verticalItem(f) && (f.align == alignBaseline || f.align == alignLastBaseline) {
+				st.columnBaseline(f)
+			}
 		}
 	}
 	crossDefinite := !st.row || st.cbH >= 0
