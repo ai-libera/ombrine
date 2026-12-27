@@ -96,10 +96,17 @@ Android targets zip and the SDK and JDK of
   directory under WORKDIR (`-w`, default `work/` next to OUTDIR). The
   script leaves it there for you to inspect, and you remove it by hand.
 - **Two machines.** Build the same tag on a second machine (into another
-  OUTDIR) and compare: `cmp` of the two `SHA256SUMS` files must succeed,
-  and so must `cmp` of the two `BUILDINFO.txt` files. Compare before
-  `sign-apk`, since APK signatures differ on every signing. The unsigned
-  APK's hash is in `BUILDINFO.txt`.
+  OUTDIR) and compare with one command:
+
+  ```sh
+  scripts/release.sh verify ~/ombrine-release/0.2.0 ~/ombrine-release/0.2.0-machine2
+  ```
+
+  `verify` checks the top-level release files against `SHA256SUMS` and
+  looks for licence notices in tarballs and ZIPs (requires `unzip` or
+  Python 3 for ZIPs). It compares `SHA256SUMS` and `BUILDINFO.txt` byte
+  for byte. Compare before signing the APK and adding the Xcode build.
+  The unsigned APK's hash is in `BUILDINFO.txt`.
 
 ### The APK: build unsigned, sign on your own machine
 
@@ -139,7 +146,7 @@ LDFLAGS="-s -w -buildid= \
   -X browser/internal/buildinfo.Version=$V \
   -X browser/internal/buildinfo.Commit=$COMMIT \
   -X browser/internal/buildinfo.BuildDate=$DATE"
-export CGO_ENABLED=0 GOTOOLCHAIN=go1.27.5 GOAMD64=v1 GOARM64=v8.0 GOEXPERIMENT= GOFLAGS=
+export CGO_ENABLED=0 GOTOOLCHAIN=go1.27.5 GOAMD64=v1 GOARM64=v8.0 GOEXPERIMENT= GOFLAGS= GOWORK=off GOFIPS140=off GOWASM=
 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o linux-amd64/ombrine ./cmd/browser
 GOOS=linux   GOARCH=amd64 go build -trimpath -tags "novaapi nogpu" \
   -ldflags "$LDFLAGS -X browser/internal/buildinfo.Variant=novaapi" -o linux-amd64-static/ombrine ./cmd/browser
@@ -204,7 +211,8 @@ go run ./cmd/mkapp -zip ombrine-$V-macos.zip -version $V -mtime $DATE \
 
 Android installs only signed APKs, and it installs an update only over an
 app signed with the same key. APKs are signed with `apksigner` (APK
-Signature Scheme v2 and v3). `android/build.sh` signs with the keystore
+Signature Scheme v2 and v3). Set `UNSIGNED_ONLY=1` to skip signing and
+key creation. Otherwise `android/build.sh` signs with the keystore
 given in `KEYSTORE`, `KS_ALIAS` and `KS_PASS`; without `KEYSTORE` it signs
 with a development key that it creates in
 `~/.config/ombrine/android-dev.p12` (password `ombrine-dev`), which must
@@ -323,8 +331,8 @@ scripts/release.sh -f -o ~/ombrine-release/$V ios
 #    SHA256SUMS again
 scripts/release.sh sign-apk -keystore ombrine-release.p12 -alias ombrine \
     ~/ombrine-release/$V/unsigned/ombrine-$V-android-unsigned.apk
-# 4. check it exactly as users will
-(cd ~/ombrine-release/$V && sha256sum -c SHA256SUMS)
+# 4. check the published files, checksums and archive notices
+scripts/release.sh verify ~/ombrine-release/$V
 ```
 
 For a release without an APK, build `desktop` instead of `all` and skip

@@ -3,6 +3,7 @@
 #
 #   scripts/release.sh [options] TARGET...
 #   scripts/release.sh sign-apk -keystore FILE [options] APK
+#   scripts/release.sh verify OUTDIR [OUTDIR2]
 #
 # Run it from a clean git checkout of the release tag. It writes the
 # archives, BUILDINFO.txt and SHA256SUMS into OUTDIR. It never deletes
@@ -16,6 +17,7 @@ usage() {
 Usage: scripts/release.sh [options] TARGET...
        scripts/release.sh sign-apk -keystore FILE [-alias NAME]
                           [-pass-file FILE] [-o OUTDIR] [-f] APK
+       scripts/release.sh verify OUTDIR [OUTDIR2]
 
 Builds the Ombrine release files for the selected targets into OUTDIR,
 plus BUILDINFO.txt (the exact build commands) and SHA256SUMS (sha256sum
@@ -80,6 +82,11 @@ fingerprint, notes it in BUILDINFO.txt and refreshes SHA256SUMS. OUTDIR
 defaults to the release directory the APK came from. It needs only
 apksigner (in PATH or ANDROID_SDK) and sha256sum, not the source tree.
 
+verify checks OUTDIR's SHA256SUMS, BUILDINFO.txt, file coverage and
+archive licence files. With a second directory OUTDIR2, it verifies
+both and checks that SHA256SUMS and BUILDINFO.txt are byte-identical
+across independent builds. ZIP checks need unzip or python3.
+
 Sign every release with the same key: Android installs an update only
 when it is signed with the key of the installed app. A lost key means
 that every user must uninstall (losing their data) to update.
@@ -128,17 +135,58 @@ shquote() {
 	esac
 }
 
-# writesums DIR: DIR/SHA256SUMS over every regular file at the top of DIR.
+# Recompute the manifest from the release directory in LC_ALL=C order.
+# Never follow paths supplied by a checksum file.
+release_sums() (
+	cd "$1" || exit 1
+	set --
+	for f in *; do
+		[ -f "$f" ] && [ "$f" != SHA256SUMS ] || continue
+		case $f in -* | *[!A-Za-z0-9._+-]*) die "unexpected release filename: $f" ;; esac
+		[ ! -L "$f" ] || die "unexpected symlink: $f"
+		set -- "$@" "$f"
+	done
+	[ "$#" -gt 0 ] || die "nothing to checksum in $PWD"
+	sha256 "$@"
+)
+
 writesums() {
-	files=$(cd "$1" && for f in *; do
-		[ -f "$f" ] && [ "$f" != SHA256SUMS ] && printf '%s\n' "$f"
-	done | sort)
-	[ -n "$files" ] || die "nothing to checksum in $1"
-	case $files in *' '*) die "file names with spaces in $1" ;; esac
-	# shellcheck disable=SC2086 # one name per line, no spaces (checked)
-	sums=$(cd "$1" && sha256 $files) || die "sha256 failed in $1"
+	sums=$(release_sums "$1") || die "sha256 failed in $1"
 	printf '%s\n' "$sums" >"$1/SHA256SUMS"
-	note "wrote $1/SHA256SUMS ($(printf '%s\n' "$files" | wc -l | tr -d ' ') files)"
+	(cd "$1" && sha256 -c SHA256SUMS >/dev/null) || die "SHA256SUMS self-check failed in $1"
+	note "wrote and verified $1/SHA256SUMS ($(printf '%s\n' "$sums" | wc -l | tr -d ' ') files)"
+}
+
+# verify_dir DIR: check SHA256SUMS, BUILDINFO.txt, exact top-level file
+# coverage, and licence files inside archives.
+verify_dir() {
+	d=$1
+	[ -d "$d" ] || die "no such directory: $d"
+	[ -f "$d/SHA256SUMS" ] || die "missing $d/SHA256SUMS"
+	[ -f "$d/BUILDINFO.txt" ] || die "missing $d/BUILDINFO.txt"
+	sums=$(release_sums "$d") || die "sha256 failed in $d"
+	printf '%s\n' "$sums" | cmp -s - "$d/SHA256SUMS" ||
+		die "SHA256SUMS in $d does not match top-level files"
+	for f in "$d"/*.tar.gz "$d"/*.zip; do
+		[ -f "$f" ] || continue
+		if [ "${f##*.}" = gz ]; then
+			entries=$("$TAR" -tzf "$f") || die "cannot read tar archive $f"
+		elif command -v unzip >/dev/null 2>&1; then
+			entries=$(unzip -Z1 "$f") || die "cannot read zip archive $f"
+		elif command -v python3 >/dev/null 2>&1; then
+			entries=$(python3 -c 'import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    for n in z.namelist():
+        print(n)' "$f") || die "cannot read zip archive $f"
+		else
+			die "verifying $f requires unzip or python3"
+		fi
+		names=$(printf '%s\n' "$entries" | awk -F/ '{print $NF}')
+		for req in LICENSE THIRD_PARTY_NOTICES.md; do
+			printf '%s\n' "$names" | grep -Fxq "$req" || die "$f is missing $req"
+		done
+	done
+	note "verified $d ($(wc -l <"$d/SHA256SUMS" | tr -d ' ') files)"
 }
 
 # apksigner_cmd: apksigner from ANDROID_SDK's build-tools, else PATH.
@@ -190,6 +238,24 @@ passfile=${OMBRINE_APK_PASS_FILE:-}
 outdir=
 force=0
 cert=
+
+# ---- verify -----------------------------------------------------------
+
+if [ "${1:-}" = verify ]; then
+	shift
+	case ${1:-} in -h | -help | --help) usage; exit 0 ;; esac
+	[ $# -eq 1 ] || [ $# -eq 2 ] || die "verify takes one or two release directories (see -h)"
+	verify_dir "$1"
+	if [ $# -eq 2 ]; then
+		verify_dir "$2"
+		cmp -s "$1/SHA256SUMS" "$2/SHA256SUMS" ||
+			die "SHA256SUMS differs between $1 and $2 (not reproducible)"
+		cmp -s "$1/BUILDINFO.txt" "$2/BUILDINFO.txt" ||
+			die "BUILDINFO.txt differs between $1 and $2"
+		note "reproducible: SHA256SUMS and BUILDINFO.txt match byte-for-byte ($1 vs $2)"
+	fi
+	exit 0
+fi
 
 # ---- sign-apk ---------------------------------------------------------
 
@@ -288,6 +354,7 @@ for t in "$@"; do
 			add_target android-unsigned
 		fi ;;
 	sign-apk) die "sign-apk must come first: scripts/release.sh sign-apk -keystore FILE APK" ;;
+	verify) die "verify must come first: scripts/release.sh verify OUTDIR [OUTDIR2]" ;;
 	*) die "unknown target '$t' (see -h)" ;;
 	esac
 done
@@ -330,13 +397,13 @@ gomodver=$(sed -n 's/^toolchain go\([0-9][0-9.]*\)$/\1/p' "$repo/go.mod")
 [ -n "$gomodver" ] || gomodver=$(sed -n 's/^go \([0-9][0-9.]*\)$/\1/p' "$repo/go.mod")
 [ -n "$gomodver" ] || die "cannot read the Go version from go.mod"
 export GOTOOLCHAIN="go$gomodver"
-export CGO_ENABLED=0 GOAMD64=v1 GOARM64=v8.0 GOEXPERIMENT='' GOFLAGS=''
+export CGO_ENABLED=0 GOAMD64=v1 GOARM64=v8.0 GOEXPERIMENT='' GOFLAGS='' GOWORK=off GOFIPS140=off GOWASM=''
 case ${PGO:-auto} in
 off) GOFLAGS=-pgo=off ;;
 auto | on) ;;
 *) die "PGO must be off or auto, not '$PGO'" ;;
 esac
-unset GOOS GOARCH GOARM GO386 2>/dev/null || true
+unset GOOS GOARCH GOARM GO386 GORISCV64 GOMIPS GOMIPS64 GOPPC64 2>/dev/null || true
 gover=$(cd "$repo" && "$GO" env GOVERSION 2>/dev/null) ||
 	die "'$GO env GOVERSION' failed: Go $gomodver is required (install it, or let the go command download it)"
 [ "$gover" = "go$gomodver" ] || die "Go $gomodver is required (go.mod), got $gover"
@@ -359,7 +426,9 @@ if [ "$android" = 1 ]; then
 	pf=$ANDROID_SDK/platforms/${PLATFORM:-android-37.0}/android.jar
 	[ -f "$pf" ] || die "missing $pf: install platforms;${PLATFORM:-android-37.0} with sdkmanager"
 	need javac "a JDK 17 or later"
-	need keytool "a JDK 17 or later"
+	if want android && [ "$debugkey" = 1 ]; then
+		need keytool "a JDK 17 or later"
+	fi
 	if want android && [ "$debugkey" = 0 ]; then
 		[ -n "$keystore" ] ||
 			die "the android target signs with the release key: pass -keystore FILE, or build android-unsigned and sign it with sign-apk on the machine that holds the key (-debug-key makes a debug build that must not be published)"
@@ -392,6 +461,8 @@ commit=$(git -C "$repo" rev-parse HEAD)
 epoch=$(git -C "$repo" log -1 --format=%ct HEAD)
 builddate=$(git -C "$repo" log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ HEAD)
 export SOURCE_DATE_EPOCH="$epoch"
+# Use the same UTC commit time for touch on BSD and GNU systems.
+touchts=$(git -C "$repo" log -1 --format=%cd --date=format-local:%Y%m%d%H%M.%S HEAD)
 dirty=false
 if [ -n "$(git -C "$repo" status --porcelain)" ]; then dirty=true; fi
 
@@ -442,16 +513,26 @@ ldbase="-s -w -buildid= -X browser/internal/buildinfo.Version=$version -X browse
 cmdlog=$run/commands.txt
 : >"$cmdlog"
 
+# re_escape STR: escape sed BRE metacharacters and the '|' delimiter.
+re_escape() {
+	printf '%s' "$1" | sed 's/[.[\*^$|\\]/\\&/g'
+}
+
 # logcmd ARG...: record a command line, with the run directory shown as
-# $WORK, paths in the repository relative to it, and the release
-# -ldflags as $LDFLAGS.
-ldre=$(printf '%s' "$ldbase" | sed 's/[.[\*^$|]/\\&/g')
+# $WORK, paths in the repository relative to it, GO/TAR normalized to
+# canonical tool names, and the release -ldflags as $LDFLAGS.
+ldre=$(re_escape "$ldbase")
+runre=$(re_escape "$run")
+repore=$(re_escape "$repo")
 logcmd() {
 	line=
 	for a in "$@"; do
+		if [ "$a" = "$GO" ]; then a=go
+		elif [ "$a" = "$TAR" ]; then a=tar
+		fi
 		line="$line${line:+ }$(shquote "$a")"
 	done
-	printf '%s\n' "$line" | sed -e "s|$run|\$WORK|g" -e "s|$repo/||g" -e "s|$ldre|\$LDFLAGS|g" \
+	printf '%s\n' "$line" | sed -e "s|$runre|\$WORK|g" -e "s|$repore/||g" -e "s|$ldre|\$LDFLAGS|g" \
 		-e "s|'\(\$LDFLAGS[^']*\)'|\"\1\"|g" >>"$cmdlog"
 }
 
@@ -487,7 +568,11 @@ gobuild() {
 			tags="novaapi nogpu"
 		fi
 		note "go build $1/$2${3:+ ($3)}"
-		x env GOOS="$1" GOARCH="$2" "$GO" build -trimpath -tags "$tags" -ldflags "$ld" -o "$bdir/$exe" ./cmd/browser >&2
+		if [ -n "$tags" ]; then
+			x env GOOS="$1" GOARCH="$2" "$GO" build -trimpath -tags "$tags" -ldflags "$ld" -o "$bdir/$exe" ./cmd/browser >&2
+		else
+			x env GOOS="$1" GOARCH="$2" "$GO" build -trimpath -ldflags "$ld" -o "$bdir/$exe" ./cmd/browser >&2
+		fi
 	fi
 	printf '%s\n' "$bdir/$exe"
 }
@@ -510,7 +595,7 @@ newstage() {
 }
 
 # normalize DIR [EXE...]: fixed modes and times, so that archives depend
-# only on the commit.
+# only on the commit. Uses POSIX touch -t (UTC) for Linux/macOS/BSD portability.
 normalize() {
 	dir=$1
 	shift
@@ -519,13 +604,29 @@ normalize() {
 	for exe in "$@"; do
 		[ -n "$exe" ] && chmod 755 "$dir/$exe"
 	done
-	find "$dir" -exec touch -h -d "@$epoch" {} +
+	find "$dir" -exec touch -h -t "$touchts" {} +
+}
+
+# check_static BIN: verify a -static Linux binary has no dynamic interpreter.
+check_static() {
+	if command -v readelf >/dev/null 2>&1; then
+		if readelf -l "$1" 2>/dev/null | grep -q 'INTERP'; then
+			die "$1 is dynamically linked (PT_INTERP present); expected static binary"
+		fi
+	elif command -v file >/dev/null 2>&1; then
+		if file "$1" 2>/dev/null | grep -qi 'dynamically linked'; then
+			die "$1 is dynamically linked; expected static binary"
+		fi
+	fi
 }
 
 build_linux() { # build_linux ARCH VARIANT
 	suffix=${2:+-static}
 	name=ombrine-$version-linux-$1$suffix.tar.gz
 	bin=$(gobuild linux "$1" "$2")
+	if [ -n "$2" ]; then
+		check_static "$bin"
+	fi
 	st=$(newstage "linux-$1$suffix")
 	x cp "$bin" "$st/ombrine"
 	for f in $docs; do x cp "$f" "$st/$f"; done
@@ -534,7 +635,7 @@ build_linux() { # build_linux ARCH VARIANT
 	normalize "$st" ombrine
 	# shellcheck disable=SC2086 # docs is a list of plain names
 	entries=$(printf '%s\n' $docs ombrine share | sort | tr '\n' ' ')
-	logcmd sh -c "cd $st && $TAR --sort=name --format=ustar --mtime=@$epoch --owner=0 --group=0 --numeric-owner -cf - $entries| gzip -9n > \$WORK/$name"
+	logcmd sh -c "cd $st && tar --sort=name --format=ustar --mtime=@$epoch --owner=0 --group=0 --numeric-owner -cf - $entries| gzip -9n > \$WORK/$name"
 	# shellcheck disable=SC2086 # entries is a list of plain names
 	(cd "$st" && "$TAR" --sort=name --format=ustar --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
 		-cf - $entries) | gzip -9n >"$run/$name"
@@ -646,7 +747,7 @@ build_web_linux() { # build_web_linux ARCH WASM_GZ
 	normalize "$st" wasmdemo wsproxy
 	# shellcheck disable=SC2086 # webdocs is a list of plain names
 	entries=$(printf '%s\n' $webdocs README.txt browser.wasm.gz wasmdemo wsproxy | sort | tr '\n' ' ')
-	logcmd sh -c "cd $st && $TAR --sort=name --format=ustar --mtime=@$epoch --owner=0 --group=0 --numeric-owner -cf - $entries| gzip -9n > \$WORK/$name"
+	logcmd sh -c "cd $st && tar --sort=name --format=ustar --mtime=@$epoch --owner=0 --group=0 --numeric-owner -cf - $entries| gzip -9n > \$WORK/$name"
 	# shellcheck disable=SC2086 # entries is a list of plain names
 	(cd "$st" && "$TAR" --sort=name --format=ustar --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
 		-cf - $entries) | gzip -9n >"$run/$name"
@@ -706,8 +807,7 @@ build_android() { # build_android SIGN (unsigned, debug or release)
 		mkdir -p "$aout"
 		# android/build.sh builds the Go browser with its own -ldflags;
 		# this go wrapper swaps in the release ones (version, commit,
-		# date). build.sh signs with the development key, which is
-		# only kept for -debug-key: releases sign its unsigned APK.
+		# date). Only -debug-key needs a development signing key.
 		wrap=$run/bin/go-release
 		cat >"$wrap" <<'EOF'
 #!/bin/sh
@@ -726,11 +826,13 @@ EOF
 		OMBRINE_RELEASE_GO=$(command -v "$GO")
 		OMBRINE_RELEASE_LDFLAGS=$ldbase
 		export OMBRINE_RELEASE_GO OMBRINE_RELEASE_LDFLAGS
+		unsigned_only=1
+		if want android && [ "$debugkey" = 1 ]; then unsigned_only=0; fi
 		note "android/build.sh (versionName $version, versionCode $vcode)"
-		logcmd env OUT="$aout" VERSION_NAME="$version" VERSION_CODE="$vcode" \
+		logcmd env OUT="$aout" VERSION_NAME="$version" VERSION_CODE="$vcode" UNSIGNED_ONLY="$unsigned_only" \
 			GO="go, with -ldflags=$ldbase" sh android/build.sh
 		(cd "$repo" && unset KEYSTORE KS_ALIAS KS_PASS && OUT="$aout" VERSION_NAME="$version" \
-			VERSION_CODE="$vcode" GO="$wrap" sh android/build.sh) >&2
+			VERSION_CODE="$vcode" UNSIGNED_ONLY="$unsigned_only" GO="$wrap" sh android/build.sh) >&2
 		[ -f "$aout/ombrine-unsigned.apk" ] || die "android/build.sh wrote no unsigned APK"
 		apkunsigned=$(sha256 "$aout/ombrine-unsigned.apk" | cut -d' ' -f1)
 	fi
@@ -821,7 +923,7 @@ fi
 	printf 'PGO profile        %s\n\n' "$pgo"
 	printf 'Each run below ran its commands from the repository root (WORK is a\n'
 	printf 'scratch directory) with this environment:\n\n'
-	printf '  export CGO_ENABLED=0 GOTOOLCHAIN=%s GOAMD64=v1 GOARM64=v8.0 GOEXPERIMENT= GOFLAGS=%s\n' "$GOTOOLCHAIN" "$GOFLAGS"
+	printf '  export CGO_ENABLED=0 GOTOOLCHAIN=%s GOAMD64=v1 GOARM64=v8.0 GOEXPERIMENT= GOFLAGS=%s GOWORK=off GOFIPS140=off GOWASM=\n' "$GOTOOLCHAIN" "$GOFLAGS"
 	printf '  export SOURCE_DATE_EPOCH=%s TZ=UTC LC_ALL=C\n' "$epoch"
 	printf '  LDFLAGS=%s\n\n' "$(shquote "$ldbase")"
 	printf 'The binaries embed the toolchain, build tags and VCS stamps\n'

@@ -11,7 +11,7 @@ if ! cmp -s "$(go env GOROOT)/lib/wasm/wasm_exec.js" cmd/wasmdemo/wasm_exec.js; 
 	echo "build.sh: cmd/wasmdemo/wasm_exec.js differs from $(go env GOROOT)/lib/wasm/wasm_exec.js; copy it over" >&2
 	exit 1
 fi
-GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o "$out/browser.wasm" ./cmd/browser
-gzip -9 -k -f "$out/browser.wasm"
+GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w -buildid=" -o "$out/browser.wasm" ./cmd/browser
+gzip -9n < "$out/browser.wasm" > "$out/browser.wasm.gz"
 go build -o "$out/" ./cmd/wasmdemo ./cmd/wsproxy
 ls -l "$out"

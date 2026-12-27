@@ -25,7 +25,11 @@
 #   KS_ALIAS, KS_PASS   alias and apksigner password spec (default: dev key, pass:ombrine-dev)
 #   SOURCE_DATE_EPOCH   timestamp for zip entries (default: the last commit's time, else 0)
 #   GO             go command (default: go)
+#   UNSIGNED_ONLY  set to 1 to skip signing (write ombrine-unsigned.apk only)
 set -eu
+
+export LC_ALL=C TZ=UTC
+export CGO_ENABLED=0 GOAMD64=v1 GOARM64=v8.0 GOEXPERIMENT='' GOWORK=off GOFIPS140=off
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 : "${ANDROID_SDK:?set ANDROID_SDK to the Android SDK root}"
@@ -95,10 +99,23 @@ done
 # 4. dex and native libs into the APK, with fixed timestamps and order
 echo "zip + zipalign"
 files=$(cd "$stage" && { echo classes.dex; for abi in $ABIS; do echo "lib/$abi/libombrine.so"; done; } | LC_ALL=C sort)
-(cd "$stage" && touch -h -d "@$SOURCE_DATE_EPOCH" $files && echo "$files" | zip -q -X -D "$OUT/unsigned.apk" -@)
+touchts=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y%m%d%H%M.%S 2>/dev/null ||
+          date -u -r "$SOURCE_DATE_EPOCH" +%Y%m%d%H%M.%S)
+(cd "$stage" && touch -h -t "$touchts" $files && echo "$files" | zip -q -X -D "$OUT/unsigned.apk" -@)
 "$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
 # 5. signing (APK Signature Scheme v2+v3; minSdk 29 needs no v1)
+cp "$OUT/aligned.apk" "$OUT/ombrine-unsigned.apk"
+if command -v sha256sum >/dev/null 2>&1; then
+  sum=$(sha256sum "$OUT/ombrine-unsigned.apk")
+else
+  sum=$(shasum -a 256 "$OUT/ombrine-unsigned.apk")
+fi
+echo "unsigned (reproducible) sha256: ${sum%% *}"
+if [ "${UNSIGNED_ONLY:-0}" = 1 ]; then
+  ls -l "$OUT/ombrine-unsigned.apk"
+  exit 0
+fi
 KS_ALIAS=${KS_ALIAS:-ombrine-dev}
 KS_PASS=${KS_PASS:-pass:ombrine-dev}
 if [ -z "${KEYSTORE:-}" ]; then
@@ -114,6 +131,4 @@ fi
     --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
     --out "$OUT/ombrine.apk" "$OUT/aligned.apk"
 "$BT/apksigner" verify "$OUT/ombrine.apk"
-cp "$OUT/aligned.apk" "$OUT/ombrine-unsigned.apk"
-echo "unsigned (reproducible) sha256: $(sha256sum "$OUT/ombrine-unsigned.apk" | cut -d' ' -f1)"
 ls -l "$OUT/ombrine.apk"
