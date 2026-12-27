@@ -1037,7 +1037,32 @@ func (c *Canvas) FillMask(mask *image.Alpha, dx, dy int, paint Paint) {
 			c.rec.bufBytes(mask, len(mask.Pix))+paintBytes(paint))
 		return
 	}
+	// Solid text under a rectangular clip can use the mask rows directly,
+	// without coverage callbacks or scratch buffers.
+	if c.st.op == SourceOver && !c.st.shadow.active() && !c.st.clip.masked() {
+		if col, ok := paint.(color.Color); ok || paint == nil {
+			c.fillMaskSolid(mask, dx, dy, scalePremul(toPremul(col), c.alpha8()))
+			return
+		}
+	}
 	c.paint(c.maskCoverage(mask, dx, dy), paint)
+}
+
+func (c *Canvas) fillMaskSolid(mask *image.Alpha, dx, dy int, col premul) {
+	box := mask.Rect.Add(image.Pt(dx, dy)).Intersect(c.clipBox())
+	if box.Empty() || col[3] == 0 {
+		return
+	}
+	x, w := box.Min.X, box.Dx()
+	dst := c.dst
+	for y := box.Min.Y; y < box.Max.Y; y++ {
+		if c.shouldStop(w) {
+			return
+		}
+		m := mask.PixOffset(x-dx, y-dy)
+		d := dst.PixOffset(x, y)
+		srcOverSolid(dst.Pix[d:d+4*w], col, mask.Pix[m:m+w], w)
+	}
 }
 
 // DrawImage draws the srcRect portion of src (in src pixel coordinates)
