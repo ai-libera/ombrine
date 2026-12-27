@@ -78,10 +78,11 @@ type imageDecoderHost struct {
 	mime   string
 	format string // imagecodec format of the type ("" unsupported)
 
-	data     []byte // append-only
-	complete bool
-	closed   bool
-	cancel   func() // cancels the stream read
+	data         []byte // append-only
+	streamCharge *wcStreamCharge
+	complete     bool
+	closed       bool
+	cancel       func() // cancels the stream read
 
 	completedP                 *js.Object
 	completedRes, completedRej func(js.Value)
@@ -103,6 +104,26 @@ type imageDecoderHost struct {
 	animErr                    error
 	orient                     int
 	infoOK                     bool
+}
+
+type wcStreamCharge struct {
+	b *netBudget
+	n atomic.Int64
+}
+
+func (c *wcStreamCharge) release() {
+	if c == nil {
+		return
+	}
+	if n := c.n.Swap(0); n > 0 && c.b != nil {
+		c.b.uncharge(n)
+	}
+}
+
+func (h *imageDecoderHost) releaseStreamCharge() {
+	if h.streamCharge != nil {
+		h.streamCharge.release()
+	}
 }
 
 type wcAnimCharge struct {
@@ -348,6 +369,18 @@ func (h *imageDecoderHost) readStream(s *js.Object) error {
 				h.fail(DOMErr("EncodingError", "The image data stream is invalid or too large."))
 				return Bool(false)
 			}
+			if len(b) > 0 {
+				nb := w.netBudget()
+				if !nb.chargeSync(int64(len(b))) {
+					h.fail(DOMErr("QuotaExceededError", "Out of memory: the page's memory budget is exhausted."))
+					return Bool(false)
+				}
+				if h.streamCharge == nil {
+					h.streamCharge = &wcStreamCharge{b: nb}
+					runtime.AddCleanup(h, (*wcStreamCharge).release, h.streamCharge)
+				}
+				h.streamCharge.n.Add(int64(len(b)))
+			}
 			h.data = append(h.data, b...)
 			if len(h.pending) > 0 || !h.readyDone {
 				h.work()
@@ -419,6 +452,8 @@ func (h *imageDecoderHost) fail(err error) {
 	}
 	h.closed = true
 	h.gen++
+	h.data = nil
+	h.releaseStreamCharge()
 	h.releaseAnim()
 	v := h.w.ErrorValue(err)
 	for _, r := range h.pending {

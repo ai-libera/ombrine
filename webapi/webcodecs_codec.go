@@ -696,7 +696,7 @@ func (c *Call) wcVDecConfig(v js.Value, pfx string) *wcVDecConfig {
 		if len(b) > media.MaxSampleSize {
 			c.TypeError("%sdescription is too large.", pfx)
 		}
-		cfg.desc, cfg.hasDesc = append([]byte{}, b...), true
+		cfg.desc, cfg.hasDesc = c.W.chunkAlloc(c, b, pfx), true
 	}
 	cfg.vc, cfg.parsed = webcodecs.ParseVideoCodec(cfg.codec)
 	cfg.accelParsed, _ = webcodecs.ParseAccel(cfg.accel)
@@ -805,7 +805,7 @@ func (c *Call) wcADecConfig(v js.Value, pfx string) *wcADecConfig {
 		if len(b) > media.MaxSampleSize {
 			c.TypeError("%sdescription is too large.", pfx)
 		}
-		cfg.desc, cfg.hasDesc = append([]byte{}, b...), true
+		cfg.desc, cfg.hasDesc = c.W.chunkAlloc(c, b, pfx), true
 	}
 	cfg.ac, cfg.parsed = webcodecs.ParseAudioCodec(cfg.codec)
 	return cfg
@@ -1092,8 +1092,13 @@ func (c *wcCodec) encodeVideo(call *Call) {
 
 func (c *wcCodec) outputVideoChunk(out *webcodecs.EncodedChunk, cfg *wcVEncConfig, rot int, flip bool) {
 	w := c.w
+	data, ok := w.chunkCharge(out.Data)
+	if !ok {
+		c.closeWith(DOMErr("QuotaExceededError", "Out of memory: the page's memory budget is exhausted."))
+		return
+	}
 	ch := w.newEncodedChunk(false, webcodecs.Chunk{Key: out.Key, Timestamp: out.Timestamp, Duration: out.Duration,
-		HasDuration: out.HasDuration, Data: out.Data})
+		HasDuration: out.HasDuration, Data: data})
 	meta := w.rt.NewObject()
 	if out.NewConfig && cfg != nil {
 		dc := w.rt.NewObject()
@@ -1367,7 +1372,12 @@ func (c *wcCodec) aeEmit(out []webcodecs.EncodedAudio, err error, cfg *wcAEncCon
 		if c.state != wcConfigured {
 			return
 		}
-		ch := w.newEncodedChunk(true, webcodecs.Chunk{Key: true, Timestamp: e.Timestamp, Duration: e.Duration, HasDuration: true, Data: e.Data})
+		data, ok := w.chunkCharge(e.Data)
+		if !ok {
+			c.closeWith(DOMErr("QuotaExceededError", "Out of memory: the page's memory budget is exhausted."))
+			return
+		}
+		ch := w.newEncodedChunk(true, webcodecs.Chunk{Key: true, Timestamp: e.Timestamp, Duration: e.Duration, HasDuration: true, Data: data})
 		meta := w.rt.NewObject()
 		if !c.aeSentFirst && cfg != nil {
 			c.aeSentFirst = true
@@ -1376,7 +1386,7 @@ func (c *wcCodec) aeEmit(out []webcodecs.EncodedAudio, err error, cfg *wcAEncCon
 			dc.Set(w.rt, "sampleRate", Int(cfg.rate))
 			dc.Set(w.rt, "numberOfChannels", Int(cfg.channels))
 			if len(e.Description) > 0 {
-				dc.Set(w.rt, "description", w.rt.NewArrayBuffer(e.Description).Value())
+				dc.Set(w.rt, "description", w.rt.NewArrayBuffer(append([]byte{}, e.Description...)).Value())
 			}
 			meta.Set(w.rt, "decoderConfig", dc.Value())
 		}

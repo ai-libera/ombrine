@@ -121,15 +121,26 @@ func (w *Window) installEncodedChunks() {
 // memory that no budget sees. Over budget it throws a
 // QuotaExceededError (Chromium fails the allocation).
 func (w *Window) chunkAlloc(c *Call, data []byte, pfx string) []byte {
-	if len(data) == 0 {
-		return []byte{}
-	}
-	buf, ok := w.netBudget().allocCharged(len(data))
+	buf, ok := w.chunkCharge(data)
 	if !ok {
 		c.DOMError("QuotaExceededError", pfx+"Out of memory: the page's memory budget is exhausted.")
 	}
-	copy(buf, data)
 	return buf
+}
+
+// chunkCharge copies data into a buffer charged to the page's memory
+// budget until garbage-collected. Returns ok=false when the page's
+// budget is exhausted.
+func (w *Window) chunkCharge(data []byte) ([]byte, bool) {
+	if len(data) == 0 {
+		return []byte{}, true
+	}
+	buf, ok := w.netBudget().allocCharged(len(data))
+	if !ok {
+		return nil, false
+	}
+	copy(buf, data)
+	return buf, true
 }
 
 // ---------------------------------------------------------------------------
