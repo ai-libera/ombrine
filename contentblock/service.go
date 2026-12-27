@@ -165,6 +165,9 @@ func New(opts Options) *Service {
 	s.loadMeta()
 	s.loadUserRules()
 	s.loadUserStyles()
+	if opts.threatsFrom != nil {
+		s.shareThreats(opts.threatsFrom) // before goRebuild/startThreats: no second build
+	}
 	if !s.loadCache() {
 		s.eng.Store(starterEngine())
 		switch {
@@ -173,9 +176,6 @@ func New(opts Options) *Service {
 		case opts.Rules != "" || s.user != "":
 			s.buildOnce() // small: the starter list and the own rules
 		}
-	}
-	if opts.threatsFrom != nil {
-		s.shareThreats(opts.threatsFrom) // before startThreats: no second build
 	}
 	if s.threat.idx.Load() == nil {
 		s.loadThreatCache()
@@ -964,7 +964,7 @@ func (s *Service) readList(id string) []byte {
 func (s *Service) haveListData() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, id := range s.pol.Load().Lists {
+	for _, id := range withoutThreats(s.pol.Load().Lists) {
 		if m := s.meta[id]; m != nil && m.SHA != "" {
 			return true
 		}

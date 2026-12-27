@@ -92,6 +92,15 @@ func (lf *lazyFile) open() (*os.File, error) {
 	return lf.f, lf.err
 }
 
+func (lf *lazyFile) close() {
+	lf.mu.Lock()
+	defer lf.mu.Unlock()
+	if lf.f != nil {
+		lf.f.Close()
+		lf.f = nil
+	}
+}
+
 // ReadAt implements io.ReaderAt (safe for concurrent use: pread).
 func (lf *lazyFile) ReadAt(p []byte, off int64) (int, error) {
 	if off < 0 || off > lf.size || int64(len(p)) > lf.size-off {

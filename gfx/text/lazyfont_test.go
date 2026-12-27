@@ -133,6 +133,7 @@ func TestLazySystemColorFont(t *testing.T) {
 		if !ok || sf.lazy == nil || !sf.lazy.has("sbix") {
 			t.Fatalf("%s: not loaded with a lazy sbix table", fam)
 		}
+		t.Cleanup(sf.lazy.file.close)
 		if len(sf.data) > 1<<20 {
 			t.Errorf("%s: %d bytes resident", fam, len(sf.data))
 		}
@@ -201,6 +202,9 @@ func TestLazyFontTruncated(t *testing.T) {
 	f := db.Match([]string{"Shrinking Emoji"}, 400, StyleNormal, 100)
 	if f.Family() != "Shrinking Emoji" {
 		t.Fatalf("Match → %q", f.Family())
+	}
+	if sf, ok := baseFace(f).(*sfntFace); ok && sf.lazy != nil {
+		t.Cleanup(sf.lazy.file.close)
 	}
 	g, _ := f.GlyphIndex('A')
 	if !IsColorGlyph(f, g) { // loads the face and the sbix strike offsets
