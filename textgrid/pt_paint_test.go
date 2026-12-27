@@ -155,6 +155,46 @@ func TestPtVerticalKeepsCharacters(t *testing.T) {
 	}
 }
 
+// Upright vertical text (text-orientation: upright and narrow voU symbols)
+// keeps every character in order without clipping or overlapping.
+func TestPtVerticalUpright(t *testing.T) {
+	g := ptRender(t, `<!doctype html><style>div{height:96px;border:1px solid #333;margin-bottom:16px}</style>
+<div style="writing-mode:vertical-rl;text-orientation:upright">ABC縦書き</div>
+<div style="writing-mode:vertical-rl">A©BC</div>`, 40)
+	text := ptText(g)
+	var rows []int
+	for _, want := range []string{"A", "B", "C", "縦", "書", "き"} {
+		found := -1
+		for r := 0; r < g.Rows && r < 8; r++ {
+			if strings.Contains(g.RowText(r), want) {
+				found = r
+				break
+			}
+		}
+		if found < 0 {
+			t.Fatalf("upright %q missing:\n%s", want, text)
+		}
+		rows = append(rows, found)
+	}
+	for i := 1; i < len(rows); i++ {
+		if rows[i] <= rows[i-1] {
+			t.Errorf("upright characters not stacked row by row: %v\n%s", rows, text)
+		}
+	}
+	// Second box: A (sideways), © (narrow upright), BC (sideways).
+	have := map[rune]int{}
+	for r := 8; r < g.Rows; r++ {
+		for _, ch := range g.RowText(r) {
+			have[ch]++
+		}
+	}
+	for _, ch := range "A©BC" {
+		if have[ch] != 1 {
+			t.Errorf("mixed box: %q count = %d, want 1:\n%s", ch, have[ch], text)
+		}
+	}
+}
+
 // Small turned shapes (chevrons) are no bullets; list markers are.
 func TestPtSmallShapes(t *testing.T) {
 	g := ptRender(t, `<!doctype html><ul><li>disc<li style="list-style:square">square<li style="list-style:circle">circle</ul>

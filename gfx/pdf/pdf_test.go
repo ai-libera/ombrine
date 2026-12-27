@@ -441,3 +441,27 @@ func TestType3Fallback(t *testing.T) {
 		os.WriteFile(out+".t3.pdf", b.Bytes(), 0o644)
 	}
 }
+
+func TestUprightGlyphsOutlineFallback(t *testing.T) {
+	db := testDB(t)
+	f := db.Match([]string{"sans-serif"}, 400, text.StyleNormal, 100)
+	run := text.Shape(f, 20, "AB", text.ShapeOptions{Orientation: text.VerticalUpright})
+	if len(run) != 2 || !run[0].Upright {
+		t.Fatalf("expected upright glyphs, got %+v", run)
+	}
+	var b bytes.Buffer
+	d := New(&b, Options{NoCompress: true})
+	p := d.BeginPage(200, 200)
+	text.DrawTextSource(p.Canvas(), run, "AB", geom.Pt(40, 40), gfx.SolidRGBA(0, 0, 0, 255))
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out := b.Bytes()
+	checkPDF(t, out)
+	if bytes.Contains(out, []byte("\nBT\n")) {
+		t.Fatal("upright run should fall back to outlines, not emit BT text")
+	}
+	if !bytes.Contains(out, []byte("\nf\n")) {
+		t.Fatal("expected filled glyph outlines in PDF stream")
+	}
+}

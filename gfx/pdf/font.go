@@ -182,6 +182,13 @@ func (p *Page) DrawGlyphs(run text.ShapedRun, src string, origin geom.Point, pai
 	if len(run) == 0 {
 		return true
 	}
+	for _, g := range run {
+		if g.Upright {
+			// drawText emits horizontal text matrices; fall back to
+			// counter-rotated glyph outlines.
+			return false
+		}
+	}
 	if stroke != nil && !(stroke.Width > 0 && finite(stroke.Width)) {
 		return true
 	}

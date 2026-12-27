@@ -485,8 +485,14 @@ func (p *cellPainter) DrawGlyphs(run text.ShapedRun, src string, origin geom.Poi
 			}
 			continue
 		}
-		pt := geom.Pt(origin.X+gl.X+gl.XOffset, origin.Y+gl.Y+gl.YOffset)
-		row, c, sideways, ok := p.place(ctm, pt, w, clip)
+		pt := geom.Pt(origin.X+gl.X, origin.Y+gl.Y)
+		if !gl.Upright {
+			// Upright offsets shift the outline pivot for counter-rotation;
+			// the glyph's logical cell stays at the pen position.
+			pt.X += gl.XOffset
+			pt.Y += gl.YOffset
+		}
+		row, c, sideways, ok := p.place(ctm, pt, w, gl.Upright, clip)
 		last = -1
 		if !ok {
 			continue
@@ -553,14 +559,14 @@ func (p *cellPainter) DrawGlyphs(run text.ShapedRun, src string, origin geom.Poi
 // at pt (user space). ok is false when it is clipped out or off the
 // grid.
 //
-// Vertical writing modes set text sideways (the painter turns lines
-// 90°): a character then advances half a row (narrow) or a row (wide)
-// down a column two cells wide. Narrow characters go two to a row, side
-// by side in reading order ("20" / "26" for 2026): the column keeps its
-// width and every character its cell; a wide character takes a whole
-// row (the next one when the previous narrow character took half of
-// its row).
-func (p *cellPainter) place(ctm geom.Matrix, pt geom.Point, w int, clip geom.Rect) (row, c int, sideways, ok bool) {
+// Vertical writing modes turn lines 90°: a sideways character advances
+// half a row (narrow) or a row (wide) down a column two cells wide,
+// while an upright character advances a full row. Narrow sideways
+// characters go two to a row, side by side in reading order ("20" /
+// "26" for 2026): the column keeps its width and every character its
+// cell; a wide or upright character takes a whole row (the next one
+// when the previous narrow character took half of its row).
+func (p *cellPainter) place(ctm geom.Matrix, pt geom.Point, w int, upright bool, clip geom.Rect) (row, c int, sideways, ok bool) {
 	g := p.g
 	pen := ctm.Apply(pt)
 	if math.IsNaN(pen.X) || math.IsNaN(pen.Y) || math.Abs(pen.X) > 1e7 || math.Abs(pen.Y) > 1e8 {
@@ -576,13 +582,18 @@ func (p *cellPainter) place(ctm geom.Matrix, pt geom.Point, w int, clip geom.Rec
 		ok = row >= 0 && row < g.Rows && c >= 0 && c+w <= g.Cols
 		return row, c, false, ok
 	}
+	slot := w
+	if upright {
+		// Upright glyphs take a full em along the vertical line.
+		slot = 2
+	}
 	// the centre of the glyph's cell box, turned
-	cen := ctm.Apply(geom.Pt(pt.X+float64(w)*CellW/2, pt.Y-CellH/4))
+	cen := ctm.Apply(geom.Pt(pt.X+float64(slot)*CellW/2, pt.Y-CellH/4))
 	if !clip.Contains(cen) {
 		return 0, 0, true, false
 	}
 	// half rows down the page; the column's left cell
-	u := int(math.Floor((cen.Y-float64(w)*CellW/2)/CellW + 0.5))
+	u := int(math.Floor((cen.Y-float64(slot)*CellW/2)/CellW + 0.5))
 	c0 := int(math.Floor((cen.X-CellW)/CellW + 0.5))
 	if c0 < 0 || c0+2 > g.Cols || u < -2 || u > 2*g.Rows+2 {
 		return 0, 0, true, false
@@ -594,16 +605,16 @@ func (p *cellPainter) place(ctm geom.Matrix, pt geom.Point, w int, clip geom.Rec
 	if p.vocc == nil {
 		p.vocc = make([]bool, len(g.Cells))
 	}
-	// the next free place (the layout gives narrow characters half a
-	// row: a wide one after an odd number of them starts mid-row, and
-	// takes the row it starts in if that is free, else the next one)
-	if w == 2 && u&1 != 0 {
+	// the next free place (the layout gives narrow sideways characters half
+	// a row: a full-row glyph after an odd number of them starts mid-row,
+	// and takes the row it starts in if that is free, else the next one)
+	if slot == 2 && u&1 != 0 {
 		if r := (u - step) >> 1; r >= 0 && r < g.Rows && !p.vocc[r*g.Cols+c0] && !p.vocc[r*g.Cols+c0+1] {
 			u -= step
 		}
 	}
 	for try := 0; try < 4; try++ {
-		if w == 2 && u&1 != 0 {
+		if slot == 2 && u&1 != 0 {
 			u += step
 		}
 		row = u >> 1
@@ -611,21 +622,21 @@ func (p *cellPainter) place(ctm geom.Matrix, pt geom.Point, w int, clip geom.Rec
 		if step < 0 {
 			c = c0 + 1 - u&1 // the earlier character (lower) on the left
 		}
-		if w == 2 {
+		if slot == 2 {
 			c = c0
 		}
 		if row < 0 || row >= g.Rows {
 			return 0, 0, true, false
 		}
 		i := row*g.Cols + c
-		if !p.vocc[i] && (w == 1 || !p.vocc[i+1]) {
+		if !p.vocc[i] && (slot == 1 || !p.vocc[i+1]) {
 			p.vocc[i] = true
-			if w == 2 {
+			if slot == 2 {
 				p.vocc[i+1] = true
 			}
 			return row, c, true, true
 		}
-		u += step * w
+		u += step * slot
 	}
 	return 0, 0, true, false
 }

@@ -2,7 +2,11 @@ package text
 
 import (
 	"encoding/binary"
+	"image"
 	"testing"
+
+	"browser/gfx"
+	"browser/internal/geom"
 )
 
 func TestVerticalOrientation(t *testing.T) {
@@ -55,5 +59,44 @@ func TestVerticalUprightRTL(t *testing.T) {
 	gs := Shape(face, 20, "אב", ShapeOptions{Orientation: VerticalUpright, RTL: true})
 	if len(gs) != 2 || gs[0].Cluster != 0 {
 		t.Errorf("expected logical order: %+v", gs)
+	}
+}
+
+type recordGlyphSink struct {
+	accept bool
+	glyphs int
+	fills  int
+}
+
+func (s *recordGlyphSink) Fill(*gfx.Path, gfx.FillRule, gfx.Paint, *gfx.VectorState) { s.fills++ }
+func (s *recordGlyphSink) Stroke(*gfx.Path, gfx.StrokeStyle, gfx.Paint, *gfx.VectorState) {
+}
+func (s *recordGlyphSink) Image(image.Image, geom.Rect, geom.Rect, gfx.Filter, *gfx.VectorState) {}
+func (s *recordGlyphSink) Mask(*image.Alpha, int, int, gfx.Paint, *gfx.VectorState)              {}
+func (s *recordGlyphSink) PushLayer(gfx.LayerOptions, *gfx.VectorState)                          {}
+func (s *recordGlyphSink) PopLayer()                                                             {}
+func (s *recordGlyphSink) DrawGlyphs(run ShapedRun, _ string, _ geom.Point, _ gfx.Paint, _ *gfx.StrokeStyle, _ *gfx.VectorState) bool {
+	s.glyphs += len(run)
+	return s.accept
+}
+
+func TestVectorGlyphSinkUpright(t *testing.T) {
+	cell := NewCellFontDB().Match(nil, 400, StyleNormal, 100)
+	run := Shape(cell, 16, "縦書き", ShapeOptions{Orientation: VerticalMixed})
+	if len(run) != 3 || !run[0].Upright {
+		t.Fatalf("expected upright cell glyphs, got %+v", run)
+	}
+	c := gfx.NewCanvas(image.NewRGBA(image.Rect(0, 0, 64, 64)))
+	accept := &recordGlyphSink{accept: true}
+	c.SetVectorSink(accept)
+	DrawTextSource(c, run, "縦書き", geom.Pt(0, 12), gfx.SolidRGBA(0, 0, 0, 255))
+	if accept.glyphs != 3 || accept.fills != 0 {
+		t.Fatalf("accepting sink: glyphs=%d fills=%d, want 3 and 0", accept.glyphs, accept.fills)
+	}
+	decline := &recordGlyphSink{accept: false}
+	c.SetVectorSink(decline)
+	DrawTextSource(c, run, "縦書き", geom.Pt(0, 12), gfx.SolidRGBA(0, 0, 0, 255))
+	if decline.glyphs != 3 || decline.fills != 1 {
+		t.Fatalf("declining sink: glyphs=%d fills=%d, want 3 and 1", decline.glyphs, decline.fills)
 	}
 }

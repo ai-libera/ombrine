@@ -148,12 +148,3 @@ func (g Glyph) transform(x, y float64) geom.Matrix {
 	}
 	return m
 }
-
-func (gs Glyphs) hasUpright() bool {
-	for i := range gs {
-		if gs[i].Upright {
-			return true
-		}
-	}
-	return false
-}
