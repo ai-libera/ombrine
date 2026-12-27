@@ -22,6 +22,7 @@ const svgResSprite = `<svg xmlns="http://www.w3.org/2000/svg">
 // redirects, non-SVG responses and data: URLs render nothing, and the
 // external document loads no subresources of its own.
 func TestSVGExternalUse(t *testing.T) {
+	t.Parallel()
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/svg+xml")
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -84,6 +85,7 @@ func TestSVGExternalUse(t *testing.T) {
 }
 
 func TestParseSVGResourceBounds(t *testing.T) {
+	t.Parallel()
 	u, _ := url.Parse("http://a.test/s.svg")
 	mk := func(ct, body string) *netload.Response {
 		return &netload.Response{URL: u, Status: 200, ContentType: ct, Body: []byte(body)}

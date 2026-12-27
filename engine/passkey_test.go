@@ -169,6 +169,7 @@ func dec(t *testing.T, s string) []byte {
 // TestPasskeyCreateAndGet is the whole round trip through the real
 // bindings, checked like a relying party would.
 func TestPasskeyCreateAndGet(t *testing.T) {
+	t.Parallel()
 	v := vault.OpenMemory(vault.Options{})
 	e := newPKEnv(t, v, approveAll(""))
 	var reg regJSON
@@ -248,6 +249,7 @@ func TestPasskeyCreateAndGet(t *testing.T) {
 }
 
 func TestPasskeyCancelAndAbort(t *testing.T) {
+	t.Parallel()
 	v := vault.OpenMemory(vault.Options{})
 	e := newPKEnv(t, v, func(q PasskeyRequest) (PasskeyDecision, string) { return PasskeyDecision{}, "" })
 	if s := e.runErr(`reg("c")`, "c"); s != "ERR NotAllowedError" {
@@ -282,6 +284,7 @@ func TestPasskeyCancelAndAbort(t *testing.T) {
 }
 
 func TestPasskeyPrimaryPassword(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	v := vault.Open(dir, vault.Options{Iterations: 100000})
 	if err := v.SetPrimaryPassword("", "correct horse"); err != nil {
@@ -326,6 +329,7 @@ func TestPasskeyPrimaryPassword(t *testing.T) {
 }
 
 func TestPasskeyNoUV(t *testing.T) {
+	t.Parallel()
 	v := vault.OpenMemory(vault.Options{})
 	e := newPKEnv(t, v, approveAll(""))
 	if s := e.runErr(`reg("r",{authenticatorSelection:{userVerification:"required"}})`, "r"); s != "ERR NotAllowedError" {
@@ -340,6 +344,7 @@ func TestPasskeyNoUV(t *testing.T) {
 }
 
 func TestPasskeyConditional(t *testing.T) {
+	t.Parallel()
 	v := vault.OpenMemory(vault.Options{})
 	e := newPKEnv(t, v, approveAll(""))
 	e.run(`reg("r")`, "r")
@@ -375,6 +380,7 @@ func TestPasskeyConditional(t *testing.T) {
 // pending; a "username webauthn" field in a login form offers a single
 // unlock row (not two).
 func TestPasskeyConditionalLockedUnlockRow(t *testing.T) {
+	t.Parallel()
 	v := vault.Open(t.TempDir(), vault.Options{Iterations: 100000})
 	if err := v.SetPrimaryPassword("", "correct horse"); err != nil {
 		t.Fatal(err)
@@ -433,6 +439,7 @@ func TestPasskeyConditionalLockedUnlockRow(t *testing.T) {
 }
 
 func TestPasskeyIPOriginRefused(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t, map[string]string{"/": pkScript})
 	rec := &pkRec{answer: approveAll("")}
 	tp := newTestPage(t, false, func(c *Config) {
@@ -453,6 +460,7 @@ func TestPasskeyIPOriginRefused(t *testing.T) {
 // TestAboutPasskeys: list, rename, delete behind the confirmation; the
 // page never carries private keys.
 func TestAboutPasskeys(t *testing.T) {
+	t.Parallel()
 	v := vault.OpenMemory(vault.Options{})
 	c, err := webauthn.NewCredential(nil, webauthn.AlgES256, "example.com", webauthn.UserEntity{ID: []byte("u"), Name: "alice", DisplayName: "Alice"})
 	if err != nil {
@@ -496,6 +504,7 @@ func TestAboutPasskeys(t *testing.T) {
 // applies to same-origin frames too; F5, a frame's promise settles
 // without any other task in the frame.
 func TestNeonPasskeyFramesPolicyAndMicrotasks(t *testing.T) {
+	t.Parallel()
 	frame := `<!doctype html><script>
 function b(s){return Uint8Array.from(s,function(c){return c.charCodeAt(0)})}
 navigator.credentials.create({publicKey:{rp:{name:"x"},user:{id:b("f"),name:"f",displayName:"f"},challenge:b("c"),pubKeyCredParams:[{type:"public-key",alg:-7}]}})
@@ -516,6 +525,7 @@ navigator.credentials.create({publicKey:{rp:{name:"x"},user:{id:b("f"),name:"f",
 // "already saved" notice looks like no credential; F10, mediation
 // "silent" fails at once; F11, conditional with allowCredentials fails.
 func TestNeonPasskeyExcludeCancelAndMediation(t *testing.T) {
+	t.Parallel()
 	v := vault.OpenMemory(vault.Options{})
 	e := newPKEnv(t, v, approveAll(""))
 	var reg regJSON
@@ -540,6 +550,7 @@ func TestNeonPasskeyExcludeCancelAndMediation(t *testing.T) {
 // granted for a wrong password, also when the vault is already open or
 // has no primary password.
 func TestNeonPasskeyUVNeedsRightPassword(t *testing.T) {
+	t.Parallel()
 	v := vault.Open(t.TempDir(), vault.Options{Iterations: 100000})
 	if err := v.SetPrimaryPassword("", "correct horse"); err != nil {
 		t.Fatal(err)
@@ -565,6 +576,7 @@ func TestNeonPasskeyUVNeedsRightPassword(t *testing.T) {
 
 // TestNeonPasskeySignalsInOrder: F13, signals apply in call order.
 func TestNeonPasskeySignalsInOrder(t *testing.T) {
+	t.Parallel()
 	v := vault.OpenMemory(vault.Options{})
 	e := newPKEnv(t, v, approveAll(""))
 	e.run(`reg("r")`, "r")
@@ -587,6 +599,7 @@ for(var i=0;i<50;i++)PublicKeyCredential.signalCurrentUserDetails({rpId:"localho
 // TestNeonPasskeyPageCloseWithdrawsPrompt: F17, closing the page closes
 // the prompt.
 func TestNeonPasskeyPageCloseWithdrawsPrompt(t *testing.T) {
+	t.Parallel()
 	e := newPKEnv(t, vault.OpenMemory(vault.Options{}), nil)
 	e.Eval(`reg("r")`)
 	e.waitFor("prompt", func(*Doc) bool { return len(e.rec.kinds()) > 0 })
@@ -601,6 +614,7 @@ func TestNeonPasskeyPageCloseWithdrawsPrompt(t *testing.T) {
 
 // TestNeonPasskeyWebAuthnToken: S2, "webauthn" must be the last token.
 func TestNeonPasskeyWebAuthnToken(t *testing.T) {
+	t.Parallel()
 	for ac, want := range map[string]bool{"username webauthn": true, "webauthn": true, "WEBAUTHN": true, "webauthn username": false, "off webauthn ": true, "": false} {
 		if got := pkWantsWebAuthn(attrs{"autocomplete": ac}); got != want {
 			t.Errorf("%q: %v", ac, got)

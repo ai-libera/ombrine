@@ -31,6 +31,7 @@ func readMemClip(tp *testPage, cb *memClip) (s string) {
 }
 
 func TestEditCommandBindings(t *testing.T) {
+	t.Parallel()
 	k := func(key string, m platform.Mods) platform.KeyEvent { return platform.KeyEvent{Key: key, Mods: m, Down: true} }
 	for _, c := range []struct {
 		ev   platform.KeyEvent
@@ -93,6 +94,7 @@ func TestEditCommandBindings(t *testing.T) {
 }
 
 func TestMacEditKeysTextControl(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<input id=i style="width:300px"><textarea id=ta style="width:300px;height:80px"></textarea>
 <script>i.addEventListener("beforeinput",function(e){log("bi:"+e.inputType)});</script>`)
 	cb := setKeymap(tp, keymapMac)
@@ -181,6 +183,7 @@ func TestMacEditKeysTextControl(t *testing.T) {
 }
 
 func TestMacEditKeysEventsAndCancel(t *testing.T) {
+	t.Parallel()
 	// keydown carries metaKey; preventDefault on it cancels the editing
 	// command; a canceled beforeinput historyUndo keeps the value
 	tp := loadPage(t, `<input id=i value="abc">
@@ -215,6 +218,7 @@ i.addEventListener("beforeinput",function(e){if(e.inputType==="historyUndo"&&win
 }
 
 func TestPCEditKeysUndo(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<textarea id=ta></textarea>`)
 	setKeymap(tp, keymapPC)
 	tp.click("ta")
@@ -262,6 +266,7 @@ func TestPCEditKeysUndo(t *testing.T) {
 }
 
 func TestMacEditKeysContentEditable(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, ceBox+`<div id=a>hello big world</div><div id=b>second line</div></div>
 <script>ed.addEventListener("beforeinput",function(e){log("bi:"+e.inputType)});</script>`)
 	cb := setKeymap(tp, keymapMac)
@@ -297,6 +302,7 @@ func TestMacEditKeysContentEditable(t *testing.T) {
 }
 
 func TestContentEditableUndoHostile(t *testing.T) {
+	t.Parallel()
 	// script mutations inside the host drop the history (a snapshot would
 	// revert them); listeners that remove the host or mutate the tree
 	// during undo must not crash or edit outside the host

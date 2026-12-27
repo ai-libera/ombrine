@@ -43,6 +43,7 @@ func TestGPUPolicyDefaultsOff(t *testing.T) {
 }
 
 func TestGPUDecide(t *testing.T) {
+	t.Parallel()
 	A, B, D := profile.ToggleAllow, profile.ToggleBlock, profile.ToggleDefault
 	for _, c := range []struct {
 		mode     GPUMode
@@ -338,6 +339,7 @@ func feed(f *frameWindow, start time.Time, iv time.Duration, n int) (time.Time, 
 }
 
 func TestGPUHintThreshold(t *testing.T) {
+	t.Parallel()
 	t0 := time.Unix(1000, 0)
 	// just under the threshold: never
 	var f frameWindow

@@ -66,6 +66,7 @@ func wantJS(t *testing.T, tp *testPage, expr, want string) {
 }
 
 func TestInteractClickDisabledAndRadio(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<div id=wrap style="padding:10px"><button id=b disabled style="width:100px;height:30px">off</button></div>
 <input type=radio name=g id=r1 checked style="margin:0;width:16px;height:16px"><input type=radio name=g id=r2 style="margin:0;width:16px;height:16px">
 <input type=radio name=g id=r3 style="margin:0;width:16px;height:16px">
@@ -81,6 +82,7 @@ document.addEventListener("change",function(e){log("change:"+e.target.id)});</sc
 }
 
 func TestInteractHoverBeforeMouseover(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<style>#box{width:100px;height:100px;background:rgb(1,2,3)}#box:hover{background:rgb(0,128,0)}</style><div id=box></div>
 <script>box.addEventListener("mouseover",function(){log(getComputedStyle(box).backgroundColor)});
 box.addEventListener("pointerover",function(e){log("btn:"+e.button)});</script>`)
@@ -89,6 +91,7 @@ box.addEventListener("pointerover",function(e){log("btn:"+e.button)});</script>`
 }
 
 func TestInteractTextareaSelectionAndCommit(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<textarea id=ta style="width:200px;height:60px"></textarea>
 <script>["keydown","beforeinput","input","keyup"].forEach(function(t){ta.addEventListener(t,function(e){log(t+(e.inputType?":"+e.inputType:""))})});</script>`)
 	tp.click("ta")
@@ -107,6 +110,7 @@ func TestInteractTextareaSelectionAndCommit(t *testing.T) {
 }
 
 func TestInteractSelectTypeAhead(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<select id=s><option>apple<option>banana<option>cherry<option>cranberry</select>`)
 	tp.Eval("s.focus()")
 	tp.idle()
@@ -117,6 +121,7 @@ func TestInteractSelectTypeAhead(t *testing.T) {
 }
 
 func TestInteractPatternInvalid(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<input id=t pattern="[0-9]+">`)
 	tp.click("t")
 	tp.typeText("1a")
@@ -126,6 +131,7 @@ func TestInteractPatternInvalid(t *testing.T) {
 }
 
 func TestInteractPointerCaptureRemoved(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<div id=a style="position:absolute;left:0;top:0;width:100px;height:100px"></div>
 <div id=b style="position:absolute;left:200px;top:0;width:100px;height:100px"></div>
 <script>a.addEventListener("pointerdown",function(e){a.setPointerCapture(e.pointerId)});
@@ -143,6 +149,7 @@ a.addEventListener("gotpointercapture",function(){a.remove()});</script>`)
 }
 
 func TestInteractDragAndDrop(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<div id=d draggable=true style="position:absolute;left:0;top:0;width:100px;height:50px">d</div>
 <div id=z style="position:absolute;left:200px;top:0;width:100px;height:100px"></div>
 <input id=t style="position:absolute;left:0;top:200px;width:200px;height:24px">
@@ -171,6 +178,7 @@ z.addEventListener("dragover",function(e){e.preventDefault()});z.addEventListene
 }
 
 func TestInteractDragEscape(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<div id=d draggable=true style="width:100px;height:50px">d</div>
 <script>["dragend","dragleave","mouseup"].forEach(function(t){document.addEventListener(t,function(e){log(t+(e.dataTransfer?":"+e.dataTransfer.dropEffect:""))})});</script>`)
 	tp.mouseAt(platform.MouseMove, 50, 25, 0)
@@ -184,6 +192,7 @@ func TestInteractDragEscape(t *testing.T) {
 const ceBox = `<div id=ed contenteditable style="width:400px;min-height:40px;padding:4px">`
 
 func TestContentEditableEditing(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, ceBox+`<div id=a>ab</div><div id=b>cd</div></div>`)
 	tp.click("b")
 	tp.key("End", 0)
@@ -218,6 +227,7 @@ func (m *memClip) ReadClipboard() (string, error) { return m.s, nil }
 func (m *memClip) WriteClipboard(s string) error  { m.s = s; return nil }
 
 func TestContentEditableHostile(t *testing.T) {
+	t.Parallel()
 	// listeners that tear the host out, move the caret outside it, or
 	// mutate the tree must not crash editing or edit outside the host
 	tp := loadPage(t, ceBox+`ab</div><p id=out>outside</p>
@@ -245,6 +255,7 @@ ed.addEventListener("input",function(){if(n===1)ed.appendChild(document.createEl
 }
 
 func TestContentEditableDeepAndWide(t *testing.T) {
+	t.Parallel()
 	// deep inline nesting and a host with many children stay bounded
 	deep := strings.Repeat("<span>", 2000) + "x" + strings.Repeat("</span>", 2000)
 	tp := loadPage(t, ceBox+deep+`</div><div id=w contenteditable>`+strings.Repeat("a<b>b</b>", 3000)+`</div>`)
@@ -269,6 +280,7 @@ func TestContentEditableDeepAndWide(t *testing.T) {
 // checks that editing never panics, keeps the caret inside the host and
 // never touches content outside it.
 func TestContentEditableRandom(t *testing.T) {
+	t.Parallel()
 	rnd := uint64(12345)
 	next := func(n int) int {
 		rnd ^= rnd << 13
@@ -338,6 +350,7 @@ new MutationObserver(function(){if(rnd()<0.2&&ed.firstChild)ed.firstChild.remove
 var ceRandRounds = 6
 
 func TestInteractFrameGeometryAndClick(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<body style="margin:0"><iframe id=f src="/c" style="position:absolute;left:20px;top:20px;width:300px;height:200px;border:2px solid;transform:scale(2);transform-origin:0 0"></iframe></body>`,
 		"/c": `<body style="margin:0"><button id=b style="position:absolute;left:10px;top:10px;width:50px;height:20px" onclick="parent.console.log('frame-click:'+event.clientX+','+event.clientY)">b</button></body>`,

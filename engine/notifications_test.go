@@ -205,6 +205,7 @@ func TestNotificationDismissEmbargo(t *testing.T) {
 }
 
 func TestSanitizeNotifText(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		in, want string
 		multi    bool

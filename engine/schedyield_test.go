@@ -111,6 +111,7 @@ func runMessageLoop(t *testing.T, live bool) (tasks, renders int) {
 // every 5 ms slice (tumblr: 45 slices x 55 ms of rendering before the
 // post overlay appeared).
 func TestDetachedDOMNoRenderSteps(t *testing.T) {
+	t.Parallel()
 	tasks, renders := runMessageLoop(t, false)
 	if tasks < 20 {
 		t.Fatalf("only %d message tasks ran in 500 ms", tasks)
@@ -124,6 +125,7 @@ func TestDetachedDOMNoRenderSteps(t *testing.T) {
 // document gets rendering opportunities between its tasks (at the frame
 // rate), as in Chromium.
 func TestMessageLoopStillRenders(t *testing.T) {
+	t.Parallel()
 	tasks, renders := runMessageLoop(t, true)
 	if tasks < 20 {
 		t.Fatalf("only %d message tasks ran in 500 ms", tasks)

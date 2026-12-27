@@ -17,6 +17,7 @@ func mustOrigin(t testing.TB, s string) origin.Origin {
 }
 
 func TestPermissionsPolicyHeaderParse(t *testing.T) {
+	t.Parallel()
 	self := mustOrigin(t, "https://self.example")
 	a := mustOrigin(t, "https://a.example")
 	b := mustOrigin(t, "https://b.example:8443")
@@ -70,6 +71,7 @@ func TestPermissionsPolicyHeaderParse(t *testing.T) {
 }
 
 func TestAllowAttributeParse(t *testing.T) {
+	t.Parallel()
 	parent := mustOrigin(t, "https://parent.example")
 	src := mustOrigin(t, "https://child.example")
 	other := mustOrigin(t, "https://other.example")
@@ -118,6 +120,7 @@ func TestAllowAttributeParse(t *testing.T) {
 }
 
 func TestPermissionsPolicyBounds(t *testing.T) {
+	t.Parallel()
 	huge := strings.Repeat("camera=(), ", 100000)
 	if _, ok := parsePermissionsPolicyHeader([]string{huge}); ok {
 		t.Error("oversized header accepted")

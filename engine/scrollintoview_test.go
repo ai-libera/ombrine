@@ -21,6 +21,7 @@ func sivResult(t *testing.T, page string) string {
 // sticky overflow:auto sidebar scrolls the sidebar, not the viewport (it
 // used to scroll the window by the entry's offset).
 func TestScrollIntoViewNestedScroller(t *testing.T) {
+	t.Parallel()
 	got := sivResult(t, `<!doctype html><html><head><style>
 body{margin:0;display:flex} .side{position:sticky;top:0;width:220px;height:400px;overflow-y:auto}
 .side a{display:block;height:30px} main{flex:1;height:3000px}
@@ -40,6 +41,7 @@ console.log('RESULT '+Math.round(s.scrollTop)+' '+Math.round(r.top)+' '+Math.rou
 // TestScrollMarginFragment: fragment navigation honours the target's
 // scroll-margin-top (logical forms too) and the root's scroll-padding.
 func TestScrollMarginFragment(t *testing.T) {
+	t.Parallel()
 	got := sivResult(t, `<!doctype html><html><head><style>
 body{margin:0} .f{height:1500px} h2{margin:0;height:30px}
 #a{scroll-margin-top:64px} #b{scroll-margin-block-start:2em;font-size:10px}
@@ -60,6 +62,7 @@ console.log('RESULT '+out.join(' '));
 // TestScrollIntoViewSameOriginFrame: scrollIntoView inside a same-origin
 // iframe scrolls the frame's viewport, then the embedding page.
 func TestScrollIntoViewSameOriginFrame(t *testing.T) {
+	t.Parallel()
 	got := sivResult(t, `<!doctype html><html><head><style>
 html,body{margin:0} .f{height:1500px} iframe{display:block;width:300px;height:200px;border:0}
 </style></head><body><div class=f></div>
@@ -86,6 +89,7 @@ addEventListener('load',function(){
 // page, so the viewport does scroll for it. visibility:hidden elements
 // are not focusable (focus() neither focuses nor scrolls).
 func TestScrollIntoViewFixedAncestor(t *testing.T) {
+	t.Parallel()
 	got := sivResult(t, `<!doctype html><html><head><style>
 body{margin:0} .tall{height:5000px}
 .fx{position:fixed;left:0;right:0;height:120px}

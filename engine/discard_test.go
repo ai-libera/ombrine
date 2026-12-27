@@ -11,6 +11,7 @@ import (
 )
 
 func TestDiscardTraversalIsolation(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -56,6 +57,7 @@ func TestDiscardTraversalIsolation(t *testing.T) {
 }
 
 func TestDiscardSameURLReplacement(t *testing.T) {
+	t.Parallel()
 	started := make(chan struct{})
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -91,6 +93,7 @@ func TestDiscardSameURLReplacement(t *testing.T) {
 }
 
 func TestDiscardMediaPosition(t *testing.T) {
+	t.Parallel()
 	for _, preload := range []string{"auto", "none"} {
 		t.Run(preload, func(t *testing.T) { testDiscardMediaPosition(t, preload) })
 	}
@@ -171,6 +174,7 @@ func testDiscardMediaPosition(t *testing.T, preload string) {
 }
 
 func TestDiscardHistoryFirstScript(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t, map[string]string{"/p": `<!doctype html><script>window.firstState=history.state</script>`})
 	tp := newWebPage(t)
 	tp.load(srv.URL + "/p")

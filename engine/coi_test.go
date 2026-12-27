@@ -59,6 +59,7 @@ func TestCOIIsolatedPage(t *testing.T) {
 // CORP is enforced on no-cors subresources also without COEP; COEP
 // require-corp needs CORP on cross-origin no-cors responses.
 func TestCOIImagesAndScripts(t *testing.T) {
+	t.Parallel()
 	page := `<img id=a src="{B}/plain.png" onload="console.log('plain load')" onerror="console.log('plain error')">
 <img src="{B}/corp.png" onload="console.log('corp load')" onerror="console.log('corp error')">
 <img src="{B}/so.png" onload="console.log('so load')" onerror="console.log('so error')">
@@ -93,6 +94,7 @@ func TestCOIImagesAndScripts(t *testing.T) {
 // Under COEP credentialless, cross-origin no-cors requests carry no
 // cookies (and need no CORP); same-origin ones keep them.
 func TestCOICredentialless(t *testing.T) {
+	t.Parallel()
 	page := `<img src="{B}/x.png" onload="console.log('b load')" onerror="console.log('b error')">
 <img src="{A}/x.png" onload="console.log('a load')" onerror="console.log('a error')">`
 	sites := newReSites(t, map[string]reRoute{
@@ -174,6 +176,7 @@ func TestCOIFrames(t *testing.T) {
 // Dedicated workers of an isolated page are isolated (data: URL
 // workers are not); a worker without COEP fails to load.
 func TestCOIWorkers(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/top": {hdr: coiIsoHdr, body: `<script>
 function w(u, tag) { var x = new Worker(u); x.onmessage = function(e) { console.log(tag + ' ' + e.data) }; x.onerror = function() { console.log(tag + ' error') } }
@@ -196,6 +199,7 @@ w(URL.createObjectURL(new Blob(["postMessage(String(crossOriginIsolated))"], {ty
 // same-origin without it are different browsing context groups: the
 // opener is severed even for a same-origin popup.
 func TestCOIPopupSameOriginPlusCOEP(t *testing.T) {
+	t.Parallel()
 	opener := strings.Replace(popOpener, "{B}/popup", "{A}/iso", 1)
 	sites := newReSites(t, map[string]reRoute{
 		"A/opener-coop": {hdr: coiHdr("Cross-Origin-Opener-Policy", "same-origin"), body: opener},
@@ -225,6 +229,7 @@ func TestCOIPopupSameOriginPlusCOEP(t *testing.T) {
 // requester (explicit CORP: same-origin, or missing CORP under COEP
 // require-corp) is blocked before the redirect target is fetched.
 func TestCOICORPRedirectBlocked(t *testing.T) {
+	t.Parallel()
 	page := `<img src="{B}/redir-so" onload="console.log('so load')" onerror="console.log('so error')">
 <img src="{B}/redir-nocorp" onload="console.log('nocorp load')" onerror="console.log('nocorp error')">
 <img src="{B}/redir-corp" onload="console.log('corp load')" onerror="console.log('corp error')">
@@ -295,6 +300,7 @@ func TestCOICORPRedirectBlocked(t *testing.T) {
 // and then back to the same origin (A -> B -> A) stays uncredentialed on the
 // final hop back to A (Fetch redirect-tainted credentials).
 func TestCOICredentiallessRedirectTainted(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/set": {hdr: coiHdr("Set-Cookie", "c=1; Path=/"), body: `set`},
 		"A/cl": {

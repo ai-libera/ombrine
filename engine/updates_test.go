@@ -11,6 +11,7 @@ import (
 )
 
 func TestReleaseControls(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	tp := newTestPage(t, false, withProfile(prof))
 	for _, u := range []string{"about:settings", "about:version?op=check", "about:welcome"} {
@@ -39,6 +40,7 @@ func TestReleaseControls(t *testing.T) {
 }
 
 func TestManualReleaseCheck(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	_ = prof.SetWeekly(false)
 	ft := &sdnsFailTransport{}
@@ -62,6 +64,7 @@ func TestManualReleaseCheck(t *testing.T) {
 }
 
 func TestReleaseNotice(t *testing.T) {
+	t.Parallel()
 	m := &updates.Manifest{Latest: "1.2.3", Minimum: "1.2.0", Download: updates.Download,
 		Releases: []updates.Release{{Version: "1.2.3", Advisories: []updates.Advisory{{ID: "OM-1", Severity: "high", From: "1.0.0", Text: "A page could freeze <Ombrine>."}}}},
 		Files:    []updates.File{{Name: "package.zip", SHA256: strings.Repeat("a", 64), Size: 456}}}
@@ -79,6 +82,7 @@ func TestReleaseNotice(t *testing.T) {
 }
 
 func TestPrivateWindowReleaseCheckBlocked(t *testing.T) {
+	t.Parallel()
 	reg, err := profile.Open(profile.Options{Dir: t.TempDir(), CacheBytes: -1})
 	if err != nil {
 		t.Fatal(err)

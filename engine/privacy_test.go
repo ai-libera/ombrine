@@ -21,6 +21,7 @@ import (
 // connection fails the interstitial offers "Continue to HTTP site", which
 // works only after the input delay and is remembered for the site.
 func TestHTTPSOnlyInterstitial(t *testing.T) {
+	t.Parallel()
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		scheme := "plain"
@@ -234,6 +235,7 @@ document.hasStorageAccess().then(function(v){ console.log('FRAME' + location.sea
 // the site data summary and the per-site data list (its sub-page) with
 // per-site deletion.
 func TestPrivacySettingsSections(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	ps := prof.Prefs()
 	prof.ConfigureLoader(&netload.Loader{})

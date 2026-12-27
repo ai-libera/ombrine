@@ -19,6 +19,7 @@ document.getElementById('ce').addEventListener('input', function(e){ console.log
 // text, selection and composition, and the keyboard's setSelection and
 // setComposingRegion map back to the document.
 func TestTextInputContentEditable(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": tiCEPage})
 	rec := &tiRecorder{}
 	tp := newWebPage(t, rec.config)
@@ -100,6 +101,7 @@ func TestTextInputContentEditable(t *testing.T) {
 // TestTextInputCEModelBounds: a hostile editing host is walked within
 // the bounds and positions still map.
 func TestTextInputCEModelBounds(t *testing.T) {
+	t.Parallel()
 	deep := ""
 	for i := 0; i < 400; i++ {
 		deep += "<span>"

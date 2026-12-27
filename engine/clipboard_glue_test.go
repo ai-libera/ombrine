@@ -9,6 +9,7 @@ import (
 // document navigated away from, a removed frame's document, and documents
 // running unload handlers (external review 2026-12-23).
 func TestClipboardReceiverNeedsActiveDocument(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a": `<!DOCTYPE html><iframe id=f srcdoc="<p>child</p>"></iframe>`,
 		"/b": `<!DOCTYPE html><p>b</p>`,

@@ -96,6 +96,7 @@ func TestLocationLifecycle(t *testing.T) {
 }
 
 func TestLocationApproximation(t *testing.T) {
+	t.Parallel()
 	salt := []byte("profile salt")
 	for _, lat := range []float64{-90, 0, 49, 89.999, 90} {
 		f := location.Fix{Latitude: lat, Longitude: 180, Timestamp: 1}
@@ -112,6 +113,7 @@ func TestLocationApproximation(t *testing.T) {
 }
 
 func TestLocationPolicy(t *testing.T) {
+	t.Parallel()
 	child := newServer(t, map[string]string{"/": "<p>child"})
 	srv := newServer(t, map[string]string{"/": `<iframe id=a src="` + child.URL + `/"></iframe><iframe id=b allow=geolocation src="` + child.URL + `/"></iframe>`})
 	cp := newCapPage(t, true)
@@ -141,6 +143,7 @@ func TestLocationPolicy(t *testing.T) {
 }
 
 func TestLocationPromptLimits(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t, map[string]string{"/": "<p>x"})
 	for _, dismiss := range []bool{false, true} {
 		cp := newCapPage(t, true)
@@ -179,6 +182,7 @@ func TestLocationPromptLimits(t *testing.T) {
 }
 
 func TestLocationPreciseAndCache(t *testing.T) {
+	t.Parallel()
 	provider := make(testLocation, 4)
 	srv := newServer(t, map[string]string{"/": "<p>x"})
 	cp := newCapPage(t, true, func(c *Config) { c.Location = provider })
@@ -214,6 +218,7 @@ func TestLocationPreciseAndCache(t *testing.T) {
 }
 
 func TestLocationPrivate(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t, map[string]string{"/": "<p>x"})
 	cp := newCapPage(t, true, func(c *Config) { c.Profile = profile.OpenPrivate(profile.Prefs{}, nil) })
 	cp.load(srv.URL + "/")
@@ -232,6 +237,7 @@ func TestLocationPrivate(t *testing.T) {
 }
 
 func TestLocationLinkedPrivateBlock(t *testing.T) {
+	t.Parallel()
 	regular := profile.OpenInMemory()
 	defer regular.Close()
 	private := profile.OpenPrivate(profile.Prefs{}, nil)

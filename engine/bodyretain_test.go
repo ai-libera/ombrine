@@ -226,6 +226,7 @@ setTimeout(function () { var s = document.createElement("script"); s.src = "/pre
 }
 
 func TestFutureWithoutBody(t *testing.T) {
+	t.Parallel()
 	u := mustURL(t, "https://a.test/x.css")
 	resp := &netload.Response{URL: u, Status: 200, Header: http.Header{"X-A": {"1"}}, Body: []byte("body"), ContentType: "text/css"}
 	f := newFuture("https://a.test/x.css")

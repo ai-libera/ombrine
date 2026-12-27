@@ -12,6 +12,7 @@ import (
 // TestCursorKinds: every CSS cursor keyword reaches the UI as its own
 // platform.Cursor (layout's keyword → platform.CursorFromCSS).
 func TestCursorKinds(t *testing.T) {
+	t.Parallel()
 	kinds := map[string]platform.Cursor{
 		"zoom-in": platform.CursorZoomIn, "zoom-out": platform.CursorZoomOut, "grab": platform.CursorGrab,
 		"grabbing": platform.CursorGrabbing, "copy": platform.CursorCopy, "alias": platform.CursorAlias,

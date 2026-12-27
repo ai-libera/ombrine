@@ -43,6 +43,7 @@ func wantLine(t *testing.T, text, re string) string {
 }
 
 func TestAgentSnapshotFormat(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<title>Snap</title><h1>Example Domain</h1>
 <p>This domain is for <b>use</b> in examples. <a href="/more">More information...</a></p>
 <label for=q>Search</label><input id=q value="hello">
@@ -100,6 +101,7 @@ func TestAgentSnapshotFormat(t *testing.T) {
 }
 
 func TestAgentSnapshotStrings(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("x", 300)
 	tp := loadPage(t, `<button id=b>a&#x202E;b&#x0007;"q"\</button><p>`+long+`</p>
 <input id=pw type=password value=secret aria-label=Password><input placeholder="Find it" id=f>`)
@@ -119,6 +121,7 @@ func TestAgentSnapshotStrings(t *testing.T) {
 }
 
 func TestAgentSnapshotViewport(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<h1>Top</h1><div style="height:3000px"></div><h2 id=far>Far away</h2>`)
 	txt := agentSnap(t, tp, AgentSnapshotOptions{ViewportOnly: true}).Text
 	if !strings.Contains(txt, "Top") || strings.Contains(txt, "Far away") {
@@ -143,6 +146,7 @@ func TestAgentSnapshotViewport(t *testing.T) {
 }
 
 func TestAgentRefs(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a": `<h1 id=h>Head</h1><button id=b>Go</button>`,
 		"/b": `<h1>Other</h1>`,
@@ -191,6 +195,7 @@ func TestAgentRefs(t *testing.T) {
 }
 
 func TestAgentForms(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<input id=t value=old><textarea id=ta></textarea><input id=ro readonly value=x><input id=dis disabled>
 <div id=ce contenteditable>edit me</div>
 <select id=s><option value=a>Alpha</option><option value=b>Beta</option></select>
@@ -299,6 +304,7 @@ func TestAgentForms(t *testing.T) {
 }
 
 func TestAgentEval(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<div id=d class=x>text</div>`)
 	cases := []struct{ src, want string }{
 		{"1+2", "3"},
@@ -374,6 +380,7 @@ func TestAgentEval(t *testing.T) {
 }
 
 func TestAgentEvalScriptingDisabled(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<p>no js</p>`})
 	tp := newTestPage(t, false)
 	tp.load(s.URL + "/p")
@@ -389,6 +396,7 @@ func TestAgentEvalScriptingDisabled(t *testing.T) {
 }
 
 func TestAgentStyleQueryText(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<div id=s style="width:100px;height:50px;padding:5px;margin:10px;border:2px solid red;color:rgb(1,2,3);position:absolute;left:0;top:0">styled</div>
 <div style="height:100px"></div>
 <p class=q id=p1>Hello <b>world</b></p><div style="display:none" class=q>hidden</div>
@@ -454,6 +462,7 @@ func TestAgentStyleQueryText(t *testing.T) {
 }
 
 func TestAgentStorage(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<p>storage</p>`)
 	v := "1"
 	var err error
@@ -533,6 +542,7 @@ func (r *agentRec) snapshot() (console, navs, dialogs []string) {
 }
 
 func TestAgentObserver(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a": `<p>a</p><script>console.log("hello from a")</script>`,
 		"/b": `<p>b</p>`,
@@ -582,6 +592,7 @@ func TestAgentObserver(t *testing.T) {
 }
 
 func TestAgentPageFromContext(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<iframe srcdoc="<p>x</p>"></iframe>`)
 	var top, frame *Page
 	tp.waitFor("frame", func(d *Doc) bool { return len(d.ds.p.allDocs()) == 2 })
@@ -599,6 +610,7 @@ func TestAgentPageFromContext(t *testing.T) {
 }
 
 func TestAgentSnapshotHuge(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	b.WriteString("<ul>")
 	// (3000: axtree's posInSet is quadratic in the number of siblings,

@@ -19,6 +19,7 @@ import (
 //   - turning the content blocker off or pausing it disables scriptlets;
 //   - unknown scriptlets are skipped silently and counted in about:blocked.
 func TestEngineScriptletsPerHostFramesAndControls(t *testing.T) {
+	t.Parallel()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/top", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
@@ -119,6 +120,7 @@ func TestEngineScriptletsPerHostFramesAndControls(t *testing.T) {
 }
 
 func TestEngineScriptletExecutableSkipLogged(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		w.Write([]byte(`<!doctype html><body><script>window.orig = 1;</script><button id="b">ok</button></body>`))

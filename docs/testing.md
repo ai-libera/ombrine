@@ -61,8 +61,12 @@ Every package has unit tests. Run them all from the repository root:
 go test -timeout 60m ./...
 ```
 
-The `engine` package alone takes 10 to 15 minutes on a busy machine,
-longer than `go test`'s default 10-minute timeout. Without `-timeout`,
+The `engine` package alone takes about 5 minutes on a 12-core machine
+(most of its tests run in parallel; a new test should call
+`t.Parallel()` unless it changes or reads process-wide state such as
+package variables, `Set...` hooks or the environment) and 10 to 15
+minutes on a busy or small one, longer than `go test`'s default
+10-minute timeout. Without `-timeout`,
 the timeout panic names whichever test happens to be running, which looks
 like a hang in that test.
 

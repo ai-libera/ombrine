@@ -12,6 +12,7 @@ import (
 // mask-image, as in Chromium (franceinfo.fr's icon sprite drew the whole
 // sheet).
 func TestSVGImageFragment(t *testing.T) {
+	t.Parallel()
 	const sprite = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10" viewBox="0 0 20 10"><view id="red" viewBox="0 0 10 10"/><rect x="0" y="0" width="10" height="10" fill="#ff0000"/><view id="blue" viewBox="10 0 10 10"/><rect x="10" y="0" width="10" height="10" fill="#0000ff"/></svg>`
 	const page = `<!doctype html><style>body{margin:0} div,img{position:absolute;top:0;width:40px;height:40px}</style>
 <img src="s.svg#blue" style="left:0">

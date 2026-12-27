@@ -610,6 +610,7 @@ func TestAboutOmbrineI18n(t *testing.T) {
 // TestAboutOmbrinePolicyAndPrivate verifies internal-page access rules
 // and private window support.
 func TestAboutOmbrinePolicyAndPrivate(t *testing.T) {
+	t.Parallel()
 	target := mustURL(t, "about:ombrine")
 	if !isInternalPage(target) {
 		t.Fatal("about:ombrine is not treated as an internal page")
@@ -661,6 +662,7 @@ func TestAboutOmbrinePolicyAndPrivate(t *testing.T) {
 // (< 40 KB), valid PCM WAV decodable by the engine's own wav + pcm
 // packages, about 1 s long, and non-silent without clipping.
 func TestAboutOmbrineCroakWAV(t *testing.T) {
+	t.Parallel()
 	if len(ombrineCroakWAV) == 0 || len(ombrineCroakWAV) >= 40<<10 {
 		t.Fatalf("aboutombrine_croak.wav size = %d bytes, want (0, %d)", len(ombrineCroakWAV), 40<<10)
 	}
@@ -716,6 +718,7 @@ func TestAboutOmbrineCroakWAV(t *testing.T) {
 // TestInternalMediaBoundsAndSafety checks that internalMedia refuses
 // non-data URLs, ignores NaN volume, and never loads until play.
 func TestInternalMediaBoundsAndSafety(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false)
 	tp.load("about:ombrine")
 

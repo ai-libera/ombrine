@@ -18,6 +18,7 @@ import (
 // images, nested SVG images) never fetches external resources; data:
 // subresources still render.
 func TestSVGImageLoadsNoExternalResources(t *testing.T) {
+	t.Parallel()
 	svgWith := func(inner string) string {
 		return `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4">` + inner + `</svg>`
 	}
@@ -71,6 +72,7 @@ im.src = '/data.svg';
 // A blob: URL may be loaded in a frame only by a document of the blob's
 // origin.
 func TestBlobURLFrameNavigationOrigin(t *testing.T) {
+	t.Parallel()
 	s := newReSites(t, map[string]reRoute{
 		"A/": {body: `<body><iframe id=own></iframe><iframe id=x src="{B}/child"></iframe><script>
 var u = URL.createObjectURL(new Blob(['<script>console.log("BLOB_RAN:" + origin + ":" + (parent === top))<\/script>'], {type: 'text/html'}));
@@ -103,6 +105,7 @@ parent.postMessage('ready', '*');
 // returns false, the __proto__ setter throws. Ordinary objects are
 // unaffected.
 func TestSetPrototypeOfCrossOriginObjects(t *testing.T) {
+	t.Parallel()
 	s := newReSites(t, map[string]reRoute{
 		"A/": {body: `<body><iframe id=f src="{B}/child"></iframe><script>
 function t(n, f){ try { console.log('SP:' + n + ':' + f()) } catch (e) { console.log('SP:' + n + ':' + e.name) } }
@@ -147,6 +150,7 @@ window.addEventListener('load', function(){
 // form submissions and window.open without a user gesture are blocked; a
 // trusted click opens exactly one tab (activation is consumed).
 func TestPopupBlockingUserActivation(t *testing.T) {
+	t.Parallel()
 	s := newReSites(t, map[string]reRoute{
 		"A/": {body: `<body style="margin:0">
 <a id=l href="/x?link" target=_blank style="display:block;width:200px;height:40px">link</a>
@@ -195,6 +199,7 @@ console.log('POP_READY');
 // (OnOpenSandboxedTab); allow-popups-to-escape-sandbox opens an ordinary
 // tab. A page created with Config.Sandbox is sandboxed (opaque origin).
 func TestSandboxedPopups(t *testing.T) {
+	t.Parallel()
 	type tab struct {
 		url string
 		sb  *Sandbox
@@ -258,6 +263,7 @@ func TestSandboxedPopups(t *testing.T) {
 // allow-top-navigation-by-user-activation allows top navigation only with
 // transient user activation.
 func TestSandboxTopNavigationByUserActivation(t *testing.T) {
+	t.Parallel()
 	s := newReSites(t, map[string]reRoute{
 		"A/": {body: `<body style="margin:0"><iframe id=f sandbox="allow-scripts allow-top-navigation-by-user-activation" src="/child" style="border:0;width:300px;height:150px"></iframe>`},
 		"A/child": {body: `<body style="margin:0"><a id=l href="/away" target=_top style="display:block;width:300px;height:150px">x</a><script>

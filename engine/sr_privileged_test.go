@@ -23,6 +23,7 @@ import (
 // document, and that a cross-origin top-level navigation clears named popups
 // from the previous origin.
 func TestSRPrivilegedNamedPopupCrossOriginHijack(t *testing.T) {
+	t.Parallel()
 	var evilSrv, victimSrv *httptest.Server
 	evilSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
@@ -79,6 +80,7 @@ func TestSRPrivilegedNamedPopupCrossOriginHijack(t *testing.T) {
 // (:lang, :state, attribute/type names, ::part, ::slotted, :nth-child of)
 // cannot bypass the password value-attribute selector guard.
 func TestSRPrivilegedAgentSelectorValueBypass(t *testing.T) {
+	t.Parallel()
 	bypass := []string{
 		`input:not(.\")[value^="s"]`,
 		`input:not(#\')[value^="s"]`,
@@ -126,6 +128,7 @@ func TestSRPrivilegedAgentSelectorValueBypass(t *testing.T) {
 // containing a password input with a value attribute, while still allowing
 // selectors that do not test value.
 func TestSRPrivilegedAgentQueryPasswordSelectorBypass(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		w.Write([]byte(`<!DOCTYPE html><form><input id="pw" type="password" value="Hunter2Secret"></form>`))
@@ -188,6 +191,7 @@ func TestSRPrivilegedTrustedCertsNonRegularTranslated(t *testing.T) {
 // and top-level activation from another origin do not bypass the automatic
 // download prompt.
 func TestSRPrivilegedAutoDownloadActivation(t *testing.T) {
+	t.Parallel()
 	dlSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", `attachment; filename="a.bin"`)
 		w.Header().Set("Content-Type", "application/octet-stream")
@@ -289,6 +293,7 @@ func mustParseTestURL(t *testing.T, raw string) *url.URL {
 // about:addresses reject actions arriving within interstitialInputDelay of
 // shownAt (preventing history.back() double-click clickjacking).
 func TestSRPrivilegedPasswordsInputDelay(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	v := vault.Open(dir, vault.Options{})
 	if err := v.UsePlaintext(); err != nil {
@@ -353,6 +358,7 @@ func TestSRPrivilegedPasswordsInputDelay(t *testing.T) {
 // TestSRPrivilegedFileChooserHiddenTab verifies that a hidden/background tab
 // cannot open a file chooser.
 func TestSRPrivilegedFileChooserHiddenTab(t *testing.T) {
+	t.Parallel()
 	opened := false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
@@ -384,6 +390,7 @@ func TestSRPrivilegedFileChooserHiddenTab(t *testing.T) {
 // TestSRPrivilegedStorageAccessEmbargoAndHidden verifies that repeated
 // dismissals embargo RequestStorageAccess and hidden tabs cannot prompt.
 func TestSRPrivilegedStorageAccessEmbargoAndHidden(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	t.Cleanup(func() { prof.Close() })
 	var promptsMu sync.Mutex
@@ -462,6 +469,7 @@ func TestSRPrivilegedStorageAccessEmbargoAndHidden(t *testing.T) {
 // TestSRPrivilegedWebAPINetContextHasPage verifies that webapi fetches carry
 // engine.PageFromContext so network observation cannot misattribute fetches.
 func TestSRPrivilegedWebAPINetContextHasPage(t *testing.T) {
+	t.Parallel()
 	var seenPage *Page
 	var mu sync.Mutex
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

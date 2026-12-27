@@ -42,6 +42,7 @@ func inspectWaitForPause(t *testing.T, tp *testPage, after uint64, line int) uin
 // observes the intervening navigation. A recording and queued actions
 // belong to the previous visit, even though the JavaScript heap survived.
 func TestInspectBackBeforeRefresh(t *testing.T) {
+	t.Parallel()
 	server := newBFServer(t, bfPages(`<script>window.count = 0</script>`))
 	target := newWebPage(t, func(c *Config) { c.Inspect = fakeInspectHost{} })
 	target.load(server.URL + "/a")
@@ -88,6 +89,7 @@ func TestInspectBackBeforeRefresh(t *testing.T) {
 }
 
 func TestInspectReloadFirstScript(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>window.count = 0;
 window.count++;
 window.done = true;</script>`)
@@ -130,6 +132,7 @@ window.done = true;</script>`)
 }
 
 func TestInspectMultipleBreakpointsAndFrameLookup(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>function inner(value) {
   let n = value + 1;
   return n;
@@ -200,6 +203,7 @@ window.answer = 0;</script>`)
 }
 
 func TestInspectReloadRequiresSameScriptAndDocument(t *testing.T) {
+	t.Parallel()
 	var version atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
@@ -240,6 +244,7 @@ window.count++;</script>`, v, v%2)
 }
 
 func TestInspectReloadFromScriptDoesNotRearm(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>window.statusText = "running";
 window.statusText = "complete"</script>`)
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=sources")
@@ -257,6 +262,7 @@ window.statusText = "complete"</script>`)
 }
 
 func TestInspectExceptionAndMarker(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>function run(){
   try {
     throw new Error("Sample error");
@@ -299,6 +305,7 @@ func TestInspectExceptionAndMarker(t *testing.T) {
 }
 
 func TestInspectBreakpointEditAndDropInSources(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>window.count = 0;
 function add(n) {
   window.count += n;
@@ -347,14 +354,17 @@ function add(n) {
 }
 
 func TestInspectReloadCannotOutliveInspector(t *testing.T) {
+	t.Parallel()
 	testInspectReloadHandoff(t, "detach")
 }
 
 func TestInspectReloadSupersedesReload(t *testing.T) {
+	t.Parallel()
 	testInspectReloadHandoff(t, "reload")
 }
 
 func TestInspectReloadStoppedDuringFetch(t *testing.T) {
+	t.Parallel()
 	testInspectReloadHandoff(t, "stop")
 }
 
@@ -431,6 +441,7 @@ window.count=1;increment();</script>`)
 }
 
 func TestInspectReloadDuringCommit(t *testing.T) {
+	t.Parallel()
 	// OnURL runs during install, once the new generation is visible but
 	// before the first script. Only the final load should stop on line 2.
 	var active atomic.Pointer[Page]
@@ -465,6 +476,7 @@ window.count++;</script>`})
 }
 
 func TestInspectReloadCanceled(t *testing.T) {
+	t.Parallel()
 	server := newServer(t, map[string]string{"/p": `<button id="activate">Activate</button>
 <script>window.onbeforeunload = () => "stay?";
 function run(){
@@ -493,6 +505,7 @@ function run(){
 }
 
 func TestInspectConsoleDraftDuringPause(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>window.count=1;
 function run(){
   debugger;

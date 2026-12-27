@@ -84,6 +84,7 @@ func pageText(tp *testPage) string {
 }
 
 func TestHTTPAuthPromptNavigation(t *testing.T) {
+	t.Parallel()
 	srv, _ := basicServer(t, "Router \u202eadmin")
 	ui := &authUI{ans: func(r AuthRequest) AuthResult { return AuthResult{OK: true, Username: "user", Password: "pass"} }}
 	tp := authTestPage(t, ui)
@@ -109,6 +110,7 @@ func TestHTTPAuthPromptNavigation(t *testing.T) {
 }
 
 func TestHTTPAuthCancelShows401(t *testing.T) {
+	t.Parallel()
 	srv, _ := basicServer(t, "r")
 	ui := &authUI{}
 	tp := authTestPage(t, ui)
@@ -130,6 +132,7 @@ func TestHTTPAuthCancelShows401(t *testing.T) {
 }
 
 func TestHTTPAuthNoUIConsoleMessage(t *testing.T) {
+	t.Parallel()
 	srv, _ := basicServer(t, "r")
 	tp := authTestPage(t, nil)
 	tp.load(srv.URL + "/x")
@@ -148,6 +151,7 @@ func TestHTTPAuthNoUIConsoleMessage(t *testing.T) {
 }
 
 func TestHTTPAuthRateLimit(t *testing.T) {
+	t.Parallel()
 	p := &Page{quit: make(chan struct{})}
 	p.cfg.OnAuthPrompt = func(r AuthRequest) AuthResult { return AuthResult{OK: true, Username: "u", Password: "p"} }
 	ctx := context.Background()
@@ -208,6 +212,7 @@ func TestHTTPAuthRateLimit(t *testing.T) {
 }
 
 func TestHTTPAuthCrossOriginImageSilent(t *testing.T) {
+	t.Parallel()
 	srv, denied := basicServer(t, "r")
 	// a page on another origin (same server, other host name) embeds an
 	// image from the protected server: no prompt

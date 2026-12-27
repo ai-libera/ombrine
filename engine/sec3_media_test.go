@@ -183,6 +183,7 @@ b.onclick = async () => {
 // gesture, but unmuting by script without activation pauses the element
 // (AutoplayPolicy::RequestAutoplayUnmute).
 func TestSec3AutoplayMutedPlayThenUnmute(t *testing.T) {
+	t.Parallel()
 	mediatest.Register()
 	file := mediatest.File(mediatest.Spec{Video: true, Audio: true, W: 64, H: 32, FPS: 10, Duration: 5 * time.Second})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -313,6 +314,7 @@ const t = setInterval(() => {
 // text derived from the response bytes (Chromium reports a generic
 // message for media that would taint the origin).
 func TestSec3MediaErrorMessageCrossOrigin(t *testing.T) {
+	t.Parallel()
 	bodies := map[string][]byte{
 		"/a": append([]byte{0, 0, 0, 5}, []byte("SECRET-TOKEN-0123456789")...),
 		"/b": append([]byte{0, 0, 0, 1, 'a', 'b', 'c', 'd', 0xC0}, []byte("7654321")...),
@@ -363,6 +365,7 @@ async function probe(path) {
 // M4: AudioBuffer storage is charged to a per-page media budget: a
 // script cannot reserve gigabytes of AudioBuffers without an error.
 func TestSec3WebAudioBufferBudget(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		w.Write([]byte(`<!doctype html><body><script>
@@ -426,6 +429,7 @@ func sec3mSegment(track, seq uint32, base uint64, n uint32) []byte {
 // M2 from page script: one small appendBuffer of many tiny frames does
 // not block the event loop for seconds.
 func TestSec3MSEAppendDoesNotBlockEventLoop(t *testing.T) {
+	t.Parallel()
 	file, err := os.ReadFile("../media/container/mp4/testdata/dash_v.mp4")
 	if err != nil {
 		t.Skip(err)

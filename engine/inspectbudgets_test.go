@@ -9,6 +9,7 @@ import (
 )
 
 func TestInspectBudgetsPanel(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<script>window.greeting="hello"</script>`)
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=engine&tool=budgets")
 	waitText(t, tp, "resource budgets", "Frame buffers")
@@ -67,6 +68,7 @@ func TestInspectBudgetsData(t *testing.T) {
 }
 
 func TestInspectBudgetsFrameBytes(t *testing.T) {
+	t.Parallel()
 	frame := func() *image.RGBA { return image.NewRGBA(image.Rect(0, 0, 20, 10)) }
 	p := &Page{frame: frame()}
 	p.comp.prev, p.comp.buf = frame(), frame()
@@ -84,6 +86,7 @@ func TestInspectBudgetsFrameBytes(t *testing.T) {
 }
 
 func TestInspectBudgetsDisplay(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		used, limit int64
 		fill        int

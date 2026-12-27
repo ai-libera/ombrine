@@ -14,6 +14,7 @@ import (
 // (loadCSS idiom, lefigaro.fr) must fire load exactly once and apply the
 // sheet; a media change used to refetch, reparse and refire load forever.
 func TestAsyncCSSMediaIdiomLoadsOnce(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!DOCTYPE html><html><head><script>var loads = 0;</script>
 <link id=l rel=stylesheet href="/a.css" media="print" onload="loads++; this.media='all'">
@@ -42,6 +43,7 @@ func TestAsyncCSSMediaIdiomLoadsOnce(t *testing.T) {
 // TestLinkMediaRemovedApplies: removing a <link>'s media attribute makes
 // the sheet apply to all media (francetvinfo.fr idiom).
 func TestLinkMediaRemovedApplies(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!DOCTYPE html><html><head><script>var loads = 0;</script>
 <link rel=stylesheet href="/a.css" media="print" onload="loads++; this.onload=null; this.removeAttribute('media')">
@@ -81,6 +83,7 @@ func TestLinkMediaRemovedApplies(t *testing.T) {
 // load that calls document.write is ignored with Chrome's warning; the
 // article stays (theguardian.com went blank).
 func TestDocumentWriteFromInjectedScriptAfterLoad(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!DOCTYPE html><html><head><title>T</title></head><body><h1 id=h>Headline</h1>
 <script>
@@ -108,6 +111,7 @@ addEventListener('load', function () {
 // TestWheelOverIframeChains: the wheel over a frame with nothing to scroll
 // scrolls the page (bbc.com ad slot); a scrollable frame scrolls itself.
 func TestWheelOverIframeChains(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!DOCTYPE html><body style="margin:0">
 <iframe id=ad src="/ad" style="display:block;width:400px;height:200px;border:0"></iframe>
@@ -164,6 +168,7 @@ func TestWheelOverIframeChains(t *testing.T) {
 // TestRootClientWidthExcludesScrollbar: documentElement.clientWidth is the
 // viewport minus the classic vertical scrollbar (785 in an 800 px window).
 func TestRootClientWidthExcludesScrollbar(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!DOCTYPE html><body style="margin:0"><div style="height:3000px"></div><script>
 setTimeout(function () { var d = document.documentElement;
@@ -195,6 +200,7 @@ setTimeout(function () { var d = document.documentElement; console.log('none=' +
 // (and scrollbar-width: none) hides an element's scrollbar and gives its
 // gutter back (lemonde.fr header nav).
 func TestWebkitScrollbarDisplayNone(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!DOCTYPE html><style>
 .p { overflow-x: scroll; width: 200px; height: 50px }
@@ -216,6 +222,7 @@ func TestWebkitScrollbarDisplayNone(t *testing.T) {
 // and neither clicks nor follows the link; a click with a little jitter
 // still follows it (aljazeera.com headline).
 func TestLinkDragDoesNotNavigate(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!DOCTYPE html><style>body{margin:0;font:24px sans-serif} a{display:block;width:600px;margin:50px;padding:20px}</style>
 <a id=l href="#navigated">Headline link: press here and drag to the right inside the link</a>
@@ -249,6 +256,7 @@ func TestLinkDragDoesNotNavigate(t *testing.T) {
 // stuck in script (time limit far away) is interrupted and a snapshot of
 // what is there is taken promptly.
 func TestAbandonRendersStuckPage(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!DOCTYPE html><body style="background:rgb(0,128,0)"><h1>partial</h1>
 <script>setTimeout(function () { console.log('spinning'); for (;;) {} }, 10); setInterval(function () { for (;;) {} }, 5)</script></body>`,

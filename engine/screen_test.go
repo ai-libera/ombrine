@@ -10,6 +10,7 @@ import (
 )
 
 func TestScreenToCSS(t *testing.T) {
+	t.Parallel()
 	si := platform.ScreenInfo{Monitor: image.Rect(0, 0, 1920, 1080), Work: image.Rect(0, 0, 1920, 1008),
 		Frame: image.Rect(-11, -11, 1931, 1019)} // maximized at 150%: invisible borders outside
 	got, ok := screenToCSS(si, 1.5)
@@ -35,6 +36,7 @@ func TestScreenToCSS(t *testing.T) {
 }
 
 func TestPageScreen(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	si := platform.ScreenInfo{Monitor: image.Rect(0, 0, 1920, 1080), Work: image.Rect(0, 0, 1920, 1008),
 		Frame: image.Rect(312, 132, 1608, 948)}

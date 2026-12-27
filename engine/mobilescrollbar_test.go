@@ -7,6 +7,7 @@ import "testing"
 // width (BBC's navigation drawer showed classic scrollbars with arrows
 // and a horizontal bar); desktop pages keep the classic gutters.
 func TestMobileViewportOverlayScrollbars(t *testing.T) {
+	t.Parallel()
 	page := `<!doctype html><meta name=viewport content="width=device-width"><style>body{margin:0}
 #d{width:300px;height:200px;overflow-y:scroll}#d>p{height:1000px;margin:0}</style><div id=d><p></p></div>`
 	s := newServer(t, map[string]string{"/p": page})

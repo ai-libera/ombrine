@@ -8,6 +8,7 @@ import (
 // T-5 (security review 3): in a non-UTF-8 locale no byte >= 0x80 reaches
 // the terminal (UTF-8 continuation bytes 0x80-0x9F are C1 controls there).
 func TestSec3TerminalSafeASCII(t *testing.T) {
+	t.Parallel()
 	in := "\u011d52;c;QUJD\u011c \u011b31m \xff caf\u00e9"
 	out := terminalSafe(in, true)
 	if i := bytes.IndexFunc([]byte(out), func(r rune) bool { return r >= 0x80 }); i >= 0 {

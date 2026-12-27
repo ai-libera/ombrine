@@ -31,6 +31,7 @@ func auditObserved(tp *testPage, prefix string) bool {
 }
 
 func TestAuditCrossOriginJavascriptNavigation(t *testing.T) {
+	t.Parallel()
 	child := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		fmt.Fprint(w, `<script>
@@ -87,6 +88,7 @@ func auditSandboxPage(t *testing.T, childScript string) *testPage {
 }
 
 func TestAuditSandboxFetchOrigin(t *testing.T) {
+	t.Parallel()
 	tp := auditSandboxPage(t, `fetch('/private',{credentials:'include'}).then(r=>r.text()).then(s=>console.log('AUDIT_SANDBOX_FETCH:'+s)).catch(e=>console.log('AUDIT_SANDBOX_DENIED:'+e.name));`)
 	if auditObserved(tp, "AUDIT_SANDBOX_FETCH:") {
 		t.Errorf("opaque sandbox read its URL-origin response without CORS: %v", tp.logs.get("log AUDIT_SANDBOX_FETCH:"))
@@ -96,6 +98,7 @@ func TestAuditSandboxFetchOrigin(t *testing.T) {
 }
 
 func TestAuditSandboxStorageAndCookies(t *testing.T) {
+	t.Parallel()
 	tp := auditSandboxPage(t, `
 try { console.log('AUDIT_SANDBOX_STORAGE:'+localStorage.getItem('audit')) } catch(e) { console.log('AUDIT_STORAGE_DENIED:'+e.name) }
 try { console.log('AUDIT_SANDBOX_COOKIE:'+document.cookie) } catch(e) { console.log('AUDIT_COOKIE_DENIED:'+e.name) }
@@ -109,6 +112,7 @@ try { console.log('AUDIT_SANDBOX_COOKIE:'+document.cookie) } catch(e) { console.
 }
 
 func TestAuditOpaqueDataFrames(t *testing.T) {
+	t.Parallel()
 	first := "data:text/html," + url.PathEscape(`<script>window.auditSecret='OTHER_OPAQUE_SENTINEL';</script>`)
 	second := "data:text/html," + url.PathEscape(`<script>setTimeout(function(){try {parent.postMessage('AUDIT_DATA_READ:'+parent.frames[0].auditSecret,'*')} catch(e) {parent.postMessage('AUDIT_DATA_DENIED:'+e.name,'*')}},50)</script>`)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -126,6 +130,7 @@ func TestAuditOpaqueDataFrames(t *testing.T) {
 }
 
 func TestAuditCanvasCrossOriginAttribute(t *testing.T) {
+	t.Parallel()
 	victim := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
 		img := image.NewRGBA(image.Rect(0, 0, 1, 1))
@@ -169,6 +174,7 @@ im.onload = function(){
 }
 
 func TestAuditModuleCORS(t *testing.T) {
+	t.Parallel()
 	victim := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript")
 		fmt.Fprint(w, `export const secret='CROSS_ORIGIN_MODULE_SENTINEL';`)

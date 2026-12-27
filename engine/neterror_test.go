@@ -18,6 +18,7 @@ import (
 // Error pages are classified by error type, never by message text
 // (external TLS fuzzing finding errorpage-url-spoof-and-tls-eof).
 func TestNetErrorTitleByType(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		err  error
 		want string
@@ -62,6 +63,7 @@ func (r *secRecorder) get(u string) (PageSecurity, bool) {
 }
 
 func TestErrorPagesByTypeAndSecurityState(t *testing.T) {
+	t.Parallel()
 	rec := &secRecorder{}
 	tp := newTestPage(t, false, func(c *Config) { c.OnSecurity = rec.on })
 	title := func() string {
@@ -147,6 +149,7 @@ func TestErrorPagesByTypeAndSecurityState(t *testing.T) {
 }
 
 func TestNetErrorRevocationListMessage(t *testing.T) {
+	t.Parallel()
 	err := fmt.Errorf("netload: %w", &netload.RevocationListError{Subject: "revoked.test", IsCA: true})
 	if sec := pageSecurityFor(err); !sec.ErrorPage || !sec.CertError {
 		t.Fatalf("pageSecurityFor = %+v, want ErrorPage and CertError", sec)

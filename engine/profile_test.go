@@ -15,6 +15,7 @@ func withProfile(prof *profile.Profile) func(*Config) {
 }
 
 func TestProfileHistoryAndTitles(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a": `<title>Page A</title><body>a <a id=l href="/b">b</a></body>`,
 		"/b": `<title>Page A</title><body>b</body>`,
@@ -43,6 +44,7 @@ func TestProfileHistoryAndTitles(t *testing.T) {
 }
 
 func TestProfileLocalStorageShared(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<body>p</body>`})
 	prof := profile.OpenInMemory()
 	a := newWebPage(t, withProfile(prof))
@@ -92,6 +94,7 @@ func findHref(tp *testPage, prefix string) string {
 }
 
 func TestInternalProfilePages(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a": `<title>&lt;script&gt;alert(1)&lt;/script&gt;</title><body>a</body>`,
 	})
@@ -155,6 +158,7 @@ func TestInternalProfilePages(t *testing.T) {
 }
 
 func TestInternalPagesPolicy(t *testing.T) {
+	t.Parallel()
 	web, _ := url.Parse("https://example.com/")
 	internal, _ := url.Parse("about:history")
 	for _, name := range []string{"about:history", "about:bookmarks", "about:settings?do=clear"} {

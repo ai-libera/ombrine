@@ -157,6 +157,7 @@ body{margin:0;font:15px sans-serif;background:repeating-linear-gradient(0deg,#ff
 
 // overRow is source-over with gfx's arithmetic.
 func TestOverRow(t *testing.T) {
+	t.Parallel()
 	d := []uint8{10, 20, 30, 255, 200, 100, 50, 255, 1, 2, 3, 4}
 	s := []uint8{0, 0, 0, 0, 64, 0, 0, 128, 255, 255, 255, 255}
 	overRow(d, s)
@@ -172,6 +173,7 @@ func TestOverRow(t *testing.T) {
 // (and the commit with it); frames and compositor frames there still
 // have every band.
 func TestTileTrimQuiet(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{keep: true}
 	tp := newCompPage(t, stripesPage("", ""), fl)
 	tp.do(func(d *Doc) {
@@ -224,6 +226,7 @@ func b2i(b bool) int {
 // prepainted bands; the compositor shows them, scaled up, where it has no
 // band (instead of white).
 func TestCompositorLowResFill(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", ""), fl)
 	var c *compCommit
@@ -323,6 +326,7 @@ func TestCompositorFractionalOffset(t *testing.T) {
 // plan holds over a few viewports around the offset and the compositor
 // keeps to them.
 func TestTileLayersRestrictedRange(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	b.WriteString(`<!DOCTYPE html><style>body{margin:0}.s{height:100px}</style>` +
 		`<div style="position:fixed;top:0;left:0;right:0;height:40px;background:rgba(0,0,200,.8)"></div>`)

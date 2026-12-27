@@ -74,6 +74,7 @@ func colorName(r, g, b uint8) string {
 // canvas element that has it; createImageBitmap is upright whatever the CSS (its imageOrientation
 // "none" is the former name of "from-image").
 func TestImageOrientationEXIF(t *testing.T) {
+	t.Parallel()
 	o6 := orientJPEG(t, 6)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/o6.jpg" {
@@ -167,6 +168,7 @@ onload = async () => {
 // TestImageOrientationCrossOrigin: image-orientation: none does not apply
 // to a cross-origin image (layout and canvas), as CSS Images 3 requires.
 func TestImageOrientationCrossOrigin(t *testing.T) {
+	t.Parallel()
 	o6 := orientJPEG(t, 6)
 	img := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/jpeg")

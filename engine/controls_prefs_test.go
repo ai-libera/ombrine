@@ -8,6 +8,7 @@ import (
 )
 
 func TestUserControlsException(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<!doctype html><body><textarea id=ta>stay</textarea><script>
 for(let t of ["contextmenu","paste","copy","cut"]) document.addEventListener(t,e=>e.preventDefault())</script></body>`})
 	var cr ctxRecorder
@@ -37,6 +38,7 @@ for(let t of ["contextmenu","paste","copy","cut"]) document.addEventListener(t,e
 }
 
 func TestUserControlsPhoneMenu(t *testing.T) {
+	t.Parallel()
 	tp, _ := loadTouchSelPage(t, `<a href="/" style="display:block;height:100px" oncontextmenu="event.preventDefault()">link</a>`)
 	enableControls(t, tp)
 	if tp.longPress(20, 30) != TouchPressMenu {
@@ -45,6 +47,7 @@ func TestUserControlsPhoneMenu(t *testing.T) {
 }
 
 func TestUserControlsMenuSelection(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<p style="user-select:none">article</p><script>document.addEventListener("copy",e=>e.preventDefault())</script>`)
 	enableControls(t, tp)
 	var cr ctxRecorder
@@ -64,6 +67,7 @@ func TestUserControlsMenuSelection(t *testing.T) {
 }
 
 func TestUserControlsPhoneSelection(t *testing.T) {
+	t.Parallel()
 	tp, _ := loadTouchSelPage(t, `<div style="user-select:none">hello world</div>
 <script>for(let t of ["selectstart","contextmenu"])document.addEventListener(t,e=>e.preventDefault())</script>`)
 	if tp.longPress(15, 10) != TouchPressNone {

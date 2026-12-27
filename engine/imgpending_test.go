@@ -9,6 +9,7 @@ import (
 // (layout gives it no room and hides its alt text, as Chromium does);
 // loaded, failed and source-less images are not.
 func TestElementImageLoading(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!DOCTYPE html><body style="margin:0">
 <img id=ok src="/img.png" alt=ok><img id=bad src="/nope.png" alt=bad><img id=nosrc alt=none>

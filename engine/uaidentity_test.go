@@ -180,6 +180,7 @@ func TestUAIdentityStore(t *testing.T) {
 
 // Desktop site turns a mobile identity into its desktop form.
 func TestUAIdentityDesktopSite(t *testing.T) {
+	t.Parallel()
 	fa, _ := netload.ParseUAIdentity("firefox-android")
 	if got := fa.Resolve(true).UA; !strings.Contains(got, "X11; Linux") {
 		t.Errorf("firefox-android desktop: %q", got)

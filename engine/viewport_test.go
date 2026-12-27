@@ -13,6 +13,7 @@ import (
 )
 
 func TestParseViewportMeta(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		in   string
 		want viewportMeta
@@ -52,6 +53,7 @@ func TestParseViewportMeta(t *testing.T) {
 }
 
 func TestResolveViewport(t *testing.T) {
+	t.Parallel()
 	const dw, dh = 400.0, 800.0
 	near := func(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 	for _, c := range []struct {
@@ -146,6 +148,7 @@ func (f *vvFrameLog) rect() image.Rectangle {
 const vpProbe = `<style>body{margin:0} #b{height:10px} @media (max-width: 500px) { #b { height: 20px } }</style><div id=b></div>`
 
 func TestMobileViewportDefault980(t *testing.T) {
+	t.Parallel()
 	tp := mobilePage(t, true, nil)
 	s := newServer(t, map[string]string{"/p": `<!doctype html>` + vpProbe + `<p style="width:100%" id=w>x</p>`})
 	tp.load(s.URL + "/p")
@@ -161,6 +164,7 @@ func TestMobileViewportDefault980(t *testing.T) {
 }
 
 func TestMobileViewportDeviceWidth(t *testing.T) {
+	t.Parallel()
 	frames := &vvFrameLog{}
 	tp := mobilePage(t, true, frames)
 	s := newServer(t, map[string]string{"/p": `<!doctype html><meta name=viewport content="width=device-width, initial-scale=1">` + vpProbe})
@@ -183,6 +187,7 @@ func TestMobileViewportDeviceWidth(t *testing.T) {
 }
 
 func TestMobileViewportOffOnDesktop(t *testing.T) {
+	t.Parallel()
 	tp := mobilePage(t, false, nil)
 	s := newServer(t, map[string]string{"/p": `<!doctype html><meta name=viewport content="width=device-width">` + vpProbe})
 	tp.load(s.URL + "/p")
@@ -198,6 +203,7 @@ func TestMobileViewportOffOnDesktop(t *testing.T) {
 }
 
 func TestMobileViewportPinch(t *testing.T) {
+	t.Parallel()
 	frames := &vvFrameLog{}
 	tp := mobilePage(t, true, frames)
 	s := newServer(t, map[string]string{"/p": `<!doctype html>` + vpProbe + `<div style="height:5000px"></div>
@@ -238,6 +244,7 @@ func TestMobileViewportPinch(t *testing.T) {
 }
 
 func TestMobileViewportUserScalableNo(t *testing.T) {
+	t.Parallel()
 	tp := mobilePage(t, true, nil)
 	s := newServer(t, map[string]string{"/p": `<!doctype html><meta name=viewport content="width=device-width,user-scalable=no">` + vpProbe})
 	tp.load(s.URL + "/p")
@@ -249,6 +256,7 @@ func TestMobileViewportUserScalableNo(t *testing.T) {
 }
 
 func TestScaleFrame(t *testing.T) {
+	t.Parallel()
 	src := image.NewRGBA(image.Rect(0, 0, 4, 4))
 	for i := range src.Pix {
 		src.Pix[i] = byte(i)
@@ -265,6 +273,7 @@ func TestScaleFrame(t *testing.T) {
 }
 
 func TestMobileUserAgentScript(t *testing.T) {
+	t.Parallel()
 	// Default Android UA is Firefox for Android + Ombrine token: no userAgentData,
 	// Linux aarch64 platform/oscpu, empty vendor.
 	tp := newWebPage(t, func(c *Config) { c.UserAgent = netload.AndroidUA() })
@@ -286,6 +295,7 @@ func TestMobileUserAgentScript(t *testing.T) {
 }
 
 func TestMobileViewportDesktopSite(t *testing.T) {
+	t.Parallel()
 	tp := mobilePage(t, true, nil)
 	s := newServer(t, map[string]string{"/p": `<!doctype html><meta name=viewport content="width=device-width">` + vpProbe})
 	tp.load(s.URL + "/p")
@@ -311,6 +321,7 @@ func TestMobileViewportDesktopSite(t *testing.T) {
 // 980 px default until the first rendering step. Off-canvas menus size
 // and position themselves from innerWidth or matchMedia at startup.
 func TestMobileViewportMetaAtParse(t *testing.T) {
+	t.Parallel()
 	tp := mobilePage(t, true, nil)
 	s := newServer(t, map[string]string{"/p": `<!doctype html><meta name=viewport content="width=device-width, initial-scale=1">` + vpProbe +
 		`<script>
@@ -333,6 +344,7 @@ document.addEventListener('DOMContentLoaded', () => { window.atDCL = innerWidth;
 // resizes or not. It used to be 136px too wide in portrait, so the page
 // panned sideways (the percentage columns did not shrink for the px one).
 func TestMobileViewportRotateFixedTable(t *testing.T) {
+	t.Parallel()
 	tp := mobilePage(t, true, nil)
 	s := newServer(t, map[string]string{"/p": `<!doctype html><meta name=viewport content="width=device-width, initial-scale=1">
 <style>body{margin:0}#box{margin:0 16px}table{table-layout:fixed;width:100%;border:1px solid;border-spacing:0}td,th{padding:0 0 0 16px;height:40px}

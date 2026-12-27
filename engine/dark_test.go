@@ -5,6 +5,7 @@ import (
 )
 
 func TestForcedDarkPage(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false, func(c *Config) { c.ForcedDark = true })
 	tp.load(`data:text/html,<body style="background:%23fff;color:%23000;margin:0"><div style="height:2000px">text</div>`)
 	img, err := tp.Snapshot(false)

@@ -7,6 +7,7 @@ import (
 )
 
 func TestDOMProcessBudgetScales(t *testing.T) {
+	t.Parallel()
 	const gib = int64(1) << 30
 	for _, c := range []struct{ phys, want int64 }{
 		{0, 2 * gib},
@@ -32,6 +33,7 @@ func TestDOMProcessBudgetScales(t *testing.T) {
 // dogfood saw dozens of "QuotaExceededError: the DOM size limit of the
 // page is exceeded" on reddit and nytimes, pages far under the limit).
 func TestStopOutOfMemoryPreemptsQueuedTasks(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/busy": `<!DOCTYPE html><title>busy</title><body><script>
 let n = 0;

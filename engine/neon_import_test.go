@@ -9,6 +9,7 @@ import (
 // chain is a cycle and is not fetched again (Chromium skips it). A sheet
 // importing itself k times used to cost k+k^2+...+k^5 fetches.
 func TestNeonImportCycleNotRefetched(t *testing.T) {
+	t.Parallel()
 	self := strings.Repeat(`@import "/a.css";`, 6) + `@import "/b.css"; #x { height: 10px; display: block }`
 	s := newServer(t, map[string]string{
 		"/p":     `<link rel=stylesheet href="/a.css"><style>@import "/c.css";</style><div id=x></div>`,

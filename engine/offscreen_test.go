@@ -54,6 +54,7 @@ func (p *frameProbe) waitColor(t *testing.T, what string, want color.RGBA) {
 }
 
 func TestOffscreenWorkerPlaceholderFrames(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!DOCTYPE html><body style="margin:0"><canvas id=c width=100 height=50 style="display:block"></canvas><script>
 var oc = document.getElementById('c').transferControlToOffscreen();

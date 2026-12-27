@@ -11,6 +11,7 @@ import (
 // image request state, synthetic activation, element scroll hook.
 
 func TestWebRenderingObservers(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<body style="margin:0"><div id=box style="width:50%;height:20px"></div>
 <div style="height:3000px"></div><div id=far style="height:10px">far</div><script>
@@ -34,6 +35,7 @@ mq.addEventListener('change', function(e){ console.log('mq:' + e.matches) });
 }
 
 func TestWebImplicitSubmission(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/f": `<form action="/echo" method="get"><input id=q name=q><input type=submit name=go value=Go></form><script>
 document.forms[0].addEventListener('formdata', function(e){ console.log('formdata'); e.formData.append('extra', 'x') });
@@ -55,6 +57,7 @@ document.forms[0].addEventListener('submit', function(e){ console.log('submit:' 
 }
 
 func TestWebImageStateAndBrokenDrawImage(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<img id=ok src="/img.png"><img id=bad src="/nope.png"><canvas id=c></canvas><script>
 var ok = document.getElementById('ok');
@@ -84,6 +87,7 @@ window.onload = function(){
 }
 
 func TestWebSyntheticActivation(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<input id=c type=checkbox><input id=c2 type=checkbox><a id=l href="/q">q</a><script>
 document.getElementById('c').click();
@@ -102,6 +106,7 @@ setTimeout(function(){ document.getElementById('l').click() }, 10);
 }
 
 func TestWebElementScrollHook(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<div id=sc style="overflow:auto;height:100px;width:200px"><div id=in style="height:1000px">inner</div></div><script>
 document.getElementById('sc').addEventListener('scroll', function(){ console.log('scroll-ev') });
@@ -126,6 +131,7 @@ document.getElementById('in').style.height = '2000px'; console.log('after:' + sc
 }
 
 func TestConsoleFloodCapped(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<script>console.log('a'.repeat(1 << 20)); for (var i = 0; i < 30000; i++) console.log(i);</script>
 <iframe srcdoc="<script>for (var i = 0; i < 30000; i++) console.log('f' + i)</script>"></iframe>`,
@@ -147,6 +153,7 @@ func TestConsoleFloodCapped(t *testing.T) {
 }
 
 func TestWebImportMap(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<script type="importmap">{"imports": {"lib": "/js/lib.js", "pkg/": "/js/pkg/", "/js/old.js": "/js/new.js"},
  "scopes": {"/js/pkg/": {"lib": "/js/lib2.js"}}}</script>

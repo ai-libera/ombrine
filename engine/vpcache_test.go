@@ -43,6 +43,7 @@ func vpStep(t *testing.T, d *Doc, what string) {
 }
 
 func TestStationaryTiledFrames(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/v": vpPage()})
 	for _, dpr := range []float64{1, 2} {
 		t.Run(fmt.Sprint(dpr), func(t *testing.T) {
@@ -200,6 +201,7 @@ func TestStationaryFramesKeepCompositorCapture(t *testing.T) {
 // clusterRects keeps every rectangle once, merges nearby ones and keeps
 // far-apart ones separate.
 func TestClusterRects(t *testing.T) {
+	t.Parallel()
 	r := image.Rect
 	cases := []struct {
 		in   []image.Rectangle

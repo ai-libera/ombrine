@@ -794,6 +794,7 @@ img{display:block;width:120px;height:120px}
 // intersection check to a single O(M) pass for repeated URLs, and still
 // invalidates vpc/vlLast when any instance lies in a position:fixed layer.
 func TestImageRedecodedBatchesViewportCheck(t *testing.T) {
+	t.Parallel()
 	t.Run("repeated-url-fast", func(t *testing.T) {
 		const nImgs = 2000
 		files := map[string][]byte{

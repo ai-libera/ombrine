@@ -16,6 +16,7 @@ import (
 )
 
 func TestInspectResponseFormat(t *testing.T) {
+	t.Parallel()
 	s := inspectNetworkState{}
 	const original = `{"nested":[{"k":"{\\\"a:,}"}],"k":9007199254740993,"k":-1.20e-3}`
 	body := InspectResponse{Text: original}
@@ -202,6 +203,7 @@ func TestInspectNetworkViews(t *testing.T) {
 }
 
 func TestInspectNetworkScope(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t, map[string]string{"/p": "<title>Origin</title>"})
 	target := newWebPage(t, func(c *Config) { c.Inspect = fakeInspectHost{} })
 	target.load(srv.URL + "/p")
@@ -266,6 +268,7 @@ func (o inspectCallerObserver) ObserveFetch(ctx context.Context, req *netload.Re
 }
 
 func TestInspectNetworkCaller(t *testing.T) {
+	t.Parallel()
 	const script = `function press() {
   const xhr=new XMLHttpRequest();
   xhr.open("GET","/xhr");
@@ -333,6 +336,7 @@ press();`
 }
 
 func TestInspectNetworkTimingHAR(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, "<title>Timeline</title>")
 	var scope InspectNetworkScope
 	target.do(func(d *Doc) { scope = inspectNetworkScope(d.ds) })

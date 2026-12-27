@@ -152,6 +152,7 @@ func TestHoistBorderOnlyFixed(t *testing.T) {
 // nothing visible (hidden, a 0x0 SVG, offscreen) leave frames on the
 // tile cache, and the tiled frames match full paints.
 func TestInertFiltersKeepTiles(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	b.WriteString(`<!DOCTYPE html><style>body{margin:0;font:14px sans-serif}</style>
 <div id=hb style="filter:blur(10px);visibility:hidden;background:#f00;height:80px">hidden</div>

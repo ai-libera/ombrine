@@ -11,6 +11,7 @@ import (
 )
 
 func TestInspectProfileSamples(t *testing.T) {
+	t.Parallel()
 	const code = `function leaf(n) {
   let total = 0;
   for (let i=0; i<n; ++i) {
@@ -110,6 +111,7 @@ document.querySelector("button").addEventListener("click", handleClick);`
 }
 
 func TestInspectProfileSampleRanking(t *testing.T) {
+	t.Parallel()
 	id := [32]byte{1}
 	sources := []inspectSource{{SourceID: id}}
 	f := func(line int) js.DebugSampleFrame {
@@ -145,6 +147,7 @@ func TestInspectProfileSampleRanking(t *testing.T) {
 }
 
 func TestInspectProfileSamplerLifetime(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>window.ready=true</script>`)
 	var current *inspectProfile
 	target.do(func(d *Doc) {
@@ -202,6 +205,7 @@ func TestInspectProfileSamplerLifetime(t *testing.T) {
 }
 
 func TestInspectProfileSamplerOwnership(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>window.ready=true</script>`)
 	tab := &fakeInspect{page: target.Page}
 	st := &inspectDoc{document: 1}

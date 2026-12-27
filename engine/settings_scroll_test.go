@@ -48,6 +48,7 @@ func diffRectInRef(prev, f *image.RGBA, r image.Rectangle) image.Rectangle {
 }
 
 func TestDiffRectInMatchesReference(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewSource(42))
 	sizes := [][2]int{{1, 1}, {7, 5}, {16, 16}, {63, 40}, {128, 96}, {257, 130}}
 	for _, sz := range sizes {
@@ -124,6 +125,7 @@ func TestDiffRectInMatchesReference(t *testing.T) {
 // compositor-composed frames across the unstuck-to-stuck transition are
 // pixel-identical to layout's direct rendering.
 func TestSettingsStickySidebarCompositorScroll(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	fl := &frameLog{keep: true}
 	tp := newTestPage(t, false, withProfile(prof), func(c *Config) {
@@ -191,6 +193,7 @@ func TestSettingsStickySidebarCompositorScroll(t *testing.T) {
 // at a phone viewport (412x915 CSS px at DPR 2.6, MobileViewport) produces
 // presented frames visually identical to direct Snapshot rendering.
 func TestSettingsScrollPhoneVisualParity(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	tp := newTestPage(t, false, withProfile(prof), func(c *Config) {
 		c.Width = int(math.Round(412 * 2.6))

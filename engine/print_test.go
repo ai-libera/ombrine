@@ -25,6 +25,7 @@ func longDoc(paras int) string {
 }
 
 func TestPrintPreviewPages(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false)
 	tp.load(printDataURL(longDoc(120)))
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
@@ -64,6 +65,7 @@ func TestPrintPreviewPages(t *testing.T) {
 }
 
 func TestPrintToPDF(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false)
 	tp.load(printDataURL(longDoc(80) + `<p><a href="https://example.com/">a link</a></p>`))
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
@@ -87,6 +89,7 @@ func TestPrintToPDF(t *testing.T) {
 }
 
 func TestPrintForcedBreaksAndRanges(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false)
 	tp.load(printDataURL(`<div>one</div><div style="break-before:page">two</div><div style="break-before:page">three</div>`))
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
@@ -108,6 +111,7 @@ func TestPrintForcedBreaksAndRanges(t *testing.T) {
 }
 
 func TestPrintMediaAndPageRule(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false)
 	tp.load(printDataURL(`<style>@media print{.scr{display:none}} @page{size:A5 landscape;margin:0}</style>
 <div class=scr style="height:5000px">screen only</div><p>printed</p>`))
@@ -126,6 +130,7 @@ func TestPrintMediaAndPageRule(t *testing.T) {
 }
 
 func TestPrintEvents(t *testing.T) {
+	t.Parallel()
 	opened := make(chan struct{}, 4)
 	tp := newWebPage(t, func(c *Config) { c.OnPrint = func() { opened <- struct{}{} } })
 	tp.load(printDataURL(`<script>

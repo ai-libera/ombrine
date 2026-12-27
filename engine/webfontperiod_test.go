@@ -104,6 +104,7 @@ func TestWebFontBlockPeriodBusyLoop(t *testing.T) {
 // the font at once instead of hiding the text until a load task runs
 // (TikTok: text vanished whenever duplicates were added on a busy page).
 func TestWebFontDuplicateRulePreload(t *testing.T) {
+	t.Parallel()
 	s := newFontServer(t)
 	s.font("/box.ttf", fontFile(t, "wfbox.ttf"))
 	rule := `@font-face{font-family:Box;src:local("No Such Font"),url(/box.ttf) format("woff2"),url(/box.ttf);font-display:block}`
@@ -176,6 +177,7 @@ func TestWebFontDuplicateRulePreload(t *testing.T) {
 // has no block period (Chromium resolves local fonts at once): text
 // waiting for it is never invisible, even before its load task runs.
 func TestWebFontLocalOnlyNoBlockPeriod(t *testing.T) {
+	t.Parallel()
 	s := newFontServer(t)
 	s.page("/p", wfHead+`@font-face{font-family:LocalFallback;src:local("No Such Font"),local("Nor This");font-display:block}</style>
 <span id=t style="font-family:LocalFallback,Go;font-size:40px;display:none">AAAA</span>`)

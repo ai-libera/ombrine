@@ -70,6 +70,7 @@ func TestTextGrid(t *testing.T) {
 }
 
 func TestTextSetValueNonTextInputs(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write([]byte(`<!doctype html><body>
@@ -139,6 +140,7 @@ func TestTextSetValueNonTextInputs(t *testing.T) {
 }
 
 func TestTextGridFlexSearch(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false, func(c *Config) {
 		c.Fonts = TextFonts()
 		c.TextMode = true
@@ -164,6 +166,7 @@ func TestTextGridFlexSearch(t *testing.T) {
 }
 
 func TestTextGridFlexImageInput(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false, func(c *Config) {
 		c.Fonts = TextFonts()
 		c.TextMode = true
@@ -187,6 +190,7 @@ func TestTextGridFlexImageInput(t *testing.T) {
 }
 
 func TestTextGridControlWidths(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false, func(c *Config) {
 		c.Fonts = TextFonts()
 		c.TextMode = true

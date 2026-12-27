@@ -58,6 +58,7 @@ func (tp *testPage) waitPixel(what string, x, y int, want color.RGBA) {
 var lime = color.RGBA{0, 255, 0, 255}
 
 func TestSMILInlineSet(t *testing.T) {
+	t.Parallel()
 	base := smilServer(t, map[string]string{"/": `<body style="margin:0">
 <svg width="100" height="100" style="display:block"><rect width="100" height="100" fill="red">
 <set attributeName="fill" to="lime" begin="0.3s" fill="freeze"/></rect></svg></body>`})
@@ -75,6 +76,7 @@ func TestSMILInlineSet(t *testing.T) {
 }
 
 func TestSMILNoAnimationsNoTimeline(t *testing.T) {
+	t.Parallel()
 	base := smilServer(t, map[string]string{"/": `<svg width="10" height="10"><rect width="10" height="10"/></svg>`})
 	tp := newTestPage(t, false)
 	tp.load(base + "/")
@@ -86,6 +88,7 @@ func TestSMILNoAnimationsNoTimeline(t *testing.T) {
 }
 
 func TestSMILClickBegin(t *testing.T) {
+	t.Parallel()
 	base := smilServer(t, map[string]string{"/": `<body style="margin:0">
 <svg width="100" height="100" style="display:block"><rect id="r" width="100" height="100" fill="red">
 <set attributeName="fill" to="lime" begin="r.click" fill="freeze"/></rect></svg></body>`})
@@ -102,6 +105,7 @@ func TestSMILClickBegin(t *testing.T) {
 }
 
 func TestSMILBeginEvent(t *testing.T) {
+	t.Parallel()
 	base := smilServer(t, map[string]string{"/": `<body style="margin:0">
 <svg width="100" height="100"><rect width="100" height="100" fill="red">
 <animate id="a" attributeName="x" from="0" to="10" dur="0.2s" begin="0.1s"/></rect></svg>
@@ -117,6 +121,7 @@ a.addEventListener('endEvent', function(){ log.push('end'); document.title = log
 }
 
 func TestSMILAnimatedSVGImage(t *testing.T) {
+	t.Parallel()
 	base := smilServer(t, map[string]string{
 		"/": `<body style="margin:0"><img src="/a.svg" style="display:block;width:100px;height:100px"></body>`,
 		"/a.svg": `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="red">
@@ -128,6 +133,7 @@ func TestSMILAnimatedSVGImage(t *testing.T) {
 }
 
 func TestSVGForeignObjectWired(t *testing.T) {
+	t.Parallel()
 	base := smilServer(t, map[string]string{"/": `<body style="margin:0">
 <svg width="100" height="100" style="display:block"><foreignObject width="100" height="100">
 <div xmlns="http://www.w3.org/1999/xhtml" style="width:100px;height:100px;background:lime"></div>

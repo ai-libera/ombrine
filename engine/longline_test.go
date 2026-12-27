@@ -12,6 +12,7 @@ import (
 // the caret geometry re-measured the whole line prefix for every
 // character, and the soft wrap measured it per break candidate).
 func TestTextareaLongUnbrokenLine(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("a", 10000)
 	t0 := time.Now()
 	tp := loadPage(t, `<textarea id=ta style="width:300px;height:120px">`+long+`</textarea>`)
@@ -64,6 +65,7 @@ func TestTextareaLongUnbrokenLine(t *testing.T) {
 // with overflow-wrap normal; broken anywhere with overflow-wrap:anywhere
 // or word-break:break-all) lays out and paints in bounded time.
 func TestDivLongUnbrokenWord(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("x", 100000)
 	for _, st := range []string{"", "overflow-wrap:anywhere", "overflow-wrap:break-word", "word-break:break-all"} {
 		t0 := time.Now()

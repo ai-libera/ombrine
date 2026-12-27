@@ -255,6 +255,7 @@ func checkQuoted(t *testing.T, s string) {
 }
 
 func TestCurlQuoting(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ in, posix, cmd string }{
 		{"plain", `'plain'`, `^"plain^"`},
 		{"", `''`, `^"^"`},
@@ -283,6 +284,7 @@ func TestCurlQuoting(t *testing.T) {
 }
 
 func TestCurlCommand(t *testing.T) {
+	t.Parallel()
 	r := curlRequest{Method: "PUT", URL: "https://site.test/api?q=it's&x=[1]", Compressed: true,
 		Header: http.Header{
 			"Content-Type":   {"application/json"},
@@ -348,6 +350,7 @@ func TestCurlCommand(t *testing.T) {
 }
 
 func TestFetchCommand(t *testing.T) {
+	t.Parallel()
 	r := curlRequest{Method: "POST", URL: "https://site.test/api", Header: http.Header{
 		"Content-Type": {"text/plain"}, "Cookie": {"sid=1"}, "User-Agent": {"UA"}, "Referer": {"https://site.test/"},
 		"Sec-Fetch-Mode": {"cors"}, "X-Q": {"</script>\u2028\"'"}}, Body: []byte("hi\n"), BodySize: 3}
@@ -363,6 +366,7 @@ func TestFetchCommand(t *testing.T) {
 }
 
 func TestInspectCurlRequest(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<title>Net</title>`)
 	l := target.Page.loader
 	u, _ := url.Parse("https://site.test/")

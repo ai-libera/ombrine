@@ -117,6 +117,7 @@ func TestSmoothWheelScroll(t *testing.T) {
 // TestSmoothCurve checks the animation curve: monotonic, starts and ends
 // at rest, ends on time, retargeting keeps the speed.
 func TestSmoothCurve(t *testing.T) {
+	t.Parallel()
 	if d := smoothDuration(48); d < 190*time.Millisecond || d > 210*time.Millisecond {
 		t.Errorf("duration of a 48 px notch %v, want 200ms", d)
 	}
@@ -150,6 +151,7 @@ func TestSmoothCurve(t *testing.T) {
 // profile does not animate mouse-wheel notches (owner decision: off by
 // default).
 func TestSmoothScrollDefaultOff(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", ""), fl, smoothOn, withProfile(prof))

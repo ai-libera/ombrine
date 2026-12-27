@@ -126,6 +126,7 @@ func TestPartialPresent(t *testing.T) {
 // TestPartialPresentAfterCompositorFrames: compositor frames presented
 // between two loop frames make the next loop frame compare in full.
 func TestPartialPresentAfterCompositorFrames(t *testing.T) {
+	t.Parallel()
 	m := &presentMirror{}
 	fl := &frameLog{}
 	anim := `<style>@keyframes spin{to{transform:rotate(360deg)}}#sp{width:30px;height:30px;background:#06c;animation:spin 1s linear infinite}</style>`

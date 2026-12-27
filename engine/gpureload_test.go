@@ -484,6 +484,7 @@ func TestGPUReloadUnsavedStateInChildFrame(t *testing.T) {
 // reloads automatically when clean, shows notice when user typed text or
 // registered beforeunload, and hides notice when reverted to the running tier.
 func TestJSReloadForSettingPolicy(t *testing.T) {
+	t.Parallel()
 	var loads atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/p" {

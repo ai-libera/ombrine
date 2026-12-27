@@ -7,6 +7,7 @@ import (
 )
 
 func TestResponsiveDescriptors(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"a 1.0w", "a 1e0w", "a +1x", "a 1.x", "a 1w 1.0h", "a \u00a01w", "a (, b", "a -1x", "a 0w"} {
 		if got := parseSrcset(s); len(got) != 0 {
 			t.Errorf("%q accepted as %v", s, got)
@@ -20,6 +21,7 @@ func TestResponsiveDescriptors(t *testing.T) {
 }
 
 func TestResponsiveSizes(t *testing.T) {
+	t.Parallel()
 	env := css.MediaEnv{Width: 800, Height: 600, DPR: 1}
 	ds := docState{p: &Page{devW: 800, devH: 600, dpr: 1}, printMedia: &env}
 	for s, want := range map[string]float64{

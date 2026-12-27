@@ -43,6 +43,7 @@ func probeLoader(t *testing.T, prof *profile.Profile, cl *http.Client) *netload.
 // Probe 1b (End-to-end engine): Cross-site attacker iframe creates nested about:srcdoc iframe
 // and steals SameSite=Strict/Lax cookies on subresource requests to victim.test.
 func TestIsolationEngineCrossSiteSrcdocSameSiteBypass(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	seen := map[string]string{}
 	var srv *httptest.Server
@@ -110,6 +111,7 @@ func TestIsolationEngineCrossSiteSrcdocSameSiteBypass(t *testing.T) {
 // Probe 2: Window.secureContext() only checks topWindow(), so insecure http:// and data: iframes
 // embedded inside http://localhost get isSecureContext === true and crypto.subtle / navigator.locks!
 func TestIsolationSecureContextInsecureIframes(t *testing.T) {
+	t.Parallel()
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := strings.Split(r.Host, ":")[0]
@@ -153,6 +155,7 @@ func TestIsolationSecureContextInsecureIframes(t *testing.T) {
 // gets crypto.subtle, navigator.locks, and navigator.storage installed during NewWindow
 // even though window.isSecureContext later reports false!
 func TestIsolationSecureContextReverseInstallLeak(t *testing.T) {
+	t.Parallel()
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := strings.Split(r.Host, ":")[0]
@@ -188,6 +191,7 @@ func TestIsolationSecureContextReverseInstallLeak(t *testing.T) {
 // Probe 5a, 5c, 5d: A->B->A nested cross-site ancestor & sandboxed iframe subresource SameSite bypass,
 // plus A->B->A storage/BroadcastChannel/hasStorageAccess sharing with top-level A.
 func TestIsolationABANestedAndSandboxedLeaks(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	cookies := map[string]string{}
 	var srv *httptest.Server
@@ -265,6 +269,7 @@ func TestIsolationABANestedAndSandboxedLeaks(t *testing.T) {
 // Probe 8a & 8c: Storage Access API succeeds on insecure HTTP (no secureContext check)
 // and resolves inside a sandboxed iframe when a grant or Allow mode exists.
 func TestIsolationStorageAccessInsecureAndSandbox(t *testing.T) {
+	t.Parallel()
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := strings.Split(r.Host, ":")[0]
@@ -404,6 +409,7 @@ func TestIsolationCrossContainerNotificationInterference(t *testing.T) {
 // Storage Access grants, JS code cache, and CORS preflight cache intact;
 // settings_privacy "dataclearall" leaves all containers untouched.
 func TestIsolationClearBrowsingDataIncomplete(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	root, err := profile.Open(profile.Options{Dir: dir, SaveDelay: 10 * time.Millisecond})
 	if err != nil {
@@ -469,6 +475,7 @@ func TestIsolationClearBrowsingDataIncomplete(t *testing.T) {
 // inside a Container tab downloads using the shared download.Manager's root Loader
 // (sending ROOT cookies and storing Set-Cookie in ROOT jar instead of container!).
 func TestIsolationContainerLinkDownloadUsesRootLoader(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var dlCookie string
 	dlDone := make(chan struct{}, 1)
@@ -560,6 +567,7 @@ func TestIsolationContainerLinkDownloadUsesRootLoader(t *testing.T) {
 // Probe 12c: PublicKeyCredential.signalUnknownCredential in Container A silently hides
 // a passkey in the shared root vault used by Container B without any user prompt.
 func TestIsolationCrossContainerPasskeySignalMutation(t *testing.T) {
+	t.Parallel()
 	v := vault.OpenMemory(vault.Options{})
 	credID := []byte("cred-shared-1234")
 	if _, err := v.SavePasskey(vault.Passkey{
@@ -649,6 +657,7 @@ func mustEngineURL(t *testing.T, s string) *url.URL {
 // without allow-same-origin and its child) is cross-site for SameSite
 // cookies, whatever its URL: no SameSite=Strict cookie of the top site.
 func TestIsolationCrossSiteAncestorRequestKinds(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	got := map[string]string{}
 	var srv *httptest.Server

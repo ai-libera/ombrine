@@ -101,6 +101,7 @@ func (tp *testPage) hasLog(substr string) bool {
 // The reviewer's probe (SECURITY_REVIEW_FINDINGS WEB-2), with and
 // without the sandbox directive.
 func TestCSPReviewProbe(t *testing.T) {
+	t.Parallel()
 	for _, pol := range []string{
 		"default-src 'none'; script-src 'none'; connect-src 'none'; img-src 'none'; sandbox",
 		"default-src 'none'; script-src 'none'; connect-src 'none'; img-src 'none'",
@@ -131,6 +132,7 @@ func TestCSPReviewProbe(t *testing.T) {
 }
 
 func TestCSPNonceAndHash(t *testing.T) {
+	t.Parallel()
 	src := "console.log('hashed')"
 	h := sha256.Sum256([]byte(src))
 	hash := base64.StdEncoding.EncodeToString(h[:])
@@ -170,6 +172,7 @@ func TestCSPNonceAndHash(t *testing.T) {
 }
 
 func TestCSPStrictDynamic(t *testing.T) {
+	t.Parallel()
 	s := newCSPServer(t, map[string]cspPage{
 		"/": {hdr: cspHdr("script-src 'nonce-n' 'strict-dynamic' 'self'"), body: `<!doctype html>
 <script src="/parser.js"></script>
@@ -189,6 +192,7 @@ func TestCSPStrictDynamic(t *testing.T) {
 }
 
 func TestCSPImgAndPreload(t *testing.T) {
+	t.Parallel()
 	s := newCSPServer(t, map[string]cspPage{
 		"/": {hdr: cspHdr("img-src 'self'; script-src 'unsafe-inline'"), body: `<!doctype html><body>
 <img id=a src="/ok.png" onload="console.log('a load')">
@@ -208,6 +212,7 @@ func TestCSPImgAndPreload(t *testing.T) {
 }
 
 func TestCSPPreloadScannerBlocked(t *testing.T) {
+	t.Parallel()
 	s := newCSPServer(t, map[string]cspPage{
 		"/": {hdr: cspHdr("img-src 'none'; script-src 'none'; style-src 'none'"), body: `<!doctype html><head>
 <link rel=stylesheet href="/s.css"><link rel=preload as=script href="/p.js"><script src="/x.js"></script></head>
@@ -224,6 +229,7 @@ func TestCSPPreloadScannerBlocked(t *testing.T) {
 }
 
 func TestCSPStyle(t *testing.T) {
+	t.Parallel()
 	s := newCSPServer(t, map[string]cspPage{
 		"/": {hdr: cspHdr("style-src 'nonce-n'; script-src 'unsafe-inline'"), body: `<!doctype html><head>
 <style>#a{width:11px}</style>
@@ -256,6 +262,7 @@ onload = function(){ ['a','b','c','d','e','f','g'].forEach(function(id){ console
 }
 
 func TestCSPMeta(t *testing.T) {
+	t.Parallel()
 	s := newCSPServer(t, map[string]cspPage{
 		"/": {body: `<!doctype html><head>
 <script>console.log('before')</script>
@@ -286,6 +293,7 @@ func TestCSPMeta(t *testing.T) {
 }
 
 func TestCSPSandboxDirective(t *testing.T) {
+	t.Parallel()
 	s := newCSPServer(t, map[string]cspPage{
 		"/a": {hdr: cspHdr("sandbox allow-scripts"), body: `<script>console.log('origin ' + self.origin)</script>`},
 		"/b": {hdr: cspHdr("sandbox"), body: `<script>console.log('ran')</script>`},
@@ -310,6 +318,7 @@ func TestCSPSandboxDirective(t *testing.T) {
 }
 
 func TestCSPInheritanceAndFrames(t *testing.T) {
+	t.Parallel()
 	s := newCSPServer(t, map[string]cspPage{
 		"/": {hdr: cspHdr("script-src 'nonce-n'; frame-src 'self'"), body: `<!doctype html>
 <iframe srcdoc="<script>parent.console.log('srcdoc ran')</script><script nonce=n>parent.console.log('srcdoc nonce')</script>"></iframe>
@@ -332,6 +341,7 @@ func TestCSPInheritanceAndFrames(t *testing.T) {
 }
 
 func TestCSPBaseURIAndJavaScriptURL(t *testing.T) {
+	t.Parallel()
 	s := newCSPServer(t, map[string]cspPage{
 		"/d/p": {hdr: cspHdr("base-uri 'none'; script-src 'self' 'nonce-n'"), body: `<!doctype html><head><base href="http://localhost:1/x/"></head>
 <body><a id=l href="javascript:console.log('js url ran')">x</a>
@@ -349,6 +359,7 @@ func TestCSPBaseURIAndJavaScriptURL(t *testing.T) {
 }
 
 func TestCSPReportOnly(t *testing.T) {
+	t.Parallel()
 	s := newCSPServer(t, map[string]cspPage{
 		"/": {hdr: map[string]string{"Content-Security-Policy-Report-Only": "img-src 'none'; script-src 'self'"}, body: `<!doctype html>
 <script>document.addEventListener('securitypolicyviolation', function(e){ console.log('spv ' + e.effectiveDirective + ' ' + e.disposition) }); console.log('inline ran')</script>
@@ -366,6 +377,7 @@ func TestCSPReportOnly(t *testing.T) {
 }
 
 func TestCSPObjectSrc(t *testing.T) {
+	t.Parallel()
 	s := newCSPServer(t, map[string]cspPage{
 		"/": {hdr: cspHdr("object-src 'none'"), body: `<embed type="application/pdf" src="/doc.pdf">`},
 	})
@@ -378,6 +390,7 @@ func TestCSPObjectSrc(t *testing.T) {
 }
 
 func TestCSPNoPolicyUnaffected(t *testing.T) {
+	t.Parallel()
 	s := newCSPServer(t, map[string]cspPage{
 		"/": {body: fmt.Sprintf(`<script>console.log('ran %d')</script><img src="/i.png">`, 1)},
 	})
@@ -393,6 +406,7 @@ func TestCSPNoPolicyUnaffected(t *testing.T) {
 // eval inside them is not restricted by CSP, but callbacks they schedule
 // (timers, promise jobs) are.
 func TestCSPPrivilegedEval(t *testing.T) {
+	t.Parallel()
 	s := newCSPServer(t, map[string]cspPage{
 		"/": {hdr: cspHdr("script-src 'self'"), body: `<!doctype html><p>x</p>`},
 	})
@@ -436,6 +450,7 @@ var sc = document.createElement('script'); sc.textContent = "try { eval('9'); co
 // elements; a header policy hides parsed nonces from the content
 // attribute; 'strict-dynamic' admits script-inserted inline scripts.
 func TestCSPNonceSlotHidingAndDynamicInline(t *testing.T) {
+	t.Parallel()
 	s := newCSPServer(t, map[string]cspPage{
 		"/": {hdr: cspHdr("script-src 'nonce-n' 'strict-dynamic'"), body: `<!doctype html><body>
 <script nonce=n id=a>console.log('a ran')</script>
@@ -481,6 +496,7 @@ console.log('meta attr ' + document.getElementById('m').getAttribute('nonce'));<
 // precursor origin); a clone keeps the style attribute decision of its
 // source (CSSOM-written styles survive cloneNode under style-src).
 func TestCSPSandboxedSelfAndClone(t *testing.T) {
+	t.Parallel()
 	s := newCSPServer(t, map[string]cspPage{
 		"/": {hdr: cspHdr("style-src 'self'; script-src 'self' 'unsafe-inline'"), body: `<!doctype html><body>
 <p id=a>x</p>
@@ -509,6 +525,7 @@ var b = a.cloneNode(true); b.id = 'b'; document.body.appendChild(b);
 // Redirects are checked before they are followed (netload
 // CheckRedirect): the blocked target is never contacted.
 func TestCSPRedirectHopNotContacted(t *testing.T) {
+	t.Parallel()
 	other := newCSPServer(t, nil)
 	var s *cspServer
 	s = newCSPServer(t, map[string]cspPage{
@@ -541,6 +558,7 @@ func TestCSPRedirectHopNotContacted(t *testing.T) {
 
 // A window.open popup's about:blank inherits the opener's policy.
 func TestCSPPopupInheritsOpenerPolicy(t *testing.T) {
+	t.Parallel()
 	s := newCSPServer(t, map[string]cspPage{
 		"/": {hdr: cspHdr("script-src 'self' 'unsafe-inline'"), body: `<!doctype html>
 <button id=b style="width:200px;height:50px" onclick="w = window.open(); console.log('opened ' + (w !== null))">open</button>`},
@@ -563,6 +581,7 @@ func TestCSPPopupInheritsOpenerPolicy(t *testing.T) {
 // upgrade-insecure-requests upgrades top-level navigations to the
 // page's own host only.
 func TestCSPUpgradeNavigation(t *testing.T) {
+	t.Parallel()
 	p := &Page{}
 	ds := &docState{p: p}
 	ds.url, _ = url.Parse("https://a.example/")

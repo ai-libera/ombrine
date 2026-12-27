@@ -267,6 +267,7 @@ func toastText(tp *testPage) string {
 // (dogfood: a section's Save dropped the other sections' edits, jumped to
 // the top and left ?do=save&token= in the address bar).
 func TestSettingsApplyPerControl(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	ps := prof.Prefs()
 	_ = ps.Update(func(p *profile.Prefs) { p.GPC = false }) // on by default: the test ticks it on
@@ -349,6 +350,7 @@ func TestSettingsApplyPerControl(t *testing.T) {
 // TestInternalChannelSecurity: actions never come from URLs, need a user
 // gesture, and guarded buttons ignore input right after they appear.
 func TestInternalChannelSecurity(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	ps := prof.Prefs()
 	_ = ps.Update(func(p *profile.Prefs) { p.GPC = false }) // on by default: the test tries to turn it on
@@ -438,6 +440,7 @@ func TestInternalChannelSecurity(t *testing.T) {
 // TestClearBrowsingDataDialog: Ctrl+Shift+Delete's about:settings#clear-data
 // shows Chromium's dialog in view, with a time range; clearing honours it.
 func TestClearBrowsingDataDialog(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	h := prof.History()
 	now := time.Now()
@@ -517,6 +520,7 @@ func TestClearBrowsingDataDialog(t *testing.T) {
 // TestClearDownloadHistory: "Download history" removes finished downloads
 // in the time range (the files stay).
 func TestClearDownloadHistory(t *testing.T) {
+	t.Parallel()
 	srv := downloadServer(t, nil)
 	m, _ := newDownloadManager(t)
 	prof := profile.OpenInMemory()
@@ -538,6 +542,7 @@ func TestClearDownloadHistory(t *testing.T) {
 // URL keeps no token, the page stays where it was, rows above do not
 // move, and reload shows no "expired" message.
 func TestHistoryActionsInPlace(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	h := prof.History()
 	base := time.Now().Add(-2 * time.Hour)
@@ -612,6 +617,7 @@ func TestHistoryActionsInPlace(t *testing.T) {
 // TestDownloadsPageInPlace: about:downloads acts through the channel and
 // refreshes itself in place (no meta refresh, no navigation).
 func TestDownloadsPageInPlace(t *testing.T) {
+	t.Parallel()
 	srv := downloadServer(t, nil)
 	m, _ := newDownloadManager(t)
 	tp := newTestPage(t, false, func(c *Config) { c.Downloads = m })
@@ -646,6 +652,7 @@ func TestDownloadsPageInPlace(t *testing.T) {
 // dialogs and toasts, light and dark, when BROWSERGO_PAGES_SHOT names a
 // directory.
 func TestInternalChannelScreenshots(t *testing.T) {
+	t.Parallel()
 	dir := os.Getenv("BROWSERGO_PAGES_SHOT")
 	if dir == "" {
 		t.Skip("BROWSERGO_PAGES_SHOT not set")

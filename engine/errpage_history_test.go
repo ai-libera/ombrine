@@ -20,6 +20,7 @@ import (
 // kept "This page used too much memory" as the title of Le Monde in
 // history and on the new tab page.
 func TestErrorPagesKeepHistoryTitle(t *testing.T) {
+	t.Parallel()
 	var down atomic.Bool
 	var favicons atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -118,6 +119,7 @@ func TestErrorPagesKeepHistoryTitle(t *testing.T) {
 // TestDeliveredDocumentRecordsTitle is the control: a delivered document
 // still names its URL in history, and view-source does not.
 func TestDeliveredDocumentRecordsTitle(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<title>Real title</title>x`})
 	prof := profile.OpenInMemory()
 	defer prof.Close()

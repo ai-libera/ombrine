@@ -29,6 +29,7 @@ func enableCaret(tp *testPage) {
 }
 
 func TestCaretBrowsingKeys(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<p id=a>Hello world</p><p id=b>Second line</p><p style="display:none">hidden</p><p id=c>end</p>`)
 	if got := caretState(tp); got != "none" {
 		t.Fatalf("caret before F7: %s", got)
@@ -84,6 +85,7 @@ func TestCaretBrowsingKeys(t *testing.T) {
 }
 
 func TestCaretBrowsingLinkFocusAndTab(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<p>ab <a id=l href="#x">link</a> cd</p><p>after <a id=l2 href="#y">next</a> tail <button id=btn>go</button></p>
 <script>addEventListener("hashchange",function(){log("hash:"+location.hash)})</script>`)
 	enableCaret(tp)
@@ -113,6 +115,7 @@ func TestCaretBrowsingLinkFocusAndTab(t *testing.T) {
 }
 
 func TestCaretBrowsingTextFieldKeepsKeys(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<p>text</p><input id=i value="abc">`)
 	enableCaret(tp)
 	tp.click("i")
@@ -122,6 +125,7 @@ func TestCaretBrowsingTextFieldKeepsKeys(t *testing.T) {
 }
 
 func TestCaretBrowsingClickPlacesCaret(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<p id=a style="font:16px monospace;margin:0">abcdefghij</p>`)
 	enableCaret(tp)
 	// click near the middle of the text
@@ -133,6 +137,7 @@ func TestCaretBrowsingClickPlacesCaret(t *testing.T) {
 }
 
 func TestMediaPrefsQueries(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<div id=d>x</div><style>
 @media (prefers-reduced-motion: reduce){#d{width:11px}}
 @media (prefers-contrast: more){#d{height:12px}}
@@ -153,6 +158,7 @@ func TestMediaPrefsQueries(t *testing.T) {
 }
 
 func TestForcedColorsComputedStyle(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<div id=d style="color:rgb(10,20,30);background:linear-gradient(red,blue) rgba(200,0,0,0.5);border:2px solid red;box-shadow:2px 2px red">
 <span id=s>in</span><a id=l href="#">link</a><button id=b style="background:pink;color:green">b</button>
 <div id=n style="forced-color-adjust:none;color:rgb(1,2,3);background:rgb(4,5,6)">keep</div><mark id=m>mk</mark></div>`)
@@ -213,6 +219,7 @@ func TestForcedColorsComputedStyle(t *testing.T) {
 // TestA11yScreenshots writes caret-browsing and forced-colors screenshots
 // to $BROWSER_A11Y_SHOTS (skipped without it), for looking at.
 func TestA11yScreenshots(t *testing.T) {
+	t.Parallel()
 	dir := os.Getenv("BROWSER_A11Y_SHOTS")
 	if dir == "" {
 		t.Skip("BROWSER_A11Y_SHOTS not set")

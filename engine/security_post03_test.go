@@ -8,6 +8,7 @@ import (
 // Exercise the new SVG object document route through policy enforcement,
 // including a positive control so a broken object loader cannot pass.
 func TestPost03SVGObjectCSPBoundary(t *testing.T) {
+	t.Parallel()
 	const svg = `<svg xmlns="http://www.w3.org/2000/svg"><script>console.log('POST03_SVG_RAN')</script></svg>`
 	for _, tc := range []struct {
 		name, policy string
@@ -36,6 +37,7 @@ func TestPost03SVGObjectCSPBoundary(t *testing.T) {
 }
 
 func TestPost03SVGObjectOpaqueSandbox(t *testing.T) {
+	t.Parallel()
 	s := newCSPServer(t, map[string]cspPage{
 		"/": {body: `<object data="/drawing"></object><script>
 window.onload = function() {
@@ -61,6 +63,7 @@ catch(e) { console.log('POST03_CHILD_DENIED:' + e.name); }
 }
 
 func TestPost03SVGObjectLocalCSPInheritance(t *testing.T) {
+	t.Parallel()
 	const svg = `<svg xmlns="http://www.w3.org/2000/svg"><script>console.log('POST03_INHERITED_SCRIPT')</script></svg>`
 	s := newCSPServer(t, map[string]cspPage{
 		"/": {hdr: cspHdr("script-src 'none'; object-src data:"), body: `<object type="image/svg+xml" data="data:image/svg+xml,` + url.PathEscape(svg) + `"></object>`},

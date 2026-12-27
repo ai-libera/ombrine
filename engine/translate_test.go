@@ -135,6 +135,7 @@ const xlPage = `<!doctype html><html lang="fr"><head><title>Accueil</title>
 </body></html>`
 
 func TestTranslateBlocks(t *testing.T) {
+	t.Parallel()
 	tp, doc := xlLoad(t, xlPage)
 	info := xlInfoOf(tp)
 	if info.Lang != "fr" || info.LangFrom != "html" {
@@ -179,6 +180,7 @@ func TestTranslateBlocks(t *testing.T) {
 }
 
 func TestTranslateApplyRestore(t *testing.T) {
+	t.Parallel()
 	tp, doc := xlLoad(t, xlPage)
 	before := xlElements(tp)
 	b := xlNextOf(tp, doc, 100, 20000)
@@ -278,6 +280,7 @@ func TestTranslateApplyRestore(t *testing.T) {
 }
 
 func TestTranslateReorderedPlaceholdersFallBack(t *testing.T) {
+	t.Parallel()
 	tp, doc := xlLoad(t, `<!doctype html><p id=p>La <a id=a>maison</a> de <b id=b>Marie</b> est grande.</p>`)
 	b := xlNextOf(tp, doc, 10, 10000)
 	bl := xlFind(t, b, "maison")
@@ -298,6 +301,7 @@ func TestTranslateReorderedPlaceholdersFallBack(t *testing.T) {
 }
 
 func TestTranslateGapWithoutNode(t *testing.T) {
+	t.Parallel()
 	// "Click here to continue" -> the text before the link has no node of
 	// its own: it goes into the next one, in order
 	tp, doc := xlLoad(t, `<!doctype html><p id=p><a id=a>Cliquez ici</a> pour continuer.</p>`)
@@ -310,6 +314,7 @@ func TestTranslateGapWithoutNode(t *testing.T) {
 }
 
 func TestTranslateNewContentAndCache(t *testing.T) {
+	t.Parallel()
 	tp, doc := xlLoad(t, `<!doctype html><body><p id=p>Bonjour tout le monde.</p><div id=box></div></body>`)
 	b := xlNextOf(tp, doc, 10, 10000)
 	bl := xlFind(t, b, "Bonjour")
@@ -365,6 +370,7 @@ func TestTranslateNewContentAndCache(t *testing.T) {
 }
 
 func TestTranslateNotAllowed(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false)
 	tp.load("about:blank")
 	if i := xlInfoOf(tp); i.Allowed {
@@ -376,6 +382,7 @@ func TestTranslateNotAllowed(t *testing.T) {
 }
 
 func TestTranslateBounds(t *testing.T) {
+	t.Parallel()
 	// a huge flat page: bounded blocks, no hang
 	var sb strings.Builder
 	sb.WriteString("<!doctype html><body>")
@@ -408,6 +415,7 @@ func TestTranslateBounds(t *testing.T) {
 }
 
 func TestTranslateSplitHostile(t *testing.T) {
+	t.Parallel()
 	bl := &xlBlock{toks: []xlTok{{'o', 1}, {'c', 1}}}
 	a, b2, c := &dom.Node{Type: dom.TextNode, Data: "Un "}, &dom.Node{Type: dom.TextNode, Data: "lien"}, &dom.Node{Type: dom.TextNode, Data: " ici"}
 	bl.slots = []*dom.Node{a, b2, c}
@@ -436,6 +444,7 @@ func TestTranslateSplitHostile(t *testing.T) {
 }
 
 func TestDetectLanguage(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ text, want string }{
 		{"Le chat est sur la table et il dort dans la cuisine avec les enfants qui sont en vacances pour une semaine.", "fr"},
 		{"The cat is on the table and it sleeps in the kitchen with the children, who are on holiday for a week.", "en"},
@@ -453,6 +462,7 @@ func TestDetectLanguage(t *testing.T) {
 }
 
 func TestTranslatePageLangDetected(t *testing.T) {
+	t.Parallel()
 	// a template's lang="en" over French text: the text wins
 	tp, _ := xlLoad(t, `<!doctype html><html lang="en"><body><p>Le chat est sur la table et il dort dans la cuisine avec les enfants qui sont en vacances pour une semaine. Nous avons une maison dans le sud de la France et nous y allons pour les vacances avec les enfants.</p></body></html>`)
 	if i := xlInfoOf(tp); i.Lang != "fr" || i.LangFrom != "detected" {

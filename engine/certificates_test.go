@@ -15,6 +15,7 @@ import (
 )
 
 func TestCertificateManager(t *testing.T) {
+	t.Parallel()
 	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) }))
 	defer s.Close()
 	cert := s.Certificate()

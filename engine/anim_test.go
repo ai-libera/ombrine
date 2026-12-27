@@ -57,6 +57,7 @@ func animServer(t *testing.T, files map[string][]byte, page string) *httptest.Se
 }
 
 func TestFrameDelayRule(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ in, want time.Duration }{
 		{0, 100 * time.Millisecond}, {10 * time.Millisecond, 100 * time.Millisecond},
 		{20 * time.Millisecond, 20 * time.Millisecond}, {time.Second, time.Second},
@@ -68,6 +69,7 @@ func TestFrameDelayRule(t *testing.T) {
 }
 
 func TestAnimatedGIFPlaysOnce(t *testing.T) {
+	t.Parallel()
 	// GIF loop count -1: no NETSCAPE extension, the animation plays once
 	s := animServer(t, map[string][]byte{"/a.gif": testGIF(t, []color.RGBA{red, green, blue}, 3, -1)},
 		`<body style="margin:0"><img id=a src="/a.gif" style="display:block;width:20px;height:20px"><img src="/still.gif"></body>`)
@@ -108,6 +110,7 @@ func TestAnimatedGIFPlaysOnce(t *testing.T) {
 }
 
 func TestAnimatedGIFLoopsAndPausesWhenHidden(t *testing.T) {
+	t.Parallel()
 	// loop forever, 20ms per frame
 	s := animServer(t, map[string][]byte{"/a.gif": testGIF(t, []color.RGBA{red, green}, 2, 0)},
 		`<body style="margin:0"><img id=a src="/a.gif"></body>`)

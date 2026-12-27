@@ -21,6 +21,7 @@ import (
 // never candidates; media-conditioned sources follow viewport changes.
 // currentSrc (webHost.ImageCurrentURL) is the selected URL.
 func TestPictureSourceRelevantMutations(t *testing.T) {
+	t.Parallel()
 	pngOf := func(w, h int) []byte {
 		var b bytes.Buffer
 		png.Encode(&b, image.NewRGBA(image.Rect(0, 0, w, h)))
@@ -149,6 +150,7 @@ func TestPictureSourceRelevantMutations(t *testing.T) {
 // A <picture> with very many children stays bounded: inserting sources
 // one by one in front of a late img does not walk every sibling each time.
 func TestPictureManySourcesBounded(t *testing.T) {
+	t.Parallel()
 	for _, before := range []bool{false, true} {
 		tp := newTestPage(t, false)
 		tp.load("data:text/html,<picture id=p><img id=i alt=x></picture>")
@@ -176,6 +178,7 @@ func TestPictureManySourcesBounded(t *testing.T) {
 // the selected <picture> source, also for a source script inserts before
 // an img that has no src (the apple.com lazy ResponsivePicture pattern).
 func TestPictureCurrentSrcScript(t *testing.T) {
+	t.Parallel()
 	small, _ := pngDataURL(t, 10, 10)
 	large, _ := pngDataURL(t, 30, 20)
 	tp := newWebPage(t)

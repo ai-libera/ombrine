@@ -6,6 +6,7 @@ import (
 )
 
 func TestFixupURLPaths(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]bool{`C:\x\a b.html`: true, `c:/x`: true, `\\srv\share\a`: true, `.\a`: true, `..\a`: true,
 		`C:`: false, `c:x`: false, `example.com:80`: false, `\\`: false} {
 		if got := isWindowsPathInput(in); got != want {

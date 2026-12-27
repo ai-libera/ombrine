@@ -17,6 +17,7 @@ import (
 // sheet usually arrives before the next render step; delaying it makes
 // that deterministic. Run with BROWSER_RACE_REPRO=1.
 func TestRaceStylesheetLoadSeesStaleLayout(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("BROWSER_RACE_REPRO") == "" {
 		t.Skip("set BROWSER_RACE_REPRO=1 (lab reproducer)")
 	}

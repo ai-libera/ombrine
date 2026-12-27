@@ -11,6 +11,7 @@ import (
 // (precompileAfter) and run in document order; errors are reported as for
 // scripts compiled on the loop, muted for cross-origin no-cors scripts.
 func TestPrecompiledScripts(t *testing.T) {
+	t.Parallel()
 	other := newServer(t, map[string]string{
 		"/x.js": "throw new Error('secret')",
 	})
@@ -54,6 +55,7 @@ func TestPrecompiledScripts(t *testing.T) {
 // The code cache is partitioned by top-level site; private browsing (an
 // in-memory profile) and opaque top-level origins get no partition.
 func TestCodeCachePartitionKey(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<body><iframe srcdoc="<p>x</p>"></iframe></body>`,
 	})

@@ -90,6 +90,7 @@ func cacheProbeLog(tp *testPage, tag string) string {
 // persistent profile are there after a restart, and go with
 // ClearSiteData.
 func TestCacheStoragePersistsAcrossRestart(t *testing.T) {
+	t.Parallel()
 	port, with := cacheTestServer(t)
 	dir := t.TempDir()
 	prof, err := profile.Open(profile.Options{Dir: dir})
@@ -130,6 +131,7 @@ func TestCacheStoragePersistsAcrossRestart(t *testing.T) {
 // under top-level site A than as a top-level page; private (in-memory)
 // profiles and pages without a profile behave the same.
 func TestCacheStoragePartitioning(t *testing.T) {
+	t.Parallel()
 	port, with := cacheTestServer(t)
 	b := "b.localhost:" + port
 	for _, tc := range []struct {
@@ -168,6 +170,7 @@ func TestCacheStoragePartitioning(t *testing.T) {
 // creator's bucket); sandboxed frames get a SecurityError; insecure
 // documents have no caches.
 func TestCacheStorageWorkerAndSandbox(t *testing.T) {
+	t.Parallel()
 	port, with := cacheTestServer(t)
 	tp := newWebPage(t, with(profile.OpenInMemory()))
 	tp.load("http://a.localhost:" + port + "/workerpage")

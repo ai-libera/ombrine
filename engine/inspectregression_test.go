@@ -25,6 +25,7 @@ func holdInspectTarget(t *testing.T, target *testPage) func() {
 }
 
 func TestInspectTimeoutPreservesDocumentState(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<title>Busy target</title>`)
 	host := fakeInspectHost{"t": {page: target.Page}}
 	tp := newInspectPage(t, host, "tab=t")
@@ -81,6 +82,7 @@ func TestInspectTimeoutPreservesDocumentState(t *testing.T) {
 }
 
 func TestInspectSelectionReleasesPreviousDraft(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<div id=a style="color:red"><div id=b style="color:blue">target</div></div>`)
 	a, b := childRef(t, target, "a"), childRef(t, target, "b")
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=element&el="+a)
@@ -102,6 +104,7 @@ func TestInspectSelectionReleasesPreviousDraft(t *testing.T) {
 }
 
 func TestInspectSelectExistingDocument(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<div id="a">target</div>`)
 	ref := childRef(t, target, "a")
 	host := fakeInspectHost{"t": {page: target.Page}}
@@ -131,6 +134,7 @@ func TestInspectSelectExistingDocument(t *testing.T) {
 }
 
 func TestInspectPauseRemainsControllableAfterTimeout(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<script>function finish() { debugger; window.finished = true; }</script>`)
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=debug")
 	waitText(t, tp, "debugger", "Capture up to")
@@ -145,6 +149,7 @@ func TestInspectPauseRemainsControllableAfterTimeout(t *testing.T) {
 }
 
 func TestInspectStorageAndApplicationHaveDistinctSnapshots(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<title>Storage</title><script>localStorage.setItem("key","value")</script>`)
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=storage")
 	waitText(t, tp, "storage", "localStorage (1)")
@@ -163,6 +168,7 @@ func TestInspectStorageAndApplicationHaveDistinctSnapshots(t *testing.T) {
 }
 
 func TestInspectHeapIgnoresClearedReply(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<main>Sample</main>`)
 	host := fakeInspectHost{"t": {page: target.Page}}
 	tp := newInspectPage(t, host, "tab=t&view=memory")
@@ -196,6 +202,7 @@ func TestInspectHeapIgnoresClearedReply(t *testing.T) {
 }
 
 func TestInspectTreeJumpAfterLayoutChanges(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<div id=box style="background:red">box</div>`)
 	ref := childRef(t, target, "box")
 	target.do(func(d *Doc) {
@@ -219,6 +226,7 @@ func TestInspectTreeJumpAfterLayoutChanges(t *testing.T) {
 }
 
 func TestInspectHighlightModeRepaintsExistingBounds(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<body style="margin:0"><div id=box style="display:flex;width:80px;height:30px"><i id=item style="width:20px"></i></div></body>`)
 	ref := childRef(t, target, "box")
 	target.do(func(d *Doc) {

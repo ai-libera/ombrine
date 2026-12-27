@@ -5,6 +5,7 @@ import "testing"
 // Module scripts run in order, including those after modules with static
 // imports and top-level await in dependencies.
 func TestWebModuleScriptsAfterImports(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<script type="module">import x from '/dep.js'; console.log('m1:' + x)</script>
 <script type="module">console.log('m2')</script>

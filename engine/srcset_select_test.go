@@ -17,6 +17,7 @@ import (
 // and the chosen candidate's density divides the natural size (layout and
 // naturalWidth).
 func TestSrcsetWidthDescriptorsAndDensity(t *testing.T) {
+	t.Parallel()
 	pngOf := func(w, h int) []byte {
 		var b bytes.Buffer
 		png.Encode(&b, image.NewRGBA(image.Rect(0, 0, w, h)))

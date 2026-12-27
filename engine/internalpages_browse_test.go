@@ -110,6 +110,7 @@ func historyFixture(h *profile.History) {
 }
 
 func TestHistoryPageDaysAndActions(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/w": `<title>web</title><body>web</body>`})
 	prof := profile.OpenInMemory()
 	h := prof.History()
@@ -234,6 +235,7 @@ func TestHistoryPageDaysAndActions(t *testing.T) {
 }
 
 func TestHistoryPagePaging(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	h := prof.History()
 	// one day, so that dup.example (visited first and last) must not show
@@ -308,6 +310,7 @@ func bookmarkTree(bm *profile.Bookmarks) string {
 }
 
 func TestBookmarksPage(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	dl := t.TempDir()
 	if err := prof.Prefs().Update(func(p *profile.Prefs) { p.DownloadDir = dl }); err != nil {
@@ -500,6 +503,7 @@ func TestBookmarksPage(t *testing.T) {
 // TestInternalPagesScreenshots saves screenshots of about:bookmarks and
 // about:history when BROWSERGO_PAGES_SHOT names a directory.
 func TestInternalPagesScreenshots(t *testing.T) {
+	t.Parallel()
 	dir := os.Getenv("BROWSERGO_PAGES_SHOT")
 	if dir == "" {
 		t.Skip("BROWSERGO_PAGES_SHOT not set")

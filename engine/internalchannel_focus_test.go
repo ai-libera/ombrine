@@ -13,6 +13,7 @@ import (
 // to the next row (or previous row when the last row was removed) instead
 // of dropping focus to nil.
 func TestInternalChannelFocusAfterRowRemoval(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	t.Cleanup(func() { _ = prof.Close() })
 	bm := prof.Bookmarks()

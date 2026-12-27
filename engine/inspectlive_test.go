@@ -16,6 +16,7 @@ type inspectStopInterrupt func(any)
 func (f inspectStopInterrupt) Interrupt(reason any) { f(reason) }
 
 func TestInspectConsoleTimeBudget(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		p := new(Page)
 		p.running.Store(&docState{p: p, gen: 7})
@@ -60,6 +61,7 @@ func TestInspectConsoleTimeBudget(t *testing.T) {
 }
 
 func TestInspectPauseExcludesWaitFromBusy(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		p := new(Page)
 		p.markBusy()
@@ -92,6 +94,7 @@ func TestInspectPauseExcludesWaitFromBusy(t *testing.T) {
 }
 
 func TestInspectStopPausedScript(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		p := new(Page)
 		ds := &docState{p: p}
@@ -128,6 +131,7 @@ func TestInspectStopPausedScript(t *testing.T) {
 }
 
 func TestInspectLivePause(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<script>function add(n) {
  let bump = n+1;
  debugger;
@@ -158,6 +162,7 @@ func TestInspectLivePause(t *testing.T) {
 }
 
 func TestInspectBreakpointOnRepeatedClicks(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<button id="add">Add</button><script>window.count = 0;
 function add() {
   window.count++;
@@ -225,6 +230,7 @@ document.getElementById("add").addEventListener("click", add);</script>`)
 }
 
 func TestInspectBreakpointOnStatements(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<script>window.count=0; function next(){ debugger; count++ }</script>`)
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=debug")
 	defer target.releaseDebugger()
@@ -265,6 +271,7 @@ func TestInspectBreakpointOnStatements(t *testing.T) {
 }
 
 func TestInspectBreakpointNavigation(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>
 		addEventListener("pagehide", function () { debugger; });
 	</script>`)
@@ -286,6 +293,7 @@ func TestInspectBreakpointNavigation(t *testing.T) {
 }
 
 func TestInspectProfile(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, "<title>Profile target</title>")
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=performance")
 	waitText(t, tp, "profiler", "Profile target")
@@ -305,6 +313,7 @@ func TestInspectProfile(t *testing.T) {
 }
 
 func TestInspectProfileDurations(t *testing.T) {
+	t.Parallel()
 	data := (&inspectDoc{}).inspectPerformance(inspectSnap{Spans: []inspectSpan{
 		{name: "render", duration: 20 * time.Millisecond},
 		{name: "paint", at: 10 * time.Millisecond, duration: 5 * time.Millisecond, depth: 1},
@@ -315,6 +324,7 @@ func TestInspectProfileDurations(t *testing.T) {
 }
 
 func TestInspectPauseOnLineAndDetach(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>window.ready=true</script><script>function compute(value) {
  return value * 2;
  }</script>`)

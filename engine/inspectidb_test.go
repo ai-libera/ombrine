@@ -11,6 +11,7 @@ import (
 )
 
 func TestInspectIDB(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"memory", "profile"} {
 		t.Run(name, func(t *testing.T) {
 			var prof *profile.Profile
@@ -108,6 +109,7 @@ save('#76364a');
 }
 
 func TestInspectIDBSelection(t *testing.T) {
+	t.Parallel()
 	a, b := inspectDBLabel("alpha", 1), inspectDBLabel("beta", 2)
 	if inspectDBLabel("a\u202eb", 1).Readable || inspectDBLabel(strings.Repeat("x", 513), 1).Readable ||
 		!inspectDBLabel("", 1).Readable || inspectDBLabel("", 1).Label() != `""` {

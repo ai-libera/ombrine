@@ -15,6 +15,7 @@ import (
 // viewer cancels the browser zoom wheel, steps the viewer's zoom around
 // the pointer, and leaves page zoom (p.dpr) and the viewer's chrome at 100%.
 func TestPDFZoomWheelAnchored(t *testing.T) {
+	t.Parallel()
 	s := pdfServer(t, testPDF(3))
 	tp := newTestPage(t, false, func(c *Config) {
 		c.Width, c.Height = 1000, 700
@@ -118,6 +119,7 @@ func TestPDFZoomWheelAnchored(t *testing.T) {
 // (SetZoom) does not scale the PDF viewer's own page DPR, and that
 // navigating away from the PDF restores the page zoom.
 func TestPDFZoomSetZoomKeepsChromeAt100(t *testing.T) {
+	t.Parallel()
 	pdf := testPDF(2)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/doc.pdf" {
@@ -180,6 +182,7 @@ func TestPDFZoomSetZoomKeepsChromeAt100(t *testing.T) {
 // pinch zoom zooms the PDF pages without scaling the viewer UI, and
 // leaving the PDF restores mobile visual-viewport pinch zoom.
 func TestPDFZoomMobilePinch(t *testing.T) {
+	t.Parallel()
 	pdf := testPDF(2)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/doc.pdf" {
@@ -255,6 +258,7 @@ func TestPDFZoomMobilePinch(t *testing.T) {
 // TestPDFZoomEmbeddedKeepsOuterZoom verifies that an embedded PDF
 // (<embed>/<iframe>) does not hijack Ctrl+wheel or outer page zoom.
 func TestPDFZoomEmbeddedKeepsOuterZoom(t *testing.T) {
+	t.Parallel()
 	pdf := testPDF(1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/doc.pdf" {
@@ -309,6 +313,7 @@ func TestPDFZoomEmbeddedKeepsOuterZoom(t *testing.T) {
 // (+/-/0), OnPDFZoom, SetDisplayScale, corrupt PDF fallback, and
 // back/forward cache transitions between HTML and a PDF viewer.
 func TestPDFZoomStepResetBFCacheAndHiDPI(t *testing.T) {
+	t.Parallel()
 	pdf := testPDF(2)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

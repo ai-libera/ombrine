@@ -11,6 +11,7 @@ import (
 )
 
 func TestClearDocumentConstructionFence(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	defer prof.Close()
 	tp := newWebPage(t, withProfile(prof))

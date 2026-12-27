@@ -69,6 +69,7 @@ func a11yWait(t *testing.T, what string, cond func() bool) {
 }
 
 func TestAccessibilityTree(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<h1 id=h>Title</h1><button id=b style="width:80px;height:30px">Press</button>
 <label for=i>Name</label><input id=i value="abc"><div id=live aria-live=polite></div>
 <script>b.addEventListener("click",function(){log("click")});</script>`)
@@ -149,6 +150,7 @@ func TestAccessibilityTree(t *testing.T) {
 // TestAccessibilityOffWhenDetached: without a mirror the page builds
 // nothing.
 func TestAccessibilityOffWhenDetached(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<p>x</p>`)
 	tp.do(func(d *Doc) {
 		if d.A11yTree() != nil {

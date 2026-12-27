@@ -26,6 +26,7 @@ import (
 )
 
 func TestSecureDNSSettings(t *testing.T) {
+	t.Parallel()
 	p := profile.OpenInMemory()
 	p.NewLoader()
 	c := &SettingsContext{Profile: p, Prefs: p.Prefs(), section: "secure-dns"}
@@ -71,6 +72,7 @@ func TestSecureDNSSettings(t *testing.T) {
 }
 
 func TestSecureDNSErrorPage(t *testing.T) {
+	t.Parallel()
 	h := errorPageHTML("https://example.com/", &netload.SecureDNSError{Provider: "Quad9", Captive: true, Err: errors.New("x509: certificate signed by unknown authority")})
 	if !strings.Contains(h, "sign in") || !strings.Contains(h, "Quad9") || !strings.Contains(h, "Use network DNS for 5 minutes") {
 		t.Fatalf("captive page:\n%s", h)
@@ -85,6 +87,7 @@ func TestSecureDNSErrorPage(t *testing.T) {
 // SDNS_SHOTS set it writes screenshots of the section (off and strict)
 // and of the strict-mode error pages there.
 func TestSecureDNSSettingsPage(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	tp := newTestPage(t, false, withProfile(prof))
 	shot := func(name string) {
@@ -153,6 +156,7 @@ func TestSecureDNSSettingsPage(t *testing.T) {
 }
 
 func TestTrustedCertsSettings(t *testing.T) {
+	t.Parallel()
 	p := profile.OpenInMemory()
 	p.NewLoader()
 	c := &SettingsContext{Profile: p, Prefs: p.Prefs(), section: "trusted-certs"}

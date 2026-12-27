@@ -10,6 +10,7 @@ import (
 // rendering steps (first paint not before parsing ends or
 // firstPaintDelay; then adaptive back-off).
 func TestParseRenderBackoff(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	b.WriteString(`<!DOCTYPE html><title>big</title><body>`)
 	for i := 0; b.Len() < 600<<10; i++ {
@@ -43,6 +44,7 @@ func TestParseRenderBackoff(t *testing.T) {
 // requestIdleCallback runs in idle periods with time remaining, and with
 // didTimeout when the page stays busy.
 func TestIdleCallbacksRun(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/i": `<script>
 requestIdleCallback(function(d){ console.log('idle:' + d.didTimeout + ':' + (d.timeRemaining() > 0)) });
@@ -56,6 +58,7 @@ var end = Date.now() + 150; while (Date.now() < end) {}
 }
 
 func TestAutofocus(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a":    `<input id=x><input id=y autofocus><input id=z autofocus>`,
 		"/none": `<input id=x autofocus style="display:none"><textarea id=t autofocus></textarea>`,
@@ -89,6 +92,7 @@ func TestAutofocus(t *testing.T) {
 // A script that never ends: the UI sees the page busy and can stop it;
 // the page stays usable afterwards.
 func TestStopHungScript(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/h": `<script>window.before = 1; for (;;) {}</script><p id=p>after</p>`,
 	})

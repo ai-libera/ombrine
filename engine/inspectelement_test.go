@@ -9,6 +9,7 @@ import (
 )
 
 func TestInspectInline(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<div id=d style="width:60px;height:20px">text</div>`)
 	ref := childRef(t, target, "d")
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=element&el="+ref)
@@ -38,6 +39,7 @@ func TestInspectInline(t *testing.T) {
 }
 
 func TestInspectInlineUntrusted(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<div id=d style="--label:'&lt;/textarea&gt;&lt;img&gt;'"></div><div id=b style="color:red&#x202e;"></div>`)
 	ref := childRef(t, target, "d")
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=element&el="+ref)
@@ -53,6 +55,7 @@ func TestInspectInlineUntrusted(t *testing.T) {
 }
 
 func TestInspectHover(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<body style="margin:0"><div id=d><div id=c style="width:80px;height:20px"></div></div></body>`)
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=element&el="+childRef(t, target, "d"))
 	waitText(t, tp, "child link", "div#c")

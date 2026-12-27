@@ -23,6 +23,7 @@ import (
 // opened: the video never played after the click, while a full reload
 // (player data inlined in the HTML) did.
 func TestSPAWatchNavigationPlays(t *testing.T) {
+	t.Parallel()
 	mediatest.Register()
 	spec := mediatest.Spec{Video: true, Audio: true, W: 32, H: 16, FPS: 10, Duration: 3 * time.Second}
 	init := mediatest.Header(spec)

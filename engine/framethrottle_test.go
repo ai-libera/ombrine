@@ -52,6 +52,7 @@ func readThrottleCounts(t *testing.T, tp *testPage, seq *int) map[string]int {
 // same-origin frames keep running (testdata/oracle/js/raf-throttle-
 // hidden-frames checks the same against Chromium).
 func TestHiddenCrossOriginFramesThrottled(t *testing.T) {
+	t.Parallel()
 	sc := newServer(t, map[string]string{"/c": throttleChild})
 	cross := "http://localhost:" + sc.URL[strings.LastIndexByte(sc.URL, ':')+1:] + "/c"
 	s := newServer(t, map[string]string{"/c": throttleChild, "/p": throttleParent +
@@ -98,6 +99,7 @@ func TestHiddenCrossOriginFramesThrottled(t *testing.T) {
 // steps, no frames delivered) once the frames are throttled: an ad
 // frame below the fold no longer keeps an idle page at the frame rate.
 func TestHiddenCrossOriginFramesNoRendering(t *testing.T) {
+	t.Parallel()
 	var frames atomic.Int64
 	sc := newServer(t, map[string]string{
 		"/c": `<!doctype html><body><div id=d style="width:20px;height:20px;background:red"></div><script>

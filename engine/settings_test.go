@@ -32,6 +32,7 @@ func navFromPage(tp *testPage, u string) {
 }
 
 func TestSettingsPageSections(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	tp := newTestPage(t, false, withProfile(prof))
 	tp.load("about:settings")
@@ -53,6 +54,7 @@ func TestSettingsPageSections(t *testing.T) {
 }
 
 func TestSettingsSectionActions(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	ps := prof.Prefs()
 	tp := newTestPage(t, false, withProfile(prof))
@@ -166,6 +168,7 @@ const jsOffPage = `<!DOCTYPE html><html><head><title>orig</title>
 </body></html>`
 
 func TestJavaScriptOffPerSite(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": jsOffPage})
 	prof := profile.OpenInMemory()
 	ps := prof.Prefs()
@@ -214,6 +217,7 @@ func TestJavaScriptOffPerSite(t *testing.T) {
 }
 
 func TestImagesOffNoFetch(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<link rel=preload as=image href="/img.png?pre"><img id=i src="/img.png" alt="ALT TEXT"><div style="background:url(/img.png?bg);width:20px;height:20px"></div>`,
 	})

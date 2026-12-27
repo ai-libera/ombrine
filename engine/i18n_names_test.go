@@ -11,6 +11,7 @@ import (
 // In English the translated display names are the stored names: their
 // sources follow the lists they translate.
 func TestI18nNamesEnglish(t *testing.T) {
+	t.Parallel()
 	for _, l := range contentblock.Catalog {
 		if got := ContentListName(l.ID); got != l.Name {
 			t.Errorf("list %s: %q, catalog says %q", l.ID, got, l.Name)

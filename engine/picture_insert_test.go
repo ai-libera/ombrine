@@ -3,6 +3,7 @@ package engine
 import "testing"
 
 func TestPictureInsertionReload(t *testing.T) {
+	t.Parallel()
 	src, _ := pngDataURL(t, 10, 10)
 	tp := newWebPage(t)
 	tp.load("data:text/html,<img id=i src='" + src + "'><picture id=p></picture>")

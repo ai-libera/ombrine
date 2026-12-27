@@ -18,6 +18,7 @@ func inspectPendingFind(t *testing.T) (target, tp *testPage, resume func()) {
 }
 
 func TestInspectFindLeavePanel(t *testing.T) {
+	t.Parallel()
 	target, tp, resume := inspectPendingFind(t)
 	ipAct(tp, formWith("op", "view"), nil, "view=console")
 	tp.do(func(d *Doc) {
@@ -40,6 +41,7 @@ func TestInspectFindLeavePanel(t *testing.T) {
 }
 
 func TestInspectFindLatestSelection(t *testing.T) {
+	t.Parallel()
 	_, tp, resume := inspectPendingFind(t)
 	ipAct(tp, formWith("op", "find"), map[string]string{"sel": "#second"}, "")
 	resume()
@@ -52,6 +54,7 @@ func TestInspectFindLatestSelection(t *testing.T) {
 }
 
 func TestInspectFindAfterNavigation(t *testing.T) {
+	t.Parallel()
 	target, tp, resume := inspectPendingFind(t)
 	// Let the target finish its search but hold the answer on the
 	// inspector queue until a different target document is current.
@@ -70,6 +73,7 @@ func TestInspectFindAfterNavigation(t *testing.T) {
 }
 
 func TestInspectFindTimeout(t *testing.T) {
+	t.Parallel()
 	target, tp, resume := inspectPendingFind(t)
 	waitText(t, tp, "search timeout", "The page did not answer.")
 	resume()

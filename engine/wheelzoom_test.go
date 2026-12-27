@@ -13,6 +13,7 @@ import (
 // listeners on window/document/root/body registered without passive is
 // ignored (default passive), unless they were added with passive:false.
 func TestZoomWheelDeliveredToPage(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<!DOCTYPE html><body style="margin:0">
 <div id=c style="height:200px">c</div><div id=d style="height:200px">d</div><div style="height:5000px"></div>
 <script>var ev = [], cancelDoc = false;
@@ -66,6 +67,7 @@ document.addEventListener("wheel", function (e) { if (cancelDoc) e.preventDefaul
 
 // A page that is closed answers a zoom wheel at once (not canceled).
 func TestZoomWheelClosedPage(t *testing.T) {
+	t.Parallel()
 	tp := newWebPage(t)
 	tp.Close()
 	ch := make(chan bool, 1)
@@ -84,6 +86,7 @@ func TestZoomWheelClosedPage(t *testing.T) {
 // and click carry the click count. got/lostpointercapture are
 // PointerEvents too.
 func TestPointerEventDetailZero(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<!DOCTYPE html><body style="margin:0">
 <div id=b style="height:100px">b</div>
 <script>var ev = [], b = document.getElementById("b");

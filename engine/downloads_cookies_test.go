@@ -20,6 +20,7 @@ import (
 // sent from a cross-site frame. The same download from a top-level page
 // is a top-level navigation and carries them (fable-sec2 CK-4).
 func TestFrameDownloadCookieContext(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	seen := map[string]string{} // path -> Cookie header ("-" for none)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

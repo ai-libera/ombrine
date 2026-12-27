@@ -103,6 +103,7 @@ func TestDirectScrollBlitFractionalDPR(t *testing.T) {
 // presenting the frame, even while the event loop is blocked, so the UI paints
 // the indicator in the same Present() instead of a second redundant Present().
 func TestCompositorEmitsScrollIndicatorWithFrame(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var events []string
 	gotInd := make(chan ScrollIndicator, 8)
@@ -173,6 +174,7 @@ func TestCompositorEmitsScrollIndicatorWithFrame(t *testing.T) {
 // TestOverRowOpaqueMatchesReference verifies overRow pixel equality across
 // transparent, translucent, opaque, and mixed runs.
 func TestOverRowOpaqueMatchesReference(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewSource(7))
 	overRef := func(d, s []uint8) {
 		n := min(len(d), len(s)) &^ 3

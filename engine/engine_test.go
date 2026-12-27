@@ -245,6 +245,7 @@ func (s *server) requests() []string {
 // ---------------------------------------------------------------------------
 
 func TestNavigationAndHistory(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a": `<title>A</title><a id=l href="/b">to b</a>`,
 		"/b": `<title>B</title><p>b</p><a id=frag href="#sec">frag</a><div style="height:3000px"></div><h2 id=sec>Sec</h2>`,
@@ -285,6 +286,7 @@ func TestNavigationAndHistory(t *testing.T) {
 // reloads without adding a session history entry, so Back does not land
 // on the same page again (HTML navigate: historyHandling "replace").
 func TestSameURLNavigationReplaces(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a": `<title>A</title><a id=l href="/b">to b</a>`,
 		"/b": `<title>B</title><button id=same onclick="location.href = location.href">same</button><a id=self href="/b">self</a><a id=c href="/c">c</a><a id=frag href="#x">x</a><p id=x>x</p>`,
@@ -331,6 +333,7 @@ func TestSameURLNavigationReplaces(t *testing.T) {
 }
 
 func TestErrorPages(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{})
 	tp := newTestPage(t, false)
 	tp.load(s.URL + "/missing")
@@ -347,6 +350,7 @@ func TestErrorPages(t *testing.T) {
 }
 
 func TestScriptOrdering(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!DOCTYPE html><html><head>
 <script>console.log("inline1")</script>
@@ -396,6 +400,7 @@ func TestScriptOrdering(t *testing.T) {
 }
 
 func TestDocumentWrite(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<body><script>document.write('<p id="w">written</p><script>console.log("nested")<\/script>')</script><p id="after">after</p></body>`,
 	})
@@ -417,6 +422,7 @@ func TestDocumentWrite(t *testing.T) {
 }
 
 func TestDynamicScriptsAndStyles(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p":      `<body><div id=box>box</div></body>`,
 		"/dyn.js": "console.log('dynamic-external')",
@@ -454,6 +460,7 @@ func TestDynamicScriptsAndStyles(t *testing.T) {
 }
 
 func TestImportsAndMedia(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p":         `<link rel=stylesheet href="/a.css"><link rel=stylesheet media="print" href="/print.css"><style>@import "/c.css";</style><div id=x></div><div id=y></div>`,
 		"/a.css":     `@import url(b.css); #x { height: 10px }`,
@@ -476,6 +483,7 @@ func TestImportsAndMedia(t *testing.T) {
 }
 
 func TestImageLoadEvents(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<img id=ok src="/img.png"><img id=bad src="/nope.png"><img id=ss srcset="/img.png?1x 1x, /img.png?2x 2x">`,
 	})
@@ -527,6 +535,7 @@ func TestImageLoadEvents(t *testing.T) {
 }
 
 func TestFormSubmitGET(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/f": `<form action="/echo" method="get"><input name="q" value="a b&c"><input type=checkbox name=c checked><input type=checkbox name=d><select name=s><option>x<option selected>y</select><input type=submit id=go name=go value=Go></form>`,
 	})
@@ -541,6 +550,7 @@ func TestFormSubmitGET(t *testing.T) {
 }
 
 func TestFormSubmitPOST(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/f": `<form action="/echo" method="post"><input id=name name="name"><textarea name=t>l1
 l2</textarea><input type=radio name=r value=1><input type=radio name=r value=2 checked><button id=b>Send</button></form>`,
@@ -569,6 +579,7 @@ l2</textarea><input type=radio name=r value=1><input type=radio name=r value=2 c
 }
 
 func TestTypingInput(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<input id=i value="ab"><textarea id=ta></textarea><input id=cb type=checkbox><label id=lab for=cb>label</label>`,
 	})
@@ -620,6 +631,7 @@ func (m *memClipboard) ReadClipboard() (string, error) { return m.s, nil }
 func (m *memClipboard) WriteClipboard(s string) error  { m.s = s; return nil }
 
 func TestLinkTargetBlankAndMiddleClick(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<a id=a href="/x" target=_blank>x</a> <a id=b href="/y">y</a>`,
 	})
@@ -643,6 +655,7 @@ func TestLinkTargetBlankAndMiddleClick(t *testing.T) {
 }
 
 func TestRunawayScript(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<script>console.log("before")</script><script>while(true){}</script><script>console.log("after"); setTimeout(function(){console.log("timer")}, 10)</script>`,
 	})
@@ -662,6 +675,7 @@ func TestRunawayScript(t *testing.T) {
 }
 
 func TestTimersOrderAndRAF(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<script>
 setTimeout(function(){console.log("t30")}, 30);
@@ -689,6 +703,7 @@ console.log("sync");
 }
 
 func TestScrollingAndKeyboard(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<body style="margin:0"><div style="height:5000px">tall</div>
 <div id=sc style="overflow:auto;height:100px;width:200px;position:absolute;top:0;left:0"><div style="height:1000px">inner</div></div></body>`,
@@ -719,6 +734,7 @@ func TestScrollingAndKeyboard(t *testing.T) {
 }
 
 func TestSelectKeyboardAndPopup(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<select id=s><option>one<option>two<option disabled>three<option>four</select>`,
 	})
@@ -736,6 +752,7 @@ func TestSelectKeyboardAndPopup(t *testing.T) {
 }
 
 func TestRenderFrameAndHover(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<style>body{margin:0} #a{width:100px;height:100px;background:rgb(255,0,0)} #a:hover{background:rgb(0,0,255)}</style><div id=a></div><a id=l href="/zz" style="display:block;cursor:pointer">link</a>`,
 	})
@@ -766,6 +783,7 @@ func TestRenderFrameAndHover(t *testing.T) {
 }
 
 func TestScreenshotFull(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<body style="margin:0"><div style="height:1500px;background:rgb(0,128,0)"></div></body>`,
 	})
@@ -809,6 +827,7 @@ func TestNoGoroutineLeak(t *testing.T) {
 }
 
 func TestPanicContained(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false)
 	tp.load("about:blank")
 	tp.Page.post("dom-manipulation", func() { panic("boom") })
@@ -823,6 +842,7 @@ func TestPanicContained(t *testing.T) {
 var _ = dom.ElementNode
 
 func TestTLSErrorAndContentTypes(t *testing.T) {
+	t.Parallel()
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "secret") }))
 	defer ts.Close()
 	tp := newTestPage(t, false)
@@ -855,6 +875,7 @@ func TestTLSErrorAndContentTypes(t *testing.T) {
 }
 
 func TestStopDuringBlockingScript(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p":       `<p id=a>a</p><script src="/hang.js"></script><p id=b>b</p>`,
 		"/hang.js": "delay:3s\n",
@@ -872,6 +893,7 @@ func TestStopDuringBlockingScript(t *testing.T) {
 }
 
 func TestPushStateAndPopState(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<p>x</p>`})
 	tp := newTestPage(t, true)
 	tp.load(s.URL + "/p")
@@ -895,6 +917,7 @@ func TestPushStateAndPopState(t *testing.T) {
 }
 
 func TestHostilePages(t *testing.T) {
+	t.Parallel()
 	deep := strings.Repeat("<div>", 5000) + "x" + strings.Repeat("</div>", 5000)
 	bomb := "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x01\x00\x00\x00\x01\x00\x00\x08\x02\x00\x00\x00\x00\x00\x00\x00"
 	s := newServer(t, map[string]string{

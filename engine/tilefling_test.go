@@ -27,6 +27,7 @@ func setFlingVelocity(tp *testPage, v float64) {
 // leading edge first, and low bands ahead of the viewport that full
 // bands do not cover.
 func TestFlingPlanPriorities(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", ""), fl)
 	h := tp.devH
@@ -107,6 +108,7 @@ func TestFlingPlanPriorities(t *testing.T) {
 // shows its frames, fling raster steps run, and every step commits
 // (nothing is presented from the stale loop frame).
 func TestFlingRasterSteps(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", ""), fl)
 	for i := 0; i < 40; i++ {
@@ -165,6 +167,7 @@ func TestCheckerboardPageBackground(t *testing.T) {
 // The canvas colour follows background propagation: the root's, else
 // the body's, over white.
 func TestCanvasColor(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		style string
 		want  [4]uint8
@@ -217,6 +220,7 @@ func TestTouchScrollFractionalDPR(t *testing.T) {
 
 // fillRowColor fills whole pixels; zero is white.
 func TestFillRowColor(t *testing.T) {
+	t.Parallel()
 	row := make([]uint8, 4*37)
 	fillRowColor(row, [4]uint8{1, 2, 3, 255})
 	for i := 0; i < len(row); i += 4 {
@@ -234,6 +238,7 @@ func TestFillRowColor(t *testing.T) {
 
 // composeLow (rows of one low row copied) matches scaling each row.
 func TestComposeLowRows(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewSource(1))
 	for n := 0; n < 50; n++ {
 		w := 1 + r.Intn(300)
@@ -269,6 +274,7 @@ func TestComposeLowRows(t *testing.T) {
 // does not keep the idle prepaint from reaching the bands further
 // ahead.
 func TestPrepaintPastAnimatedBand(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage(`<style>@keyframes k{from{background:red}to{background:blue}}#a{animation:k .2s infinite alternate}</style>`,
 		`<div id=a style="position:absolute;top:620px;left:0;width:300px;height:40px"></div>`), fl)
@@ -290,6 +296,7 @@ func TestPrepaintPastAnimatedBand(t *testing.T) {
 // frames and what the ui shows agree again (no presented pixel stale,
 // the next loop frame compared in full).
 func TestPartialPresentAfterTouchFling(t *testing.T) {
+	t.Parallel()
 	m := &presentMirror{}
 	fl := &frameLog{}
 	anim := `<style>@keyframes spin{to{transform:rotate(360deg)}}#sp{width:30px;height:30px;background:#06c;animation:spin 1s linear infinite}</style>`

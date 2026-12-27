@@ -13,6 +13,7 @@ import (
 // package has the precise test (TestStyleDiffGenerated); this one makes
 // the test runs of this package fail too.
 func TestStyleSharingActive(t *testing.T) {
+	t.Parallel()
 	if !css.StyleSharingActive() {
 		t.Fatal("css/styldiff_gen.go is stale, so computed styles no longer share their groups; regenerate it: go test ./css -run TestStyleDiffGenerated -gen-styldiff")
 	}

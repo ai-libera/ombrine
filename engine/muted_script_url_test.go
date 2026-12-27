@@ -11,6 +11,7 @@ import (
 // post-redirect URL. Also for document.write-inserted scripts, which take
 // another fetch path.
 func TestMutedScriptNamedByRequestURL(t *testing.T) {
+	t.Parallel()
 	lib := "function innerSecretFn(){ return cb(1) }\ninnerSecretFn();\n" +
 		"import('./mod.js').then(function(){ console.log('IMPORT:ok') }, function(e){ console.log('IMPORT:' + e) });"
 	s := newSecSites(t, map[string]secRoute{

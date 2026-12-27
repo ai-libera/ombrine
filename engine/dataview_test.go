@@ -15,6 +15,7 @@ import (
 )
 
 func TestDataPreview(t *testing.T) {
+	t.Parallel()
 	for ct, body := range map[string]string{
 		"application/xml":          `<data>&lt;img src=/extra&gt;</data>`,
 		"text/csv":                 "a,b\n1,<img src=/extra>",
@@ -54,6 +55,7 @@ func TestDataPreview(t *testing.T) {
 }
 
 func TestDataRouting(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ ct, body string }{
 		{"application/rss+xml", "<rss/>"},
 		{"application/atom+xml", "<feed/>"},
@@ -119,6 +121,7 @@ func TestViewerBudget(t *testing.T) {
 }
 
 func TestViewerFrame(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
 			w.Header().Set("Content-Type", "text/html")
@@ -244,6 +247,7 @@ func TestViewerTableBudget(t *testing.T) {
 }
 
 func TestViewerSaveFilename(t *testing.T) {
+	t.Parallel()
 	const body = "name,value\r\ncafé,42\r\n"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/csv")

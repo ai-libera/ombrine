@@ -52,6 +52,7 @@ func blockerLoader() (*contentblock.Service, *netload.Loader) {
 // finds the page by its URL: after history.replaceState, with a URL too
 // long for its page table, with or without the blocker.
 func TestJSTierGateWindowFetches(t *testing.T) {
+	t.Parallel()
 	page := `<!doctype html><title>gate</title>
 <script type="importmap">{"imports":{"evil":"{3P}/mapped.js"}}</script>
 <script>history.replaceState(null, "", "/changed")</script>
@@ -118,6 +119,7 @@ new OfflineAudioContext(1, 128, 44100).audioWorklet.addModule("{3P}/wk.js").then
 // policy change, or document.open + document.write do not lift a tab's
 // first-party rule.
 func TestJSTierGateSharedBlocker(t *testing.T) {
+	t.Parallel()
 	pages := map[string]string{
 		"/p": `<!doctype html><title>shared</title><script>
 window.go = function() { import("{3P}/dyn.js").then(() => console.log("DYN_RAN"), () => console.log("DYN_BLOCKED")) };
@@ -152,6 +154,7 @@ window.rewrite = function() { document.open(); document.write('<script src="{3P}
 // document.open() keeps the document's scripting flag: a frame sandboxed
 // without allow-scripts gains neither scripts nor eval from it.
 func TestDocumentOpenKeepsSandbox(t *testing.T) {
+	t.Parallel()
 	pages := map[string]string{
 		"/p": `<!doctype html><title>sb</title>
 <iframe id="f" sandbox="allow-same-origin" src="/child"></iframe>
@@ -180,6 +183,7 @@ window.onload = function() {
 // With scripts blocked, <link rel=preload as=script> fetches nothing
 // (the preload scanner and the link element).
 func TestJSBlockedNoScriptPreload(t *testing.T) {
+	t.Parallel()
 	pages := map[string]string{
 		"/p": `<!doctype html><head><title>blk</title>
 <link rel="preload" as="script" href="/first.js">
@@ -201,6 +205,7 @@ func TestJSBlockedNoScriptPreload(t *testing.T) {
 // A same-site module script that redirects to another site is refused
 // before its imports are fetched.
 func TestJSTierModuleRedirectNoGraph(t *testing.T) {
+	t.Parallel()
 	var srv *httptest.Server
 	var mu sync.Mutex
 	hits := map[string]int{}
@@ -243,6 +248,7 @@ func TestJSTierModuleRedirectNoGraph(t *testing.T) {
 // Lazy images without scripts: a data-srcset whose candidates past the
 // 64th include a non-http(s) URL is not promoted.
 func TestJSOffLazySrcsetPast64(t *testing.T) {
+	t.Parallel()
 	var sb strings.Builder
 	for i := 0; i < 64; i++ {
 		fmt.Fprintf(&sb, "http://127.0.0.1/p%d.png bad, ", i)
@@ -268,6 +274,7 @@ func TestJSOffLazySrcsetPast64(t *testing.T) {
 // Lazy backgrounds without scripts: data-bg cannot add declarations when
 // the element's style ends inside a string.
 func TestJSOffLazyBgNoCSSInjection(t *testing.T) {
+	t.Parallel()
 	dataURL := "data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%2710%27%20height=%2710%27%3E%3C/svg%3E"
 	bg := `http://127.0.0.1/x);background-image:url(` + dataURL + `);color:rgb(1,2,3);--y:(`
 	s := jsoffServer(t, map[string]string{"/p": `<!doctype html><title>bg</title><body>` +
@@ -293,6 +300,7 @@ func TestJSOffLazyBgNoCSSInjection(t *testing.T) {
 // With scripts blocked, <noscript> content is shown, so it can be
 // selected and copied.
 func TestJSBlockedNoscriptSelectable(t *testing.T) {
+	t.Parallel()
 	s := jsoffServer(t, map[string]string{
 		"/p": `<!doctype html><title>ns</title><body><p>Before</p><noscript><p>Visible noscript text</p></noscript></body>`,
 	})
@@ -325,6 +333,7 @@ func TestJSBlockedNoscriptSelectable(t *testing.T) {
 
 // SVG scripts count as blocked scripts.
 func TestJSBlockedCountsSVGScripts(t *testing.T) {
+	t.Parallel()
 	s := jsoffServer(t, map[string]string{
 		"/p": `<!doctype html><title>svg</title><body><svg><script>console.log("SVG")</script></svg><script>console.log("HTML")</script></body>`,
 	})
@@ -343,6 +352,7 @@ func TestJSBlockedCountsSVGScripts(t *testing.T) {
 // to another site is refused before contacting the third-party host, whether
 // or not a content blocker is installed (and counted once per blocked script).
 func TestJSTierClassicAndModuleRedirectNotFetched(t *testing.T) {
+	t.Parallel()
 	for _, withBlocker := range []bool{false, true} {
 		name := "no-blocker"
 		if withBlocker {

@@ -16,6 +16,7 @@ import (
 // "Clear browsing data" clears the regular profile and the private
 // session, borrowing the regular download list.
 func TestSettingsPrivateWindowEditsRegular(t *testing.T) {
+	t.Parallel()
 	reg, err := profile.Open(profile.Options{Dir: t.TempDir(), CacheBytes: -1})
 	if err != nil {
 		t.Fatal(err)
@@ -84,6 +85,7 @@ func TestSettingsPrivateWindowEditsRegular(t *testing.T) {
 // A -private run's profile has no regular profile: its settings page is
 // its own, in memory, without the note.
 func TestSettingsUnlinkedPrivate(t *testing.T) {
+	t.Parallel()
 	priv := profile.OpenPrivate(profile.DefaultPrefs(), nil)
 	tp := newTestPage(t, false, withProfile(priv))
 	tp.load("about:settings")

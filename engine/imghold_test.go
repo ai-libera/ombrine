@@ -32,6 +32,7 @@ func pngString(t *testing.T, w, h int) string {
 // nothing has nothing to hold; a second change before the first completed
 // keeps holding the image that was shown.
 func TestImageSourceChangeKeepsOldImage(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!DOCTYPE html><body style="margin:0">
 <img id=a src="/img.png?a" alt=a><img id=b src="/img.png?b" alt=b><img id=c src="/img.png?c" alt=c>

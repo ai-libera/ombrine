@@ -6,6 +6,7 @@ import (
 )
 
 func TestInspectApplication(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t, map[string]string{"/p": `<!doctype html><link rel="manifest" href="/manifest.webmanifest"><title>Resources</title>
  <script>document.cookie="cart-sample=sample-cookie-value; Path=/";
  indexedDB.open("my-app", 7); caches.open("my-cache");</script>`})
@@ -26,6 +27,7 @@ func TestInspectApplication(t *testing.T) {
 }
 
 func TestInspectMemory(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, "<main></main>")
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=memory")
 	waitText(t, tp, "memory snapshot", "DOM nodes")

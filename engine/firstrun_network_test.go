@@ -300,6 +300,7 @@ func (n *noterSpell) focused() int       { n.mu.Lock(); defer n.mu.Unlock(); ret
 // then fetches missing dictionaries), once per focus, and never for
 // fields that are not checked.
 func TestSpellFieldFocusNoted(t *testing.T) {
+	t.Parallel()
 	ns := &noterSpell{fakeSpell: newFakeSpell()}
 	s := newServer(t, map[string]string{"/p": `<!doctype html><body style="margin:0;font:16px/20px sans-serif">
 <input id=off spellcheck=false><input id=mail type=email><input id=pw type=password>

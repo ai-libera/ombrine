@@ -20,6 +20,7 @@ import (
 // Seek bar drag (preview, seek on release), idle auto-hide during
 // playback and the media context menu.
 func TestMediaControlsDragIdleMenu(t *testing.T) {
+	t.Parallel()
 	mediatest.Register()
 	file := mediatest.File(mediatest.Spec{Video: true, W: 64, H: 32, FPS: 10, Duration: 6 * time.Second})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

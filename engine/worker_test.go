@@ -22,6 +22,7 @@ func webWin(d *Doc) *webapi.Window {
 }
 
 func TestWebWorkerMessagingAndNavigation(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!doctype html><title>p</title><iframe src="/f"></iframe><script>
 addEventListener("unload", function() {}); // not kept in the back/forward cache
@@ -66,6 +67,7 @@ w.postMessage("go", [mc.port2]);
 }
 
 func TestWebWorkerDiesWithPage(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p":    `<!doctype html><script>for (var i = 0; i < 3; i++) new Worker("/w.js").onmessage = function(e) { console.log("w:" + e.data) };</script>`,
 		"/w.js": `postMessage("up"); for (;;) {}`,

@@ -7,6 +7,7 @@ import (
 )
 
 func TestInspectResponsive(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<title>Demo</title>`)
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=responsive&op=responsive&cmd=phone")
 	waitText(t, tp, "controls", "Choose 160")
@@ -45,6 +46,7 @@ func TestInspectResponsive(t *testing.T) {
 }
 
 func TestInspectResponsiveNavigation(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, "<title>Original</title>")
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=responsive")
 	waitText(t, tp, "controls", "Choose 160")
@@ -57,6 +59,7 @@ func TestInspectResponsiveNavigation(t *testing.T) {
 }
 
 func TestInspectResponsiveTouchBindings(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<title>Touch bindings</title>`)
 	panel := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=responsive")
 	waitText(t, panel, "responsive controls", "Choose 160")
@@ -89,6 +92,7 @@ func TestInspectResponsiveTouchBindings(t *testing.T) {
 }
 
 func TestInspectResponsiveKeepsNativeTouch(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>window.ontouchstart = function nativeHandler() {}</script>`, func(c *Config) {
 		c.MaxTouchPoints = 5
 	})

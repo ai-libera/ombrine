@@ -25,6 +25,7 @@ func withButton(name, value string) func(*dom.Node) bool {
 
 // Only trusted form actions can check a release.
 func TestAboutVersion(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	tp := newTestPage(t, false, withProfile(prof))
 	tp.load("about:version?op=check") // an old action URL does nothing

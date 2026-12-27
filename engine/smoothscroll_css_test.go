@@ -17,6 +17,7 @@ import (
 // momentum-preserving retargeting without overshoot, and immediate
 // monotonic reversal.
 func TestProgSmoothCurve(t *testing.T) {
+	t.Parallel()
 	if d := progSmoothDuration(1, 0); d != 50*time.Millisecond {
 		t.Errorf("duration(1,0) = %v, want 50ms (3 frames)", d)
 	}
@@ -73,6 +74,7 @@ func TestProgSmoothCurve(t *testing.T) {
 // scrollIntoView, fragment navigation, same-document history traversal,
 // and scrollend event targeting/bubbling.
 func TestCSSSmoothScrollElementAndViewport(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<!DOCTYPE html>
 <style>
   body { margin: 0; }
@@ -195,6 +197,7 @@ func TestCSSSmoothScrollElementAndViewport(t *testing.T) {
 // user wheel/key interruption, and non-interruption by an unrelated
 // scroller.
 func TestSmoothScrollInterruption(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<!DOCTYPE html>
 <style>
   body { margin: 0; }
@@ -295,6 +298,7 @@ func TestSmoothScrollInterruption(t *testing.T) {
 //   - prefers-reduced-motion: reduce makes page-requested smooth scrolling
 //     instant (and completes any running smooth scroll when toggled on).
 func TestSmoothScrollReducedMotionAndPref(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory() // SmoothScroll == false by default
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage(
@@ -345,6 +349,7 @@ func TestSmoothScrollReducedMotionAndPref(t *testing.T) {
 // compositor) must add to the animation's target, never drop the
 // remaining distance.
 func TestWheelDuringSmoothScrollNotLost(t *testing.T) {
+	t.Parallel()
 	t.Run("horizontal-loop-wheel-during-smooth", func(t *testing.T) {
 		fl := &frameLog{}
 		tp := newCompPage(t, stripesPage(`<style>body{width:3000px}</style>`, ``), fl, smoothOn)
@@ -408,6 +413,7 @@ func TestWheelDuringSmoothScrollNotLost(t *testing.T) {
 // mid-scroll, bounded concurrent smooth scrolls, and reentrant scrollend
 // listeners.
 func TestScrollEndLayoutClampAndRemoval(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<!DOCTYPE html>
 <style>
   #sc { width: 100px; height: 100px; overflow: auto; }
@@ -465,6 +471,7 @@ func TestScrollEndLayoutClampAndRemoval(t *testing.T) {
 // or exhaust memory via unbounded concurrent smooth scrolls or reentrant
 // scrollend listeners.
 func TestSmoothScrollHostileBounds(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<!DOCTYPE html>
 <style>
   .sc { width: 40px; height: 40px; overflow: auto; display: inline-block; }
@@ -513,6 +520,7 @@ func TestSmoothScrollHostileBounds(t *testing.T) {
 // time (never O(M x N x depth)) and includes elements inside Shadow DOM
 // subtrees of a removed host.
 func TestSmoothScrollNodeRemovalLinearAndShadowDOM(t *testing.T) {
+	t.Parallel()
 	t.Run("linear-dom-removal", func(t *testing.T) {
 		s := newServer(t, map[string]string{"/p": `<!DOCTYPE html>
 <style>
@@ -613,6 +621,7 @@ func TestSmoothScrollNodeRemovalLinearAndShadowDOM(t *testing.T) {
 // scrolls (AgentScrollIntoView, Find-in-Page, scrollIntoViewIfNeeded)
 // stay synchronous and instant even on scroll-behavior: smooth pages.
 func TestSmoothScrollUserAgentInstant(t *testing.T) {
+	t.Parallel()
 	page := `<!doctype html>
 <style>
   html { scroll-behavior: smooth; }
@@ -681,6 +690,7 @@ func TestSmoothScrollUserAgentInstant(t *testing.T) {
 //     compositor transform (spinner) animations;
 //   - advanceSmoothScrolls() does not rebuild a hidden page's held layout.
 func TestSmoothScrollLightStepNoLayoutOrSpinnerDrop(t *testing.T) {
+	t.Parallel()
 	t.Run("no-light-frame-and-no-layout", func(t *testing.T) {
 		s := newServer(t, map[string]string{"/p": `<!DOCTYPE html>
 <div id=box style="height:4000px"></div>`})
@@ -773,6 +783,7 @@ body { margin: 20px; background: #f8f8f8; height: 4000px; }
 // scrollIntoView({behavior: 'smooth'}) on an element already aligned at
 // the current offset cancels an active smooth scroll moving away from it.
 func TestSmoothScrollIntoViewAlreadyAlignedCancelsActive(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<!DOCTYPE html>
 <style>
   body { margin: 0; }
@@ -804,6 +815,7 @@ func TestSmoothScrollIntoViewAlreadyAlignedCancelsActive(t *testing.T) {
 // has an un-synced cp.pend atomically drains cp.pend so the following
 // syncCompositorScroll cannot immediately abort the programmatic scroll.
 func TestSmoothScrollCancelsStaleCompositorPend(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", ""), fl, smoothOn)
 
@@ -860,6 +872,7 @@ func TestSmoothScrollCancelsStaleCompositorPend(t *testing.T) {
 //   - intermediate device-pixel rounding never steps backwards or overshoots;
 //   - #top fragment scroll preserves horizontal scrollX.
 func TestSmoothScrollLowFindings(t *testing.T) {
+	t.Parallel()
 	t.Run("drag-no-spin", func(t *testing.T) {
 		s := newServer(t, map[string]string{"/p": `<!DOCTYPE html>
 <div style="height:4000px"></div>
@@ -935,6 +948,7 @@ func TestSmoothScrollLowFindings(t *testing.T) {
 }
 
 func TestScrollEndInputBurst(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"wheel", "box", "key"} {
 		t.Run(kind, func(t *testing.T) {
 			tp := newCompPage(t, stripesPage("", `<div id="box" style="position:fixed;top:0;left:0;width:200px;height:200px;overflow:auto"><div style="height:3000px"></div></div>`), &frameLog{})

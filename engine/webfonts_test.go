@@ -182,6 +182,7 @@ func shortDisplay(t *testing.T, short, long time.Duration) {
 const wfHead = `<!doctype html><style>body{margin:0;font:10px Go}span{display:inline-block}`
 
 func TestWebFontCORS(t *testing.T) {
+	t.Parallel()
 	a := newFontServer(t)
 	b := newFontServer(t)
 	box := fontFile(t, "wfbox.ttf")
@@ -215,6 +216,7 @@ func TestWebFontCORS(t *testing.T) {
 // TestWebFontLazyUnicodeRange: only faces whose unicode-range covers text
 // that is laid out are fetched (Google Fonts style subsets).
 func TestWebFontLazyUnicodeRange(t *testing.T) {
+	t.Parallel()
 	s := newFontServer(t)
 	s.font("/wide.ttf", fontFile(t, "wfwide.ttf"))
 	s.font("/narrow.ttf", fontFile(t, "wfnarrow.ttf"))
@@ -241,6 +243,7 @@ func TestWebFontLazyUnicodeRange(t *testing.T) {
 }
 
 func TestWebFontLoadEventWaits(t *testing.T) {
+	t.Parallel()
 	s := newFontServer(t)
 	s.font("/box.ttf", fontFile(t, "wfbox.ttf"))
 	s.page("/p", wfHead+`@font-face{font-family:Box;src:url(/box.ttf)}</style>
@@ -317,6 +320,7 @@ func TestWebFontDisplay(t *testing.T) {
 // TestWebFontSwapRelayout: when the font arrives during the swap period
 // the page is laid out and painted again.
 func TestWebFontSwapRelayout(t *testing.T) {
+	t.Parallel()
 	s := newFontServer(t)
 	s.font("/box.ttf", fontFile(t, "wfbox.ttf"))
 	gate := s.gate("/box.ttf")
@@ -336,6 +340,7 @@ func TestWebFontSwapRelayout(t *testing.T) {
 }
 
 func TestWebFontLocalAndSources(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "wfbox.ttf"), fontFile(t, "wfbox.ttf"), 0o644); err != nil {
 		t.Fatal(err)
@@ -372,6 +377,7 @@ func TestWebFontLocalAndSources(t *testing.T) {
 }
 
 func TestWebFontDescriptorsLayout(t *testing.T) {
+	t.Parallel()
 	s := newFontServer(t)
 	s.font("/box.ttf", fontFile(t, "wfbox.ttf"))
 	s.font("/icons.ttf", fontFile(t, "wficons.ttf"))
@@ -409,6 +415,7 @@ div{font-size:20px;line-height:normal}
 // TestWebFontsPerDocument: a document's web fonts are not visible to the
 // next document; the bytes come from the HTTP cache.
 func TestWebFontsPerDocument(t *testing.T) {
+	t.Parallel()
 	s := newFontServer(t)
 	s.maxAge = true
 	s.font("/box.ttf", fontFile(t, "wfbox.ttf"))
@@ -437,6 +444,7 @@ func TestWebFontsPerDocument(t *testing.T) {
 
 // TestFontFaceAPI exercises the CSS Font Loading API against the engine.
 func TestFontFaceAPI(t *testing.T) {
+	t.Parallel()
 	s := newFontServer(t)
 	s.font("/box.ttf", fontFile(t, "wfbox.ttf"))
 	s.font("/wide.ttf", fontFile(t, "wfwide.ttf"))
@@ -500,6 +508,7 @@ f.load().then(function(face){
 }
 
 func TestWebFontLimits(t *testing.T) {
+	t.Parallel()
 	s := newFontServer(t)
 	s.font("/box.ttf", fontFile(t, "wfbox.ttf"))
 	var b strings.Builder

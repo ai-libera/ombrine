@@ -185,6 +185,7 @@ func TestSlowDecodeOffLoop(t *testing.T) {
 // TestImgRegistryIndex: the request-key index of the <img> registry
 // follows source changes, removals and re-insertions.
 func TestImgRegistryIndex(t *testing.T) {
+	t.Parallel()
 	files := map[string][]byte{}
 	var b strings.Builder
 	b.WriteString(`<!doctype html><div id=box>`)

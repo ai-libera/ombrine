@@ -318,6 +318,7 @@ console.log('RE_DONE')</script>`},
 // that document, never another data: document, the embedding page, or the
 // about:blank child of another opaque document.
 func TestReauditOpaqueIdentityLeaks(t *testing.T) {
+	t.Parallel()
 	probe := func(name, expr string) string {
 		return `try { var v = ` + expr + `; console.log('RE_OPQ:` + name + `:READ:' + v) } catch (e) { console.log('RE_OPQ:` + name + `:DENIED:' + e.name) }`
 	}
@@ -417,6 +418,7 @@ func reNoSentinels(t *testing.T, tp *testPage, prefix string) {
 // Alternate network APIs of a sandboxed document: none may read a
 // same-URL-origin response without CORS approval.
 func TestReauditSandboxNetworkAPIs(t *testing.T) {
+	t.Parallel()
 	_, tp := reSandboxSite(t, "allow-scripts", `
 function t(n,p){ p.then(function(v){console.log('RE_SB:'+n+':READ:'+v)},function(e){console.log('RE_SB:'+n+':DENIED:'+(e&&e.name))}) }
 var all = [];
@@ -466,6 +468,7 @@ Promise.all(all).then(function(){ setTimeout(function(){console.log('RE_SB_DONE'
 // and through documents it creates (about:blank, srcdoc, a same-URL
 // document, each with and without its own sandbox attribute).
 func TestReauditSandboxStorageViaNestedDocuments(t *testing.T) {
+	t.Parallel()
 	_, tp := reSandboxSite(t, "allow-scripts", `
 function t(n,f){try{console.log('RE_SB:'+n+':READ:'+f())}catch(e){console.log('RE_SB:'+n+':DENIED:'+e.name)}}
 t('cookie',function(){return document.cookie});
@@ -537,6 +540,7 @@ setTimeout(function(){console.log('RE_SB_DONE')},600);
 // Sandbox flags are inherited through every kind of nested document, and
 // a sandboxed document cannot shed them by navigating itself.
 func TestReauditSandboxFlagInheritance(t *testing.T) {
+	t.Parallel()
 	_, tp := reSandboxSite(t, "allow-scripts", `
 if (!/again/.test(location.search)) {
   // self-navigations keep the sandbox
@@ -672,6 +676,7 @@ func reVictimPixel(l string) bool { return strings.Contains(l, ":READ:23,45,67")
 // resource only; it must not carry pixels of cross-origin images that the
 // SVG references (SVG images may not load external resources at all).
 func TestReauditCanvasSVGExternalImage(t *testing.T) {
+	t.Parallel()
 	svgWith := func(inner string) string {
 		return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="4" height="4" viewBox="0 0 4 4">` + inner + `</svg>`
 	}
@@ -734,6 +739,7 @@ reLoad(B+'/pixel.png', null, function(pre){
 // source switching, attribute churn while loads are pending, and cache
 // reuse between no-cors and CORS loads.
 func TestReauditCanvasImageChurn(t *testing.T) {
+	t.Parallel()
 	s := newReSites(t, map[string]reRoute{
 		"B/pixel.png":   {png: true},
 		"B/cors.png":    {png: true, hdr: map[string]string{"Access-Control-Allow-Origin": "*"}},
@@ -833,6 +839,7 @@ next();
 // CSSOM access to cross-origin style sheets: @import-ed sheets, sheet
 // objects kept across an href change, and redirects.
 func TestReauditStyleSheetCrossOriginRules(t *testing.T) {
+	t.Parallel()
 	s := newReSites(t, map[string]reRoute{
 		"B/secret.css": {ct: "text/css", body: `.RE_CSS_SECRET { color: red }`},
 		"A/local.css":  {ct: "text/css", body: `@import url("{B}/secret.css"); .local { color: blue }`},
@@ -908,6 +915,7 @@ window.addEventListener('load', function(){
 // No module-loading route may evaluate (or expose bindings of) a
 // cross-origin script whose response lacks CORS approval.
 func TestReauditModuleCORSRoutes(t *testing.T) {
+	t.Parallel()
 	mod := func(body string) reRoute { return reRoute{ct: "text/javascript", body: body} }
 	s := newReSites(t, map[string]reRoute{
 		"B/private.js":   mod(`export const secret='RE_MODULE_SECRET'; globalThis.reSideEffect='RE_MODULE_SECRET'; console.log('RE_MOD_EVALUATED');`),
@@ -1001,6 +1009,7 @@ Promise.all(all).then(function(){ console.log('RE_MOD_DONE') });
 // Errors of cross-origin classic scripts fetched without CORS are muted
 // for every kind of error and every reporting channel.
 func TestReauditMutedScriptErrorChannels(t *testing.T) {
+	t.Parallel()
 	s := newReSites(t, map[string]reRoute{
 		// a non-script resource: the syntax error message would quote it
 		"B/data.csv":  {ct: "text/csv", body: "RE_ERR_SECRET_TOKEN, 1234 5678\n"},
@@ -1067,6 +1076,7 @@ setTimeout(function(){ console.log('RE_ERR_DONE') }, 500);
 // no-cors requests are limited to safelisted methods and headers, and
 // forbidden headers cannot be set by script.
 func TestReauditFetchPreflightAndForbiddenHeaders(t *testing.T) {
+	t.Parallel()
 	s := newReSites(t, map[string]reRoute{
 		// B never approves preflights (no CORS headers on OPTIONS)
 		"B/api":   {ct: "text/plain", body: "RE_API", hdr: map[string]string{"Access-Control-Allow-Origin": "*"}},
@@ -1148,6 +1158,7 @@ Promise.all(all).then(function(){ setTimeout(function(){ console.log('RE_PF_DONE
 // Access-Control-Allow-Credentials; the wildcard never exposes a
 // credentialed response.
 func TestReauditCORSCredentials(t *testing.T) {
+	t.Parallel()
 	echo := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
 		fmt.Fprintf(w, "RE_COOKIES[%s]", r.Header.Get("Cookie"))
@@ -1251,6 +1262,7 @@ Promise.all(all).then(function(){ return fetch(B+'/reflectac', {credentials:'inc
 // when they go back to the embedded document's own site, and so are
 // WebSocket handshakes started by a cross-site page.
 func TestReauditSameSiteCrossSiteContexts(t *testing.T) {
+	t.Parallel()
 	record := func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Upgrade") != "" {
 			w.WriteHeader(http.StatusBadRequest)
@@ -1357,6 +1369,7 @@ fetch('{A}/fetch-target?attacker', {credentials:'include'}).catch(function(){}).
 // Location only href assignment and replace. Nothing reachable from them
 // belongs to the other realm.
 func TestReauditWindowProxyAllowlist(t *testing.T) {
+	t.Parallel()
 	child := `<body><iframe name=inner srcdoc="x"></iframe><script>
 var allowed = {window:1, self:1, frames:1, parent:1, top:1, opener:1, length:1, closed:1, location:1, postMessage:1, close:1, focus:1, blur:1};
 var names = ['document','name','reSecret','reFunc','history','localStorage','sessionStorage','navigator','origin','eval','Function','Object','Array',
@@ -1498,6 +1511,7 @@ window.name = 'RE_PARENT_SECRET_NAME'; localStorage.setItem('re', 'RE_PARENT_SEC
 // real sender, and the message data never carries objects of the
 // sender's realm.
 func TestReauditPostMessageChecks(t *testing.T) {
+	t.Parallel()
 	s := newReSites(t, map[string]reRoute{
 		"A/": {body: `<body><script>
 var reSecret = 'RE_PM_PARENT_SECRET';
@@ -1608,6 +1622,7 @@ parent.postMessage('RE_PM_FROM_SANDBOX_SLASH', '/');
 // The CORS-preflight cache must not let one origin (or one credentials
 // mode) ride on a preflight that was approved for another.
 func TestReauditPreflightCacheIsolation(t *testing.T) {
+	t.Parallel()
 	var s *reSites
 	api := func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "OPTIONS" {
@@ -1679,6 +1694,7 @@ var tag = location.search.slice(1); put(tag).then(function(){ console.log('RE_PF
 // Cookie boundaries: HttpOnly cookies are invisible to and immutable from
 // script, and a response cannot set cookies for another host.
 func TestReauditCookieBoundaries(t *testing.T) {
+	t.Parallel()
 	show := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		fmt.Fprintf(w, `<script>console.log('RE_CK_SERVER_SAW:[%s]')</script>`, r.Header.Get("Cookie"))
@@ -1807,6 +1823,7 @@ func TestReauditFrameAncestors(t *testing.T) {
 
 // A sandbox without allow-scripts runs no script by any route.
 func TestReauditSandboxNoScripts(t *testing.T) {
+	t.Parallel()
 	s := newReSites(t, map[string]reRoute{
 		"A/": {body: `<body><script>console.log('RE_NS_PARENT')</script><iframe id=f sandbox="allow-same-origin allow-top-navigation" src="/child"></iframe>
 <script>window.addEventListener('load', function(){
@@ -1860,6 +1877,7 @@ func TestReauditSandboxNoScripts(t *testing.T) {
 // document, location, functions, eval) must not reach the cross-origin
 // document the frame navigates to afterwards.
 func TestReauditStaleReferencesAfterNavigation(t *testing.T) {
+	t.Parallel()
 	s := newReSites(t, map[string]reRoute{
 		"A/same":   {body: `<body><p>old</p><script>var reObj = {v: 1}; function reFn(){ return document.body.innerHTML + '|' + location.href + '|' + (typeof reSecret == 'undefined' ? '' : reSecret) } function reGetWin(){ return window }</script>`},
 		"B/victim": {body: `<body><p>RE_STALE_SECRET_BODY</p><script>var reSecret = 'RE_STALE_SECRET'; console.log('RE_STALE_VICTIM_READY')</script>`},
@@ -1943,6 +1961,7 @@ f.onload = function(){
 // A web page must not read or embed-and-read local files by any route.
 // The local file is this test's own source (marker: RE_LOCAL_FILE_MARKER).
 func TestReauditLocalFileFromWeb(t *testing.T) {
+	t.Parallel()
 	_, self, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Skip("no source path")
@@ -2023,6 +2042,7 @@ Promise.all(all).then(function(){ console.log('RE_FILE_DONE'); location.href = F
 // error message nor XHR/Response state may describe the cross-origin
 // response (header values, redirect targets, status, existence).
 func TestReauditCORSFailureErrorDetail(t *testing.T) {
+	t.Parallel()
 	s := newReSites(t, map[string]reRoute{
 		"B/partner":        {ct: "text/plain", body: "RE_DETAIL_BODY", hdr: map[string]string{"Access-Control-Allow-Origin": "https://re-detail-partner.example"}},
 		"B/redirect":       {status: 302, hdr: map[string]string{"Location": "/re-detail-path?token=RE_DETAIL_TOKEN"}},

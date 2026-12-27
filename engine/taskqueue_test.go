@@ -9,6 +9,7 @@ import (
 )
 
 func TestTaskQueueRingFIFO(t *testing.T) {
+	t.Parallel()
 	var q taskQueue
 	// interleaved control and doc tasks keep their posting order (no flood:
 	// fewer than docFloodLen doc tasks)
@@ -35,6 +36,7 @@ func TestTaskQueueRingFIFO(t *testing.T) {
 }
 
 func TestTaskQueueFloodPolicy(t *testing.T) {
+	t.Parallel()
 	var q taskQueue
 	for i := 0; i < maxDocTasksPerSource; i++ {
 		if !q.push(task{source: "networking", gen: 3}) {
@@ -81,6 +83,7 @@ func TestTaskQueueFloodPolicy(t *testing.T) {
 // TestTaskFloodKeepsInputAndSnapshots: a page flooding its task queue
 // cannot make the page drop or starve user input and snapshots.
 func TestTaskFloodKeepsInputAndSnapshots(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false)
 	tp.load("about:blank")
 	release := make(chan struct{})

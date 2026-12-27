@@ -97,6 +97,7 @@ func TestPreloadUnconsumedBounded(t *testing.T) {
 // Preload keys ignore the fragment (as Chromium's): links that differ in
 // it share one fetch and one entry.
 func TestPreloadKeyIgnoresFragment(t *testing.T) {
+	t.Parallel()
 	srv, hits := preloadServer(t, 1<<10, func() string {
 		var b strings.Builder
 		b.WriteString("<!DOCTYPE html>")
@@ -146,6 +147,7 @@ func TestPreloadUnusedDropped(t *testing.T) {
 // bodies received reach maxBytesPerDoc (100 images of 8 MiB used to keep
 // 800 MiB against the 256 MiB cap).
 func TestDocByteCapAtDequeue(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("inflates up to 300 MiB")
 	}

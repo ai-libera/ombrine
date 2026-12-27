@@ -10,6 +10,7 @@ import (
 )
 
 func TestTextViewNavigation(t *testing.T) {
+	t.Parallel()
 	var extra atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
@@ -38,6 +39,7 @@ func TestTextViewNavigation(t *testing.T) {
 }
 
 func TestTextViewActions(t *testing.T) {
+	t.Parallel()
 	var loads atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/badge.png" {
@@ -82,6 +84,7 @@ func TestTextViewActions(t *testing.T) {
 }
 
 func TestTextViewMIME(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/html.md":

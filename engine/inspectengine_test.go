@@ -30,6 +30,7 @@ func inspectOpenTool(t *testing.T, target *testPage, tool string) *testPage {
 }
 
 func TestInspectEngineTree(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<style>#a::before{content:'Before'}</style>
 <div id=a>hello<div id=clip style="overflow:hidden;width:150px;height:60px;border-radius:4px">
 <div id=box style="opacity:.5;width:80px;height:73px;background:orange">contents</div>
@@ -85,6 +86,7 @@ func TestInspectEngineTree(t *testing.T) {
 }
 
 func TestInspectEnginePaging(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<main>`+strings.Repeat(`<div style="width:80px;height:5px"></div>`, 120)+`<div id=end>more</div></main>`)
 	tp := inspectOpenTool(t, target, "layout")
 	waitText(t, tp, "boxes", "Layout boxes")
@@ -131,6 +133,7 @@ func TestInspectEnginePaging(t *testing.T) {
 }
 
 func TestInspectPaintDamage(t *testing.T) {
+	t.Parallel()
 	l := &inspectPaintLog{}
 	l.present(800, 600)
 	old := l.damage(0)
@@ -172,6 +175,7 @@ func TestInspectPaintDamage(t *testing.T) {
 }
 
 func TestInspectEngineRepaint(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<div id=box style="width:45px;height:25px;background:teal"></div>`)
 	target.waitFor("initial frame", func(d *Doc) bool {
 		return d.ds.inspectPaint != nil && d.ds.inspectPaint.total > 0
@@ -190,6 +194,7 @@ func TestInspectEngineRepaint(t *testing.T) {
 }
 
 func TestInspectEngineBytecode(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>window.calls=0</script>
 <script>function price(n){
   window.calls++;
@@ -254,6 +259,7 @@ price(10);</script>`)
 // Follow a real event handler from a compiled instruction to Sources
 // and arm it there. Browsing the listing must leave the handler alone.
 func TestInspectEngineBytecodeBreakpoint(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<button id="add">Add</button><script>let total = 0;
 function addItem() {
   const next = total + 1;
@@ -292,6 +298,7 @@ document.getElementById("add").addEventListener("click", addItem);</script>`)
 }
 
 func TestInspectEngineCodeFragments(t *testing.T) {
+	t.Parallel()
 	row := func(ln, col int) inspectInstruction {
 		return inspectInstruction{DebugInstruction: js.DebugInstruction{Line: ln, Column: col}}
 	}
@@ -314,6 +321,7 @@ func TestInspectEngineCodeFragments(t *testing.T) {
 }
 
 func TestInspectEngineDiagnostics(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<style>@unknown foo; .test{unsupported-ice:1;zoom:2;width:banana;color:black}</style>
 <div id=box class=test style="height:oops;color:red">visible</div>`, func(c *Config) { c.NoTileCache = true })
 	target.waitFor("first direct frame", func(d *Doc) bool {
@@ -352,6 +360,7 @@ func TestInspectEngineDiagnostics(t *testing.T) {
 }
 
 func TestInspectEngineBoundary(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<style>div{strange:'<b id=fake>plain</b>'}</style>
 <div id="&lt;img src=x&gt;&#x202e;" style="width:7px;background:orange">contents</div>
 <iframe srcdoc="<style>body{frame-property:2}</style><div id=frameSecret>text</div>"></iframe>
@@ -396,6 +405,7 @@ func TestInspectEngineBoundary(t *testing.T) {
 }
 
 func TestInspectEngineGCWindow(t *testing.T) {
+	t.Parallel()
 	var m inspectGCMonitor
 	now := time.Now()
 	m.appendSample(now, 1000, 300, 10*time.Second, time.Second)
@@ -431,6 +441,7 @@ func TestInspectEngineGCWindow(t *testing.T) {
 // Growing charts must not look like a list of newly inserted controls
 // to the internal channel. Its input delay still applies to actual shifts.
 func TestInspectEngineGCStableControls(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, "<main>Example</main>")
 	tp := inspectOpenTool(t, target, "gc")
 	waitText(t, tp, "first sample", "Peak JS estimate")
@@ -463,6 +474,7 @@ func TestInspectEngineGCStableControls(t *testing.T) {
 }
 
 func TestInspectEngineGC(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>window.data=[1,2]</script>`)
 	tp := inspectOpenTool(t, target, "gc")
 	waitText(t, tp, "monitor", "Peak JS estimate")
@@ -513,6 +525,7 @@ func TestInspectEngineGC(t *testing.T) {
 }
 
 func TestInspectEngineHold(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<div id=box style="width:172px;height:20px;background:orange">a</div>`)
 	tp := inspectOpenTool(t, target, "layout")
 	waitText(t, tp, "original box", "172 × 20")
@@ -565,6 +578,7 @@ func TestInspectEngineHold(t *testing.T) {
 }
 
 func TestInspectEngineBytecodeRefresh(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>function twice(a) {
   return a * 2;
 }</script>`)
@@ -601,6 +615,7 @@ func TestInspectEngineBytecodeRefresh(t *testing.T) {
 }
 
 func TestInspectEngineNoSyntheticActions(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<div style="width:10px">box</div>`)
 	tp := inspectOpenTool(t, target, "layout&op=enginerow&cmd=freeze&jump=2")
 	waitText(t, tp, "tree", "Layout boxes")
@@ -629,6 +644,7 @@ func TestInspectEngineNoSyntheticActions(t *testing.T) {
 }
 
 func TestInspectEnginePassive(t *testing.T) {
+	t.Parallel()
 	server := newServer(t, map[string]string{
 		"/": `<!doctype html><link rel=stylesheet href=/main.css>
 <div id=card>Card</div><script src=/main.js></script>
@@ -678,6 +694,7 @@ Object.defineProperty(window, 'neverRead', {get: function() { window.runs++ }});
 }
 
 func TestInspectEngineHover(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<div id=card style="width:97px;height:45px">Card</div>`)
 	tp := inspectOpenTool(t, target, "layout")
 	waitText(t, tp, "layout", "div#card")

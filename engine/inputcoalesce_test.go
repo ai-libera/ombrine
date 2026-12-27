@@ -43,6 +43,7 @@ document.addEventListener("click", function (e) {
 </script></body></html>`
 
 func TestPointerMoveBurstThenClickConsentBanner(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p":            consentBannerPage,
 		"/privacyprefs": "saved",
@@ -106,6 +107,7 @@ func TestPointerMoveBurstThenClickConsentBanner(t *testing.T) {
 // Moves are not coalesced across other input: a move queued before a
 // button press keeps its place, and the press sees the pointer there.
 func TestPointerMoveCoalescingKeepsOrder(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<!DOCTYPE html><body style="margin:0">
 <div id=a style="width:100px;height:100px">a</div><div id=b style="width:100px;height:100px">b</div>
 <script>var ev = [];

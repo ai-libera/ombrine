@@ -77,6 +77,7 @@ func pdfHandleCenter(tp *testPage) (int, int) {
 // edge, live width updates during mouse drag, deferred/lazy thumbnail
 // re-rendering on release, and non-visible thumbnails staying unrendered.
 func TestPDFSidebarDragAndCursor(t *testing.T) {
+	t.Parallel()
 	var cmu sync.Mutex
 	var lastCursor platform.Cursor
 	s := pdfServer(t, testPDF(30))
@@ -179,6 +180,7 @@ func TestPDFSidebarDragAndCursor(t *testing.T) {
 // TestPDFSidebarClamp verifies minimum width (~160px), 50% viewer cap,
 // and >=300px page area reservation, as well as clamping on viewport resize.
 func TestPDFSidebarClamp(t *testing.T) {
+	t.Parallel()
 	s := pdfServer(t, testPDF(3))
 	tp := newTestPage(t, false, func(c *Config) { c.Width, c.Height = 1000, 700 })
 	tp.load(s.URL + "/doc.pdf")
@@ -278,6 +280,7 @@ func TestPDFSidebarDoubleClickReset(t *testing.T) {
 // TestPDFSidebarFitWidthRelayout verifies fit-to-width zoom and page
 // box widths track the resized sidebar live.
 func TestPDFSidebarFitWidthRelayout(t *testing.T) {
+	t.Parallel()
 	s := pdfServer(t, testPDF(3))
 	tp := newTestPage(t, false, func(c *Config) { c.Width, c.Height = 1000, 700 })
 	tp.load(s.URL + "/doc.pdf#view=FitH")
@@ -331,6 +334,7 @@ func TestPDFSidebarFitWidthRelayout(t *testing.T) {
 // TestPDFSidebarTogglePreservesWidth verifies hiding and showing the
 // sidebar via the toolbar toggle button preserves the chosen width.
 func TestPDFSidebarTogglePreservesWidth(t *testing.T) {
+	t.Parallel()
 	s := pdfServer(t, testPDF(3))
 	tp := newTestPage(t, false, func(c *Config) { c.Width, c.Height = 1000, 700 })
 	tp.load(s.URL + "/doc.pdf")
@@ -371,6 +375,7 @@ func TestPDFSidebarTogglePreservesWidth(t *testing.T) {
 // in the a11y tree (role, orientation, range values), keyboard arrow /
 // Home / End / Enter resizing, and assistive technology actions.
 func TestPDFSidebarKeyboardAndA11y(t *testing.T) {
+	t.Parallel()
 	s := pdfServer(t, testPDF(3))
 	tp := newTestPage(t, false, func(c *Config) { c.Width, c.Height = 1000, 700 })
 	tp.load(s.URL + "/doc.pdf")
@@ -475,6 +480,7 @@ func TestPDFSidebarKeyboardAndA11y(t *testing.T) {
 // TestPDFSidebarPersistence verifies the sidebar width persists across
 // pages and profile reopen, and that reset restores the default.
 func TestPDFSidebarPersistence(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	prof, err := profile.Open(profile.Options{Dir: dir})
 	if err != nil {
@@ -549,6 +555,7 @@ func TestPDFSidebarPersistence(t *testing.T) {
 // (Android): touch-action prevents page panning, width updates live,
 // and thumbnails re-render on touch end.
 func TestPDFSidebarTouchDrag(t *testing.T) {
+	t.Parallel()
 	s := pdfServer(t, testPDF(5))
 	tp := newTestPage(t, false, func(c *Config) {
 		c.Width, c.Height = 1000, 700
@@ -585,6 +592,7 @@ func TestPDFSidebarTouchDrag(t *testing.T) {
 // handle sits on its left edge, dragging left widens it, dragging right
 // narrows it, and ArrowLeft widens / ArrowRight narrows.
 func TestPDFSidebarRTL(t *testing.T) {
+	t.Parallel()
 	s := pdfServer(t, testPDF(3))
 	tp := newTestPage(t, false, func(c *Config) { c.Width, c.Height = 1000, 700 })
 	tp.load(s.URL + "/doc.pdf")
@@ -645,6 +653,7 @@ func TestPDFSidebarRTL(t *testing.T) {
 
 // TestPDFSidebarClampUnit checks bounds and corrupt-pref handling directly.
 func TestPDFSidebarClampUnit(t *testing.T) {
+	t.Parallel()
 	if lo, hi := pdfSidebarBounds(1000); lo != 160 || hi != 500 {
 		t.Errorf("bounds(1000) = (%v, %v), want (160, 500)", lo, hi)
 	}

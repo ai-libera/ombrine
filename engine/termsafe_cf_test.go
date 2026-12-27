@@ -9,6 +9,7 @@ import (
 // characters and invisible tag characters are escaped like bidi controls
 // (review nx4 #12); ordinary text is unchanged.
 func TestTerminalSafeFormatChars(t *testing.T) {
+	t.Parallel()
 	got := terminalSafe("a\u2028b\u2029c\U000e0041\U000e0042\u200bd\u200de\ufefff", false)
 	for _, raw := range []string{"\u2028", "\u2029", "\U000e0041", "\u200b", "\u200d", "\ufeff"} {
 		if strings.Contains(got, raw) {

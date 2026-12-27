@@ -18,6 +18,7 @@ import (
 // Blocked images and frames are collapsed (no box); a broken image that
 // was not blocked keeps its box.
 func TestContentBlockCollapse(t *testing.T) {
+	t.Parallel()
 	tp, _ := cbTestPage(t, "||ads.test^\n", nil)
 	s := newServer(t, map[string]string{"/p": `<!doctype html><body>
 <img id=ad src="http://ads.test/a.png" width=30 height=30><img id=ad2 src="http://ads.test/a.png" width=30 height=30>
@@ -41,6 +42,7 @@ func TestContentBlockCollapse(t *testing.T) {
 // The user's filters apply live: open documents rebuild their cosmetic
 // filtering when the blocker's engine changes.
 func TestContentBlockLiveUserRules(t *testing.T) {
+	t.Parallel()
 	tp, svc := cbTestPage(t, "##.listed\n", nil)
 	s := newServer(t, map[string]string{"/p": `<!doctype html><body><div id=a class=mine>a</div><div id=b class=listed>b</div><div id=c>c</div></body>`})
 	tp.load(s.URL + "/p")
@@ -59,6 +61,7 @@ func TestContentBlockLiveUserRules(t *testing.T) {
 // the element at a point, the preview, the zapper; it never runs on
 // internal pages.
 func TestContentBlockPicker(t *testing.T) {
+	t.Parallel()
 	tp, _ := cbTestPage(t, "", nil)
 	s := newServer(t, map[string]string{"/p": `<!doctype html><body style="margin:0">
 <div id=wrap class="col main"><div class="ad-box sponsored" style="width:200px;height:50px">ad<img id=im src="/img.png"></div>
@@ -147,6 +150,7 @@ func TestContentBlockPicker(t *testing.T) {
 // (control and bidi characters removed); My filters saves through the
 // channel only, and lists the problems of each line.
 func TestContentBlockLogAndMyFilters(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	prof := profile.OpenInMemory()
 	svc := contentblock.New(contentblock.Options{Dir: dir, Rules: "||ads.test^\n@@||ads.test/ok.png\n/track\u202e/x\n"})
@@ -205,6 +209,7 @@ func itoa64(v uint64) string {
 // CB-6: only a typed block error shows the block page; CB-7: a redirect
 // to a blocked site names the blocked URL and "Proceed" allows its host.
 func TestContentBlockRedirectHop(t *testing.T) {
+	t.Parallel()
 	if isBlockedByClient(errors.New("bad Location: net::ERR_BLOCKED_BY_CLIENT")) {
 		t.Error("error text recognised as a block")
 	}
@@ -252,6 +257,7 @@ func TestContentBlockRedirectHop(t *testing.T) {
 // CB-4: text chosen by a list or a page loses control and bidi
 // characters before it is shown.
 func TestCBSafeText(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"abc":                    "abc",
 		"a\u202eb\u2066c\u200fd": "abcd",
@@ -271,6 +277,7 @@ func TestCBSafeText(t *testing.T) {
 // CB-10: list rules do not reach the PDF viewer (its controls are
 // elements of a document at the PDF's URL).
 func TestContentBlockPDFViewerUnfiltered(t *testing.T) {
+	t.Parallel()
 	tp, _ := cbTestPage(t, "##div\n##.page\n###pages\n", nil)
 	s := pdfServer(t, testPDF(2))
 	tp.load(s.URL + "/doc.pdf")

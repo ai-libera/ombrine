@@ -44,6 +44,7 @@ func docTitle(tp *testPage) string {
 // cross-site, no SameSite=Strict cookie) instead of becoming
 // browser-initiated.
 func TestNeonPOSTResubmitRedirectAndInitiator(t *testing.T) {
+	t.Parallel()
 	var sites *reSites
 	sites = newReSites(t, map[string]reRoute{
 		"B/set": {fn: func(w http.ResponseWriter, r *http.Request) {
@@ -110,6 +111,7 @@ func TestNeonPOSTResubmitRedirectAndInitiator(t *testing.T) {
 // origin of the fullscreen document, not the URL the address bar shows
 // for a pending browser-initiated navigation.
 func TestNeonFullscreenReportsOrigin(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/fs": {body: `<title>fs</title><body style="margin:0">
 <button id=b style="width:200px;height:60px" onclick="document.body.requestFullscreen()">go</button>`},
@@ -152,6 +154,7 @@ func TestNeonFullscreenReportsOrigin(t *testing.T) {
 // pointerdown leaves none for mousedown); bare modifier keys and key
 // auto-repeat do not activate; an ordinary key does.
 func TestNeonActivationOncePerInput(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/": `<body style="margin:0"><button id=b style="width:200px;height:60px">x</button><script>
 var b = document.getElementById('b');
@@ -198,6 +201,7 @@ addEventListener('keydown', function(e){ window.open('/k-' + e.key + (e.repeat ?
 // navigations through links are capped like every other history append,
 // and history.replaceState in a loop does not flood OnHistory.
 func TestNeonHistoryBoundedAndNotFlooding(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/": `<title>hist</title><a id=a href="#0">x</a><script>
 var pad = 'A'.repeat(4096), a = document.getElementById('a');
@@ -253,6 +257,7 @@ func TestNeonHistoryByteBudget(t *testing.T) {
 // TestNeonNoDialogsWhileUnloading (finding 7): alert/confirm/prompt are
 // ignored during beforeunload, pagehide and unload.
 func TestNeonNoDialogsWhileUnloading(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/u": `<title>u</title><script>
 addEventListener('beforeunload', function(){ prompt('from-beforeunload') });
@@ -282,6 +287,7 @@ addEventListener('unload', function(){ confirm('from-unload') });
 // an error page with its text nor disturbs the pending navigation; a
 // typed invalid URL still shows the error page.
 func TestNeonInvalidPageNavigation(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a":    `<title>a</title>`,
 		"/slow": "delay:1s\n<title>slow</title>",
@@ -314,6 +320,7 @@ func TestNeonInvalidPageNavigation(t *testing.T) {
 // <template>, attribute values (and other raw-text or inert elements) is
 // not preloaded.
 func TestNeonPreloadDestination(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/page": {body: `<!DOCTYPE html><html><head>
 <template><link rel="stylesheet" href="/t.css"></template>
@@ -352,6 +359,7 @@ func TestNeonPreloadDestination(t *testing.T) {
 // TestNeonSkipTemplateNesting: nested templates keep their contents
 // inert until the outermost one ends, in linear time.
 func TestNeonSkipTemplateNesting(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, true)
 	tp.load("about:blank")
 	got := scanForTest(t, tp, `a<template>b<template><img src=/in.png></template><img src=/in2.png></template><img src=/out.png>`, 1)
@@ -372,6 +380,7 @@ func TestNeonSkipTemplateNesting(t *testing.T) {
 // TestNeonSameDocumentBackCancelsPending (finding 10): the user's Back to
 // a same-document entry cancels the user's pending navigation.
 func TestNeonSameDocumentBackCancelsPending(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/push": `<title>push</title><script>history.pushState(null, '', '/push2')</script>`,
 		"/slow": "delay:1500ms\n<title>slow</title>",
@@ -398,6 +407,7 @@ func TestNeonSameDocumentBackCancelsPending(t *testing.T) {
 // TestNeonStoppedDecodeReleasesBudget (finding 11.1): a decode that
 // finishes after Page.Stop returns its bytes to the image budgets.
 func TestNeonStoppedDecodeReleasesBudget(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/": `<title>i</title>`})
 	tp := newWebPage(t)
 	tp.load(s.URL + "/")
@@ -462,6 +472,7 @@ func TestNeonSVGRasterEvictable(t *testing.T) {
 // TestNeonErrorPagesNoScripts (finding 12): error pages and the form
 // resubmission interstitial never run scripts.
 func TestNeonErrorPagesNoScripts(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/form": `<form id=f method=post action="/do"><input name=x value=1><button id=go style="width:80px;height:30px">go</button></form>`,
 		"/do":   `<title>done</title>`,
@@ -494,6 +505,7 @@ func TestNeonErrorPagesNoScripts(t *testing.T) {
 // the time-limit interrupt that fired during the dialog, so the script
 // after the dialog cannot run on forever.
 func TestNeonDialogKeepsOtherInterrupts(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/": `<title>d</title><script>
 setTimeout(function(){ alert('x'); for (;;) {} }, 50)</script>`})
 	tp := newWebPage(t, func(c *Config) {

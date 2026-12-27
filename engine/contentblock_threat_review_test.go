@@ -65,6 +65,7 @@ func openDetails(tp *testPage) {
 // on the warning leads to the ordinary block page, whose "Proceed"
 // leads to the site (it used to show the warning again forever).
 func TestThreatAndDocumentRuleProceed(t *testing.T) {
+	t.Parallel()
 	svc := threatService(t, "# Title: test\n127.0.0.1\n", "||127.0.0.1^$document\n")
 	l := netload.NewLoader()
 	l.Blocker = svc
@@ -89,6 +90,7 @@ func TestThreatAndDocumentRuleProceed(t *testing.T) {
 
 // Error and block pages commit the URL without its credentials.
 func TestBlockedPageHidesUserinfo(t *testing.T) {
+	t.Parallel()
 	svc := threatService(t, "# Title: test\n127.0.0.1\n", "")
 	l := netload.NewLoader()
 	l.Blocker = svc
@@ -124,6 +126,7 @@ func TestBlockedPageHidesUserinfo(t *testing.T) {
 // of a listed page, a redirect through a listed host, a frame that
 // redirects from a listed host.
 func TestThreatDownloadBypasses(t *testing.T) {
+	t.Parallel()
 	svc := threatService(t, "# Title: test\n127.0.0.1\n", "")
 	dlDir := t.TempDir()
 	l := netload.NewLoader()
@@ -206,6 +209,7 @@ func TestThreatDownloadBypasses(t *testing.T) {
 // block page laid out in a background tab ignores a click that comes
 // right after the tab is shown.
 func TestInterstitialDelayAfterShown(t *testing.T) {
+	t.Parallel()
 	tp, _ := cbTestPage(t, "||127.0.0.1^$document\n", nil)
 	s := newServer(t, map[string]string{"/malware": `<!doctype html><title>MALWARE</title><p id=real>blocked site content</p>`})
 	tp.SetVisible(false)
@@ -249,6 +253,7 @@ func TestInterstitialDelayAfterShown(t *testing.T) {
 // "Proceed" on the block page of a view-source: navigation shows the
 // source, not the page.
 func TestBlockPageProceedKeepsViewSource(t *testing.T) {
+	t.Parallel()
 	tp, _ := cbTestPage(t, "||127.0.0.1^$document\n", nil)
 	s := newServer(t, map[string]string{"/p": `<!doctype html><title>REAL</title><p id=real>real</p>`})
 	tp.load("view-source:" + s.URL + "/p")

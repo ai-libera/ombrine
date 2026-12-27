@@ -26,6 +26,7 @@ func typedServer(t *testing.T, pages map[string][2]string) *httptest.Server {
 }
 
 func TestXHTMLDocument(t *testing.T) {
+	t.Parallel()
 	s := typedServer(t, map[string][2]string{
 		"/x.xhtml": {"application/xhtml+xml", `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml"><head>
@@ -84,6 +85,7 @@ try { document.write('x') } catch (e) { console.log('write:' + e.name) }
 }
 
 func TestDocumentCharacterSet(t *testing.T) {
+	t.Parallel()
 	s := typedServer(t, map[string][2]string{
 		// "\xe6" is U+0436 in windows-1251, U+03B6 in windows-1253
 		"/meta": {"text/html", "<!DOCTYPE html><meta charset=\"windows-1251\"><p id=t>\xe6</p><script>console.log('meta:' + document.characterSet + ':' + (document.getElementById('t').textContent === '\\u0436'))</script>"},
@@ -115,6 +117,7 @@ func TestDocumentCharacterSet(t *testing.T) {
 // The initial about:blank document of an iframe without src fires its
 // load event during insertion.
 func TestFrameInitialLoadSync(t *testing.T) {
+	t.Parallel()
 	s := typedServer(t, map[string][2]string{
 		"/p": {"text/html", `<!DOCTYPE html><body><script>
 var f = document.createElement('iframe'), n = 0;
@@ -133,6 +136,7 @@ console.log('sync:' + n + ':' + f.contentDocument.readyState);
 // document.open/write/close in a loaded frame fires the frame's load event
 // again (WPT html5lib_write).
 func TestFrameLoadAfterDocumentClose(t *testing.T) {
+	t.Parallel()
 	s := typedServer(t, map[string][2]string{
 		"/p": {"text/html", `<!DOCTYPE html><body><script>
 var f = document.createElement('iframe');
@@ -153,6 +157,7 @@ d.open(); d.write('<p>x</p>'); d.close();
 // A parser-inserted iframe's onload content attribute runs for the initial
 // about:blank load fired during its insertion.
 func TestParserIframeOnload(t *testing.T) {
+	t.Parallel()
 	s := typedServer(t, map[string][2]string{
 		"/p": {"text/html", `<!DOCTYPE html><script>var loads=[];</script>
 <iframe onload="loads.push('a')"></iframe>
@@ -169,6 +174,7 @@ func TestParserIframeOnload(t *testing.T) {
 // form.submit() on a frame's form called from the parent window submits it
 // in the frame, with the frame's encoding (WPT action-encoding.html).
 func TestSubmitFrameFormFromParent(t *testing.T) {
+	t.Parallel()
 	s := typedServer(t, map[string][2]string{
 		"/p": {"text/html", `<!DOCTYPE html><iframe id=frame src="/f?start"></iframe><script>
 frame.onload = function(){ var step = frame.contentWindow.location.search; console.log('step:' + step);

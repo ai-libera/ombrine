@@ -59,6 +59,7 @@ func sriServer(t *testing.T, pages map[string]string) *httptest.Server {
 }
 
 func TestSRIScriptsAndStyles(t *testing.T) {
+	t.Parallel()
 	ok := "console.log('ran ok')"
 	bad := "console.log('ran bad')"
 	strong := "console.log('ran strong')"
@@ -152,6 +153,7 @@ func sriHasLog(tp *testPage, substr string) bool {
 // a module script whose import fails its import map integrity fires
 // error and does not run (no uncaught exception).
 func TestSRIPreloadReuseAndFailedImport(t *testing.T) {
+	t.Parallel()
 	js := "console.log('ran pre')"
 	js2 := "console.log('ran pre2')"
 	dep := "export const v = 'dep';"

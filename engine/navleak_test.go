@@ -37,6 +37,7 @@ import (
 // frames, DOM, style and script heap, after the tab had left it and after
 // the back/forward cache had evicted it.
 func TestPolicyStateDoesNotKeepDestroyedDocuments(t *testing.T) {
+	t.Parallel()
 	if raceSlowdown > 1 {
 		t.Skip("slow under the race detector")
 	}
@@ -333,6 +334,7 @@ Promise.all([get("/stream", true), get("/stream?unread", false)]).then(function(
 // ever showed until the page itself was left. The proxy of a closed
 // window still keeps its identity while script holds it.
 func TestWindowProxyCacheDoesNotKeepClosedFrames(t *testing.T) {
+	t.Parallel()
 	if raceSlowdown > 1 {
 		t.Skip("slow under the race detector")
 	}
@@ -389,6 +391,7 @@ function check() { console.log("first:" + first.closed + ":" + (first === first.
 // tree, DOM and script heap, stayed alive for that long after the page
 // had left it: minutes for the slow requests of real pages.
 func TestFrameNavigationContextDoesNotKeepDocument(t *testing.T) {
+	t.Parallel()
 	if raceSlowdown > 1 {
 		t.Skip("slow under the race detector")
 	}
@@ -428,6 +431,7 @@ func TestFrameNavigationContextDoesNotKeepDocument(t *testing.T) {
 // kilobytes, not its last document: the compositor's scroll latency
 // state kept the document last presented.
 func TestClosedPageKeepsNoDocument(t *testing.T) {
+	t.Parallel()
 	if raceSlowdown > 1 {
 		t.Skip("slow under the race detector")
 	}

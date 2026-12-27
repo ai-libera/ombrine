@@ -9,6 +9,7 @@ import (
 )
 
 func TestInspectMapPretty(t *testing.T) {
+	t.Parallel()
 	const raw = `function pick(n){const t='😀;{}';const y=n/2;return y;}pick(2);`
 	const want = `function pick(n){
   const t='😀;{}';
@@ -35,6 +36,7 @@ pick(2);`
 }
 
 func TestInspectMapPrettyPreservesText(t *testing.T) {
+	t.Parallel()
 	literals := []string{
 		`"escaped \" ; }"`,
 		`'unmodified \u00fc ; {'`,
@@ -74,6 +76,7 @@ lines; } */ true`,
 }
 
 func TestInspectMapPrettyLimits(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{
 		"", "if(x){x++;", "function f(){a;/*", "x();a='bad;", "a();if(x)/a/.test(y);",
 		"outer: while(true){break outer\n/[;]/.test('x')}",
@@ -90,6 +93,7 @@ func TestInspectMapPrettyLimits(t *testing.T) {
 }
 
 func TestInspectMapPrettyPanel(t *testing.T) {
+	t.Parallel()
 	const raw = `function twice(n){const result=n*2;return result;}`
 	target := inspectEngineTarget(t, "<script>"+raw+"</script>")
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=sources")
@@ -125,6 +129,7 @@ func TestInspectMapPrettyPanel(t *testing.T) {
 }
 
 func TestInspectMapPrettyBreakpoint(t *testing.T) {
+	t.Parallel()
 	const raw = `function twice(n){const result=n*2;return result;}`
 	target := inspectEngineTarget(t, "<script>"+raw+"</script>")
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=sources")
@@ -173,6 +178,7 @@ func TestInspectMapPrettyBreakpoint(t *testing.T) {
 }
 
 func TestInspectMapSplitLine(t *testing.T) {
+	t.Parallel()
 	const data = `{"version":3,"sources":["x"],"sourcesContent":["a\r\nb"],"mappings":"AAAA,C,CACA;AAAA"}`
 	src := inspectMapTestSource("abc\nx")
 	m, issue := decodeInspectMap([]byte(data), src.Text, fullInspectMapBudget())
@@ -205,6 +211,7 @@ func TestInspectMapSplitLine(t *testing.T) {
 }
 
 func TestInspectMapBudgetAfterReload(t *testing.T) {
+	t.Parallel()
 	prev := inspectMapTestSource("old")
 	src := inspectMapTestSource(inspectMapSampleJS)
 	st := inspectDoc{snap: inspectSnap{Sources: []inspectSource{src}}, maps: inspectSourceMaps{prev.SourceID: {manual: true, decoded: &inspectSourceMap{bytes: inspectMapTotal}}}}

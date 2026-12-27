@@ -13,6 +13,7 @@ import (
 )
 
 func TestBookDownloadTab(t *testing.T) {
+	t.Parallel()
 	m := download.NewManager(download.Config{})
 	defer m.Close()
 	path := filepath.Join(t.TempDir(), "one.epub")

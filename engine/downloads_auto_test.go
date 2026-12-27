@@ -110,6 +110,7 @@ func waitAsked(t *testing.T, tp *testPage, m *download.Manager, a *autoDLAsks, o
 }
 
 func TestAutoDownloadScriptAsks(t *testing.T) {
+	t.Parallel()
 	srv := autoDLServer(t)
 	for _, path := range []string{"/script", "/nav"} {
 		t.Run(path, func(t *testing.T) {
@@ -122,6 +123,7 @@ func TestAutoDownloadScriptAsks(t *testing.T) {
 }
 
 func TestAutoDownloadRedirectAsks(t *testing.T) {
+	t.Parallel()
 	srv := autoDLServer(t)
 	m, a, _ := strictDownloadManager(t)
 	tp := newWebPage(t, func(c *Config) { c.Downloads = m })
@@ -130,6 +132,7 @@ func TestAutoDownloadRedirectAsks(t *testing.T) {
 }
 
 func TestAutoDownloadLinkClickDoesNotAsk(t *testing.T) {
+	t.Parallel()
 	srv := autoDLServer(t)
 	m, a, _ := strictDownloadManager(t)
 	tp := newWebPage(t, func(c *Config) { c.Downloads = m })

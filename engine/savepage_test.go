@@ -296,6 +296,7 @@ func TestOpenSavedMHTML(t *testing.T) {
 }
 
 func TestOpenChromeMHTML(t *testing.T) {
+	t.Parallel()
 	const mh = "From: <Saved by Blink>\r\n" +
 		"Snapshot-Content-Location: http://127.0.0.1:1/index.html\r\n" +
 		"Subject: probe\r\n" +
@@ -337,6 +338,7 @@ func TestOpenChromeMHTML(t *testing.T) {
 }
 
 func TestMHTMLFromHTTPDownloads(t *testing.T) {
+	t.Parallel()
 	hu, _ := url.Parse("https://example.com/x.mhtml")
 	fu, _ := url.Parse("file:///tmp/x.mhtml")
 	if isMHTMLFile(&netload.Response{URL: hu, ContentType: "multipart/related"}) {

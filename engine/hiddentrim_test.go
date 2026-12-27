@@ -189,6 +189,7 @@ func TestHiddenTrimStaleTimer(t *testing.T) {
 
 // The decodes of one paint pass on the event loop are bounded together.
 func TestSyncDecodeRoom(t *testing.T) {
+	t.Parallel()
 	m := &pageMem{tick: 5}
 	if !m.syncRoom() {
 		t.Fatal("no room in a fresh pass")
@@ -208,6 +209,7 @@ func TestSyncDecodeRoom(t *testing.T) {
 // (the event-loop decodes of a pass are bounded, so the order decides
 // which images show at once).
 func TestWantOrderVisibleFirst(t *testing.T) {
+	t.Parallel()
 	const scrollY, vh = 1000.0, 800.0
 	type box struct{ top, bottom float64 }
 	boxes := []box{

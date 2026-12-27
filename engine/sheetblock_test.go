@@ -15,6 +15,7 @@ import (
 // sheet do not hold back the inline scripts after them, nor the first
 // paint; a matching parser-inserted sheet still does.
 func TestSheetBlockingScriptsAndRender(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

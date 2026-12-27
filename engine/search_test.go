@@ -51,6 +51,7 @@ const ddgFixture = `<!DOCTYPE html><html><head><title>q at DuckDuckGo</title>
 </div></body></html>`
 
 func TestParseDDGResults(t *testing.T) {
+	t.Parallel()
 	base, _ := url.Parse("https://html.duckduckgo.com/html/?q=go")
 	res, more := ParseDDGResults(ddgFixture, base)
 	if len(res) != 2 {
@@ -75,6 +76,7 @@ func TestParseDDGResults(t *testing.T) {
 }
 
 func TestUnwrapDDGLink(t *testing.T) {
+	t.Parallel()
 	base, _ := url.Parse("https://html.duckduckgo.com/html/")
 	cases := map[string]string{
 		"//duckduckgo.com/l/?uddg=https%3A%2F%2Fa.example%2Fx":     "https://a.example/x",
@@ -96,6 +98,7 @@ func TestUnwrapDDGLink(t *testing.T) {
 }
 
 func TestSearchPageEscaping(t *testing.T) {
+	t.Parallel()
 	out := searchPageHTML(`"><script>alert(1)</script>`, []SearchResult{{
 		Title: `<img src=x onerror=alert(1)>`, URL: `https://a.example/"onmouseover="x`,
 		Display: "<b>a</b>", Snippet: `</div><script>evil()</script>`,

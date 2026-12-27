@@ -76,6 +76,7 @@ func setAnimIdle(t *testing.T, d time.Duration) {
 // buffer and its decoder's canvas, not its frames; the frames show in
 // order and are the right ones.
 func TestAnimOnDemandMemory(t *testing.T) {
+	t.Parallel()
 	const w, h, n = 96, 64, 100
 	size := int64(w * h * 4)
 	if int64(n)*size <= animKeepBytes.Load() {
@@ -148,6 +149,7 @@ func TestAnimOnDemandMemory(t *testing.T) {
 // TestAnimSmallKeepsFrames: a small animation keeps its frames (no
 // decoder), up to the document's allowance.
 func TestAnimSmallKeepsFrames(t *testing.T) {
+	t.Parallel()
 	s := animServer(t, map[string][]byte{"/a.gif": indexedGIF(t, 20, 20, 5, 2, 0)},
 		`<body style="margin:0"><img id=a src="/a.gif"></body>`)
 	tp := newTestPage(t, false)

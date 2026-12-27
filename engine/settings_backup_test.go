@@ -79,6 +79,7 @@ func TestSettingsBackupExportImport(t *testing.T) {
 }
 
 func TestSettingsBackupPrivate(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false, withProfile(profile.OpenInMemory()))
 	tp.load("about:settings")
 	if !strings.Contains(docText(tp), "Backups are not available in private windows") {

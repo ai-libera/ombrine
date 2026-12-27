@@ -14,6 +14,7 @@ import (
 // The About section's "No telemetry" row names what the browser contacts
 // on its own with the current settings.
 func TestAboutSelfContacts(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	ps := prof.Prefs()
 	_ = ps.Update(func(p *profile.Prefs) {

@@ -41,6 +41,7 @@ func waitCount(n *atomic.Int64, want int64) bool {
 // <link rel=preconnect> (markup, Link header) opens a connection to the
 // origin without fetching anything; other schemes are ignored.
 func TestPreconnectHints(t *testing.T) {
+	t.Parallel()
 	b, nb := connServer(t)
 	c, nc := connServer(t)
 	d, nd := connServer(t)
@@ -76,6 +77,7 @@ func TestPreconnectHints(t *testing.T) {
 
 // At most maxDocPreconnects origins per document.
 func TestPreconnectLimit(t *testing.T) {
+	t.Parallel()
 	var counts []*atomic.Int64
 	var links strings.Builder
 	for i := 0; i < maxDocPreconnects+4; i++ {
@@ -97,6 +99,7 @@ func TestPreconnectLimit(t *testing.T) {
 }
 
 func TestParseLinkHeader(t *testing.T) {
+	t.Parallel()
 	got := parseLinkHeader(`<https://a.test/>; rel=preconnect; crossorigin, <https://b.test>;rel="dns-prefetch preconnect",bad, <x>; title="a,b"; rel=Preload, <>; rel=preconnect, <https://c.test`, 10)
 	want := []linkHeaderLink{{"https://a.test/", "preconnect", nil}, {"https://b.test", "dns-prefetch preconnect", nil}, {"x", "preload", nil}}
 	if len(got) != len(want) {
@@ -121,6 +124,7 @@ func TestParseLinkHeader(t *testing.T) {
 // A style sheet whose media does not match is fetched at the lowest
 // priority and does not count as a pending (render-blocking) sheet.
 func TestPrintSheetLowestPriority(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/":      `<!doctype html><head><link id=p rel=stylesheet media=print href="/p.css"><link id=a rel=stylesheet href="/a.css"></head><body>x</body>`,
 		"/p.css": "p{color:red}",
@@ -191,6 +195,7 @@ func TestPreloadStartsCompile(t *testing.T) {
 // Closing a page that made its own loader closes its connections (idle
 // ones of every partition and preconnected ones).
 func TestPageCloseClosesConnections(t *testing.T) {
+	t.Parallel()
 	var opened, closed atomic.Int64
 	other := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("x")) }))
 	other.Config.ConnState = func(c net.Conn, st http.ConnState) {

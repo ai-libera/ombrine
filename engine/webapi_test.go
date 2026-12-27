@@ -21,6 +21,7 @@ func newWebPage(t *testing.T, mod ...func(*Config)) *testPage {
 func logsJoined(tp *testPage) string { return strings.Join(tp.logs.get("log "), ",") }
 
 func TestWebScriptOrdering(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!DOCTYPE html><html><head>
 <script>console.log("inline1")</script>
@@ -57,6 +58,7 @@ window.addEventListener("load", function(){ console.log("load:" + document.ready
 }
 
 func TestWebDocumentWrite(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p":    `<body><script>document.write('<p id="w">written</p><script src="/w.js"><\/script>')</script><script>console.log("next:" + !!document.getElementById("w") + ":" + window.wjs)</script></body>`,
 		"/w.js": "window.wjs = 'ran'",
@@ -69,6 +71,7 @@ func TestWebDocumentWrite(t *testing.T) {
 }
 
 func TestWebDynamicInsertion(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<body><div id=box>box</div><script>
 var s = document.createElement('script'); s.src = '/dyn.js'; s.onload = function(){ console.log('script-onload') }; document.head.appendChild(s);
@@ -99,6 +102,7 @@ console.log('h:' + document.getElementById('box').offsetHeight);
 }
 
 func TestWebTypingEvents(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<input id=i><script>
 var i = document.getElementById('i');
@@ -123,6 +127,7 @@ i.addEventListener('change', function(){ console.log('change:' + i.value) });
 }
 
 func TestWebClickHandlersAndLinks(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<a id=l href="/q">q</a><a id=p href="/never">prevented</a><button id=b>b</button><script>
 document.getElementById('p').addEventListener('click', function(e){ e.preventDefault(); console.log('prevented') });
@@ -145,6 +150,7 @@ document.getElementById('b').onclick = function(e){ console.log('button:' + e.cl
 }
 
 func TestWebFormSubmitFromScript(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<form id=f method=post action="/echo"><input name=a value="1 2"></form><script>
 document.getElementById('f').addEventListener('submit', function(){ console.log('submit-event') });
@@ -166,6 +172,7 @@ setTimeout(function(){ document.getElementById('f').submit() }, 10);
 }
 
 func TestWebRunawayScript(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<script>console.log("before")</script><script>for(;;){}</script><script>console.log("after"); setTimeout(function(){ console.log("timer"); while(true){} }, 5); setTimeout(function(){ console.log("timer2") }, 50)</script>`,
 	})
@@ -184,6 +191,7 @@ func TestWebRunawayScript(t *testing.T) {
 }
 
 func TestWebTimersRAFAndHistory(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<script>
 setTimeout(function(){ console.log("t20") }, 20);
@@ -222,6 +230,7 @@ console.log("sync");
 }
 
 func TestWebScrollAndWheelEvents(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<body style="margin:0"><div style="height:4000px"></div><script>
 window.addEventListener('wheel', function(e){ console.log('wheel:' + e.deltaY) });
@@ -237,6 +246,7 @@ window.addEventListener('scroll', function(){ console.log('scroll:' + window.scr
 }
 
 func TestWebElementScrollSurvivesRelayout(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<div id=sc style="overflow:auto;height:100px;width:200px"><div style="height:1000px">inner</div></div><p id=x>x</p>`,
 	})

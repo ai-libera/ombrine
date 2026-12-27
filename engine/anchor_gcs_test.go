@@ -33,6 +33,7 @@ frame(function () {
 // layout, everything else from the current style (webapi/cssom.go
 // substitutes layout's AnchoredStyle).
 func TestAnchoredComputedStyleCurrent(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/a": anchorGCSPage})
 	tp := newWebPage(t)
 	tp.load(s.URL + "/a")

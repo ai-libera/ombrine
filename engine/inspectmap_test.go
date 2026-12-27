@@ -38,6 +38,7 @@ func inspectMapTestSource(text string) inspectSource {
 }
 
 func TestInspectMapLocations(t *testing.T) {
+	t.Parallel()
 	m, issue := decodeInspectMap([]byte(inspectMapSample), inspectMapSampleJS, fullInspectMapBudget())
 	if issue != inspectMapOK {
 		t.Fatalf("cannot read type annotation map, issue %d", issue)
@@ -66,6 +67,7 @@ func TestInspectMapLocations(t *testing.T) {
 }
 
 func TestInspectMapCoverage(t *testing.T) {
+	t.Parallel()
 	decode := func(data, generated string) *inspectSourceMap {
 		t.Helper()
 		m, issue := decodeInspectMap([]byte(data), generated, fullInspectMapBudget())
@@ -102,6 +104,7 @@ func TestInspectMapCoverage(t *testing.T) {
 }
 
 func TestInspectMapInvalid(t *testing.T) {
+	t.Parallel()
 	const simple = `{"version":3,"sources":["a.ts"],"sourcesContent":["a"],"mappings":"AAAA"}`
 	b := fullInspectMapBudget()
 	for _, mappings := range []string{
@@ -140,6 +143,7 @@ func TestInspectMapInvalid(t *testing.T) {
 }
 
 func TestInspectInlineMap(t *testing.T) {
+	t.Parallel()
 	raw := []byte(inspectMapSample)
 	base := base64.StdEncoding.EncodeToString(raw)
 	for _, directive := range []string{
@@ -186,6 +190,7 @@ func TestInspectInlineMap(t *testing.T) {
 }
 
 func TestInspectMapSelection(t *testing.T) {
+	t.Parallel()
 	src := inspectMapTestSource(inspectMapSampleJS)
 	st := inspectDoc{document: 2, snap: inspectSnap{Sources: []inspectSource{src}, Scripting: true}}
 	st.sourcePanel()
@@ -244,6 +249,7 @@ func TestInspectMapSelection(t *testing.T) {
 }
 
 func TestInspectMapDisplayOnly(t *testing.T) {
+	t.Parallel()
 	type input struct {
 		Version                 int
 		Sources, SourcesContent []string

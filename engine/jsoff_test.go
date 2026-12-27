@@ -70,6 +70,7 @@ func jsoffAttrs(tp *testPage, id string, names ...string) map[string]string {
 }
 
 func TestJSOffLazyImages(t *testing.T) {
+	t.Parallel()
 	s := jsoffServer(t, nil)
 	tp := newWebPage(t, withProfile(guiProfile()))
 	tp.load(s.URL + "/lazy")
@@ -108,6 +109,7 @@ func TestJSOffLazyImages(t *testing.T) {
 }
 
 func TestJSOffNotWhenAllowed(t *testing.T) {
+	t.Parallel()
 	s := jsoffServer(t, nil)
 	ov := &jsOverride{}
 	tp := newWebPage(t, withProfile(guiProfile()), func(c *Config) { c.SiteJavaScript = ov.fn })
@@ -120,6 +122,7 @@ func TestJSOffNotWhenAllowed(t *testing.T) {
 }
 
 func TestJSOffPrefOff(t *testing.T) {
+	t.Parallel()
 	s := jsoffServer(t, map[string]string{"/shell": jsoffShellPage})
 	prof := guiProfile()
 	if err := WriteJSOffPrefs(prof.Prefs(), JSOffPrefs{}); err != nil {
@@ -140,6 +143,7 @@ func TestJSOffPrefOff(t *testing.T) {
 // parser's chunk boundaries (64 KB), and the promotion waits for the
 // parser to move past each image
 func TestJSOffLazyChunked(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	b.WriteString(`<!doctype html><body>`)
 	for i := 0; b.Len() < 300<<10; i++ {
@@ -181,6 +185,7 @@ const jsoffShellPage = `<!doctype html><html><head><title>App</title><script def
 <body><noscript>You need to enable JavaScript to run this app.</noscript><div id="root"></div></body></html>`
 
 func TestJSOffEmptyShell(t *testing.T) {
+	t.Parallel()
 	s := jsoffServer(t, map[string]string{
 		"/shell": jsoffShellPage,
 		"/doc":   `<!doctype html><body><h1>Hello</h1><p>` + strings.Repeat("Plenty of server-rendered text here. ", 30) + `</p><script src="/app.js"></script>`,
@@ -215,6 +220,7 @@ func TestJSOffEmptyShell(t *testing.T) {
 }
 
 func TestJSOffPrefsRoundTrip(t *testing.T) {
+	t.Parallel()
 	ps := profile.OpenInMemory().Prefs()
 	if p := ReadJSOffPrefs(ps); p != DefaultJSOffPrefs() {
 		t.Fatalf("default %+v", p)
@@ -237,6 +243,7 @@ func TestJSOffPrefsRoundTrip(t *testing.T) {
 }
 
 func TestJSOffSettingsSection(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	var sec SettingsSection
 	for _, s := range settingsSections() {

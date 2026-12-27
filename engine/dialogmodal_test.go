@@ -12,6 +12,7 @@ import (
 // the content behind it, clicks inside it work, and closing it restores
 // normal behaviour.
 func TestModalDialogBlocksClicks(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<button id=behind onclick="log('behind')" style="display:block;width:300px;height:200px">behind</button>
 <div style="position:fixed;left:0;top:250px;width:800px;height:100px;z-index:1000;background:#0f0" id=cover></div>
 <dialog id=dlg><button id=in onclick="log('in')" style="width:100px;height:40px">in</button></dialog>`)

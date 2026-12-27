@@ -27,6 +27,7 @@ func pixelAt(img *image.RGBA, x, y int) color.RGBA {
 }
 
 func TestFrameSrcdocAndSrc(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<body style="margin:0">
 <iframe id=f1 style="border:0;width:200px;height:100px;display:block" srcdoc="<body style='margin:0;background:rgb(0,255,0)'><p id=x>hello</p><script>parent.postMessage('from-srcdoc:' + document.getElementById('x').textContent, '*')</script>"></iframe>
@@ -93,6 +94,7 @@ w2.document.body.dispatchEvent(new CustomEvent('ping', {detail: {n: 7}}));`)
 }
 
 func TestFrameCrossOrigin(t *testing.T) {
+	t.Parallel()
 	var aURL, bURL string // two servers: two origins
 	html := func(body func() string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
@@ -148,6 +150,7 @@ onload = function(){
 }
 
 func TestFrameSandbox(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<iframe id=a sandbox="allow-same-origin" srcdoc="<script>parent.console.log('noscripts-ran')</script><p>x</p>"></iframe>
 <iframe id=b sandbox="allow-scripts" srcdoc="<script>console.log('sb-ran:' + origin); try { parent.document; console.log('sb-access') } catch (e) { console.log('sb-blocked:' + e.name) }</script>"></iframe>
@@ -172,6 +175,7 @@ func TestFrameSandbox(t *testing.T) {
 // (reCAPTCHA's anchor frame reaches its sibling through the cross-origin
 // parent this way; all engines allow it).
 func TestFrameNamesCrossOrigin(t *testing.T) {
+	t.Parallel()
 	var aURL, bURL string
 	html := func(body func() string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
@@ -213,6 +217,7 @@ console.log('child:' + r.join(','));
 // content attributes and javascript: URLs never run. Bot challenges
 // (Cloudflare) read contentWindow.eval of such a frame.
 func TestFrameSandboxNoScriptsRealm(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<iframe id=a sandbox="allow-same-origin" srcdoc="<body onload=&quot;parent.console.log('body-onload-ran')&quot;><script>parent.console.log('script-ran')</script><p id=p>x</p><img src=/missing onerror=&quot;parent.console.log('onerror-ran')&quot;></body>"></iframe>
 <script>
@@ -257,6 +262,7 @@ onload = function(){
 }
 
 func TestFrameInputRouting(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<body style="margin:0"><iframe id=f style="border:0;width:300px;height:200px;display:block;margin:20px" srcdoc="<body style='margin:0'><button id=b style='display:block;width:100px;height:50px' onclick='console.log(&quot;clicked-in-frame:&quot; + event.clientX + &quot;,&quot; + event.clientY)'>B</button><input id=i style='display:block;margin:0;width:100px;height:20px'><div style='height:2000px'></div>"></iframe>
 <input id=top></body>`,
@@ -296,6 +302,7 @@ func TestFrameInputRouting(t *testing.T) {
 // benchmarks into such a nested frame right after creating it, then
 // the code using them).
 func TestFrameInitialAboutBlankSync(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<body><iframe id=magic style="display:none"></iframe><script>
 var log = [];

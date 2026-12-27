@@ -11,6 +11,7 @@ import (
 // about:blocked fixes: only for the ad engine's rules, scoped to the
 // requesting frame.
 func TestContentBlockLogFixScope(t *testing.T) {
+	t.Parallel()
 	e := contentblock.LogEntry{URL: "https://ads.test/a.js", Rule: "||ads.test^", Frame: "frame.example"}
 	if a, d := cbLogFixes(e, "top.example"); a != "@@||ads.test/a.js$domain=frame.example" || d != "||ads.test^$badfilter" {
 		t.Errorf("frame entry: %q %q", a, d)
@@ -28,6 +29,7 @@ func TestContentBlockLogFixScope(t *testing.T) {
 }
 
 func TestContentBlockPickerHostEdges(t *testing.T) {
+	t.Parallel()
 	for raw, want := range map[string]string{
 		"https://www.com/":          "www.com",
 		"https://www.news.example/": "news.example",

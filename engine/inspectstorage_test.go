@@ -9,6 +9,7 @@ import (
 )
 
 func TestInspectStorage(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<title>Storage test</title><script>
 localStorage.setItem("key", "local-value");
 sessionStorage.setItem("<img>", "<b>session-value</b>\u202e");
@@ -47,6 +48,7 @@ sessionStorage.setItem("<img>", "<b>session-value</b>\u202e");
 }
 
 func TestInspectStorageLimits(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<title>Limits</title><script>
 for (let i = 0; i < 310; i++) sessionStorage.setItem(i, "x");
 localStorage.setItem("big", "a".repeat(9000));
@@ -59,6 +61,7 @@ localStorage.setItem("big", "a".repeat(9000));
 }
 
 func TestInspectStorageEditBroadcast(t *testing.T) {
+	t.Parallel()
 	port, with := seServer(t)
 	p := profile.OpenInMemory()
 	t.Cleanup(func() { _ = p.Close() })

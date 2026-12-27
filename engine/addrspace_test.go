@@ -14,6 +14,7 @@ import (
 // a loopback page cannot reach loopback servers, while the loopback
 // page's own srcdoc and about:blank frames still can.
 func TestAddressSpaceInheritedByFrames(t *testing.T) {
+	t.Parallel()
 	s := newSecSites(t, map[string]secRoute{
 		"B/p.png": {png: true},
 		"B/q.png": {png: true},
@@ -50,6 +51,7 @@ func addrImg(name, src string) string {
 // it is fixed at commit and passed with its requests, so later changes
 // to the loader's host records cannot widen it.
 func TestDocumentAddressSpaceFixed(t *testing.T) {
+	t.Parallel()
 	s := newSecSites(t, map[string]secRoute{"A/": {body: `<p>x</p>`}})
 	tp := newWebPage(t)
 	tp.load(s.A.URL + "/")

@@ -62,6 +62,7 @@ func shownState(tp *testPage) (committed, pending string) {
 // a timer and from beforeunload; the user's navigation wins and the
 // address bar shows its URL while pending and after the commit.
 func TestAddressBarSpoofPendingNavigation(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/evil": {body: `<title>evil</title><script>
 addEventListener('beforeunload', function(){ location.href = '/evil2' });
@@ -109,6 +110,7 @@ setTimeout(function(){ location.reload() }, 350);
 // its navigation is pending; Stop, a typed javascript: URL and a
 // same-document navigation leave the committed URL in the address bar.
 func TestAddressBarRevertsWhenPendingDropped(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a":    `<title>A</title><div id=x style="height:3000px"></div>`,
 		"/slow": "delay:2s\n<title>slow</title>",
@@ -154,6 +156,7 @@ func TestAddressBarRevertsWhenPendingDropped(t *testing.T) {
 // to the UI equals the committed URL of the current document (or the URL
 // of the pending browser-initiated navigation).
 func TestAddressBarInvariant(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a":    `<title>A</title><a id=l href="/b">b</a>`,
 		"/b":    `<title>B</title><script>setTimeout(function(){ if (location.search == '?go') location.href = '/c' }, 30)</script>`,
@@ -221,6 +224,7 @@ func TestAddressBarInvariant(t *testing.T) {
 // with the opener as initiator, so SameSite=Strict cookies are not sent
 // and Sec-Fetch-Site is cross-site; a typed navigation still sends them.
 func TestNewTabKeepsInitiator(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/opener": {body: `<a id=l target=_blank href="{BL}/target">open</a>`},
 		"B/set": {fn: func(w http.ResponseWriter, r *http.Request) {
@@ -287,6 +291,7 @@ func TestNewTabKeepsInitiator(t *testing.T) {
 // interstitial instead of re-sending the POST; only its Continue link,
 // clicked by the user, sends it again.
 func TestFormResubmissionInterstitial(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"B/form": {body: `<form id=f method=post action="/do"><input name=amount value=100><button id=go>pay</button></form>`},
 		"B/do":   {body: `<title>done</title>paid`},
@@ -386,6 +391,7 @@ func (r *dialogRecorder) list() []DialogRequest {
 }
 
 func TestJSDialogsHeadlessAnswerNegative(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<script>alert('hi'); console.log('confirm:' + confirm('ok?')); console.log('prompt:' + prompt('name?', 'def'))</script>`,
 	})
@@ -401,6 +407,7 @@ func TestJSDialogsHeadlessAnswerNegative(t *testing.T) {
 }
 
 func TestJSDialogsUIAndAbuseProtections(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/p": {body: `<title>p</title>
 <iframe src="{B}/x"></iframe><iframe src="/same"></iframe>
@@ -451,6 +458,7 @@ func TestJSDialogsUIAndAbuseProtections(t *testing.T) {
 }
 
 func TestJSDialogAbortAndTimeLimit(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<title>p</title>`})
 	rec := &dialogRecorder{}
 	fs := &platRecorder{}
@@ -487,6 +495,7 @@ func TestJSDialogAbortAndTimeLimit(t *testing.T) {
 }
 
 func TestJSDialogLeavesFullscreen(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<button id=b style="width:100px;height:30px">go</button><div id=d>d</div><script>
 document.getElementById('b').onclick = function(){
@@ -563,6 +572,7 @@ document.getElementById('b').onclick = function(){
 }
 
 func TestTerminalSafe(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"plain text\nline 2\tx": "plain text\nline 2\tx",
 		"\x1b]52;c;aGk=\x07":    `\x1b]52;c;aGk=\x07`,

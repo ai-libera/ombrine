@@ -21,6 +21,7 @@ import (
 // PARSE-03: bounded CSP violation report delivery for report-uri,
 // report-to (Reporting-Endpoints), deduplication, and no redirect following.
 func TestCSPReportDelivery(t *testing.T) {
+	t.Parallel()
 	type received struct {
 		path string
 		ct   string
@@ -140,6 +141,7 @@ func TestCSPReportDelivery(t *testing.T) {
 // PARSE-03: 'trusted-types-eval' allows eval/Function/string-timer only when
 // require-trusted-types-for 'script' is enforced and a TrustedScript is passed.
 func TestCSPTrustedTypesEval(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		switch r.URL.Path {
@@ -184,6 +186,7 @@ func TestCSPTrustedTypesEval(t *testing.T) {
 }
 
 func TestCSPReportNetworkPolicy(t *testing.T) {
+	t.Parallel()
 	cookies := make(chan string, 4)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cookies <- r.Header.Get("Cookie")
@@ -232,6 +235,7 @@ func TestCSPReportNetworkPolicy(t *testing.T) {
 }
 
 func TestCSPReportSaturationAndCancel(t *testing.T) {
+	t.Parallel()
 	started := make(chan struct{}, 2)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)
@@ -269,6 +273,7 @@ func TestCSPReportSaturationAndCancel(t *testing.T) {
 }
 
 func TestCSPReportSrcdocEndpoint(t *testing.T) {
+	t.Parallel()
 	got := make(chan struct{}, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/collect" && r.Method == http.MethodPost {

@@ -21,6 +21,7 @@ import (
 // changed are rebuilt), and every resulting tree paints like a layout
 // from scratch; frames match full paints.
 func TestImageArrivalIncremental(t *testing.T) {
+	t.Parallel()
 	sizes := map[string][2]int{}
 	var b strings.Builder
 	b.WriteString(`<!DOCTYPE html><style>body{margin:0;font:14px sans-serif}.f{display:flex;flex-wrap:wrap;gap:4px}

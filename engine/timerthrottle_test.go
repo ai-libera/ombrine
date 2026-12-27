@@ -34,6 +34,7 @@ func throttleMode(tp *testPage) string {
 // not when the page made sound in the last 30 s; showing the page brings
 // them back at once; a document created in a hidden tab is hidden.
 func TestTimerThrottleHiddenPage(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("waits several real seconds for 1s timer throttling")
 	}

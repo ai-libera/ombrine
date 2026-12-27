@@ -22,6 +22,7 @@ import (
 // DL-1 end to end: <a href="/go" download="statement.html"> whose target
 // redirects to another origin: the name comes from the response.
 func TestSec3DLRedirectName(t *testing.T) {
+	t.Parallel()
 	victim := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"q":"<script>alert(1)</script>"}`))
@@ -51,6 +52,7 @@ func TestSec3DLRedirectName(t *testing.T) {
 // DL-2 end to end: downloads started by an about:srcdoc frame ask for
 // (and remember) the site, not "about:".
 func TestSec3DLSrcdocPromptOrigin(t *testing.T) {
+	t.Parallel()
 	srv := downloadServer(t, nil)
 	var mu sync.Mutex
 	var asked []string
@@ -94,6 +96,7 @@ go();
 // DL-7: without a download manager an attachment response is refused,
 // never rendered (its script would run in the site's origin).
 func TestSec3DLNoManagerAttachment(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		if r.URL.Path == "/att" {
@@ -161,6 +164,7 @@ func sec3DoubleClickBack(tp *testPage, x, y int, gap time.Duration) {
 // click at an internal-page action; every channel action has input
 // protection (like Chromium's InputEventActivationProtector).
 func TestSec3BackClickInternalActions(t *testing.T) {
+	t.Parallel()
 	for _, gap := range []time.Duration{40 * time.Millisecond, 250 * time.Millisecond} {
 		t.Run("history/"+gap.String(), func(t *testing.T) {
 			s := newServer(t, map[string]string{"/lure": sec3Lure})
@@ -291,6 +295,7 @@ func sec3RowButton(id int64, do string) func(*dom.Node) bool {
 // for a moment: the click the user aimed at their own row does not act on
 // the row another tab's download pushed under the pointer.
 func TestSec3DownloadsRowShift(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/tax-return.zip", "/free-game.zip":

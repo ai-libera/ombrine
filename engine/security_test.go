@@ -114,6 +114,7 @@ const jsMark = "javascript:console.log('PWNED:'+location.origin)"
 // TestJavascriptNavigationEntryPoints covers every way a cross-origin
 // document can ask another browsing context to run a javascript: URL.
 func TestJavascriptNavigationEntryPoints(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		child string // script/markup of the cross-origin child (origin B) of an A page
@@ -153,6 +154,7 @@ func TestJavascriptNavigationEntryPoints(t *testing.T) {
 // Positive controls: javascript: URLs from the same origin still run, in
 // the right browsing context.
 func TestJavascriptNavigationSameOrigin(t *testing.T) {
+	t.Parallel()
 	s := newSecSites(t, map[string]secRoute{
 		"A/":      {body: `<iframe id=f src="/child"></iframe><iframe id=g></iframe><script>onload=function(){ document.getElementById('g').src = "javascript:console.log('SRC_JS:'+parent.location.origin)" }</script>`},
 		"A/child": {body: `<script>parent.location.href = "javascript:console.log('PARENT_JS:'+location.pathname)"</script><a id=l href="javascript:console.log('FRAME_LINK:'+location.pathname)">x</a><script>document.getElementById('l').click()</script>`},
@@ -169,6 +171,7 @@ func TestJavascriptNavigationSameOrigin(t *testing.T) {
 // A frame's own navigations (location, links, forms, meta refresh,
 // reload, pushState) navigate the frame, never the top-level page.
 func TestFrameNavigationRouting(t *testing.T) {
+	t.Parallel()
 	s := newSecSites(t, map[string]secRoute{
 		"A/":        {body: `<iframe id=f src="/c1"></iframe>`},
 		"A/c1":      {body: `<script>history.pushState(null, '', '/pushed'); console.log('PUSHED:'+location.pathname); location.href = '/c2'</script>`},
@@ -195,6 +198,7 @@ func TestFrameNavigationRouting(t *testing.T) {
 // allow-top-navigation; ordinary cross-origin frames may (framebusting),
 // but only with URLs, never javascript:.
 func TestSandboxTopNavigation(t *testing.T) {
+	t.Parallel()
 	s := newSecSites(t, map[string]secRoute{
 		"A/sb":     {body: `<iframe sandbox="allow-scripts" src="/child"></iframe>`},
 		"A/sbtop":  {body: `<iframe sandbox="allow-scripts allow-top-navigation" src="/child"></iframe>`},
@@ -220,6 +224,7 @@ func TestSandboxTopNavigation(t *testing.T) {
 // origin (also an opaque one, by identity), data: and sandboxed documents
 // are opaque and distinct, nested frames inherit sandboxing.
 func TestInheritedAndOpaqueOrigins(t *testing.T) {
+	t.Parallel()
 	s := newSecSites(t, map[string]secRoute{
 		"A/": {body: `<iframe id=blank></iframe><iframe id=sd srcdoc="<p id=p>s</p>"></iframe>
 <iframe src="data:text/html,%3Ciframe id=i%3E%3C/iframe%3E%3Cscript%3Econsole.log('DATAINNER:'+(document.getElementById('i').contentDocument?'same':'null')+':'+origin)%3C/script%3E"></iframe>
@@ -274,6 +279,7 @@ try { console.log('SBTOP:' + parent.document.title) } catch (e) { console.log('S
 // document matches only itself, a tuple targetOrigin never matches an
 // opaque target, "*" always matches.
 func TestPostMessageOpaqueTargets(t *testing.T) {
+	t.Parallel()
 	data := "data:text/html," + url.PathEscape(`<script>
 onmessage = function(e){ console.log('DATA_GOT:' + e.data + ':' + e.origin) };
 parent.postMessage('slash', '/');
@@ -303,6 +309,7 @@ document.getElementById('f').onload = function(){
 // crossorigin images pass only with a successful CORS check; a failed
 // CORS image does not load; patterns and ImageBitmaps inherit taint.
 func TestCanvasImageProvenance(t *testing.T) {
+	t.Parallel()
 	s := newSecSites(t, map[string]secRoute{
 		"A/redir.png": {status: http.StatusFound, hdr: map[string]string{"Location": "{B}/plain.png"}},
 		"A/same.png":  {png: true},
@@ -357,6 +364,7 @@ probe('CORSCRED', '{B}/cors.png', 'use-credentials');
 // Removing/adding crossorigin while a CORS-approved image is current, and
 // switching back, never yields clean pixels from a no-cors response.
 func TestCanvasCrossOriginAttributeToggle(t *testing.T) {
+	t.Parallel()
 	s := newSecSites(t, map[string]secRoute{
 		"B/cors.png": {png: true, hdr: map[string]string{"Access-Control-Allow-Origin": "*"}},
 		"A/": {body: `<script>
@@ -390,6 +398,7 @@ im.src = '{B}/cors.png';
 // Module scripts: CORS for the initial external module, static and
 // dynamic imports and import-map targets; strict MIME type checking.
 func TestModuleScriptCORS(t *testing.T) {
+	t.Parallel()
 	s := newSecSites(t, map[string]secRoute{
 		"B/nocors.js": {ct: "text/javascript", body: `console.log('NOCORS_RAN'); export const v = 1;`},
 		"B/cors.js":   {ct: "text/javascript", body: `export const v = 'CORS_OK';`, hdr: map[string]string{"Access-Control-Allow-Origin": "*"}},
@@ -423,6 +432,7 @@ func TestModuleScriptCORS(t *testing.T) {
 // reports "Script error." to window.onerror; with crossorigin and a
 // passing CORS check the details are visible.
 func TestMutedScriptErrors(t *testing.T) {
+	t.Parallel()
 	s := newSecSites(t, map[string]secRoute{
 		"B/throw.js":  {ct: "text/javascript", body: `throw new Error('SECRET_DETAIL')`},
 		"B/cthrow.js": {ct: "text/javascript", body: `throw new Error('VISIBLE_DETAIL')`, hdr: map[string]string{"Access-Control-Allow-Origin": "*"}},
@@ -449,6 +459,7 @@ func TestMutedScriptErrors(t *testing.T) {
 // crossorigin later does not launder it, and a crossorigin sheet
 // without CORS approval does not load.
 func TestStyleSheetProvenance(t *testing.T) {
+	t.Parallel()
 	s := newSecSites(t, map[string]secRoute{
 		"B/s.css":  {ct: "text/css", body: `p { color: red }`},
 		"B/c.css":  {ct: "text/css", body: `p { color: blue }`, hdr: map[string]string{"Access-Control-Allow-Origin": "*"}},
@@ -481,6 +492,7 @@ onload = function(){
 // history.pushState may not rewrite the URL to another origin, and an
 // opaque document may only change the fragment.
 func TestPushStateOrigin(t *testing.T) {
+	t.Parallel()
 	s := newSecSites(t, map[string]secRoute{
 		"A/": {body: `<iframe sandbox="allow-scripts" src="/sb"></iframe><script>
 try { history.pushState(null, '', '{B}/x'); console.log('CROSS:ok') } catch (e) { console.log('CROSS:' + e.name) }
@@ -505,6 +517,7 @@ try { history.pushState(null, '', '#frag'); console.log('SBFRAG:ok') } catch (e)
 // Blob URLs carry their creator's origin: a sandboxed (opaque) frame
 // cannot fetch blob URLs created by its URL's origin.
 func TestBlobURLOrigin(t *testing.T) {
+	t.Parallel()
 	s := newSecSites(t, map[string]secRoute{
 		"A/": {body: `<body><script>
 var u = URL.createObjectURL(new Blob(['BLOB_SECRET'], {type: 'text/plain'}));
@@ -528,6 +541,7 @@ fetch(u).then(function(r){ return r.text() }).then(function(t){ console.log('SB_
 // XHR/fetch from an about:blank frame use the inherited origin; fetch
 // with credentials: 'include' needs ACAO = origin and ACAC: true.
 func TestFetchCredentialsAndInheritedOrigin(t *testing.T) {
+	t.Parallel()
 	s := newSecSites(t, map[string]secRoute{
 		"A/data":  {ct: "text/plain", body: `SAME`},
 		"B/star":  {ct: "text/plain", body: `STAR`, hdr: map[string]string{"Access-Control-Allow-Origin": "*"}},
@@ -558,6 +572,7 @@ go('PUT', fetch('{B}/put', {method: 'PUT'}));
 // document.cookie in a cross-site frame uses a cross-site "site for
 // cookies": SameSite=Lax (and default) cookies are not visible.
 func TestDocumentCookieCrossSiteFrame(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		switch r.URL.Path {

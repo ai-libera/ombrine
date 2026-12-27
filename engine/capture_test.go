@@ -627,6 +627,7 @@ func TestCapturePermissionsPolicyHeader(t *testing.T) {
 }
 
 func TestCaptureInsecureAndOpaque(t *testing.T) {
+	t.Parallel()
 	p := newTestPage(t, false)
 	p.do(func(d *Doc) {
 		for u, want := range map[string]bool{
@@ -929,6 +930,7 @@ func TestCaptureAutoAccept(t *testing.T) {
 }
 
 func TestSanitizeLabelID(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"win:window:197184":            "197184",
 		"x11:window:0x1a00007":         "0x1a00007",

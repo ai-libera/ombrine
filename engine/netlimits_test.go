@@ -24,6 +24,7 @@ import (
 // burn 20 ms. The page stays responsive (tasks interleave with the timer
 // passes), Stop returns control at once, and Close returns within 100 ms.
 func TestTimerStormStopClose(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/storm": `<!DOCTYPE html><script>
 window.ticks = 0;
@@ -162,6 +163,7 @@ setInterval(function(){}, 0);
 // throws SecurityError (main document and srcdoc frame) and logs a Mixed
 // Content warning; wss: is allowed.
 func TestWebSocketMixedContentBlocked(t *testing.T) {
+	t.Parallel()
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		io.WriteString(w, `<!DOCTYPE html><script>

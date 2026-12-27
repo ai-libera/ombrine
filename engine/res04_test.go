@@ -11,6 +11,7 @@ import (
 // RES-04: RedactDiagnostic strips URL userinfo, sensitive HTTP credential
 // headers, terminal control sequences and bounds length.
 func TestRedactDiagnostic(t *testing.T) {
+	t.Parallel()
 	in := "failed fetching https://alice:s3cr3t@bank.test/api?x=1\n" +
 		"Authorization: Bearer topsecret123\n" +
 		"Cookie: session=abc999\n" +
@@ -43,6 +44,7 @@ func TestRedactDiagnostic(t *testing.T) {
 // the potentially corrupted document with a static, opaque error page
 // instead of reusing half-mutated state indefinitely.
 func TestRepeatedDocumentPanicsFailSafely(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		w.Write([]byte(`<!doctype html><title>live</title><p>ok</p>`))

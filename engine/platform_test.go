@@ -79,6 +79,7 @@ func hasLog(tp *testPage, s string) bool {
 }
 
 func TestIMEComposition(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!DOCTYPE html><body style="margin:0"><input id=i value="ab" style="font-size:20px;width:300px">
 <script>
@@ -239,6 +240,7 @@ document.getElementById('d').requestFullscreen().then(function(){ console.log('e
 }
 
 func TestFullscreenDisabledWithoutUI(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<script>console.log('enabled:' + document.fullscreenEnabled)</script>`,
 	})
@@ -276,6 +278,7 @@ func (f *fakePrimary) last() string {
 }
 
 func TestPrimarySelection(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!DOCTYPE html><body style="margin:0;font-size:20px"><p id=p style="margin:0">hello world</p>
 <input id=i value="xy" style="font-size:20px"><textarea id=ta></textarea>`,
@@ -332,6 +335,7 @@ func pngDataURL(t *testing.T, w, h int) (string, []byte) {
 }
 
 func TestFavicon(t *testing.T) {
+	t.Parallel()
 	big, _ := pngDataURL(t, 100, 100)
 	_, small := pngDataURL(t, 16, 16)
 	s := newServer(t, map[string]string{

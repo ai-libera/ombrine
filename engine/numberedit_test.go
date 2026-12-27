@@ -3,6 +3,7 @@ package engine
 import "testing"
 
 func TestNumberEditing(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<form id=f><input id=i name=q type=number step=any placeholder=amount></form>
 <script>i.oninput = () => log(i.value + "/" + i.validity.badInput)</script>`)
 	tp.click("i")
@@ -29,6 +30,7 @@ func TestNumberEditing(t *testing.T) {
 }
 
 func TestNumberEditingPaste(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<input id=i type=number>`)
 	cb := setKeymap(tp, keymapMac)
 	tp.click("i")
@@ -48,6 +50,7 @@ func TestNumberEditingPaste(t *testing.T) {
 }
 
 func TestNumberEditingCommit(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<input id=i type=number placeholder=n><input id=j>
 <script>i.onchange=()=>log(i.value+"/"+i.validity.badInput)</script>`)
 	tp.click("i")
@@ -74,6 +77,7 @@ func TestNumberEditingCommit(t *testing.T) {
 }
 
 func TestEditingTrimmedInputs(t *testing.T) {
+	t.Parallel()
 	for _, typ := range []string{"email", "url"} {
 		tp := loadPage(t, `<input id=i type=`+typ+`>`)
 		tp.click("i")
@@ -88,6 +92,7 @@ func TestEditingTrimmedInputs(t *testing.T) {
 }
 
 func TestNumberEditingSubmit(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<form id=f><input type=number name=q id=i><button id=b>Submit</button></form>
 <script>
 i.onblur=()=>log("blur "+i.validity.badInput)
@@ -111,6 +116,7 @@ f.onsubmit=e=>{e.preventDefault();log("submit "+i.value)}
 }
 
 func TestNumberEditingSameType(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<input type=number id=i><script>
 i.oninput=()=>{i.type="number"; i.setAttribute("type","NUMBER")}
 </script>`)
@@ -122,6 +128,7 @@ i.oninput=()=>{i.type="number"; i.setAttribute("type","NUMBER")}
 }
 
 func TestNumberEditingMaxLength(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<input type=number maxlength=1 id=i>`)
 	tp.click("i")
 	tp.typeText("-42")
@@ -141,6 +148,7 @@ func checkNumberMessage(t *testing.T, tp *testPage, want string) {
 }
 
 func TestNumberEditingWithoutScript(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<form><input type=number id=i name=q><input type=submit id=b></form>`})
 	tp := newTestPage(t, false)
 	tp.load(s.URL + "/p")
@@ -157,6 +165,7 @@ func TestNumberEditingWithoutScript(t *testing.T) {
 }
 
 func TestNumberEditingReportValidity(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<form id=f><input id=i type=number></form>`)
 	tp.click("i")
 	tp.typeText("-")
@@ -171,6 +180,7 @@ func TestNumberEditingReportValidity(t *testing.T) {
 }
 
 func TestSelectVisibleEdit(t *testing.T) {
+	t.Parallel()
 	for _, typ := range []string{"url", "email"} {
 		tp := loadPage(t, `<input id=i type=`+typ+`>`)
 		tp.click("i")
@@ -182,6 +192,7 @@ func TestSelectVisibleEdit(t *testing.T) {
 }
 
 func TestNumberEditingValidationPaint(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<form><input type=number id=i></form>`)
 	tp.click("i")
 	tp.typeText("1e")

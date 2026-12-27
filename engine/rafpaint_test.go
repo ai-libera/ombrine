@@ -16,6 +16,7 @@ import (
 // drew its canvas or WebGL frame) but never painted: a 30 ms callback
 // gave 33 rAF/s and 0 painted frames.
 func TestRAFHeavyCallbacksStillPaint(t *testing.T) {
+	t.Parallel()
 	checkRAFPainted(t, `<!doctype html><html><body style="margin:0">
 <canvas id=c width=200 height=200></canvas><script>
 window.a = 0; const ctx = document.getElementById("c").getContext("2d");
@@ -73,6 +74,7 @@ func checkRAFPainted(t *testing.T, page string) {
 // WebGL draws and halves presented FPS), and does not insert an artificial
 // idle backoff delay when no tasks are waiting on the event loop.
 func TestRAFExpensivePaintDoesNotDropFrames(t *testing.T) {
+	t.Parallel()
 	u := imgServer(t, `<!doctype html><body><script>
 function tick() { requestAnimationFrame(tick); }
 requestAnimationFrame(tick);

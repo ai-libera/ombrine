@@ -21,6 +21,7 @@ func enableControls(t *testing.T, tp *testPage) {
 }
 
 func TestControlsAppPaste(t *testing.T) {
+	t.Parallel()
 	for _, read := range []string{"getData('text/plain')", "items", "files", "types"} {
 		t.Run(read, func(t *testing.T) {
 			tp := loadPage(t, `<textarea id=ta style="opacity:0"></textarea><input id=num value="12"><script>
@@ -41,6 +42,7 @@ num.addEventListener("paste",e=>{e.clipboardData.`+read+`;e.preventDefault()})
 }
 
 func TestControlsAppCopy(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<textarea id=ta>raw</textarea><script>
 for(let t of ["copy","cut"]) document.addEventListener(t,e=>{e.preventDefault();navigator.clipboard.writeText(t)})
 </script>`)
@@ -58,6 +60,7 @@ for(let t of ["copy","cut"]) document.addEventListener(t,e=>{e.preventDefault();
 }
 
 func TestControlsAppMenu(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, css, tag string }{
 		{"transition", "#box{opacity:0;pointer-events:none;transition:opacity 1s}#box.open{opacity:1;pointer-events:auto}", "div"},
 		{"animation", "@keyframes fade{from{opacity:0}to{opacity:1}}#box{display:none}#box.open{display:block;animation:fade 1s}", "div"},
@@ -87,6 +90,7 @@ func TestControlsAppMenu(t *testing.T) {
 }
 
 func TestControlsAppSelection(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<div style="user-select:none">hello world foo</div><script>document.addEventListener("mousedown",e=>e.preventDefault())</script>`)
 	tp.key("k", primaryMod()|platform.ModShift)
 	tp.SendInput(platform.MouseEvent{X: 5, Y: 10, Kind: platform.MouseDown, Button: platform.ButtonLeft, Buttons: 1})
@@ -97,6 +101,7 @@ func TestControlsAppSelection(t *testing.T) {
 }
 
 func TestControlsAppKeyboard(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<textarea id=ta>selected text</textarea>`)
 	var cr ctxRecorder
 	tp.do(func(d *Doc) { d.ds.p.cfg.OnContextMenu = cr.add })
@@ -114,6 +119,7 @@ func TestControlsAppKeyboard(t *testing.T) {
 }
 
 func TestControlsAppSites(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	defer prof.Close()
 	ps := prof.Prefs()

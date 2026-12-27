@@ -60,6 +60,7 @@ func scanForTest(t *testing.T, tp *testPage, markup string, pieces int) []string
 // loading=lazy, <picture> structure), base URL, CORS mode and referrer
 // policy.
 func TestPreloadScanMatchesParser(t *testing.T) {
+	t.Parallel()
 	img := func(p string, extra ...string) string {
 		s := "image https://a.test" + p
 		for _, e := range extra {
@@ -156,6 +157,7 @@ func TestPreloadScanMatchesParser(t *testing.T) {
 // Hostile markup cannot make the scanner slow: deeply nested templates,
 // long runs of '<', unterminated tags and script escapes are linear.
 func TestPreloadScanLinear(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, true)
 	tp.load("about:blank")
 	for _, src := range []string{
@@ -179,6 +181,7 @@ func TestPreloadScanLinear(t *testing.T) {
 // values or raw text is never requested; the real image is requested
 // once (the preload is reused).
 func TestPreloadScannerAttributeText(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	counts := map[string]int{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -218,6 +221,7 @@ func TestPreloadScannerAttributeText(t *testing.T) {
 
 // End to end: a preloaded image honours the element's referrerpolicy.
 func TestPreloadScannerReferrerPolicy(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	refs := map[string][]string{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -248,6 +252,7 @@ func TestPreloadScannerReferrerPolicy(t *testing.T) {
 // Random markup: the scanner never panics, and a document scanned as it
 // streams in finds exactly what a scan of the whole text finds.
 func TestPreloadScanStreamingConsistent(t *testing.T) {
+	t.Parallel()
 	frags := []string{"<", ">", "/", "'", `"`, "=", " ", "-", "!", "?", "&", "#", ";", "x", "a", "<img src=/i.png>",
 		"<img srcset='/s.png 1x'>", "<script>", "</script>", "<script src=/s.js>", "<!--", "-->", "--!>", "<template>",
 		"</template>", "<svg>", "</svg>", "<desc>", "<textarea>", "</textarea>", "<![CDATA[", "]]>", "<style>", "</style>",

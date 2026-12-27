@@ -111,6 +111,7 @@ func waitText(t *testing.T, tp *testPage, what, sub string) {
 }
 
 func TestInspectConsole(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<title>Target</title><p id=p>hello</p>`)
 	f := &fakeInspect{page: target.Page}
 	f.log("log", "plain message", false)
@@ -163,6 +164,7 @@ func TestInspectConsole(t *testing.T) {
 }
 
 func TestInspectEval(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<title>Target</title><p id=p>hello</p>`)
 	f := &fakeInspect{page: target.Page}
 	tp := newInspectPage(t, fakeInspectHost{"t1": f}, "tab=t1")
@@ -194,6 +196,7 @@ func TestInspectEval(t *testing.T) {
 }
 
 func TestInspectEvalJavaScriptOff(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<title>NoJS</title><p>x</p>`})
 	target := newTestPage(t, false)
 	target.load(s.URL + "/p")
@@ -223,6 +226,7 @@ func TestInspectEvalJavaScriptOff(t *testing.T) {
 }
 
 func TestInspectWaterfall(t *testing.T) {
+	t.Parallel()
 	start := time.Unix(100, 0)
 	reqs := []InspectRequest{
 		{ID: 1, Dest: "script", Start: start.Add(50 * time.Millisecond), Done: true, Duration: 50 * time.Millisecond},
@@ -257,6 +261,7 @@ func TestInspectWaterfall(t *testing.T) {
 }
 
 func TestInspectNetwork(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<title>Net</title>`)
 	now := time.Now()
 	f := &fakeInspect{page: target.Page, reqs: []InspectRequest{
@@ -304,6 +309,7 @@ func TestInspectNetwork(t *testing.T) {
 }
 
 func TestInspectElement(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<title>El</title><div id=d class="a b" title="t<i>" style="margin:5px;padding:3px;border:2px solid;width:100px;height:20px">x<span id=s>c</span><em>e</em></div>`)
 	var ref string
 	target.do(func(d *Doc) { ref = d.AgentRef(d.Document().GetElementByID("d")) })
@@ -355,6 +361,7 @@ func toastTextIn(d *Doc) string {
 }
 
 func TestInspectProblems(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false)
 	tp.load("about:inspect?tab=t1")
 	if !strings.Contains(docText(tp), "not available in this window") {
@@ -407,6 +414,7 @@ func TestContextInspect(t *testing.T) {
 }
 
 func TestInspectText(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"a\nb\tc":               "a\nb\tc",
 		"x\u202ey\u2066z":       "xyz",
@@ -451,6 +459,7 @@ func FuzzInspectText(f *testing.F) {
 // TestInspectScreenshots saves about:inspect's views, light and dark,
 // when BROWSERGO_PAGES_SHOT names a directory.
 func TestInspectScreenshots(t *testing.T) {
+	t.Parallel()
 	dir := os.Getenv("BROWSERGO_PAGES_SHOT")
 	if dir == "" {
 		t.Skip("BROWSERGO_PAGES_SHOT not set")

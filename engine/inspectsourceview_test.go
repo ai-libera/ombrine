@@ -7,6 +7,7 @@ import (
 )
 
 func TestInspectSourceViewLines(t *testing.T) {
+	t.Parallel()
 	sources := []inspectSource{
 		{Text: "ignored"},
 		{Name: "app.js", Text: "a\rb\r\nc\nd\u2028e\u2029"},
@@ -27,6 +28,7 @@ func TestInspectSourceViewLines(t *testing.T) {
 }
 
 func TestInspectSourceViewSearch(t *testing.T) {
+	t.Parallel()
 	sources := []inspectSource{
 		{Name: "app.js", Text: "foo\nİ😀foo.*() foo.*()"},
 		{Name: "lib\u202e.js", Text: "Foo.*()\x00\u202e<b>\xff"},
@@ -46,6 +48,7 @@ func TestInspectSourceViewSearch(t *testing.T) {
 }
 
 func TestInspectSourceViewLongLine(t *testing.T) {
+	t.Parallel()
 	prefix := strings.Repeat("😀", 1024)
 	sources := []inspectSource{{Text: prefix + "debugger;" + prefix + "needle"}}
 	traceColumn := 2*1024 + 1
@@ -64,6 +67,7 @@ func TestInspectSourceViewLongLine(t *testing.T) {
 }
 
 func TestInspectSourceViewBounds(t *testing.T) {
+	t.Parallel()
 	sources := []inspectSource{{Text: strings.Repeat("a\n", 250), Truncated: true}}
 	seen := 0
 	line := 0

@@ -47,6 +47,7 @@ func TestDeferredScreenConsumers(t *testing.T) {
 }
 
 func TestDeferredAdmission(t *testing.T) {
+	t.Parallel()
 	data := solidPNG(t, 400, 400, budgetColors[0])
 	u := imgServer(t, `<!doctype html><div style="height:6000px"></div>
  <img src="/image"><video poster="/poster"></video>
@@ -133,6 +134,7 @@ func TestDeferredPrintPages(t *testing.T) {
 }
 
 func TestDeferredPDFJPEG(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 400, 400)), nil); err != nil {
 		t.Fatal(err)

@@ -24,6 +24,7 @@ import (
 // layout; a slow 2x response makes it deterministic. Run with
 // BROWSER_RACE_REPRO=1.
 func TestRaceSrcsetWrongCandidateFetched(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("BROWSER_RACE_REPRO") == "" {
 		t.Skip("set BROWSER_RACE_REPRO=1 (lab reproducer)")
 	}
@@ -66,6 +67,7 @@ func TestRaceSrcsetWrongCandidateFetched(t *testing.T) {
 // the plain URL, which misses the cache and starts a second, no-cors
 // (credentialed, no Origin) request for the same image.
 func TestRaceCrossOriginImageDuplicateNoCORSFetch(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("BROWSER_RACE_REPRO") == "" {
 		t.Skip("set BROWSER_RACE_REPRO=1 (lab reproducer)")
 	}

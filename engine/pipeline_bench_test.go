@@ -83,6 +83,7 @@ func resolveAll(doc *dom.Document, r *style.Resolver) int {
 }
 
 func TestStressPageSize(t *testing.T) {
+	t.Parallel()
 	src := stressPage(benchCards)
 	doc := benchParse(src)
 	r := benchResolver(doc)

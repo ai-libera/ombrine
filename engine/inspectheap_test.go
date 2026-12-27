@@ -6,6 +6,7 @@ import (
 )
 
 func TestInspectHeapBuffers(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<script>
 	const buffers=[];
 	for (let i=0; i<6; i++) buffers.push(new Uint8Array(256*1024));

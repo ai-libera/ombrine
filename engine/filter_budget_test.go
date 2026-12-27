@@ -17,6 +17,7 @@ import (
 // and backdrop caches charge their bytes to the page's image/paint budget
 // and release them on TrimMemory and document unload.
 func TestFilterCacheChargedToPageBudget(t *testing.T) {
+	t.Parallel()
 	page := `<!DOCTYPE html><style>
 body{margin:0;background:#111}
 .b{position:absolute;left:10px;top:10px;width:240px;height:140px;background:linear-gradient(45deg,#c33,#36c);filter:blur(10px) saturate(1.5)}
@@ -46,6 +47,7 @@ body{margin:0;background:#111}
 // and filtered layers under rapid repaints, scrolls, and close to verify there
 // are no data races between the compositor goroutine and document teardown.
 func TestFilterBudgetConcurrentCloseRace(t *testing.T) {
+	t.Parallel()
 	page := `<!DOCTYPE html><style>
 body{margin:0;height:2000px;background:linear-gradient(#c33,#36c)}
 .f{position:absolute;left:10px;top:80px;width:240px;height:140px;background:#28a;filter:blur(8px) saturate(1.4)}
@@ -76,6 +78,7 @@ body{margin:0;height:2000px;background:linear-gradient(#c33,#36c)}
 // with a filtered element using background-attachment: fixed never serves a
 // stale cached layer from the previous scroll offset.
 func TestFilterFixedBackgroundScrollNoStaleCache(t *testing.T) {
+	t.Parallel()
 	for _, flt := range []string{"saturate(1.5)", "blur(4px)"} {
 		t.Run(flt, func(t *testing.T) {
 			page := fmt.Sprintf(`<!DOCTYPE html><style>

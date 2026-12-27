@@ -10,6 +10,7 @@ import (
 )
 
 func TestInspectAccessibility(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<main><button id="add">Add color</button>
 	<button id="third" tabindex="2" aria-label="Next ink"></button>
 	<label for="pw">Account</label><input id="pw" type="password">
@@ -60,6 +61,7 @@ func TestInspectAccessibility(t *testing.T) {
 // Name source and state labels must stay legible even with the long
 // accessible names and unbroken element IDs often found on real pages.
 func TestInspectAccessibilityLayout(t *testing.T) {
+	t.Parallel()
 	id := "add-" + strings.Repeat("x", 96)
 	target := inspectEngineTarget(t, `<main><button id="`+id+`">`+strings.Repeat("y", 160)+`</button></main>`)
 	ref := childRef(t, target, id)
@@ -88,6 +90,7 @@ func TestInspectAccessibilityLayout(t *testing.T) {
 }
 
 func TestInspectAccessibilityBounds(t *testing.T) {
+	t.Parallel()
 	var html strings.Builder
 	html.WriteString(`<button id="hidden" style="display:none">Missing</button><iframe srcdoc="<button>Child button</button>"></iframe>`)
 	for i := range inspectAXRows + 30 {

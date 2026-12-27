@@ -310,6 +310,7 @@ func TestDeepRunReducedMotionNoAutostart(t *testing.T) {
 // persistence, survival across site-data clearing, and no saving in
 // private windows.
 func TestDeepRunBestScorePersistenceAndPrivate(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	prof, err := profile.Open(profile.Options{Dir: dir, CacheBytes: -1})
 	if err != nil {

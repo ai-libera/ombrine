@@ -247,6 +247,7 @@ func TestJSTierFromProfile(t *testing.T) {
 
 // A page cached under one tier is loaded again under another.
 func TestJSTierBFCache(t *testing.T) {
+	t.Parallel()
 	s := newBFServer(t, bfPages(`<script>document.title = "A-JS"</script>`))
 	ov := &jsTierOverride{}
 	ov.set("127.0.0.1", profile.JSFirstParty)
@@ -269,6 +270,7 @@ func TestJSTierBFCache(t *testing.T) {
 // also covers the script fetches the engine does not see: module imports,
 // importScripts in workers, redirect hops (refused before dialling).
 func TestJSTierNetworkLimit(t *testing.T) {
+	t.Parallel()
 	pages := map[string]string{
 		"/p": `<!doctype html><title>net</title><script type=module>
 import "{3P}/imp.js";
@@ -321,6 +323,7 @@ console.log("mod-ran");
 }
 
 func TestScriptURLOnSite(t *testing.T) {
+	t.Parallel()
 	mu := func(s string) *url.URL { u, _ := url.Parse(s); return u }
 	cases := []struct {
 		u, site string
@@ -354,6 +357,7 @@ func TestScriptURLOnSite(t *testing.T) {
 // about:settings: the default selector offers the tier, remembered sites
 // show theirs, and the site table edits it.
 func TestJSTierSettings(t *testing.T) {
+	t.Parallel()
 	prof := guiProfile()
 	ps := prof.Prefs()
 	ps.SetSiteJSTier("fp.example", profile.JSFirstParty)

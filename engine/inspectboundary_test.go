@@ -20,6 +20,7 @@ func (s *inspectSpellChecker) SpellFieldFocused() { s.focused = true }
 // A standalone inspector uses the window's normal engine configuration.
 // Focusing a line number must not enable dictionary downloads.
 func TestInspectNoSpellCheck(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, "<script>window.count = 1;</script>")
 	checker := &inspectSpellChecker{fakeSpell: newFakeSpell()}
 	tp := newTestPage(t, false, func(c *Config) {
@@ -57,6 +58,7 @@ func TestInspectNoSpellCheck(t *testing.T) {
 // Inspector commands only come from the trusted internal page channel.
 // Restoring a view or receiving an unactivated form must stay read-only.
 func TestInspectSourceActionBoundary(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, "<script>window.count=1</script>")
 	f := &fakeInspect{page: target.Page}
 	tp := newInspectPage(t, fakeInspectHost{"t1": f}, "tab=t1&view=sources&op=srctrace&mode=pause")
@@ -90,6 +92,7 @@ func TestInspectSourceActionBoundary(t *testing.T) {
 }
 
 func TestInspectDocumentBindingAfterTabRestore(t *testing.T) {
+	t.Parallel()
 	// Discard and restore keep the tab recorder. A replacement page can
 	// have the same URL, title and document counters as its predecessor.
 	s := newServer(t, map[string]string{"/p": "<title>Same</title>"})
@@ -130,6 +133,7 @@ func TestInspectDocumentBindingAfterTabRestore(t *testing.T) {
 }
 
 func TestInspectDocumentBinding(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, "<title>Original</title>")
 	other := loadPage(t, "<title>Other</title>")
 	tp := newInspectPage(t, fakeInspectHost{"t1": {page: target.Page}, "t2": {page: other.Page}}, "tab=t1")

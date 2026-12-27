@@ -321,6 +321,7 @@ func TestDisplayCaptureTabSettingsAudio(t *testing.T) {
 // TestAutoAcceptPrefersScreen: the fake UI shares a screen when one is
 // offered (Chromium; a headless tab paints no frames).
 func TestAutoAcceptPrefersScreen(t *testing.T) {
+	t.Parallel()
 	var got PermissionDecision
 	AutoAcceptPermissions(PermissionRequest{Display: true, Displays: []DisplayChoice{{Token: "tab", Kind: "browser"}, {Token: "scr", Kind: "monitor"}}},
 		func(d PermissionDecision) { got = d })

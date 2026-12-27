@@ -65,6 +65,7 @@ func TestTileCacheReplayFailure(t *testing.T) {
 
 // The display items kept per band for partial repaints are bounded.
 func TestTileCacheBandItemsBudget(t *testing.T) {
+	t.Parallel()
 	page := `<style>body{margin:0}i{display:inline-block;width:1px;height:1px;background:#c00}</style><div style="line-height:0">` +
 		strings.Repeat(`<i></i>`, 2*maxBandItems) + `</div>` + tileFiller(10, "")
 	s := newServer(t, map[string]string{"/many": page})

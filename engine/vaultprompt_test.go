@@ -81,6 +81,7 @@ func newVPPage(t *testing.T) (*testPage, *vault.Vault, *vpAnswerer) {
 // field for the primary password once one is set, and a "pp" value in
 // the form is ignored.
 func TestVaultPromptNoPasswordFieldInPage(t *testing.T) {
+	t.Parallel()
 	tp, v, a := newVPPage(t)
 	src := func() string {
 		var s string
@@ -121,6 +122,7 @@ func TestVaultPromptNoPasswordFieldInPage(t *testing.T) {
 // TestVaultPromptRevealGrant: the reveal is shown once, on the grant
 // load; reload and a replayed grant URL show the masked list.
 func TestVaultPromptRevealGrant(t *testing.T) {
+	t.Parallel()
 	tp, _, a := newVPPage(t)
 	a.set("correct horse")
 	postFromPage(tp, "about:passwords", map[string]string{"do": "reveal", "confirm": "on", "token": formToken(tp)})
@@ -147,6 +149,7 @@ func TestVaultPromptRevealGrant(t *testing.T) {
 // TestVaultPromptExportAndChange: export and the primary-password change
 // take the current password from the prompt.
 func TestVaultPromptExportAndChange(t *testing.T) {
+	t.Parallel()
 	tp, v, a := newVPPage(t)
 	out := filepath.Join(t.TempDir(), "out.csv")
 	a.set("correct horse")
@@ -169,6 +172,7 @@ func TestVaultPromptExportAndChange(t *testing.T) {
 // TestVaultPromptNeedsBrowserWindow: without the browser's prompt (no
 // UI) the primary password cannot be entered at all.
 func TestVaultPromptNeedsBrowserWindow(t *testing.T) {
+	t.Parallel()
 	v := vault.Open(t.TempDir(), vault.Options{Iterations: 100000})
 	if err := v.SetPrimaryPassword("", "correct horse"); err != nil {
 		t.Fatal(err)

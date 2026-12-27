@@ -80,6 +80,7 @@ func buildPDFPushButton(actionDict string) []byte {
 
 // PDF-C9: PDF form push-button Print inside a sandboxed iframe without allow-modals must not invoke OnPrint.
 func TestSec4PDFPushPrintRespectsSandbox(t *testing.T) {
+	t.Parallel()
 	pdfBody := buildPDFPushButton("/S /Named /N /Print")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/p.pdf" {
@@ -121,6 +122,7 @@ func TestSec4PDFPushPrintRespectsSandbox(t *testing.T) {
 
 // PDF-C10: rotating a PDF must release the dropped bitmap bytes from the page image budget.
 func TestSec4PDFRotationReleasesBitmapBudget(t *testing.T) {
+	t.Parallel()
 	body := testPDFPages(2, "0 0 600 800")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/pdf")
@@ -167,6 +169,7 @@ func TestSec4PDFRotationReleasesBitmapBudget(t *testing.T) {
 // Review finding #11: the PDF viewer toolbar "print" button inside a sandboxed
 // iframe without allow-modals must not invoke OnPrint.
 func TestSec4PDFToolbarPrintRespectsSandbox(t *testing.T) {
+	t.Parallel()
 	pdfBody := testPDFPages(1, "0 0 200 200")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/p.pdf" {

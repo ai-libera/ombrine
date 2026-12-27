@@ -8,6 +8,7 @@ import "testing"
 // started by the page are refused without a default policy.
 
 func TestTrustedTypesScriptText(t *testing.T) {
+	t.Parallel()
 	s := newCSPServer(t, map[string]cspPage{
 		"/": {hdr: cspHdr("require-trusted-types-for 'script'"), body: `<!doctype html><body>
 <script>console.log('parser-ran')</script>

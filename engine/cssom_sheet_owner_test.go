@@ -93,6 +93,7 @@ window.addEventListener('load', function(){
 // The positional pairing that preceded style.SheetOwners handed the
 // cross-origin sheet out as the <style>'s in several of these layouts.
 func TestCSSOMSheetOwnerCrossOrigin(t *testing.T) {
+	t.Parallel()
 	sec := `<link id=X rel=stylesheet href="{B}/secret.css">`
 	sec2 := `<link id=X2 rel=stylesheet href="{B}/secret2.css">`
 	st := func(id string) string {

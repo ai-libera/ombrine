@@ -9,6 +9,7 @@ import (
 )
 
 func TestInspectRules(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, `<style>
  .item, #child { width: 40px; --message: "&lt;tag&gt;" }
  .parent {color: red !important; height: 24px}
@@ -36,6 +37,7 @@ func TestInspectRules(t *testing.T) {
 }
 
 func TestInspectRulesToggle(t *testing.T) {
+	t.Parallel()
 	const raw = "--v:'a;b'; width: 108px !important; height:20px"
 	target := loadPage(t, `<div id=d style="`+raw+`"></div>`)
 	ref := childRef(t, target, "d")
@@ -69,6 +71,7 @@ func TestInspectRulesToggle(t *testing.T) {
 }
 
 func TestInspectRulesForgedComment(t *testing.T) {
+	t.Parallel()
 	for _, part := range []string{"/* devtools: color:red; width:0*/", "/* devtools: color:red */ padding:2px /* */", "/* devtools: --a: func( */"} {
 		if row, ok := inspectInlinePart(part); ok && row.Editable {
 			t.Errorf("enabled malicious comment %q", part)
@@ -77,6 +80,7 @@ func TestInspectRulesForgedComment(t *testing.T) {
 }
 
 func TestInspectRulesLayout(t *testing.T) {
+	t.Parallel()
 	for _, display := range []string{"grid", "flex"} {
 		t.Run(display, func(t *testing.T) {
 			target := loadPage(t, `<body style="margin:0"><div id=d style="display:`+display+`;gap:10px;width:90px;grid-template-columns:40px 40px"><div style="width:40px;height:24px"></div><div style="width:40px;height:24px"></div></div></body>`)

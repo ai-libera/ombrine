@@ -66,6 +66,7 @@ func (r *secLog) everShown(u string) bool {
 }
 
 func TestPendingNavigationSecurityState(t *testing.T) {
+	t.Parallel()
 	const slow = 900 * time.Millisecond
 	s := newServer(t, map[string]string{
 		"/a": `<title>A</title><a id=l href="/slow-link">go</a>
@@ -157,6 +158,7 @@ func TestPendingNavigationSecurityState(t *testing.T) {
 // TestPendingNavigationFromErrorPage: the committed state carried with a
 // pending URL is the error page's (no padlock for it either).
 func TestPendingNavigationFromErrorPage(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/slow": "delay:800ms\n<title>slow</title>"})
 	rec := &secLog{}
 	tp := newTestPage(t, false, rec.config)
@@ -184,6 +186,7 @@ func TestPendingNavigationFromErrorPage(t *testing.T) {
 // opened by a page shows its URL while pending only if the opener cannot
 // script the tab's initial document.
 func TestPendingURLOfScriptablePopupHidden(t *testing.T) {
+	t.Parallel()
 	u, _ := url.Parse("https://bank.example/")
 	n := &pendingNav{req: navRequest{openerTab: true}, u: u}
 	if !n.shownWhilePending(false) {
@@ -205,6 +208,7 @@ func TestPendingURLOfScriptablePopupHidden(t *testing.T) {
 // TestPendingNavigationInNewTab: a new tab's initial empty document is
 // not a document to describe: Committed is the zero value.
 func TestPendingNavigationInNewTab(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/slow": "delay:800ms\n<title>slow</title>"})
 	rec := &secLog{}
 	tp := newTestPage(t, false, rec.config)

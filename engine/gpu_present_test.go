@@ -18,6 +18,7 @@ func (w *gpuPaintWindow) WebGLGPUStatus() (int, int)         { return 1, w.gpu }
 func (w *gpuPaintWindow) CanvasBitmap(*dom.Node) *image.RGBA { return w.bitmap }
 
 func TestGPUCanvasDirectPaint(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/": `<!doctype html><style>body{margin:0}canvas{display:block}</style><canvas width=800 height=600></canvas><div id="tail"></div>`})
 	tp := newTestPage(t, false)
 	tp.load(s.URL + "/")

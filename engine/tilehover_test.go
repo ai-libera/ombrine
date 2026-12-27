@@ -13,6 +13,7 @@ import (
 // repaints nothing. The frames stay
 // pixel-identical to direct painting.
 func TestTileCacheHoverRepaintsLocally(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<!DOCTYPE html><style>
 body{margin:0;font:16px sans-serif}
 #car{position:absolute;top:300px;left:20px;width:600px;height:150px;overflow:hidden;background:#eef}

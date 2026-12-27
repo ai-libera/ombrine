@@ -320,18 +320,25 @@ Fixed: see the status of "Race/flake findings (lab)" below.
 
 ## Test suite speed (2026-12-27)
 
-- `go test ./engine` takes about 13 minutes while using 10-40% of one
-  core: of 1,609 tests only a handful call `t.Parallel()`, and the tests
-  call `time.Sleep` about 450 times and wait on timers or deadlines about
-  900 times. Two steps, in order:
-  - Mark tests `t.Parallel()` where they build their own `Page` and
-    `Runtime` and touch no process-wide state (`SetDefault...` hooks,
-    environment variables, shared test servers or fake clocks); keep the
-    others serial and say why.
-  - Replace fixed sleeps with waits on the condition the test checks
-    (event loop idle, a channel, a callback) or with the injected clocks
-    some files already use. Besides speed, this removes most of the
-    timing flakes listed below.
+- Done: 1,243 of the 1,607 top-level tests now call `t.Parallel()`
+  (`go test ./engine` on a 12-core lab host: 858 s before, about 295 s
+  after, in repeated clean runs; `-race` finds no data race). Pages get
+  the stub script window from `Config.newWindow` instead of the
+  process-wide `windowFactory`. The 364 serial tests change or read
+  process-wide state: package variables (budgets, delays,
+  `forceDirectPaint`, `layout.ScrollbarSize`), `Set...` hooks, the
+  language, the capture backend, the first-run network gate, the
+  environment, goroutine or heap counts, or the back-forward cache's
+  process-wide budget; 28 of them only failed when run in parallel or
+  under `-race` (mostly timing tests). New tests should call
+  `t.Parallel()` unless they touch such state.
+- Next: replace fixed sleeps (about 450 `time.Sleep` calls, 900 timer
+  or deadline waits) with waits on the condition the test checks (event
+  loop idle, a channel, a callback) or with the injected clocks some
+  files already use. Besides speed, this removes most of the timing
+  flakes listed below. The serial tests now dominate the run time; giving
+  them per-page overrides instead of package variables would let more of
+  them run in parallel.
 
 ## Race/flake findings (lab)
 

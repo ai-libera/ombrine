@@ -7,6 +7,7 @@ import (
 )
 
 func TestWebCSSTransitionsAndAnimations(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a": `<style>
 #box { width: 100px; height: 10px; background: red; transition: width 300ms linear; }
@@ -59,6 +60,7 @@ requestAnimationFrame(function(){ requestAnimationFrame(function(){
 // the timeline is installed with the resolver, not at the first rendering
 // step (testharness tests change styles synchronously before it).
 func TestTransitionFromFirstScriptStyle(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a": `<div id=d style="width: 10px"></div><script>
 var d = document.getElementById('d');

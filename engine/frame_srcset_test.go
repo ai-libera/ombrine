@@ -3,6 +3,7 @@ package engine
 import "testing"
 
 func TestInitialFrameSrcset(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<iframe id=f style="width:100px"></iframe>`)
 	var got, want string
 	tp.do(func(d *Doc) {

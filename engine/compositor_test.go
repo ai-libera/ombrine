@@ -320,6 +320,7 @@ func absd(a, b uint8) int {
 // not cancelable (passive listeners only), with the summed deltas of the
 // events coalesced while the loop was busy.
 func TestCompositorAsyncWheelEvent(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", `<script>window.W=[];addEventListener("wheel",function(e){W.push(e.deltaY+":"+e.cancelable+":"+e.clientX)});
 document.getElementById("s3").addEventListener("wheel",function(e){W.push("s3passive")},{passive:true});</script>`), fl)
@@ -340,6 +341,7 @@ document.getElementById("s3").addEventListener("wheel",function(e){W.push("s3pas
 // through the loop, is cancelable and preventDefault stops the scroll.
 // Elsewhere on the page the compositor still scrolls.
 func TestCompositorBlockingListener(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", `<script>window.B=[];
 document.getElementById("s2").addEventListener("wheel",function(e){B.push(e.cancelable);e.preventDefault()},{passive:false});</script>`), fl)
@@ -367,6 +369,7 @@ document.getElementById("s2").addEventListener("wheel",function(e){B.push(e.canc
 // An explicit passive:false wheel listener on the window makes every
 // wheel event blocking.
 func TestCompositorBlockingWindowListener(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	s := newServer(t, map[string]string{"/p": stripesPage("", `<script>window.B=[];
 addEventListener("wheel",function(e){B.push(e.cancelable);if(B.length==1)e.preventDefault()},{passive:false});</script>`)})
@@ -390,6 +393,7 @@ addEventListener("wheel",function(e){B.push(e.cancelable);if(B.length==1)e.preve
 // next rendering step, which runs the page's animation frame callbacks
 // first: bing.com's busy rAF work made every notch cost two frames.
 func TestCompositorBlockingListenerAck(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", `<script>window.B=[];
 addEventListener("wheel",function(e){B.push(e.cancelable);if(B.length==1)requestAnimationFrame(function(){var t=Date.now();while(Date.now()-t<3000){}})},{passive:false});</script>`), fl)
@@ -427,6 +431,7 @@ addEventListener("wheel",function(e){B.push(e.cancelable);if(B.length==1)request
 // A wheel over a nested scroll container goes through the loop, which
 // scrolls the container (and chains to the viewport at its end).
 func TestCompositorNestedScroller(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", ""), fl, func(c *Config) {})
 	tp.Eval(`var d=document.createElement("div");d.id="sc";d.style.cssText="position:absolute;left:300px;top:20px;width:200px;height:100px;overflow:auto;background:white";
@@ -447,6 +452,7 @@ d.innerHTML='<div style="height:400px">x</div>';document.body.appendChild(d)`)
 // root: the compositor scrolls it; with overscroll-behavior-y: contain
 // the loop keeps it (nothing scrolls).
 func TestCompositorHorizontalScroller(t *testing.T) {
+	t.Parallel()
 	for _, contain := range []bool{false, true} {
 		t.Run(fmt.Sprint("contain", contain), func(t *testing.T) {
 			fl := &frameLog{}
@@ -509,6 +515,7 @@ func TestCompositorStickyHeader(t *testing.T) {
 // left to the loop: within the range of the commit the compositor
 // scrolls, beyond it the event goes through the loop.
 func TestCompositorStickyRange(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	page := strings.Replace(stripesPage("", ""), `<div class=s id=s16`, `<div style="height:300px"><div style="position:sticky;top:0;height:20px;background:black"></div></div><div class=s id=s16`, 1)
 	tp := newCompPage(t, page, fl)
@@ -528,6 +535,7 @@ func TestCompositorStickyRange(t *testing.T) {
 // After a compositor scroll, the next click is hit-tested at the offset
 // the user saw.
 func TestCompositorHitTestAfterScroll(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", `<script>window.C=[];document.addEventListener("click",function(e){C.push(e.target.id)});</script>`), fl)
 	busy(t, tp, time.Second)
@@ -543,6 +551,7 @@ func TestCompositorHitTestAfterScroll(t *testing.T) {
 // compositor from scrolling past it: the click hits what was under the
 // pointer when it was made.
 func TestCompositorKeepsQueuedClickOrder(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", `<script>window.C=[];document.addEventListener("click",function(e){C.push(e.target.id)});</script>`), fl)
 	busy(t, tp, time.Second)
@@ -582,6 +591,7 @@ func TestCompositorScrollbarDragWhileBusy(t *testing.T) {
 // Bands outside what the loop rasterized show as white until the loop
 // catches up; then the frame is complete.
 func TestCompositorCheckerboardThenFill(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", ""), fl)
 	busy(t, tp, time.Second)
@@ -600,6 +610,7 @@ func TestCompositorCheckerboardThenFill(t *testing.T) {
 
 // Disabled by Config.NoThreadedScroll: the wheel waits for the loop.
 func TestCompositorDisabled(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	s := newServer(t, map[string]string{"/p": stripesPage("", "")})
 	tp := newWebPage(t, func(c *Config) { c.OnFrame = fl.onFrame; c.NoThreadedScroll = true })
@@ -618,6 +629,7 @@ func TestCompositorDisabled(t *testing.T) {
 // document, scrolls programmatically and the page repaints (run with
 // -race).
 func TestCompositorStress(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", `<script>var k=0;var iv=setInterval(function(){
 var s=document.getElementById("s"+(k%60));s.style.background="rgb("+(k%256)+",0,0)";k++;

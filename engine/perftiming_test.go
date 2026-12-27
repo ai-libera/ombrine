@@ -13,6 +13,7 @@ import (
 // subresource fetches feed PerformanceResourceTiming entries, with the
 // Timing-Allow-Origin check for cross-origin resources.
 func TestPerfTimingEngine(t *testing.T) {
+	t.Parallel()
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript")
 		if r.URL.Path == "/tao.js" {
@@ -69,6 +70,7 @@ addEventListener('load', () => setTimeout(() => {
 // Chromium): the time spent in beforeunload lies between the two, so
 // fetchStart is not the time origin.
 func TestPerfTimingFetchStartAfterBeforeUnload(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a": `<!doctype html><script>addEventListener('beforeunload', () => {
   const t0 = Date.now(); while (Date.now() - t0 < 25) {}

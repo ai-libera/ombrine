@@ -6,6 +6,7 @@ import (
 )
 
 func TestInspectMoveLiveSession(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>function add(value) {
   const n = value + 1;
   return n;
@@ -41,6 +42,7 @@ window.count = 1;</script>`)
 }
 
 func TestInspectMoveRefused(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>window.count = 1;</script>`)
 	host := fakeInspectHost{"t": {page: target.Page}}
 	dock := newInspectPage(t, host, "tab=t&view=debug")
@@ -67,6 +69,7 @@ func TestInspectMoveRefused(t *testing.T) {
 }
 
 func TestInspectMoveCanceled(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>window.count = 1;</script>`)
 	host := fakeInspectHost{"t": {page: target.Page}}
 	dock := newInspectPage(t, host, "tab=t&view=debug")

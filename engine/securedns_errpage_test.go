@@ -21,6 +21,7 @@ func (f *sdnsFailTransport) RoundTrip(*http.Request) (*http.Response, error) {
 }
 
 func TestSecureDNSErrorPageLinks(t *testing.T) {
+	t.Parallel()
 	se := &netload.SecureDNSError{Provider: "Cloudflare", Captive: true, Err: errors.New("TLS handshake timeout")}
 	u := `https://example.com/a?q="x"&b=<c>`
 	h := secureDNSPage(u, se, "abc123", true)
@@ -53,6 +54,7 @@ func TestSecureDNSErrorPageLinks(t *testing.T) {
 // "Secure DNS settings" as links; the settings link works from the page
 // itself after its input delay, never when typed or forged.
 func TestSecureDNSErrorPageActions(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	l := prof.NewLoader()
 	ft := &sdnsFailTransport{}
@@ -102,6 +104,7 @@ func TestSecureDNSErrorPageActions(t *testing.T) {
 // In strict mode the page offers the network sign-in bypass: following
 // it from the page turns the bypass on and loads the address again.
 func TestSecureDNSErrorPageBypass(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	p := doh.Prefs{Mode: doh.ModeStrict, Provider: "custom", Template: "https://127.0.0.1:9/dns-query", Bootstrap: []string{"127.0.0.1"}}
 	if err := prof.Prefs().SetExtra(doh.PrefsKey, p.Marshal()); err != nil {

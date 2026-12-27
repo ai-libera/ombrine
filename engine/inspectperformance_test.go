@@ -12,6 +12,7 @@ import (
 )
 
 func TestInspectProfileSource(t *testing.T) {
+	t.Parallel()
 	const code = `"use strict";
 
 function press() {
@@ -94,6 +95,7 @@ document.querySelector("button").addEventListener("click", press);`
 }
 
 func TestInspectProfileTopCallbacks(t *testing.T) {
+	t.Parallel()
 	var spans []inspectSpan
 	var phases []inspectPhase
 	add := func(name, label string, id byte, col, ms int) {

@@ -11,6 +11,7 @@ import (
 // checker unbounded (a 1 MiB lang became part of every cached result).
 // A tag that cannot be a language tag must reach the checker as "".
 func TestSec3SpellLangBounded(t *testing.T) {
+	t.Parallel()
 	tp, fs, cr := spellPage(t, `<textarea id=t cols=40 rows=3 lang="en-`+strings.Repeat("x", 1<<16)+`"></textarea>`)
 	tp.click("t")
 	tp.typeText("teh cat ")

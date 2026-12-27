@@ -40,6 +40,7 @@ func (k *pwPageKeyring) Unprotect(id string, blob []byte) ([]byte, error) {
 // as the only way out: the page says the keyring returned another key
 // and offers "Try again", which opens the vault once the keyring is right.
 func TestPasswordsPageKeyMismatchRetry(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	kr := &pwPageKeyring{}
 	v0 := vault.Open(dir, vault.Options{Protector: kr})
@@ -70,6 +71,7 @@ func TestPasswordsPageKeyMismatchRetry(t *testing.T) {
 // A plaintext-mode file found while a keyring exists is not used until
 // the user confirms it; confirming moves it to the keyring.
 func TestPasswordsPagePlaintextUnverified(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	v0 := vault.Open(dir, vault.Options{}) // no keyring: the user consents
 	if err := v0.UsePlaintext(); err != nil {

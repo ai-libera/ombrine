@@ -12,6 +12,7 @@ import (
 )
 
 func TestAboutCredits(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false)
 	tp.load("about:credits")
 	txt := docText(tp)
@@ -43,6 +44,7 @@ func TestAboutCredits(t *testing.T) {
 }
 
 func TestAboutCreditsSettingsLink(t *testing.T) {
+	t.Parallel()
 	h := execAbout("s-about", map[string]any{"Name": "X"})
 	if !strings.Contains(string(h), `href="about:credits"`) {
 		t.Fatalf("settings About section lacks the credits link:\n%s", h)
@@ -50,6 +52,7 @@ func TestAboutCreditsSettingsLink(t *testing.T) {
 }
 
 func TestCreditsMarkdown(t *testing.T) {
+	t.Parallel()
 	toc, body := renderCreditsMarkdown("# Title\n\nSome <b>text</b> with `code` and https://example.org/x.\n\n" +
 		"## A & B\n\n- one\n  more\n- two\n\n```\n<pre> & stuff\n```\n\n## A & B\n\njavascript:alert(1) http://\"onclick=x\n")
 	s := string(body)
@@ -84,6 +87,7 @@ func repoRoot(t *testing.T) string {
 }
 
 func TestCreditsNoticesInSync(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	b, err := os.ReadFile(filepath.Join(root, "THIRD_PARTY_NOTICES.md"))
 	if err != nil {
@@ -126,6 +130,7 @@ var knownThirdParty = map[string]string{
 }
 
 func TestThirdPartyNoticesKnown(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	notices, err := os.ReadFile(filepath.Join(root, "THIRD_PARTY_NOTICES.md"))
 	if err != nil {

@@ -61,6 +61,7 @@ func markClass(tp *testPage, cls, id string) bool {
 // "Continue anyway" (behind Details, user activation only) lets the
 // host through for the session.
 func TestThreatWarningPage(t *testing.T) {
+	t.Parallel()
 	tp, svc := threatTestPage(t, "# Title: test\n127.0.0.1\n")
 	s := newServer(t, map[string]string{"/p": `<!doctype html><title>real</title><p id=real>real page</p>`,
 		"/start": `<!doctype html><title>start</title><p id=start>start</p>`})
@@ -120,6 +121,7 @@ func TestThreatWarningPage(t *testing.T) {
 
 // The warning escapes the URL and names only catalog text.
 func TestThreatPageHTML(t *testing.T) {
+	t.Parallel()
 	u := cbURL(`https://evil.example/<script>x</script>?a="b"`)
 	h := threatPageHTML(u, u, contentblock.ThreatMatch{Category: contentblock.ThreatDeceptive, List: "phishing-filter"}, "tok")
 	if strings.Contains(h, "<script>x") || !strings.Contains(h, "Deceptive site ahead") || !strings.Contains(h, "Phishing URL Blocklist") {
@@ -134,6 +136,7 @@ func TestThreatPageHTML(t *testing.T) {
 // (off by default) and saves them next to the ad lists; the content
 // blocking section neither shows nor drops them.
 func TestThreatSettings(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	svc := contentblock.New(contentblock.Options{Rules: "||ads.test^\n"})
 	l := netload.NewLoader()

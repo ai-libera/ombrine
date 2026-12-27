@@ -96,6 +96,7 @@ func TestSecGap1SandboxedJSURLBlocked(t *testing.T) {
 // pass its document URL as a same-site initiator (no SameSite=Strict
 // cookies, Sec-Fetch-Site: cross-site, no Referer).
 func TestSecGap1OpaqueOpenerInitiator(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/set": {fn: func(w http.ResponseWriter, r *http.Request) {
 			http.SetCookie(w, &http.Cookie{Name: "strict", Value: "1", Path: "/", SameSite: http.SameSiteStrictMode})
@@ -289,6 +290,7 @@ func TestSecGap1WindowOpenNoReferrer(t *testing.T) {
 // by an external stylesheet (@import, url() image, @font-face) use the
 // stylesheet's URL as referrer under the stylesheet's Referrer-Policy.
 func TestSecGap1CSSReferrerAndPolicy(t *testing.T) {
+	t.Parallel()
 	s := newRefServer(t, map[string]refPage{
 		"/page": {
 			hdr:  map[string]string{"Referrer-Policy": "unsafe-url"},
@@ -328,6 +330,7 @@ func TestSecGap1CSSReferrerAndPolicy(t *testing.T) {
 // same-origin about:blank iframe uses the calling document as source and
 // Referer, not the target about:blank document.
 func TestSecGap1SameOriginFrameLocationIncumbent(t *testing.T) {
+	t.Parallel()
 	s := newRefServer(t, map[string]refPage{
 		"/parent": {body: `<!doctype html><iframe id=f1></iframe><iframe id=f2></iframe>
 			<script>
@@ -349,6 +352,7 @@ func TestSecGap1SameOriginFrameLocationIncumbent(t *testing.T) {
 //   - a static module import uses the importing module's URL as Referer;
 //   - script fetches from an about:srcdoc document use its container's URL.
 func TestSecGap1ModuleAndSrcdocReferrer(t *testing.T) {
+	t.Parallel()
 	s := newRefServer(t, map[string]refPage{
 		"/page": {body: `<!doctype html>
 			<script type="module" src="/mod/entry.js?k=entry"></script>
@@ -371,6 +375,7 @@ func TestSecGap1ModuleAndSrcdocReferrer(t *testing.T) {
 // CORP/COEP is enforced on cross-origin redirect responses for images
 // and frames before following the redirect to a same-origin target.
 func TestSecGap1EngineCORPRedirectHop(t *testing.T) {
+	t.Parallel()
 	var blockedImgHits, okImgHits, blockedFrameHits atomic.Int32
 	var srvA, srvB *httptest.Server
 	srvA = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -441,6 +446,7 @@ func TestSecGap1EngineCORPRedirectHop(t *testing.T) {
 // potentially trustworthy (localhost) and untrustworthy (http://insecure.test)
 // parents.
 func TestSecGap1SecureContextNestedFrames(t *testing.T) {
+	t.Parallel()
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
@@ -487,6 +493,7 @@ func TestSecGap1SecureContextNestedFrames(t *testing.T) {
 // cached BFCache documents so Back re-fetches instead of restoring stale
 // pre-clear state.
 func TestSecGap1ClearDataInvalidatesBFCache(t *testing.T) {
+	t.Parallel()
 	var aHits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")

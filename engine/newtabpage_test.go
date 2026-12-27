@@ -29,6 +29,7 @@ func ntpAttr(n *dom.Node, name string) string { v, _ := n.GetAttribute(name); re
 // favicons, a search form for the profile's engine, the theme's colours;
 // a private profile gets the dark explainer and no history.
 func TestNewTabPage(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	now := time.Now()
 	for i := 0; i < 3; i++ {
@@ -105,6 +106,7 @@ func TestNewTabPage(t *testing.T) {
 
 // Web content cannot open the new tab page.
 func TestNewTabPageNotReachableFromWeb(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<title>web</title><body>web`})
 	tp := newWebPage(t, withProfile(profile.OpenInMemory()))
 	tp.load(s.URL + "/p")

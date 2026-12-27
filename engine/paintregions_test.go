@@ -8,6 +8,7 @@ import (
 )
 
 func TestPaintRegionsDirtyBoundsAndPixelEquality(t *testing.T) {
+	t.Parallel()
 	page := `<!doctype html><body style="margin:0;background:#eef">
 <div id=a style="position:absolute;left:40px;top:220px;width:160px;height:80px;background:#c33"></div>
 <div id=mid style="position:absolute;left:10px;top:340px;width:780px;height:120px;background:#3a3">mid</div>

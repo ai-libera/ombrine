@@ -10,6 +10,7 @@ import (
 )
 
 func TestCTConsent(t *testing.T) {
+	t.Parallel()
 	p := profile.OpenInMemory()
 	defer p.Close()
 	c := &SettingsContext{Profile: p, section: "ct"}
@@ -36,6 +37,7 @@ func TestCTConsent(t *testing.T) {
 }
 
 func TestCTStaleSettings(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	c := &SettingsContext{section: "ct"}
 	err := ctSettings.Execute(&b, map[string]any{"C": c, "S": profile.CTStatus{CTProvider: profile.CTProvider{List: "https://example.test/list"}, Stale: true}})
@@ -45,6 +47,7 @@ func TestCTStaleSettings(t *testing.T) {
 }
 
 func TestCTAgeSource(t *testing.T) {
+	t.Parallel()
 	s := profile.CTStatus{CTProvider: profile.CTProvider{List: "https://example.test/list"}, Checked: time.Unix(100, 0)}
 	for _, label := range []string{"Age from last verified download", "Age from list publication"} {
 		var b strings.Builder

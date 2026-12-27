@@ -13,6 +13,7 @@ import (
 // beforeunload prompt (beforeunload.go).
 
 func TestExecCommandUndoRedoTextarea(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<textarea id=ta style="width:300px;height:60px">xy</textarea>
 <button id=u onmousedown="event.preventDefault()" style="width:80px;height:30px">u</button>
 <script>["beforeinput","input"].forEach(function(t){ta.addEventListener(t,function(e){if(e.inputType.indexOf("history")===0)log(t+":"+e.inputType+":"+ta.value)})});</script>`)
@@ -34,6 +35,7 @@ func TestExecCommandUndoRedoTextarea(t *testing.T) {
 }
 
 func TestExecCommandUndoRedoEditable(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<div id=ed contenteditable style="width:300px;min-height:40px">xy</div>
 <script>["beforeinput","input"].forEach(function(t){ed.addEventListener(t,function(e){if(e.inputType.indexOf("history")===0)log(t+":"+e.inputType+":"+ed.textContent)})});</script>`)
 	tp.click("ed")
@@ -56,6 +58,7 @@ const buPage = `<title>bu</title><button id=b style="width:80px;height:30px">b</
 <script>addEventListener('beforeunload', function(e){ window.fired=(window.fired||0)+1; e.preventDefault() })</script>`
 
 func TestBeforeUnloadNeedsStickyActivation(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/bu": buPage, "/next": `<title>next</title>`})
 	rec := &dialogRecorder{}
 	tp := newWebPage(t, rec.config)
@@ -72,6 +75,7 @@ func TestBeforeUnloadNeedsStickyActivation(t *testing.T) {
 }
 
 func TestBeforeUnloadPrompt(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/bu": buPage, "/next": `<title>next</title>`})
 	var stay atomic.Bool
 	stay.Store(true)
@@ -125,6 +129,7 @@ func TestBeforeUnloadPrompt(t *testing.T) {
 }
 
 func TestBeforeUnloadConfirmClose(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/bu": buPage, "/plain": `<title>plain</title>`})
 	var stay atomic.Bool
 	stay.Store(true)
@@ -164,6 +169,7 @@ func TestBeforeUnloadConfirmClose(t *testing.T) {
 }
 
 func TestBeforeUnloadReturnValueAndSuppressed(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/rv":   `<title>rv</title><button id=b style="width:80px;height:30px">b</button><script>onbeforeunload=function(){return "page text"}</script>`,
 		"/next": `<title>next</title>`,
@@ -232,6 +238,7 @@ function nm(e){return e===s?"s":e.localName==="option"?"o"+e.index:e.localName}
 ["mousedown","mouseup","click","input","change"].forEach(function(t){s.addEventListener(t,function(e){log(t+":"+nm(e.target)+":"+sel())})});</script>`
 
 func TestListBoxMouse(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, listBoxPage)
 	row := func(i int) (int, int) { return listBoxRow(tp, "s", i) }
 	tp.clickXY(row(1)) // b alone
@@ -268,6 +275,7 @@ func TestListBoxMouse(t *testing.T) {
 }
 
 func TestListBoxKeysAndWheel(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, listBoxPage+`<select id=one size=3 style="width:150px"><option>x<option>y<option>z<option>w</select>`)
 	tp.clickXY(listBoxRow(tp, "s", 0))
 	tp.key("ArrowDown", 0)
@@ -296,6 +304,7 @@ func TestListBoxKeysAndWheel(t *testing.T) {
 }
 
 func TestClipboardReadPermissionPrompt(t *testing.T) {
+	t.Parallel()
 	page := `<title>c</title><button id=b style="width:80px;height:30px" onclick="rd()">b</button>
 <script>window.L=[];function rd(){navigator.clipboard.readText().then(function(s){L.push("ok:"+s)},function(e){L.push(e.name)})}</script>`
 	for _, allow := range []bool{true, false} {

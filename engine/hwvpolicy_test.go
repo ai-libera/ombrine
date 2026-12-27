@@ -78,6 +78,7 @@ func TestHWVideoDefaults(t *testing.T) {
 }
 
 func TestHWVideoDecide(t *testing.T) {
+	t.Parallel()
 	A, B, D := profile.ToggleAllow, profile.ToggleBlock, profile.ToggleDefault
 	for _, c := range []struct {
 		mode    HWVideoMode

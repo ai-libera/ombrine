@@ -9,6 +9,7 @@ import (
 // explicit user-select: text overrides inside a user-select: none parent),
 // matching Chromium.
 func TestSelectAllAndCopyUserSelectNone(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/basic": `<!doctype html><body>
 <div id=lead style="user-select:none">Toolbar title</div>

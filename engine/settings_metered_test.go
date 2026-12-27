@@ -34,6 +34,7 @@ func TestMeteredSetting(t *testing.T) {
 }
 
 func TestMeteredHelp(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	s, cancel := contentblock.NewForProfile(prof, nil)
 	defer s.Close()
@@ -52,6 +53,7 @@ func TestMeteredHelp(t *testing.T) {
 }
 
 func TestMeteredListState(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	l := contentblock.ListStatus{Enabled: true, Stored: true, Deferred: true, NextUpdate: now.Add(-time.Hour)}
 	for _, message := range []string{"", "HTTP 503"} {

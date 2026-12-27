@@ -83,6 +83,7 @@ func TestApplyMobileBudgetsIdempotent(t *testing.T) {
 // TrimMemory on a hidden page frees its bitmaps (painted again when
 // shown) and its frame buffers.
 func TestTrimMemoryHidden(t *testing.T) {
+	t.Parallel()
 	c := budgetColors[1]
 	u := imgServer(t, `<!doctype html><style>body{margin:0}img{display:block}</style><img id=a src="/i/a.png">`,
 		map[string][]byte{"/i/a.png": solidPNG(t, budgetImgSide, budgetImgSide, c)})

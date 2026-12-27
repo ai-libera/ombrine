@@ -8,6 +8,7 @@ import (
 // A site's user style applies to its open pages as soon as it is saved,
 // follows class changes made by scripts, and goes away when removed.
 func TestUserStyleLiveApply(t *testing.T) {
+	t.Parallel()
 	tp, svc := cbTestPage(t, "", nil)
 	s := newServer(t, map[string]string{
 		"/p": `<!doctype html><body><div id=a>a</div><div id=b>b</div><div id=c>c</div></body>`,

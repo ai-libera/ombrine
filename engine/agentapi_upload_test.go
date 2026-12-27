@@ -84,6 +84,7 @@ func checkUploadParts(t *testing.T, parts []uploadPart, data string) {
 // a multipart/form-data submission (webapi's form submission), and
 // new FormData(form) holds them.
 func TestAgentSetFilesSubmit(t *testing.T) {
+	t.Parallel()
 	srv, got := uploadServer(t)
 	tp := newWebPage(t)
 	tp.load(srv.URL + "/form")
@@ -105,6 +106,7 @@ func TestAgentSetFilesSubmit(t *testing.T) {
 // TestAgentSetFilesSubmitNoJS: the same without scripting (the engine's
 // own form submission).
 func TestAgentSetFilesSubmitNoJS(t *testing.T) {
+	t.Parallel()
 	srv, got := uploadServer(t)
 	tp := newTestPage(t, false)
 	tp.load(srv.URL + "/form")

@@ -18,6 +18,7 @@ import (
 )
 
 func TestSec3PDFFrameBitmapsBudgeted(t *testing.T) {
+	t.Parallel()
 	const frames = 4
 	body := testPDFPages(2, "0 0 3000 3000")
 	var page strings.Builder
@@ -93,6 +94,7 @@ func testPDFPages(n int, mediaBox string) []byte {
 }
 
 func TestSec3PDFLinkTargets(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"http://user:pw@evil.example/x": "",
 		"https://user@evil.example/":    "",
@@ -113,6 +115,7 @@ func TestSec3PDFLinkTargets(t *testing.T) {
 }
 
 func TestSec3PDFDownloadSandboxed(t *testing.T) {
+	t.Parallel()
 	body := testPDF(1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

@@ -14,6 +14,7 @@ import (
 // global and per-site choices (such as Chrome) are preserved, and
 // about:version and about:settings reflect the active default.
 func TestUAIdentityProfileCompatAndPages(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	t.Cleanup(func() { prof.Close() })
 	ps := prof.Prefs()

@@ -23,6 +23,7 @@ import (
 )
 
 func TestBookRouting(t *testing.T) {
+	t.Parallel()
 	r := &netload.Response{URL: &url.URL{Path: "/example.epub"}, Status: 200}
 	for _, ct := range []string{"text/html", "application/xhtml+xml", "application/json", "image/png"} {
 		r.ContentType = ct
@@ -45,6 +46,7 @@ func TestBookRouting(t *testing.T) {
 }
 
 func TestBookWebPages(t *testing.T) {
+	t.Parallel()
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		switch r.URL.Path {
@@ -101,6 +103,7 @@ func TestBookWebPages(t *testing.T) {
 }
 
 func TestBookCSP(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	if e := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 9, 7))); e != nil {
 		t.Fatal(e)
@@ -149,6 +152,7 @@ func TestBookCSP(t *testing.T) {
 }
 
 func TestBookClearHistory(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	if e := prof.Prefs().SetExtra("bookPositions", []byte(`[{"Key":"book","Y":20}]`)); e != nil {
 		t.Fatal(e)
@@ -160,6 +164,7 @@ func TestBookClearHistory(t *testing.T) {
 }
 
 func TestBookRecentHistory(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	if e := prof.Prefs().SetExtra("bookPositions", []byte(`[{"Key":"old","Saved":"2025-01-01T00:00:00Z"},{"Key":"recent","Saved":"2026-01-01T00:00:00Z"}]`)); e != nil {
 		t.Fatal(e)

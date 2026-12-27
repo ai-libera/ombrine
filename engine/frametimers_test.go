@@ -30,6 +30,7 @@ func frameTimerWait(tp *testPage, prefix string) bool {
 // every later microtask checkpoint of the frame tree waited for it, so a
 // promise resolved by a timer of the frame never settled.
 func TestFrameTimerAfterCrossRealmTrap(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!doctype html><body><script>
 (async function () {
@@ -76,6 +77,7 @@ func TestFrameTimerAfterCrossRealmTrap(t *testing.T) {
 // document (HTML timer initialization steps): it does not run once that
 // document is gone, whether the frame was removed or navigated.
 func TestFrameTimerOfGoneDocument(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/blank":  `<!doctype html><body>one`,
 		"/blank2": `<!doctype html><body>two`,
@@ -122,6 +124,7 @@ onload = function () {
 // Many rounds of cross-realm timer promises, with the parent's own timers
 // interleaved: none is lost.
 func TestFrameTimerRounds(t *testing.T) {
+	t.Parallel()
 	const rounds = 15
 	s := newServer(t, map[string]string{
 		"/p": `<!doctype html><body><script>

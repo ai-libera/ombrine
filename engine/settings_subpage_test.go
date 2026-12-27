@@ -45,6 +45,7 @@ func siteDataProfile(t *testing.T, sites ...string) *profile.Profile {
 // section on a sub-page: table with headers, filter, sort by size,
 // per-site delete and Delete all through the section's form protection.
 func TestSiteDataSubPage(t *testing.T) {
+	t.Parallel()
 	prof := siteDataProfile(t, "alpha.example", "bravo.example", "charlie.test")
 	tp := newTestPage(t, false, withProfile(prof))
 	tp.load("about:settings?page=sitedata")
@@ -157,6 +158,7 @@ func findFormIn(tp *testPage, pred func(*dom.Node) bool, name, value string) boo
 // Thousands of sites: the page renders siteDataPageStep rows, "Show
 // more" adds as many, never more than maxSiteDataPageRows.
 func TestSiteDataSubPageCapped(t *testing.T) {
+	t.Parallel()
 	sites := make([]string, 2500)
 	for i := range sites {
 		sites[i] = fmt.Sprintf("s%04d.example", i)

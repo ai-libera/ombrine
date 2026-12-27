@@ -41,6 +41,7 @@ func framePlayState(tp *testPage) (playing, found bool) {
 // the source later (WPT content-security-policy/sandbox/
 // autoplay-disabled-by-csp) and the autoplay policy needs no gesture.
 func TestAutoplaySandboxedFrame(t *testing.T) {
+	t.Parallel()
 	mediatest.Register()
 	file := mediatest.File(mediatest.Spec{Video: true, W: 64, H: 32, FPS: 10, Duration: 5 * time.Second})
 	for _, c := range []struct {
@@ -117,6 +118,7 @@ f.onload = () => {
 // autoplay-default-permissions-policy, autoplay-disabled-by-permissions-
 // policy); the top-level document may.
 func TestAutoplayPermissionsPolicyNoGesture(t *testing.T) {
+	t.Parallel()
 	mediatest.Register()
 	file := mediatest.File(mediatest.Spec{Video: true, Audio: true, W: 64, H: 32, FPS: 10, Duration: 5 * time.Second})
 	const probe = `<!doctype html><script>

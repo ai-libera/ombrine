@@ -194,6 +194,7 @@ func TestAutoplaySettingModes(t *testing.T) {
 // setting refused shows the default controls, and a click on them plays
 // it.
 func TestAutoplaySettingBlockedShowsControls(t *testing.T) {
+	t.Parallel()
 	srv := autoplayServer(t, func(string) string {
 		return `<!doctype html><body style="margin:0"><video id=v autoplay src=/m.fake style="width:320px;height:160px"></video>`
 	}, nil)
@@ -365,6 +366,7 @@ func TestAutoplaySettingStore(t *testing.T) {
 // global setting and the exceptions, and its forms change, add and reset
 // them.
 func TestAutoplaySettingsSection(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	ps := prof.Prefs()
 	c := &SettingsContext{Profile: prof, Prefs: ps, section: "autoplay"}

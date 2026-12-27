@@ -17,6 +17,7 @@ import (
 // cleared cookies or HTTP cache entry, and must clear site storage cleanly,
 // while subsequent post-clear work succeeds.
 func TestClearDataVsInFlightWork(t *testing.T) {
+	t.Parallel()
 	started := make(chan struct{})
 	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

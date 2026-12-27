@@ -75,6 +75,7 @@ func inspectStoreReceipt(t *testing.T, tp *testPage, undo bool, want string) {
 }
 
 func TestInspectStorageEditUI(t *testing.T) {
+	t.Parallel()
 	target, _, tp := inspectStoreFixture(t)
 	tp.SendInput(platform.ResizeEvent{W: 360, H: 720})
 	tp.idle()
@@ -142,6 +143,7 @@ func TestInspectStorageEditUI(t *testing.T) {
 }
 
 func TestInspectStorageEditStale(t *testing.T) {
+	t.Parallel()
 	target, peer, tp := inspectStoreFixture(t)
 	for _, cmd := range []string{"save", "undo"} {
 		form := inspectStoreForm(t, tp, false)
@@ -176,6 +178,7 @@ func TestInspectStorageEditStale(t *testing.T) {
 }
 
 func TestInspectStorageEditSelection(t *testing.T) {
+	t.Parallel()
 	target, _, tp := inspectStoreFixture(t)
 	local, session := inspectStoreForm(t, tp, false), inspectStoreForm(t, tp, true)
 	ipAct(tp, local, nil, "cmd=edit")
@@ -218,6 +221,7 @@ func TestInspectStorageEditSelection(t *testing.T) {
 }
 
 func TestInspectStorageEditBounds(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<title>Bounds</title>`)
 	target.do(func(d *Doc) {
 		for k, v := range map[string]string{

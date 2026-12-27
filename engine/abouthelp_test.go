@@ -10,6 +10,7 @@ import (
 // points to the manual. Its links to the other internal pages may be
 // followed (an internal page may open internal pages).
 func TestAboutHelp(t *testing.T) {
+	t.Parallel()
 	keys := []HelpGroup{{Name: "Tabs", Keys: []HelpKey{{Keys: "t T", What: "new tab <b>"}}}, {Name: "Quitting", Keys: []HelpKey{{Keys: "q", What: "quit"}}}}
 	tp := newTestPage(t, false, func(c *Config) { c.HelpKeys = keys })
 	tp.load("about:help")

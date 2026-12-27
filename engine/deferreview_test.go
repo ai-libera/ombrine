@@ -78,6 +78,7 @@ new PerformanceObserver(list=>{for(const e of list.getEntries()){
 }
 
 func TestDeferredBroken(t *testing.T) {
+	t.Parallel()
 	u := imgServer(t, `<!doctype html><div style="height:6000px"></div><img id=bad alt="oops" src="/bad.png">`, map[string][]byte{"/bad.png": brokenPNG(t)})
 	tp := newWebPage(t, func(c *Config) { c.OnFrame = nil })
 	tp.load(u + "/p")
@@ -154,6 +155,7 @@ func TestDeferredJoin(t *testing.T) {
 }
 
 func TestDeferredNilMetadata(t *testing.T) {
+	t.Parallel()
 	h := &host{ds: &docState{}}
 	if w, height, ok := h.ImageMetadata(nil); w != 0 || height != 0 || ok {
 		t.Error("metadata for nil image")

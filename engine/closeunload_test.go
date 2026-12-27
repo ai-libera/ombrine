@@ -67,6 +67,7 @@ addEventListener("unload", function() {
 </script>`
 
 func TestCloseFiresUnloadEvents(t *testing.T) {
+	t.Parallel()
 	s := newUnloadServer(t, unloadPage)
 	prof := profile.OpenInMemory()
 	opened := false
@@ -101,6 +102,7 @@ func TestCloseFiresUnloadEvents(t *testing.T) {
 // TestCloseUnloadVisibleOrder: a visible page that closes becomes
 // hidden (visibilitychange) before pagehide and unload, as in Chrome.
 func TestCloseUnloadVisibleOrder(t *testing.T) {
+	t.Parallel()
 	s := newUnloadServer(t, unloadPage)
 	prof := profile.OpenInMemory()
 	tp := newWebPage(t, withProfile(prof))
@@ -117,6 +119,7 @@ func TestCloseUnloadVisibleOrder(t *testing.T) {
 // TestCloseUnloadBounded: an unload handler that never returns delays
 // Close by about closeUnloadBudget, no more.
 func TestCloseUnloadBounded(t *testing.T) {
+	t.Parallel()
 	s := newUnloadServer(t, `<!doctype html><body>p<script>
 addEventListener("unload", function() { localStorage.setItem("began", "1"); for (;;) {} });
 </script>`)

@@ -14,6 +14,7 @@ import (
 // (netload.Loader.GPC, wired by profile.ConfigureLoader) and
 // navigator.globalPrivacyControl, and a change applies without a restart.
 func TestGlobalPrivacyControlPref(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var hdrs []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -60,6 +61,7 @@ func TestGlobalPrivacyControlPref(t *testing.T) {
 // request nor sees it through document.cookie; the first-party page keeps
 // it. The setting applies without reconfiguring the loader.
 func TestThirdPartyCookiesPref(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	frameCookies := []string{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

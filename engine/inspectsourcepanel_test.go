@@ -8,6 +8,7 @@ import (
 )
 
 func TestInspectSourcePanel(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>window.price=12</script><script>function addFee(n){
  const total = n + 3;
  return total;

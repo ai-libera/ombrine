@@ -39,6 +39,7 @@ func hasBox(d *Doc, id string) bool {
 // are counted for the page; elements matching cosmetic rules are hidden,
 // including ones that get a filtered class later and inserted ones.
 func TestContentBlockPage(t *testing.T) {
+	t.Parallel()
 	var notified atomic.Int64
 	tp, svc := cbTestPage(t, "||ads.test^\n##.ad-box\n##.late-ad\n###sponsor\n##a[href^=\"http://adclick.test/\"]\n##div[data-ad-slot]\n##div[id^=\"gpt-slot-\"]\n", &notified)
 	s := newServer(t, map[string]string{
@@ -121,6 +122,7 @@ var e = document.createElement("div"); e.id = "d"; e.className = "x ad-box"; e.t
 // link (with user activation) loads the page for the session. Other
 // rules never block top-level navigations.
 func TestContentBlockDocumentRule(t *testing.T) {
+	t.Parallel()
 	tp, _ := cbTestPage(t, "||127.0.0.1^$document\n||localhost^\n", nil)
 	s := newServer(t, map[string]string{"/p": `<!doctype html><title>real</title><body><p id=real>real page</p>`})
 	// a plain rule matching the host does not block the navigation
@@ -177,6 +179,7 @@ func cbDocText(d *dom.Document) string {
 // about:settings shows the lists with their status and saves the global
 // switch and the subscriptions (token-protected like every section).
 func TestContentBlockSettings(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	svc := contentblock.New(contentblock.Options{Rules: "||ads.test^\n"})
 	l := netload.NewLoader()

@@ -13,6 +13,7 @@ import (
 // tokenizer drop the rest of the document. The engine ends chunks after a
 // '>' instead.
 func TestParseChunkBoundaries(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	b.WriteString("<!DOCTYPE html><body>")
 	for b.Len() < parseChunk-40 {
@@ -45,6 +46,7 @@ func TestParseChunkBoundaries(t *testing.T) {
 
 // html tokenizer bug (worked around by chunkEnd): reported in html/TODO.md.
 func TestParseSplitAttribute(t *testing.T) {
+	t.Parallel()
 	for _, split := range []string{`<a href="abc`, `<a href="abc"`, `<a hr`, `<a href="abc" ti`, `<a href=abc`} {
 		full := `<!DOCTYPE html><body><p>` + `<a href="abc" title="x">t</a></p><p id=after>after</p>`
 		i := strings.Index(full, split) + len(split)

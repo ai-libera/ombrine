@@ -8,6 +8,7 @@ import (
 )
 
 func TestRestoreLoadLimit(t *testing.T) {
+	t.Parallel()
 	entered := make(chan struct{}, 6)
 	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

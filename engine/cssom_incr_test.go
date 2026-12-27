@@ -12,6 +12,7 @@ import (
 // and layout see every change, and no step falls back to a full style
 // flush (an element no rule involved reaches keeps its style object).
 func TestCSSOMRuleEditsIncremental(t *testing.T) {
+	t.Parallel()
 	tp := newWebPage(t)
 	tp.load("data:text/html," + strings.ReplaceAll(`<!DOCTYPE html><html><head>
 <style>.a { width: 100px; color: rgb(0, 128, 0) } p { margin: 0 } .an { animation: k 100s linear -50s paused }</style></head>

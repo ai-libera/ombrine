@@ -78,6 +78,7 @@ func pdfServer(t *testing.T, body []byte) *httptest.Server {
 }
 
 func TestPDFViewer(t *testing.T) {
+	t.Parallel()
 	var fmu sync.Mutex
 	var frame *image.RGBA
 	rec := &findRec{}
@@ -237,6 +238,7 @@ func clickPDFButton(tp *testPage, act string) {
 }
 
 func TestPDFViewerUntrustedClickIgnored(t *testing.T) {
+	t.Parallel()
 	s := pdfServer(t, testPDF(1))
 	tp := newTestPage(t, false)
 	tp.load(s.URL + "/doc.pdf")
@@ -256,6 +258,7 @@ func TestPDFViewerUntrustedClickIgnored(t *testing.T) {
 }
 
 func TestPDFViewerBroken(t *testing.T) {
+	t.Parallel()
 	s := pdfServer(t, []byte("%PDF-1.4\ngarbage that is not a pdf"))
 	tp := newTestPage(t, false)
 	tp.load(s.URL + "/bad.pdf")
@@ -267,6 +270,7 @@ func TestPDFViewerBroken(t *testing.T) {
 }
 
 func TestSafeLinkURI(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"https://a.example/b":  "https://a.example/b",
 		"mailto:x@example.com": "mailto:x@example.com",
@@ -289,6 +293,7 @@ func TestSafeLinkURI(t *testing.T) {
 // screenshots to PDFVIEW_SHOTS (dev only): the first page, find
 // highlights, and a selection of all text.
 func TestPDFViewerShots(t *testing.T) {
+	t.Parallel()
 	file, dir := os.Getenv("PDFVIEW_FILE"), os.Getenv("PDFVIEW_SHOTS")
 	if file == "" || dir == "" {
 		t.Skip("PDFVIEW_FILE / PDFVIEW_SHOTS not set")
@@ -433,6 +438,7 @@ func encryptedPDF(pw string) []byte {
 }
 
 func TestPDFViewerPassword(t *testing.T) {
+	t.Parallel()
 	s := pdfServer(t, encryptedPDF("sesame"))
 	tp := newTestPage(t, false)
 	tp.load(s.URL + "/secret.pdf")
@@ -474,6 +480,7 @@ func TestPDFViewerPassword(t *testing.T) {
 }
 
 func TestPDFViewerDownload(t *testing.T) {
+	t.Parallel()
 	body := testPDF(1)
 	s := pdfServer(t, body)
 	m, _ := newDownloadManager(t)
@@ -490,6 +497,7 @@ func TestPDFViewerDownload(t *testing.T) {
 }
 
 func TestPDFEmbedFrame(t *testing.T) {
+	t.Parallel()
 	body := testPDF(2)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -521,6 +529,7 @@ func TestPDFEmbedFrame(t *testing.T) {
 }
 
 func TestPDFViewerHugePage(t *testing.T) {
+	t.Parallel()
 	// 200 x 200 inch pages: the bitmap is capped, the page still shows
 	body := bytes.ReplaceAll(testPDF(1), []byte("/MediaBox [0 0 612 792]"), []byte("/MediaBox [0 0 14400 14400]"))
 	s := pdfServer(t, body)
@@ -546,6 +555,7 @@ func TestPDFViewerHugePage(t *testing.T) {
 // (gfx/pdf: subset TrueType/CFF fonts, ToUnicode, shadings, images) in
 // pdfread/pdfrender.
 func TestPDFViewerReadsPrintOutput(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<!doctype html><title>Printed</title>
 <style>body{font:16px serif} h1{color:#c00} .g{height:40px;background:linear-gradient(90deg,#00f,#0f0)} .b{font-family:sans-serif;font-weight:bold}</style>
 <h1>Quarterly report</h1><p>The quick brown fox jumps over the lazy dog.</p><div class=g></div><p class=b>Bold sans text</p><a href="https://example.com/">a link</a>`})
@@ -644,6 +654,7 @@ func waitPDFText(tp *testPage) {
 // new search starts at the current page (dogfood: "attention" matched
 // the outline first and walked it before page 1).
 func TestPDFViewerFindPageTextOnly(t *testing.T) {
+	t.Parallel()
 	rec := &findRec{}
 	s := pdfServer(t, testPDF(6))
 	tp := newTestPage(t, false, func(c *Config) { c.OnFind = rec.add; c.Width, c.Height = 1000, 700 })
@@ -676,6 +687,7 @@ func TestPDFViewerFindPageTextOnly(t *testing.T) {
 // highlight with the page bitmap: the glyphs' colour on orange, not an
 // opaque box hiding them).
 func TestPDFViewerFindHighlightReadable(t *testing.T) {
+	t.Parallel()
 	rec := &findRec{}
 	fr := &pdfFrameRec{}
 	s := pdfServer(t, testPDF(2))
@@ -730,6 +742,7 @@ func TestPDFViewerFindHighlightReadable(t *testing.T) {
 // thumbnails (also without an outline), marks the current page, switches
 // to the outline, and the viewer opens at fit width capped at 100%.
 func TestPDFViewerSidebarThumbnails(t *testing.T) {
+	t.Parallel()
 	fr := &pdfFrameRec{}
 	s := pdfServer(t, testPDF(40))
 	tp := newTestPage(t, false, func(c *Config) { c.OnFrame = fr.onFrame; c.Width, c.Height = 1200, 700 })
@@ -819,6 +832,7 @@ func TestPDFViewerSidebarThumbnails(t *testing.T) {
 // TestPDFViewerNarrowFitWidth: a narrow window opens at fit width
 // (below 100%) with the sidebar closed.
 func TestPDFViewerNarrowFitWidth(t *testing.T) {
+	t.Parallel()
 	s := pdfServer(t, testPDF(3))
 	tp := newTestPage(t, false, func(c *Config) { c.Width, c.Height = 600, 700 })
 	tp.load(s.URL + "/doc.pdf")
@@ -835,6 +849,7 @@ func TestPDFViewerNarrowFitWidth(t *testing.T) {
 }
 
 func TestDownscaleRGBA(t *testing.T) {
+	t.Parallel()
 	src := image.NewRGBA(image.Rect(10, 20, 110, 220))
 	for i := range src.Pix {
 		src.Pix[i] = 200
@@ -855,6 +870,7 @@ func TestDownscaleRGBA(t *testing.T) {
 // the current thumbnail) is the most visible page, as Chromium's viewer
 // (dogfood: the counter said 1 while page 2 filled 70% of the view).
 func TestPDFViewerPageCounterMostVisible(t *testing.T) {
+	t.Parallel()
 	fr := &pdfFrameRec{}
 	s := pdfServer(t, testPDF(4))
 	tp := newTestPage(t, false, func(c *Config) { c.OnFrame = fr.onFrame; c.Width, c.Height = 1000, 700 })

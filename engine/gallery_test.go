@@ -36,6 +36,7 @@ func galleryPNG() []byte {
 }
 
 func TestGalleryDocument(t *testing.T) {
+	t.Parallel()
 	data := galleryPNG()
 	var requests atomic.Int32
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -86,6 +87,7 @@ func checkGalleryPixel(t *testing.T, tp *testPage) {
 }
 
 func TestGalleryAnimation(t *testing.T) {
+	t.Parallel()
 	pal := color.Palette{color.Black, color.White}
 	a := image.NewPaletted(image.Rect(0, 0, 8, 4), pal)
 	b := image.NewPaletted(a.Rect, pal)
@@ -111,6 +113,7 @@ func TestGalleryAnimation(t *testing.T) {
 }
 
 func TestGalleryControls(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false)
 	dir := t.TempDir()
 	data := galleryPNG()
@@ -188,6 +191,7 @@ func TestGalleryControls(t *testing.T) {
 }
 
 func TestGalleryComic(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
 	for _, name := range []string{"02.png", "01.png", "meta.xml"} {
@@ -249,6 +253,7 @@ func TestGalleryComic(t *testing.T) {
 }
 
 func TestGalleryBudget(t *testing.T) {
+	t.Parallel()
 	data := galleryPNG()
 	binary.BigEndian.PutUint32(data[16:], 20000)
 	binary.BigEndian.PutUint32(data[20:], 20000)
@@ -282,6 +287,7 @@ func TestGalleryBudget(t *testing.T) {
 }
 
 func TestGalleryEXIF(t *testing.T) {
+	t.Parallel()
 	// Make and date, plus a LONG pointer to a GPS IFD with a decoy model.
 	tags := []byte("II*\x00\x08\x00\x00\x00\x03\x00" +
 		"\x0f\x01\x02\x00\x04\x00\x00\x00Cam\x00" +
@@ -350,6 +356,7 @@ func BenchmarkGalleryFirstGrid500(b *testing.B) {
 }
 
 func TestGalleryInheritedCSP(t *testing.T) {
+	t.Parallel()
 	data := galleryPNG()
 	payload := strings.Trim(strings.ReplaceAll(fmt.Sprint(data), " ", ","), "[]")
 	policy := cspHdr("default-src 'none'; script-src 'nonce-abc'")
@@ -397,6 +404,7 @@ document.getElementById("open").onclick = function(){ window.open() }
 }
 
 func TestGalleryNext(t *testing.T) {
+	t.Parallel()
 	// Stop can also arrive between committing a response and parsing
 	// the browser-generated controls.
 	t.Run("before parse", func(t *testing.T) {
@@ -449,6 +457,7 @@ func TestGalleryNext(t *testing.T) {
 }
 
 func TestGalleryWorkerFailure(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false)
 	tp.load("about:blank")
 	tp.do(func(d *Doc) {
@@ -466,6 +475,7 @@ func TestGalleryWorkerFailure(t *testing.T) {
 }
 
 func TestGalleryClose(t *testing.T) {
+	t.Parallel()
 	timer := time.AfterFunc(time.Hour, func() {})
 	defer timer.Stop()
 	v := &galleryViewer{blockTimer: timer, closed: make(chan struct{})}
@@ -481,6 +491,7 @@ func TestGalleryClose(t *testing.T) {
 }
 
 func TestGalleryNavigationScope(t *testing.T) {
+	t.Parallel()
 	tp := newWebPage(t)
 	tp.load("about:blank")
 	for _, r := range []NewTabRequest{

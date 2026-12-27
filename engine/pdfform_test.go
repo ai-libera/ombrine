@@ -112,6 +112,7 @@ func waitFormBitmap(tp *testPage, i int) {
 }
 
 func TestPDFFormFill(t *testing.T) {
+	t.Parallel()
 	orig := formPDF("")
 	s := pdfServer(t, orig)
 	m, _ := newDownloadManager(t)
@@ -296,6 +297,7 @@ func TestPDFFormFill(t *testing.T) {
 }
 
 func TestPDFFormXFANotice(t *testing.T) {
+	t.Parallel()
 	objs := "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] /XFA 4 0 R >> /NeedsRendering true >>\nendobj\n" +
 		"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>\nendobj\n" +
 		"4 0 obj\n<< /Length 10 >>\nstream\n<xdp:xdp/>\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"
@@ -314,6 +316,7 @@ func TestPDFFormXFANotice(t *testing.T) {
 // first text fields and writes screenshots and the saved PDF to
 // PDFFORM_SHOTS (dev only).
 func TestPDFFormShots(t *testing.T) {
+	t.Parallel()
 	file, dir := os.Getenv("PDFFORM_FILE"), os.Getenv("PDFFORM_SHOTS")
 	if file == "" || dir == "" {
 		t.Skip("PDFFORM_FILE / PDFFORM_SHOTS not set")

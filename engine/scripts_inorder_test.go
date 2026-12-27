@@ -12,6 +12,7 @@ import (
 // soon as possible"; Google Translate's loader depends on it). Scripts
 // left async run as soon as they are in.
 func TestDynamicAsyncFalseScriptsRunInOrder(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/p":

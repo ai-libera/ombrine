@@ -62,6 +62,7 @@ const chooserInputs = `<input type=file id=f multiple accept=".PDF, image/*,text
 b.addEventListener("click",function(){f.showPicker()});</script>`
 
 func TestFileChooserClick(t *testing.T) {
+	t.Parallel()
 	tp, rec := loadChooserPage(t, chooserInputs)
 	// script without a user gesture: nothing
 	tp.Eval(`f.click();try{f.showPicker()}catch(e){log(e.name)}`)
@@ -108,6 +109,7 @@ func TestFileChooserClick(t *testing.T) {
 }
 
 func TestFileChooserDisabledAndRemoved(t *testing.T) {
+	t.Parallel()
 	tp, rec := loadChooserPage(t, `<input type=file id=f disabled style="position:absolute;left:0;top:0;width:200px;height:30px">
 <input type=file id=g style="position:absolute;left:0;top:100px;width:200px;height:30px">`)
 	tp.clickAt(50, 15)
@@ -129,6 +131,7 @@ func TestFileChooserDisabledAndRemoved(t *testing.T) {
 }
 
 func TestLoadChosenFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	must := func(err error) {
 		if err != nil {
@@ -168,6 +171,7 @@ func wantJSSoon(t *testing.T, tp *testPage, expr, want string) {
 }
 
 func TestParseAccept(t *testing.T) {
+	t.Parallel()
 	got := parseAccept(" .Jpg ,image/*, audio/* ,application/pdf,*/*,text/*,., .a/b, x ,video/*")
 	want := []string{".jpg", "image/*", "audio/*", "application/pdf", "video/*"}
 	if !reflect.DeepEqual(got, want) {
@@ -176,6 +180,7 @@ func TestParseAccept(t *testing.T) {
 }
 
 func TestExternalDragFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p1 := filepath.Join(dir, "notes.txt")
 	if err := os.WriteFile(p1, []byte("hello"), 0o644); err != nil {
@@ -217,6 +222,7 @@ document.addEventListener("change",function(e){log("change:"+e.target.id)});</sc
 }
 
 func TestExternalDragText(t *testing.T) {
+	t.Parallel()
 	tp, _ := loadChooserPage(t, `<input id=t style="position:absolute;left:0;top:0;width:200px;height:24px">`)
 	tp.ExternalDrag(platform.DragEvent{Kind: platform.DragEnter, X: 20, Y: 10})
 	tp.ExternalDrag(platform.DragEvent{Kind: platform.DragDrop, X: 20, Y: 10, Text: "dropped"})

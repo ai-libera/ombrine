@@ -27,6 +27,7 @@ func (tp *testPage) popupState() (open bool, hi, first int) {
 func (tp *testPage) endTypeahead() { tp.do(func(d *Doc) { d.ds.in.ta.buf = nil }) }
 
 func TestSelectPopupKeysWheelTypeahead(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, selectKeysPage)
 	tp.click("s")
 	tp.idle()
@@ -102,6 +103,7 @@ func TestSelectPopupKeysWheelTypeahead(t *testing.T) {
 }
 
 func TestSelectClosedKeysTypeahead(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, selectKeysPage)
 	evalJS(tp, "s.focus()")
 	for _, k := range []string{"End", "Home", "PageDown", "PageUp"} {

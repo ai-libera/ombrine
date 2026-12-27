@@ -11,6 +11,7 @@ import (
 // PRT-3 [Medium]: printPreviewedPDF when ds == nil && p.printDoc == nil
 // must return ErrPrintPreviewStale instead of panicking on ds.printPrev.
 func TestSec4PrintPreviewedPDFNilDocNoPanic(t *testing.T) {
+	t.Parallel()
 	p := NewPage(Config{Width: 400, Height: 300})
 	defer p.Close()
 	_, _, err := p.printPreviewedPDF(context.Background(), nil, PrintSettings{
@@ -26,6 +27,7 @@ func TestSec4PrintPreviewedPDFNilDocNoPanic(t *testing.T) {
 // Review finding #11: mid-loop ctx cancellation in renderPDF and printImages
 // (and PrintToPDF / PrintPreview) must stop and return context.Canceled.
 func TestSec4PrintMidLoopCtxCancel(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		w.Write([]byte(`<!DOCTYPE html><body>

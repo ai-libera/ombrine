@@ -61,6 +61,7 @@ document.getElementById('late').addEventListener('click', function(){
 </script>`
 
 func TestTextInputReport(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": tiPage})
 	rec := &tiRecorder{}
 	tp := newWebPage(t, rec.config)
@@ -208,6 +209,7 @@ func TestTextInputReport(t *testing.T) {
 }
 
 func TestTextInputLongValueWindow(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("xxxxxxxxx\n", 500) + "€" + strings.Repeat("yyyyyyyyy\n", 500)
 	s := newServer(t, map[string]string{"/p": `<!DOCTYPE html><meta charset=utf-8><body style="margin:0"><textarea id=t style="width:300px;height:100px">` + long + `</textarea>`})
 	rec := &tiRecorder{}
@@ -234,6 +236,7 @@ func TestTextInputLongValueWindow(t *testing.T) {
 }
 
 func TestRevealFocusedEditable(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<!DOCTYPE html><body style="margin:0">
 <div style="height:500px"></div><input id=i style="height:30px;display:block"><div style="height:2000px"></div>`})
 	tp := newWebPage(t)
@@ -269,6 +272,7 @@ func utf16Len16(s string) int {
 }
 
 func TestTextInputFieldRect(t *testing.T) {
+	t.Parallel()
 	for name, field := range map[string]string{
 		"textarea":        "<textarea id=f></textarea>",
 		"contenteditable": "<div id=f contenteditable>text</div>",

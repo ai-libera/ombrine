@@ -10,6 +10,7 @@ import (
 )
 
 func TestInspectSourcesCapture(t *testing.T) {
+	t.Parallel()
 	const inline = `window.fromInline = 10; document.currentScript.remove();`
 	const external = `window.fromExternal = 20;`
 	const mod = `import {x} from "./dep.js"; window.fromModule = x;`
@@ -64,6 +65,7 @@ func TestInspectSourcesCapture(t *testing.T) {
 }
 
 func TestInspectSourcesClassicAndModule(t *testing.T) {
+	t.Parallel()
 	const src = "let count = 0;\ncount++;"
 	server := newServer(t, map[string]string{
 		"/":        `<!doctype html><script src="/dual.js"></script><script type="module" src="/dual.js"></script>`,
@@ -94,6 +96,7 @@ func TestInspectSourcesClassicAndModule(t *testing.T) {
 }
 
 func TestInspectNoHost(t *testing.T) {
+	t.Parallel()
 	server := newServer(t, map[string]string{
 		"/": `<script>window.runs=1</script><script src="/next.js"></script>
 <script type=module>window.runs++</script><main>Example</main>`,
@@ -117,6 +120,7 @@ func TestInspectNoHost(t *testing.T) {
 }
 
 func TestInspectSourcesBounds(t *testing.T) {
+	t.Parallel()
 	ds := &docState{scripting: true, p: &Page{cfg: Config{Inspect: fakeInspectHost{}}}}
 	d := &Doc{ds: ds}
 	long := strings.Repeat("x", inspectSourceBytes-1) + "語"

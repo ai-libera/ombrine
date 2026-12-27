@@ -16,6 +16,7 @@ func withPhoneUI(on bool) func(*Config) {
 }
 
 func TestPhoneWordingWelcomePage(t *testing.T) {
+	t.Parallel()
 	prof := welcomeGUIProfile()
 	tp := newTestPage(t, false, withProfile(prof), withPhoneUI(true))
 	tp.load("about:welcome")
@@ -43,6 +44,7 @@ func TestPhoneWordingWelcomePage(t *testing.T) {
 }
 
 func TestPhoneWordingSettingsPage(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	// Empty remembered sites
 	tp := newTestPage(t, false, withProfile(prof), withPhoneUI(true))
@@ -84,6 +86,7 @@ func TestPhoneWordingSettingsPage(t *testing.T) {
 }
 
 func TestPhoneWordingInspectPage(t *testing.T) {
+	t.Parallel()
 	// Inspected page with JavaScript disabled
 	s := newServer(t, map[string]string{"/p": `<title>NoJS</title><p>x</p>`})
 	target := newTestPage(t, false)

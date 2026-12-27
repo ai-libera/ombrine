@@ -9,6 +9,7 @@ import (
 )
 
 func TestPullRefreshTarget(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, markup string
 		want         bool
@@ -53,6 +54,7 @@ document.querySelector("my-app").attachShadow({mode:"open"}).innerHTML='<div sty
 }
 
 func TestPullRefreshSetting(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	tp := newTestPage(t, false, withProfile(prof), func(c *Config) { c.MobileViewport = true; c.PhoneUI = true })
 	tp.load("about:settings")
@@ -68,6 +70,7 @@ func TestPullRefreshSetting(t *testing.T) {
 }
 
 func TestPullRefreshPost(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"B/form": {body: `<form method=post action="/pay"><button id=go>pay</button></form>`},
 		"B/pay":  {body: `<title>Paid</title><body style="height:2000px">receipt`},

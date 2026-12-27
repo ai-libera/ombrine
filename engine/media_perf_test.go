@@ -94,6 +94,7 @@ func playYTLike(t testing.TB, vw, vh, fps, cssW, cssH int, d time.Duration) play
 // TestVideoPlaybackNoRelayout: a playing video repaints only its own
 // rect, frame after frame, without laying the page out again.
 func TestVideoPlaybackNoRelayout(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("plays for a second")
 	}
@@ -114,6 +115,7 @@ func TestVideoPlaybackNoRelayout(t *testing.T) {
 // frame rate of 720p60 and 1080p30 synthetic video in the YouTube-like
 // page; the decoder is free, so this is the engine's frame path alone.
 func TestVideoPlaybackPerf(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("BROWSERGO_VIDEO_PERF") == "" {
 		t.Skip("BROWSERGO_VIDEO_PERF not set")
 	}

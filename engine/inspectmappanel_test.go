@@ -11,6 +11,7 @@ import (
 )
 
 func TestInspectMapRequiresActivation(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, "<script>window.count=1;window.count++;</script>")
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=sources&op=srcmap&mapCommand=pretty&script=1&document=1")
 	waitText(t, tp, "unformatted source", "Pretty-print")
@@ -39,6 +40,7 @@ func TestInspectMapRequiresActivation(t *testing.T) {
 }
 
 func TestInspectMapPastedBreakpoint(t *testing.T) {
+	t.Parallel()
 	server := newServer(t, map[string]string{
 		"/":          `<!doctype html><script src="/bundle.js"></script>`,
 		"/bundle.js": inspectMapSampleJS + "\n//# sourceMappingURL=./bundle.js.map",
@@ -120,6 +122,7 @@ func TestInspectMapPastedBreakpoint(t *testing.T) {
 }
 
 func TestInspectMapInlinePanel(t *testing.T) {
+	t.Parallel()
 	raw := strings.ReplaceAll(inspectMapSample, "press.ts", "<b>press.ts</b>")
 	js := inspectMapSampleJS + "\n//# sourceMappingURL=data:application/json;base64," + base64.StdEncoding.EncodeToString([]byte(raw))
 	target := inspectEngineTarget(t, "<script>"+js+"</script>")

@@ -35,6 +35,7 @@ func scrollYOf(tp *testPage) float64 {
 }
 
 func TestHistoryFragmentScrollRestore(t *testing.T) {
+	t.Parallel()
 	s := histScrollServer(t)
 	tp := newWebPage(t)
 	tp.load(s.URL + "/p")
@@ -83,6 +84,7 @@ func TestHistoryFragmentScrollRestore(t *testing.T) {
 }
 
 func TestHistoryCrossDocumentFragmentScrollRestore(t *testing.T) {
+	t.Parallel()
 	s := histScrollServer(t)
 	tp := newWebPage(t)
 	tp.load(s.URL + "/p")
@@ -110,6 +112,7 @@ func TestHistoryCrossDocumentFragmentScrollRestore(t *testing.T) {
 // fragment): no reload, the top of the document, the URL keeps its "#",
 // popstate then hashchange. Dogfood: go.dev menus reloaded the page.
 func TestHrefHashNoReload(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<!doctype html><script>window.loads=(window.loads||0)+1;var L=[];
 addEventListener('hashchange',function(e){L.push('hash:'+e.oldURL.slice(-2)+'>'+e.newURL.slice(-2))});
 addEventListener('popstate',function(){L.push('pop')});</script>
@@ -159,6 +162,7 @@ func histLen(tp *testPage) (n, idx int) {
 // as it is tall enough, not at the load event (which a slow image delays).
 // Dogfood: amazon results showed their top for ~40 s after Back.
 func TestBackScrollRestoreBeforeLoad(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/list": `<!doctype html><style>body{margin:0}.row{height:100px}</style>` + strings.Repeat(`<div class=row>row</div>`, 80) +
 			`<img src="/slow.gif" width=1 height=1>` +

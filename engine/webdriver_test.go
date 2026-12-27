@@ -8,6 +8,7 @@ import (
 )
 
 func TestWebDriverClone(t *testing.T) {
+	t.Parallel()
 	p := NewPage(Config{Width: 320, Height: 240, WebDriver: true, ScriptingEnabled: true})
 	defer p.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

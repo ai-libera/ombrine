@@ -7,6 +7,7 @@ import "testing"
 // as in Chromium (feature detection; TikTok's security SDK calls it on
 // phones and failed with our mobile emulation).
 func TestCreateEventTouchEvent(t *testing.T) {
+	t.Parallel()
 	tp := loadTouchPage(t, `<div id=d></div>`)
 	wantJS(t, tp, `(function(){var e=document.createEvent('TouchEvent');e.initEvent('touchstart',true,true);
 return [e instanceof TouchEvent, e instanceof UIEvent, e.touches.length, e.type, e.bubbles]})()`, `[true,true,0,"touchstart",true]`)

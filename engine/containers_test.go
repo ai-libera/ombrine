@@ -82,6 +82,7 @@ func (cs *ctrServer) cookie(tag string) string {
 }
 
 func TestContainerIsolationPages(t *testing.T) {
+	t.Parallel()
 	srv := newCtrServer(t)
 	root, err := profile.Open(profile.Options{Dir: t.TempDir()})
 	if err != nil {
@@ -126,6 +127,7 @@ func TestContainerIsolationPages(t *testing.T) {
 }
 
 func TestContainerBroadcastChannel(t *testing.T) {
+	t.Parallel()
 	srv := newCtrServer(t)
 	root := profile.OpenInMemory()
 	work, _ := root.Containers().Open("work")
@@ -180,6 +182,7 @@ func TestContainerPermissionStore(t *testing.T) {
 }
 
 func TestContainerSettingsSection(t *testing.T) {
+	t.Parallel()
 	root := profile.OpenInMemory()
 	work, _ := root.Containers().Open("work")
 	c := &SettingsContext{Profile: work, Prefs: work.Prefs()} // opened in a container tab
@@ -213,6 +216,7 @@ func TestContainerSettingsSection(t *testing.T) {
 // TestClearBrowsingDataReachesContainers: "Clear browsing data" of the
 // profile clears every container's cookies too.
 func TestClearBrowsingDataReachesContainers(t *testing.T) {
+	t.Parallel()
 	root := profile.OpenInMemory()
 	work, _ := root.Containers().Open("work")
 	u, _ := http.NewRequest("GET", "https://site.example/", nil)

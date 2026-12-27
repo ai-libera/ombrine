@@ -31,6 +31,7 @@ func waitInputDelay(t *testing.T, tp *testPage) {
 // blocked URL does not land on "Proceed anyway"; a later click does
 // (fable-sec2 IP-1).
 func TestBlockPageDoubleClickIgnored(t *testing.T) {
+	t.Parallel()
 	tp, _ := cbTestPage(t, "||127.0.0.1^$document\n", nil)
 	pages := map[string]string{"/malware": `<!doctype html><title>MALWARE</title><body><p id=real>blocked site content</p>`}
 	s := newServer(t, pages)

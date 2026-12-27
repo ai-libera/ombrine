@@ -19,6 +19,7 @@ import (
 // without that showing in navigator.userActivation; a cross-origin
 // navigation drops it.
 func TestUserActivationAcrossNavigation(t *testing.T) {
+	t.Parallel()
 	mediatest.Register()
 	file := mediatest.File(mediatest.Spec{Video: true, Audio: true, W: 64, H: 32, FPS: 10, Duration: 5 * time.Second})
 	page := func(w http.ResponseWriter, r *http.Request) {

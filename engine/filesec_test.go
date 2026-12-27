@@ -17,6 +17,7 @@ import (
 // access into file: frames), and the profile directory is never
 // reachable, even through symlinks or "..".
 func TestFileDocumentIsolation(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	prof := filepath.Join(dir, "profile")
 	write := func(name, s string) {
@@ -93,6 +94,7 @@ window.onload = function(){
 
 // A web page can never load or navigate to file: URLs.
 func TestWebPageCannotLoadFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "secret.txt"), []byte("SECRET"), 0o600)
 	fu := netload.FilePathToURL(filepath.Join(dir, "secret.txt"))

@@ -58,6 +58,7 @@ func welcomeButton(tp *testPage, id string) *dom.Node {
 // about:welcome: the three postures, applied through the internal page
 // channel with a user gesture; the current one is marked.
 func TestWelcomePagePostures(t *testing.T) {
+	t.Parallel()
 	prof := welcomeGUIProfile()
 	tp := newTestPage(t, false, withProfile(prof))
 	tp.load("about:welcome")
@@ -132,6 +133,7 @@ func TestWelcomePagePostures(t *testing.T) {
 // tier the user chose stays, and so does the unset default; with the
 // content blocker off the settings are custom.
 func TestWelcomePostureKeepsJavaScript(t *testing.T) {
+	t.Parallel()
 	for _, tier := range []profile.JSTier{profile.JSBlocked, profile.JSFirstParty, profile.JSAllowed} {
 		ps := profile.OpenInMemory().Prefs()
 		if err := ps.SetJSTier(tier); err != nil {
@@ -160,6 +162,7 @@ func TestWelcomePostureKeepsJavaScript(t *testing.T) {
 // Balanced: the default privacy settings; the privacy summary shows the
 // JavaScript default.
 func TestWelcomeBalanced(t *testing.T) {
+	t.Parallel()
 	prof := welcomeGUIProfile()
 	ApplyPosture(prof.Prefs(), PostureStrict)
 	tp := newTestPage(t, false, withProfile(prof))
@@ -191,6 +194,7 @@ func TestWelcomeBalanced(t *testing.T) {
 // A page load never acts: the action parameters in a URL, or a
 // submission without a user gesture, change nothing.
 func TestWelcomeNoActionWithoutGesture(t *testing.T) {
+	t.Parallel()
 	prof := welcomeGUIProfile()
 	tp := newTestPage(t, false, withProfile(prof))
 	tp.load("about:welcome?op=posture&posture=permissive")
@@ -217,6 +221,7 @@ func TestWelcomeNoActionWithoutGesture(t *testing.T) {
 // The page is keyboard operable: Tab reaches the posture buttons, Enter
 // applies one.
 func TestWelcomeKeyboard(t *testing.T) {
+	t.Parallel()
 	prof := welcomeGUIProfile()
 	tp := newTestPage(t, false, withProfile(prof))
 	tp.load("about:welcome")
@@ -240,6 +245,7 @@ func TestWelcomeKeyboard(t *testing.T) {
 // The page is self-contained (no request can leave it), labelled for
 // screen readers and themed light and dark.
 func TestWelcomeMarkupAndTheme(t *testing.T) {
+	t.Parallel()
 	prof := welcomeGUIProfile()
 	tp := newTestPage(t, false, withProfile(prof), func(c *Config) { c.Width, c.Height = 1100, 1500 })
 	var src string
@@ -298,6 +304,7 @@ func TestWelcomeMarkupAndTheme(t *testing.T) {
 // Web content cannot open the welcome page; the welcome page links to
 // the new tab page.
 func TestWelcomeNotReachableFromWeb(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<title>web</title><body>web`})
 	tp := newWebPage(t, withProfile(profile.OpenInMemory()))
 	tp.load(s.URL + "/p")
@@ -321,6 +328,7 @@ func TestWelcomeNotReachableFromWeb(t *testing.T) {
 // The first-run marker: due once per on-disk profile, remembered across
 // runs; never for in-memory or private profiles.
 func TestFirstRunMarker(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	prof, err := profile.Open(profile.Options{Dir: dir})
 	if err != nil {
@@ -407,6 +415,7 @@ func viewPosture(ps *profile.PrefStore) postureView {
 // unrelated settings (other ad lists, clear on exit, theme, search
 // engine) are never touched, from any starting posture.
 func TestPosturesSetExactly(t *testing.T) {
+	t.Parallel()
 	def := profile.DefaultPrefs()
 	adDefault := viewPosture(profile.OpenInMemory().Prefs()).AdLists
 	want := map[string]postureView{
@@ -454,6 +463,7 @@ func TestPosturesSetExactly(t *testing.T) {
 // provider), in "secure DNS only" mode; Balanced and Permissive turn it off but keep the
 // provider for the settings page.
 func TestPostureKeepsSecureDNSSetup(t *testing.T) {
+	t.Parallel()
 	ps := welcomeGUIProfile().Prefs()
 	ps.SetExtra(doh.PrefsKey, doh.Prefs{Mode: doh.ModeFallback, Provider: "quad9"}.Marshal())
 	if err := ApplyPosture(ps, PostureStrict); err != nil {
@@ -480,6 +490,7 @@ func TestPostureKeepsSecureDNSSetup(t *testing.T) {
 // page; kept if the user closes it), never to a profile that was used
 // before; both are marked as shown.
 func TestFirstRunBeginStrict(t *testing.T) {
+	t.Parallel()
 	prof, err := profile.Open(profile.Options{Dir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
@@ -532,6 +543,7 @@ func TestFirstRunBeginStrict(t *testing.T) {
 // the threat lists stay on. Balanced, the control, blocks the ad and
 // sends GPC.
 func TestPermissivePosture(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var reqs []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -591,6 +603,7 @@ func TestPermissivePosture(t *testing.T) {
 // across restarts and first runs, and the welcome page shows them as
 // custom rather than as Permissive.
 func TestOldCompatibleProfileKeepsSettings(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	prof, err := profile.Open(profile.Options{Dir: dir, CacheBytes: -1})
 	if err != nil {
@@ -633,6 +646,7 @@ func TestOldCompatibleProfileKeepsSettings(t *testing.T) {
 // one: turned off in Settings, the profile still reads as its posture.
 // The plain defaults (automation: headless, -dump, -mcp) keep them off.
 func TestPostureThreatListsEverywhere(t *testing.T) {
+	t.Parallel()
 	if threatListsOn(profile.OpenInMemory().Prefs().Get()) {
 		t.Error("the plain defaults turn the threat lists on")
 	}
@@ -668,6 +682,7 @@ func TestPostureThreatListsEverywhere(t *testing.T) {
 // choice and loads as Permissive, and the legacy "chromelike" posture ID
 // is still accepted by ApplyPosture and the welcome page form.
 func TestOldChromeLikeProfileAndID(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	prof, err := profile.Open(profile.Options{Dir: dir, CacheBytes: -1})
 	if err != nil {
@@ -769,6 +784,7 @@ func TestOldChromeLikeProfileAndID(t *testing.T) {
 // icon uses the speech-bubble-with-fin glyph matching the toolbar
 // button (ui/assistant_icon.go), not the retired four-point stars.
 func TestWelcomeAssistIconMatchesToolbar(t *testing.T) {
+	t.Parallel()
 	if strings.Contains(welcomeIconAssist, "M12 3l1.8 5.2") {
 		t.Error("welcomeIconAssist still draws the old sparkle-stars icon instead of the toolbar's speech bubble with fin")
 	}

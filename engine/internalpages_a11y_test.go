@@ -11,6 +11,7 @@ import (
 )
 
 func TestBookmarks200ZoomNoHorizontalOverflow(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	defer prof.Close()
 	p := NewPage(Config{Width: 1280, Height: 800, DPR: 2, Profile: prof, ScriptingEnabled: true})
@@ -50,6 +51,7 @@ func TestBookmarks200ZoomNoHorizontalOverflow(t *testing.T) {
 }
 
 func TestInternalPagesLandmarksAndCurrent(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	defer prof.Close()
 

@@ -36,6 +36,7 @@ func settingsGroupsOnPage(tp *testPage) (heads []string, cardGroup map[string]st
 }
 
 func TestSettingsGroups(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	tp := newTestPage(t, false, withProfile(prof))
 	tp.load("about:settings")
@@ -84,6 +85,7 @@ func TestSettingsGroups(t *testing.T) {
 }
 
 func TestSettingsGroupIndex(t *testing.T) {
+	t.Parallel()
 	idx := func(id, g string) string {
 		return settingsGroups[settingsGroupIndex(SettingsSection{ID: id, Group: g})].title
 	}
@@ -149,6 +151,7 @@ func countMarks(tp *testPage) int {
 }
 
 func TestSettingsSearch(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	tp := newTestPage(t, false, withProfile(prof))
 	tp.load("about:settings?search=global+privacy+control")
@@ -208,6 +211,7 @@ func TestSettingsSearch(t *testing.T) {
 // A change applied while the page is filtered still submits the hidden
 // rows of its form unchanged.
 func TestSettingsSearchKeepsHiddenControls(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	ps := prof.Prefs()
 	_ = ps.Update(func(p *profile.Prefs) { p.Images = false; p.ThirdPartyCookies = profile.CookiesBlock; p.GPC = false })
@@ -227,6 +231,7 @@ func TestSettingsSearchKeepsHiddenControls(t *testing.T) {
 }
 
 func TestSettingsLiveFilter(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	tp := newTestPage(t, false, withProfile(prof))
 	tp.load("about:settings")
@@ -282,6 +287,7 @@ func TestSettingsLiveFilter(t *testing.T) {
 }
 
 func TestSettingsAccessibleNames(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	_ = prof.Prefs().UpdateSite("example.com", func(s *profile.SiteSettings) { s.Images = profile.ToggleBlock })
 	tp := newTestPage(t, false, withProfile(prof))
@@ -324,6 +330,7 @@ func TestSettingsAccessibleNames(t *testing.T) {
 }
 
 func TestSettingsSearchTerms(t *testing.T) {
+	t.Parallel()
 	if got := settingsSearchTerms("  Cookies  cookies BLOCK "); strings.Join(got, ",") != "cookies,block" {
 		t.Errorf("terms = %v", got)
 	}
@@ -337,6 +344,7 @@ func TestSettingsSearchTerms(t *testing.T) {
 }
 
 func TestSettingsPassHostile(t *testing.T) {
+	t.Parallel()
 	deep := strings.Repeat("<div class=opt><span class=lab>x", 5000) + "<input type=checkbox>"
 	for _, body := range []string{deep, strings.Repeat("<tr><td>cookie</td></tr>", 20000), "<mark>a</mark><select><option>cookie</select>",
 		"<div class=opt><span class=lab>İstanbul cookie</span><input></div>"} {
@@ -404,6 +412,7 @@ func TestSettingsRegisteredSectionGroup(t *testing.T) {
 }
 
 func TestContentBlockListState(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
 	st := contentblock.Status{Enabled: true, Storage: "profile"}
 	l := func(mod func(*contentblock.ListStatus)) contentblock.ListStatus {
@@ -444,6 +453,7 @@ func TestContentBlockListState(t *testing.T) {
 }
 
 func TestPopupSiteSetting(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<p>page</p>`, "/x": `x`})
 	prof := profile.OpenInMemory()
 	tp := newTestPage(t, false, withProfile(prof))
@@ -496,6 +506,7 @@ func TestPopupSiteSetting(t *testing.T) {
 // show up in an open about:settings without a reload; an open dialog is
 // not closed by the refresh.
 func TestSettingsLiveUpdate(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	ps := prof.Prefs()
 	_ = ps.Update(func(p *profile.Prefs) { p.Theme = profile.ThemeLight })
@@ -531,6 +542,7 @@ func TestSettingsLiveUpdate(t *testing.T) {
 }
 
 func TestSettingsAutofillAppliesOnChange(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	_ = prof.Prefs().Update(func(p *profile.Prefs) { p.OfferSavePasswords = true })
 	tp := newTestPage(t, false, withProfile(prof))
@@ -549,6 +561,7 @@ func TestSettingsAutofillAppliesOnChange(t *testing.T) {
 
 // The history count of the Clear browsing data row is the dialog's.
 func TestSettingsHistoryCountsAgree(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	h := prof.History()
 	// history lists one entry per URL and local day: visits a few minutes
@@ -574,6 +587,7 @@ func TestSettingsHistoryCountsAgree(t *testing.T) {
 // TestSettingsSidebarCurrentGroup: the sidebar marks the group of the
 // targeted heading or card with CSS only (:has + :target, no scripts).
 func TestSettingsSidebarCurrentGroup(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	tp := newTestPage(t, false, withProfile(prof))
 	bg := func(d *Doc, group string) string {
@@ -606,6 +620,7 @@ func TestSettingsSidebarCurrentGroup(t *testing.T) {
 // must not override .dlg button.primary or button.danger, and toasts
 // must not capture pointer events over underlying controls.
 func TestSettingsDialogPrimaryAndDangerStyles(t *testing.T) {
+	t.Parallel()
 	prof := siteDataProfile(t, "example.com")
 	tp := newTestPage(t, false, withProfile(prof))
 

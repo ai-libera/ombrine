@@ -13,6 +13,7 @@ func controlsRightClick(tp *testPage, mods platform.Mods) {
 }
 
 func TestUserControlsMenu(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, script string
 		want         bool
@@ -42,6 +43,7 @@ func TestUserControlsMenu(t *testing.T) {
 }
 
 func TestUserControlsShift(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<div style="height:200px"></div><script>
 for (let t of ["contextmenu","keydown"]) document.addEventListener(t,e=>{log(t);e.preventDefault()})</script>`)
 	var cr ctxRecorder
@@ -58,6 +60,7 @@ for (let t of ["contextmenu","keydown"]) document.addEventListener(t,e=>{log(t);
 }
 
 func TestUserControlsCopy(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<textarea id=ta>original</textarea><script>
 for(let t of ["copy","cut"]) document.addEventListener(t,e=>e.preventDefault())</script>`)
 	clip := &memClipboard{}
@@ -89,6 +92,7 @@ for(let t of ["copy","cut"]) document.addEventListener(t,e=>e.preventDefault())<
 }
 
 func TestUserControlsPaste(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<input type=password id=pw><div id=editor contenteditable>abc</div>
 <script>document.addEventListener("paste",e=>e.preventDefault())
 pw.addEventListener("input",e=>log(e.inputType))</script>`)
@@ -107,6 +111,7 @@ pw.addEventListener("input",e=>log(e.inputType))</script>`)
 }
 
 func TestUserControlsSelection(t *testing.T) {
+	t.Parallel()
 	tp, _ := loadTouchSelPage(t, `<div style="user-select:none">hello world</div>
 <script>document.addEventListener("selectstart",e=>e.preventDefault())</script>`)
 	if tp.longPress(15, 10) != TouchPressNone {
@@ -124,6 +129,7 @@ func TestUserControlsSelection(t *testing.T) {
 }
 
 func TestUserControlsSynthetic(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<textarea id=ta>original</textarea>`)
 	clip := &memClipboard{s: "outside"}
 	var cr ctxRecorder

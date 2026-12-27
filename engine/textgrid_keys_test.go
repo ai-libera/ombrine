@@ -34,6 +34,7 @@ func textElem(d *Doc, id string) *dom.Node {
 // keyup like a real Enter: a search box acting on keydown works, and a
 // cancelled keydown stops the implicit submission.
 func TestTextSubmitKeyEvents(t *testing.T) {
+	t.Parallel()
 	tp, s := newTextWebPage(t, `<input id=q value=laptop><p id=out>none</p>
 <form id=f action="/echo"><input id=g name=g value=x></form>
 <script>
@@ -66,6 +67,7 @@ g.addEventListener("keydown",function(e){if(window.block)e.preventDefault()});
 // TextActivate on a read-only field still focuses and clicks it (date
 // and passenger pickers open on click).
 func TestTextActivateReadOnly(t *testing.T) {
+	t.Parallel()
 	tp, _ := newTextWebPage(t, `<input id=d readonly value="Choose your dates">
 <script>d.addEventListener("focus",function(){log("focus")});d.addEventListener("click",function(){log("click")});</script>`)
 	tp.do(func(d *Doc) { d.TextActivate(textElem(d, "d")) })

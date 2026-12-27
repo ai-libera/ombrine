@@ -82,6 +82,7 @@ func (tp *testPage) afMenuRect() (r [4]float64, open bool) {
 // dropdown would lie below the viewport. Down, Down, Enter must not fill
 // (sibling-subdomain login, saved address).
 func TestAutofillKeyboardInvisibleDropdown(t *testing.T) {
+	t.Parallel()
 	game := `<!doctype html><style>html,body{margin:0;height:100%;overflow:hidden}
 form input{position:fixed;left:0;top:0;width:100vw;height:100vh;border:0;padding:0;margin:0}
 #cover{position:fixed;left:0;top:0;right:0;bottom:0;background:#134;color:#fff;z-index:10}</style>
@@ -219,6 +220,7 @@ func TestAutofillDragReleaseNoPick(t *testing.T) {
 // nearly invisible input above it; no dropdown may open under the held
 // pointer, and the release picks nothing.
 func TestAutofillLongPressDelegatesFocus(t *testing.T) {
+	t.Parallel()
 	page := `<!doctype html><style>html,body{margin:0}</style>
 <div id=host style="position:absolute;left:100px;top:100px;width:400px;height:300px"></div>
 <script>
@@ -253,6 +255,7 @@ window.vals = () => [sr.getElementById('u').value, sr.getElementById('p').value]
 // AF-2: a field ending 4px above the viewport bottom: the dropdown would
 // show a 2px sliver; it must not open, and a click there picks nothing.
 func TestAutofillSliverDropdown(t *testing.T) {
+	t.Parallel()
 	page := `<!doctype html><style>html,body{margin:0;height:100%;overflow:hidden}
 #u,#p{position:fixed;left:0;top:0;width:100vw;height:calc(100vh - 4px);border:0;padding:0;margin:0}
 #p{top:-2000px}</style>
@@ -381,6 +384,7 @@ func TestAutofillOfferIgnoresScriptValues(t *testing.T) {
 // AF-6: the PDF viewer's document-password prompt gets no dropdown and
 // produces no offer.
 func TestAutofillPDFPasswordPrompt(t *testing.T) {
+	t.Parallel()
 	s := pdfServer(t, encryptedPDF("sesame"))
 	origin, _ := vault.NormalizeOrigin(s.URL)
 	v := vault.OpenMemory(vault.Options{})

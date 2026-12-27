@@ -54,6 +54,7 @@ const (
 // bounds, and never above what the earlier rule (a tenth, at least
 // 640 MiB) gave.
 func TestBFBudgetFor(t *testing.T) {
+	t.Parallel()
 	if strconv.IntSize == 32 {
 		if got := bfBudgetFor(8<<30, 192<<20); got != 192<<20 {
 			t.Errorf("32-bit budget %d", got)
@@ -91,6 +92,7 @@ func TestBFBudgetFor(t *testing.T) {
 // Phones start from the rule their policy was tuned with: a tenth of
 // memory, 640 MiB to 1536 MiB (scaleBudgets then scales it).
 func TestBFMobileBase(t *testing.T) {
+	t.Parallel()
 	if strconv.IntSize == 32 {
 		t.Skip("64-bit budgets")
 	}

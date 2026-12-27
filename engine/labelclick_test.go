@@ -13,6 +13,7 @@ import (
 // and focuses the sheet's input, which an Android keyboard then composes
 // into).
 func TestLabelClickTextControlAndComposition(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!DOCTYPE html><body style="margin:0">
 <label id=lab style="display:block;width:300px;height:40px"><span id=sp>Enter destination</span>

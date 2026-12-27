@@ -52,6 +52,7 @@ func rectHash(img *image.RGBA, r image.Rectangle) [32]byte {
 }
 
 func TestCompAnimSpinnerDuringJSBlock(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write([]byte(`<!DOCTYPE html><html><head><style>` + testSpinnerCSS + `</style></head>` +
@@ -140,6 +141,7 @@ func TestCompAnimSpinnerDuringJSBlock(t *testing.T) {
 }
 
 func TestCompAnimCrossOriginIframeShadowSpinner(t *testing.T) {
+	t.Parallel()
 	cssOneLine := strings.ReplaceAll(testSpinnerCSS, "\n", " ")
 	childSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -235,6 +237,7 @@ sr.appendChild(f);
 }
 
 func TestCompAnimNestedDoubleIframe(t *testing.T) {
+	t.Parallel()
 	innerSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write([]byte(`<!DOCTYPE html><html><head><style>` + testSpinnerCSS + `</style></head>` +
@@ -318,6 +321,7 @@ func TestCompAnimNestedDoubleIframe(t *testing.T) {
 }
 
 func TestCompAnimIdleAndHiddenStopCompositor(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		switch r.URL.Path {
@@ -462,6 +466,7 @@ func TestCompAnimIdleAndHiddenStopCompositor(t *testing.T) {
 }
 
 func TestCompAnimHiddenStopsDuringJSBlock(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write([]byte(`<!DOCTYPE html><html><head><style>` + testSpinnerCSS + `</style></head>` +
@@ -537,6 +542,7 @@ func TestCompAnimHiddenStopsDuringJSBlock(t *testing.T) {
 }
 
 func TestCompAnimNoStaleCompositeDuringScroll(t *testing.T) {
+	t.Parallel()
 	// Tall scrollable page: top 120px is white with a green rotating spinner
 	// at (20,20)-(50,50); below y=120px is solid blue (#0000ff).
 	// When the compositor scrolls down by 200px while the event loop is
@@ -627,6 +633,7 @@ html, body { margin: 0; padding: 0; }
 }
 
 func TestCompAnimReducedMotionRespected(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write([]byte(`<!DOCTYPE html><html><head><style>` + testSpinnerCSS + `
@@ -722,6 +729,7 @@ func TestCompAnimReducedMotionRespected(t *testing.T) {
 }
 
 func TestCompAnimOverlappingGroupAndForegroundDecline(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if r.URL.Path == "/overlap" {
@@ -854,6 +862,7 @@ func makeTwoFrameGIF(t *testing.T, w, h int, c0, c1 color.RGBA, delay0CS, delay1
 }
 
 func TestCompAnimTimerRearmedAfterNormalFramesAndScrollbarRelease(t *testing.T) {
+	t.Parallel()
 	t.Run("present-setCompAnims-gap", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -1020,6 +1029,7 @@ html, body { margin: 0; padding: 0; }
 }
 
 func TestCompAnimCacheInvalidatesOnOtherAnimCanvasAndGIF(t *testing.T) {
+	t.Parallel()
 	t.Run("non-transform-backdrop-animation", func(t *testing.T) {
 		// #bg is a sibling (not ancestor) behind #bar so #bg's background-color
 		// animation does not restyle #bar (leaving #bar's base style pointer
@@ -1202,6 +1212,7 @@ body { margin: 0; position: relative; }
 }
 
 func TestSweepDeviceRectNarrowKeyframeOvershootAndScaleRot(t *testing.T) {
+	t.Parallel()
 	layer := layout.TransformLayer{
 		BoxW:    20,
 		BoxH:    20,
@@ -1311,6 +1322,7 @@ func TestSweepDeviceRectNarrowKeyframeOvershootAndScaleRot(t *testing.T) {
 }
 
 func TestCompAnimTransitiveGroupMergeAndPaintOrder(t *testing.T) {
+	t.Parallel()
 	t.Run("transitive-merge", func(t *testing.T) {
 		// With 4px total ink+sweep padding on each side:
 		//   #a=(0,0)-(24,14)  -> sweep ~(0,0)-(29,18)
@@ -1456,6 +1468,7 @@ setTimeout(function() { document.getElementById('back').className = 'anim'; }, 4
 }
 
 func TestCompAnimDeclinesWhenAncestorOverlayActive(t *testing.T) {
+	t.Parallel()
 	childSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write([]byte(`<!DOCTYPE html><html><head><style>` + testSpinnerCSS + `</style></head>` +
@@ -1529,6 +1542,7 @@ func TestCompAnimDeclinesWhenAncestorOverlayActive(t *testing.T) {
 }
 
 func TestCompAnimHostileMatrixGuarded(t *testing.T) {
+	t.Parallel()
 	t.Run("sweepDeviceRect-rejects-non-finite", func(t *testing.T) {
 		layer := layout.TransformLayer{
 			BoxW:    20,
@@ -1655,6 +1669,7 @@ func TestCompAnimHostileMatrixGuarded(t *testing.T) {
 }
 
 func TestCompAnimCacheStableWhenSecondGroupFailsCapture(t *testing.T) {
+	t.Parallel()
 	// Place one small valid spinner and 16 large 500x500 disjoint animated boxes
 	// (each 500x500 backdrop = 250,000 px, sprite supersampled 512x512 = 262,144 px).
 	// Total validGroups fit inside backdrop budget (16 * 250,000 = 4,000,000 <= 4<<20 = 4,194,304),

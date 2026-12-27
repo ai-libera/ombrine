@@ -16,6 +16,7 @@ import (
 // huge @page size (the UI asks for its thumbnail scale of the dialog's
 // paper; before the fix: 30 bitmaps of 3387x3387 = 1.3 GiB).
 func TestSec3PreviewBitmapBudget(t *testing.T) {
+	t.Parallel()
 	tp := newWebPage(t)
 	var sb strings.Builder
 	sb.WriteString(`<!doctype html><title>big</title><style>@page{size:50in 50in;margin:0}</style><body>`)
@@ -48,6 +49,7 @@ func TestSec3PreviewBitmapBudget(t *testing.T) {
 
 // PS-4: the aggregate budget cuts the number of pages, never below one.
 func TestSec3PreviewScaleClamp(t *testing.T) {
+	t.Parallel()
 	if s := previewScale(50*96, 50*96, 1.34); 50*96*s > maxPreviewW+1e-6 || (50*96*s)*(50*96*s) > maxPreviewPixels+1 {
 		t.Errorf("scale %v for a 50in page", s)
 	}
@@ -62,6 +64,7 @@ func TestSec3PreviewScaleClamp(t *testing.T) {
 // PS-5: page links with schemes a web page cannot navigate to are not
 // written into the PDF.
 func TestSec3PDFLinkSchemes(t *testing.T) {
+	t.Parallel()
 	tp := newWebPage(t)
 	s := newServer(t, map[string]string{"/p": `<!doctype html><title>links</title><body style="font:20px sans-serif">
 <p><a href="file:///etc/passwd">local file</a></p>
@@ -97,6 +100,7 @@ func TestSec3PDFLinkSchemes(t *testing.T) {
 // PS-2: printing from a preview prints the previewed job, even if the
 // page replaced its document content after the preview was shown.
 func TestSec3PrintIsPreview(t *testing.T) {
+	t.Parallel()
 	tp := newWebPage(t)
 	s := newServer(t, map[string]string{"/p": `<!doctype html><title>Receipt</title><body><h1 id=h>One harmless page</h1>
 <script>
@@ -148,6 +152,7 @@ addEventListener('beforeprint', () => setTimeout(() => {
 // navigates, printing fails (the UI closes the preview), the old document
 // gets no afterprint and the new one can print later.
 func TestSec3PrintSessionNavigates(t *testing.T) {
+	t.Parallel()
 	tp := newWebPage(t)
 	s := newServer(t, map[string]string{
 		"/p": `<!doctype html><title>Coupon</title><body><h1>Coupon</h1>

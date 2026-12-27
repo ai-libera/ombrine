@@ -8,6 +8,7 @@ import "testing"
 // (rows of 50px in 400px scrollers, scrollMargin 100px: rows 0-10 touch
 // [-100, 500]).
 func TestWebIntersectionObserverScrollMargin(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!DOCTYPE html><style>body{margin:0}.sc{height:400px;overflow:auto;position:absolute;top:0;width:300px}
 .row{height:50px}</style>

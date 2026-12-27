@@ -11,6 +11,7 @@ import (
 // (70% of memory on desktops) and so above Memory Saver and the memory
 // governor, and below the machine's memory, for phones and desktops.
 func TestJSProcessCeilingScaling(t *testing.T) {
+	t.Parallel()
 	if strconv.IntSize == 32 {
 		t.Skip("64-bit figures")
 	}

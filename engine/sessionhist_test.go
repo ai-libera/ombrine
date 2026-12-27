@@ -14,6 +14,7 @@ import (
 // come back with Back/Forward, the current entry loads, and neither the
 // restore nor traversals add visits to the profile's history.
 func TestRestoreHistory(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a": `<title>Page A</title><body>a</body>`,
 		"/b": `<title>Page B</title><body>b</body>`,
@@ -49,6 +50,7 @@ func TestRestoreHistory(t *testing.T) {
 // A typed address that the server redirects: the typed mark follows the
 // redirect to the URL that is recorded (Chromium's redirect chains).
 func TestRecordVisitRedirectTyped(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
 			http.Redirect(w, r, "/home", http.StatusFound)
@@ -74,6 +76,7 @@ func TestRecordVisitRedirectTyped(t *testing.T) {
 // browser's back/forward menu must not wait for a long script, and an
 // Escape meant for the menu must not reach the page as "stop script").
 func TestSessionHistoryBusyLoop(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a": `<title>Page A</title><body>a</body>`,
 		"/b": `<title>Page B</title><body>b</body>`,

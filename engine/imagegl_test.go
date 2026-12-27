@@ -16,6 +16,7 @@ import (
 // decode (colour kept under alpha 0, no premultiply rounding), and an SVG
 // image without an intrinsic size is 0x0.
 func TestImageForWebGLStraightAlpha(t *testing.T) {
+	t.Parallel()
 	src := image.NewNRGBA(image.Rect(0, 0, 2, 1))
 	src.SetNRGBA(0, 0, color.NRGBA{255, 0, 0, 0})
 	src.SetNRGBA(1, 0, color.NRGBA{191, 127, 255, 64})

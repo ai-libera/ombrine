@@ -93,6 +93,7 @@ func TestLazyImagesRemovedAreCollected(t *testing.T) {
 // A lazy image that started loading never defers again: removing it and
 // inserting it far below the viewport neither refetches it nor waits.
 func TestLazyImageReinsertedStaysStarted(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<!DOCTYPE html><body style="margin:0"><div id=near></div><div style="height:9000px"></div><div id=far></div>`})
 	tp := newTestPage(t, true)
 	tp.load(s.URL + "/p")

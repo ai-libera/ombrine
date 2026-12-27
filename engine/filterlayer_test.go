@@ -57,6 +57,7 @@ body{margin:0;font:15px sans-serif}
 }
 
 func TestFilteredLayersTiled(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/f": filterPage()})
 	for _, dpr := range []float64{1, 2} {
 		t.Run(fmt.Sprint(dpr), func(t *testing.T) {
@@ -156,6 +157,7 @@ body{margin:0;font:14px/17px sans-serif}
 }
 
 func TestHoistNearMisses(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/h": hoistPage()})
 	tp := newTestPage(t, false, func(c *Config) {})
 	tp.load(s.URL + "/h")
@@ -187,6 +189,7 @@ body{margin:0;font:15px sans-serif}
 }
 
 func TestBackdropTiled(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/b": backdropPage("")})
 	for _, dpr := range []float64{1, 2} {
 		t.Run(fmt.Sprint(dpr), func(t *testing.T) {
@@ -262,6 +265,7 @@ func commitBands(tp *testPage, y0, y1 int, stale bool) bool {
 // shows bands of an earlier layout rather than white: a long script
 // right after a change, then a long wheel scroll, shows no white.
 func TestCompositorBusyNoWhite(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	b.WriteString(`<!DOCTYPE html><style>body{margin:0;font:15px sans-serif}.r{height:80px;border-bottom:2px solid #444}</style>`)
 	for i := 0; i < 300; i++ {
@@ -297,6 +301,7 @@ func TestCompositorBusyNoWhite(t *testing.T) {
 // TestComposeStale: compose shows a stale band where the commit has no
 // current one, and white only where it has neither.
 func TestComposeStale(t *testing.T) {
+	t.Parallel()
 	band := func(v uint8) *image.RGBA {
 		img := image.NewRGBA(image.Rect(0, 0, 8, tileBandDev))
 		for i := range img.Pix {

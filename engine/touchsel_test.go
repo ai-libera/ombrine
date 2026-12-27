@@ -76,6 +76,7 @@ func waitSel(t *testing.T, tp *testPage, rec *touchRec, what string, cond func(T
 }
 
 func TestTouchLongPressSelectsWord(t *testing.T) {
+	t.Parallel()
 	tp, rec := loadTouchSelPage(t, `<p id=p style="margin:0">hello world again</p>`)
 	if r := tp.longPress(60, 10); r != TouchPressSelection {
 		t.Fatalf("long press = %v, want selection", r)
@@ -101,6 +102,7 @@ func TestTouchLongPressSelectsWord(t *testing.T) {
 }
 
 func TestTouchLongPressBlankAndCancelled(t *testing.T) {
+	t.Parallel()
 	tp, rec := loadTouchSelPage(t, `<p style="margin:0">hello</p><div id=x style="height:300px" oncontextmenu="event.preventDefault()">no menu here</div>`)
 	if r := tp.longPress(400, 200); r != TouchPressNone {
 		t.Errorf("long press on blank space = %v", r)
@@ -117,6 +119,7 @@ func TestTouchLongPressBlankAndCancelled(t *testing.T) {
 }
 
 func TestTouchLongPressLinkMenu(t *testing.T) {
+	t.Parallel()
 	tp, rec := loadTouchSelPage(t, `<a href="/x" style="font-size:30px">link text</a>`)
 	if r := tp.longPress(20, 15); r != TouchPressMenu {
 		t.Errorf("long press on a link = %v, want menu", r)
@@ -129,6 +132,7 @@ func TestTouchLongPressLinkMenu(t *testing.T) {
 }
 
 func TestTouchLongPressField(t *testing.T) {
+	t.Parallel()
 	clip := &memClipboard{}
 	tp, rec := loadTouchSelPage(t, `<input id=f value="alpha bravo charlie" style="margin:0;width:300px;font:16px sans-serif;padding:2px;border:1px solid">`)
 	tp.do(func(d *Doc) { d.ds.p.cfg.Clipboard = clip })
@@ -155,6 +159,7 @@ func TestTouchLongPressField(t *testing.T) {
 }
 
 func TestTouchSelectionCopyPageText(t *testing.T) {
+	t.Parallel()
 	clip := &memClipboard{}
 	tp, rec := loadTouchSelPage(t, `<p style="margin:0">one two three</p>`)
 	tp.do(func(d *Doc) { d.ds.p.cfg.Clipboard = clip })
@@ -174,6 +179,7 @@ func TestTouchSelectionCopyPageText(t *testing.T) {
 }
 
 func TestTouchRangeDrag(t *testing.T) {
+	t.Parallel()
 	tp, _ := loadTouchSelPage(t, `<input type=range id=r min=0 max=100 value=20 style="margin:0;padding:0;border:0;width:216px;height:20px">
 <script>r.addEventListener("input",function(){log("input:"+r.value)});r.addEventListener("change",function(){log("change:"+r.value)})</script>`)
 	// the thumb travels from x=8 to x=208
@@ -196,6 +202,7 @@ func TestTouchRangeDrag(t *testing.T) {
 }
 
 func TestTouchSelectSheet(t *testing.T) {
+	t.Parallel()
 	tp, rec := loadTouchSelPage(t, `<select id=s style="margin:0;width:200px;height:30px"><option>a</option><optgroup label=G><option>b</option><option disabled>c</option></optgroup><option>d</option></select>
 <select id=m multiple style="position:absolute;left:0;top:50px;width:200px;height:80px"><option>x</option><option selected>y</option><option>z</option></select>
 <script>document.addEventListener("change",function(e){log("change:"+e.target.id+":"+[].map.call(e.target.selectedOptions,function(o){return o.text}).join("+"))})</script>`)
@@ -238,6 +245,7 @@ func TestTouchSelectSheet(t *testing.T) {
 }
 
 func TestTouchPickerSheet(t *testing.T) {
+	t.Parallel()
 	tp, rec := loadTouchSelPage(t, `<input type=date id=d value="2026-12-24" min="2026-01-01" style="margin:0;width:200px;height:30px">
 <script>d.addEventListener("change",function(){log("change:"+d.value)})</script>`)
 	tp.Tap(50, 15, 0)
@@ -261,6 +269,7 @@ func TestTouchPickerSheet(t *testing.T) {
 }
 
 func TestOverlayScrollbarsAndIndicator(t *testing.T) {
+	t.Parallel()
 	tp, rec := loadTouchSelPage(t, `<meta name=viewport content="width=device-width"><div id=b style="overflow:scroll;width:200px;height:100px;border:0"><div style="height:1000px">x</div></div><div style="height:3000px"></div>`,
 		func(c *Config) { c.MobileViewport = true })
 	wantJS(t, tp, "b.clientWidth+','+b.offsetWidth", `"200,200"`)
@@ -300,6 +309,7 @@ func TestOverlayScrollbarsAndIndicator(t *testing.T) {
 // keyboard is composing still selects the word under the finger (the
 // composition is committed first, as a tap does).
 func TestTouchLongPressFieldComposing(t *testing.T) {
+	t.Parallel()
 	tp, rec := loadTouchSelPage(t, `<input id=f value="alpha bravo" style="margin:0;width:300px;font:16px sans-serif;padding:2px;border:1px solid">`)
 	x0 := 0
 	tp.do(func(d *Doc) {
@@ -333,6 +343,7 @@ func TestTouchLongPressFieldComposing(t *testing.T) {
 // between inline elements (a text node's trailing space, a space-only
 // node) and puts line breaks, not spaces, between blocks.
 func TestSelectedTextSpaces(t *testing.T) {
+	t.Parallel()
 	for body, want := range map[string]string{
 		`<p>one semi-aquatic <a href="/x">sea birds</a> which live</p>`: "one semi-aquatic sea birds which live",
 		`<p><b>bold</b> <i>italic</i>  end</p>`:                         "bold italic end",

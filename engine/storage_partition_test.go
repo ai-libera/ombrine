@@ -88,6 +88,7 @@ func probeLog(tp *testPage, tag string) string {
 // persistent profile is there after the browser (page and profile)
 // restarts.
 func TestIndexedDBPersistsAcrossRestart(t *testing.T) {
+	t.Parallel()
 	port, with := multiHostServer(t)
 	dir := t.TempDir()
 	prof, err := profile.Open(profile.Options{Dir: dir})
@@ -123,6 +124,7 @@ func TestIndexedDBPersistsAcrossRestart(t *testing.T) {
 // site A sees other localStorage and IndexedDB than B as a top-level
 // page, and than B embedded under site C.
 func TestStoragePartitioning(t *testing.T) {
+	t.Parallel()
 	port, with := multiHostServer(t)
 	b := "b.test:" + port
 	for _, tc := range []struct {
@@ -162,6 +164,7 @@ func TestStoragePartitioning(t *testing.T) {
 // allow-same-origin and data: documents get a SecurityError from
 // indexedDB.open (and localStorage).
 func TestStorageOpaqueOriginsDenied(t *testing.T) {
+	t.Parallel()
 	port, with := multiHostServer(t)
 	prof := profile.OpenInMemory()
 	tp := newWebPage(t, with(prof))

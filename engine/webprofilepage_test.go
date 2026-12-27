@@ -73,6 +73,7 @@ func (f *fakeWebProfileHost) Lock() error {
 }
 
 func TestWebProfilePageDisabledByDefault(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, false)
 	tp.load("about:webprofile")
 	var text string
@@ -83,6 +84,7 @@ func TestWebProfilePageDisabledByDefault(t *testing.T) {
 }
 
 func TestWebProfilePageSetupUnlockLeaseAndLock(t *testing.T) {
+	t.Parallel()
 	host := &fakeWebProfileHost{
 		state: WebProfileState{
 			Available:   true,
@@ -197,6 +199,7 @@ func TestWebProfilePageSetupUnlockLeaseAndLock(t *testing.T) {
 }
 
 func TestWebProfileBlockedFromWebContent(t *testing.T) {
+	t.Parallel()
 	webInit, _ := url.Parse("https://evil.example/")
 	wpURL, _ := url.Parse("about:webprofile")
 	if err := navigationAllowed(webInit, wpURL, true); !errors.Is(err, errBlockedInternal) {
@@ -209,6 +212,7 @@ func TestWebProfileBlockedFromWebContent(t *testing.T) {
 }
 
 func TestWebProfileRemoteSettings(t *testing.T) {
+	t.Parallel()
 	body := string(execAbout("s-profile", map[string]any{"Private": true, "Remote": true}))
 	if strings.Contains(body, "Private window") || !strings.Contains(body, "encrypted remote profile") {
 		t.Fatal(body)

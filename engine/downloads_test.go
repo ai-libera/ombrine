@@ -14,6 +14,7 @@ import (
 )
 
 func TestCanRenderMustDownload(t *testing.T) {
+	t.Parallel()
 	render := []string{"", "text/html", "text/plain", "application/json", "image/png", "image/svg+xml", "application/xhtml+xml",
 		"text/css", "application/javascript", "application/ld+json", "application/pdf"}
 	for _, ct := range render {
@@ -131,6 +132,7 @@ func readDownload(t *testing.T, it download.Item) string {
 }
 
 func TestNavigationBecomesDownload(t *testing.T) {
+	t.Parallel()
 	srv := downloadServer(t, map[string]string{"/": `<title>home</title><p>home`})
 	m, dir := newDownloadManager(t)
 	tp := newTestPage(t, false, func(c *Config) { c.Downloads = m })
@@ -174,6 +176,7 @@ func canonicalDir(d string) string {
 }
 
 func TestDownloadAttribute(t *testing.T) {
+	t.Parallel()
 	other := downloadServer(t, map[string]string{"/elsewhere": `<title>elsewhere</title>`})
 	srv := downloadServer(t, map[string]string{"/": `<title>home</title><style>a{display:block;height:30px}</style>
 <a id=same href="/doc.txt" download="nice name.txt">same</a>
@@ -210,6 +213,7 @@ func TestDownloadAttribute(t *testing.T) {
 }
 
 func TestDownloadSandboxedFrame(t *testing.T) {
+	t.Parallel()
 	srv := downloadServer(t, map[string]string{
 		"/blocked": `<iframe sandbox="allow-scripts" src="/file.zip"></iframe>`,
 		"/allowed": `<iframe sandbox="allow-downloads" src="/file.zip"></iframe>`,
@@ -239,6 +243,7 @@ func TestDownloadSandboxedFrame(t *testing.T) {
 // A script-generated file: blob URL, download attribute, a.click() and
 // an immediate revokeObjectURL (the common web app pattern).
 func TestDownloadBlobScript(t *testing.T) {
+	t.Parallel()
 	m, _ := newDownloadManager(t)
 	srv := downloadServer(t, map[string]string{"/": `<title>app</title><script>
 function save(){
@@ -268,6 +273,7 @@ function save(){
 }
 
 func TestAboutDownloadsPage(t *testing.T) {
+	t.Parallel()
 	srv := downloadServer(t, map[string]string{"/link": `<a id=l href="about:downloads" style="display:block;height:30px">x</a>`})
 	m, _ := newDownloadManager(t)
 	tp := newTestPage(t, false, func(c *Config) { c.Downloads = m })

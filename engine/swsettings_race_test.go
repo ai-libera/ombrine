@@ -18,6 +18,7 @@ import (
 // (siteJS) hold a mutex. The engine side must add no loop-only state:
 // -race checks that (race sweep 2026-12-24).
 func TestSWScriptAllowedConcurrent(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	defer prof.Close()
 	var mu sync.Mutex

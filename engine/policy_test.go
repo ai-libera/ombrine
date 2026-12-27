@@ -22,6 +22,7 @@ func mustURL(t *testing.T, s string) *url.URL {
 }
 
 func TestNavigationPolicyTable(t *testing.T) {
+	t.Parallel()
 	web := mustURL(t, "https://evil.example/page")
 	file := mustURL(t, "file:///tmp/a.html")
 	search := mustURL(t, "about:search?q=x")
@@ -70,6 +71,7 @@ func TestNavigationPolicyTable(t *testing.T) {
 }
 
 func TestSubresourcePolicyTable(t *testing.T) {
+	t.Parallel()
 	web := mustURL(t, "https://evil.example/page")
 	file := mustURL(t, "file:///tmp/a.html")
 	cases := []struct {
@@ -117,6 +119,7 @@ func (tp *testPage) stays(want string) {
 }
 
 func TestWebPageCannotNavigateToPrivilegedURLs(t *testing.T) {
+	t.Parallel()
 	secret := secretFile(t, "secret.html", "<title>SECRET</title>")
 	targets := []string{secret, "about:search?q=pwn", "about:settings", "view-source:" + secret, "data:text/html,<title>DATA</title>"}
 	for _, target := range targets {
@@ -162,6 +165,7 @@ func TestWebPageCannotNavigateToPrivilegedURLs(t *testing.T) {
 }
 
 func TestWebPageCanNavigateToAllowedURLs(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a":     `<a id=a href="/b">b</a> <a id=blank href="about:blank">blank</a>`,
 		"/b":     `<title>B</title>`,
@@ -188,6 +192,7 @@ func TestWebPageCanNavigateToAllowedURLs(t *testing.T) {
 }
 
 func TestUserTypedPrivilegedURLs(t *testing.T) {
+	t.Parallel()
 	secret := secretFile(t, "page.html", "<title>LOCAL</title>")
 	tp := newTestPage(t, false)
 	tp.load(secret)
@@ -216,6 +221,7 @@ func frameURLs(d *Doc) map[string]string {
 }
 
 func TestFramePolicy(t *testing.T) {
+	t.Parallel()
 	secret := secretFile(t, "f.html", "<title>SECRET</title>")
 	s := newServer(t, map[string]string{
 		"/frames": `<iframe id=file src="` + secret + `"></iframe>` +
@@ -248,6 +254,7 @@ func TestFramePolicy(t *testing.T) {
 }
 
 func TestSubresourcePolicyEndToEnd(t *testing.T) {
+	t.Parallel()
 	jsFile := secretFile(t, "leak.js", `console.log("FILE_SCRIPT_RAN")`)
 	cssFile := secretFile(t, "leak.css", `body{background:rgb(1,2,3)}`)
 	imgFile := secretFile(t, "leak.png", "not really a png")
@@ -278,6 +285,7 @@ func TestSubresourcePolicyEndToEnd(t *testing.T) {
 }
 
 func TestInternalPageHasNoScriptsAndOpaqueOrigin(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, true)
 	tp.load("about:search")
 	tp.do(func(d *Doc) {

@@ -197,6 +197,7 @@ func TestBlobURLStorageIdentity(t *testing.T) {
 // the worker's (its creator's) identity: the creating document reads it,
 // another profile does not.
 func TestBlobURLWorkerCreated(t *testing.T) {
+	t.Parallel()
 	root := profile.OpenInMemory()
 	t.Cleanup(func() { root.Close() })
 	other := profile.OpenInMemory()
@@ -226,6 +227,7 @@ func TestBlobURLWorkerCreated(t *testing.T) {
 // MediaSource URL from another origin or another profile is ignored (as
 // in Chromium); the creator's own revocation works.
 func TestMediaSourceURLRevocationIdentity(t *testing.T) {
+	t.Parallel()
 	root := profile.OpenInMemory()
 	t.Cleanup(func() { root.Close() })
 	other := profile.OpenInMemory()

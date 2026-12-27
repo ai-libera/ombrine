@@ -10,6 +10,7 @@ import (
 // Text selection with the mouse, copy, select all and getSelection().
 
 func TestTextSelection(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<body style="margin:0;font-size:20px"><p id=p style="margin:0">hello world foo</p>
 <p id=q style="margin:0">second line</p><p id=n style="margin:0;user-select:none">unselectable</p><script>
@@ -115,6 +116,7 @@ document.addEventListener('selectionchange', function(){ changes++ });
 }
 
 func TestSelectstartCancel(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<body style="margin:0;font-size:20px"><p id=p style="margin:0">some text here</p><script>
 document.addEventListener('selectstart', function(e){ e.preventDefault() });

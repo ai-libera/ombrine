@@ -56,6 +56,7 @@ func TestSavePageNoMarkupBreakout(t *testing.T) {
 }
 
 func TestEscapeRawText(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"a</style>b":    `a<\/style>b`,
 		"</StYlE </sty": `<\/StYlE </sty`,
@@ -101,6 +102,7 @@ func TestOpenMHTMLIgnoresMetaRefresh(t *testing.T) {
 
 // An archive in a frame is neither opened nor sniffed as HTML.
 func TestMHTMLInFrameNotRendered(t *testing.T) {
+	t.Parallel()
 	fu := writeArchive(t, "framed.mhtml", `<title>Inner</title><body><p id=inner>archive</p>`)
 	top := filepath.Join(t.TempDir(), "top.html")
 	os.WriteFile(top, []byte(`<iframe src="`+fu+`"></iframe>`), 0o644)
@@ -117,6 +119,7 @@ func TestMHTMLInFrameNotRendered(t *testing.T) {
 }
 
 func TestRewriteCIDs(t *testing.T) {
+	t.Parallel()
 	ids := map[string]string{"a": "U1", "a b": "U2", "x y": "U3"}
 	budget := int64(1 << 20)
 	got := string(rewriteCIDs([]byte(`<img src="cid:a b"><img src="CID:a"><img src="xcid:a"><img src="cid:a%20b"><i style="background:url(cid:a)">`), ids, &budget))

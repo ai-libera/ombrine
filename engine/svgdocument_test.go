@@ -3,6 +3,7 @@ package engine
 import "testing"
 
 func TestEmbeddedSVGDocument(t *testing.T) {
+	t.Parallel()
 	for _, tag := range []string{"iframe", "object"} {
 		t.Run(tag, func(t *testing.T) {
 			s := typedServer(t, map[string][2]string{
@@ -30,6 +31,7 @@ func TestEmbeddedSVGDocument(t *testing.T) {
 }
 
 func TestEmbeddedSVGPolicy(t *testing.T) {
+	t.Parallel()
 	const drawing = `<svg xmlns="http://www.w3.org/2000/svg"><script>document.documentElement.setAttribute("ran","yes")</script></svg>`
 	other := typedServer(t, map[string][2]string{"/": {"image/svg+xml", drawing}})
 	s := newCSPServer(t, map[string]cspPage{

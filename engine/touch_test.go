@@ -46,6 +46,7 @@ const twoBoxes = `<div id=a style="position:absolute;left:0;top:0;width:100px;he
 <div id=b style="position:absolute;left:200px;top:0;width:100px;height:100px"></div>`
 
 func TestTouchDispatchSequence(t *testing.T) {
+	t.Parallel()
 	tp := loadTouchPage(t, twoBoxes+touchLogAll)
 	if a := tp.touch(tev(platform.TouchStart, 0, tpt(0, 50, 50)), false); a.Prevented || a.Allow != TouchAllowAll || a.Dropped {
 		t.Errorf("touchstart ack = %+v", a)
@@ -60,6 +61,7 @@ func TestTouchDispatchSequence(t *testing.T) {
 }
 
 func TestTouchPointerProps(t *testing.T) {
+	t.Parallel()
 	tp := loadTouchPage(t, twoBoxes+`<script>a.addEventListener("pointerdown",function(e){
 log([e.pointerId>1,e.isPrimary,e.width,e.height,e.pressure,e.button,e.buttons,e.clientX,e.clientY].join())});
 a.addEventListener("touchstart",function(e){var t=e.touches[0];log([t.identifier>1,t.clientX,t.clientY,t.pageX,t.radiusX,t.force,t.touchType,t.target.id,e.touches.item(0)===t,e instanceof TouchEvent,t instanceof Touch].join())});
@@ -70,6 +72,7 @@ b.addEventListener("pointerdown",function(e){log("b:"+e.isPrimary)});</script>`)
 }
 
 func TestTouchPreventDefault(t *testing.T) {
+	t.Parallel()
 	tp := loadTouchPage(t, twoBoxes+`<script>a.addEventListener("touchstart",function(e){e.preventDefault()});
 document.addEventListener("touchstart",function(e){e.preventDefault()}); /* passive by default: no effect */
 document.addEventListener("click",function(e){log("click:"+e.target.id)});</script>`)
@@ -87,6 +90,7 @@ document.addEventListener("click",function(e){log("click:"+e.target.id)});</scri
 }
 
 func TestTouchEndPreventedNoClick(t *testing.T) {
+	t.Parallel()
 	tp := loadTouchPage(t, twoBoxes+`<script>a.addEventListener("touchend",function(e){e.preventDefault()});
 document.addEventListener("click",function(e){log("click:"+e.target.id)});</script>`)
 	tp.touch(tev(platform.TouchStart, 0, tpt(0, 50, 50)), false)
@@ -98,6 +102,7 @@ document.addEventListener("click",function(e){log("click:"+e.target.id)});</scri
 }
 
 func TestTouchPointerdownPreventedCompat(t *testing.T) {
+	t.Parallel()
 	tp := loadTouchPage(t, twoBoxes+`<script>a.addEventListener("pointerdown",function(e){e.preventDefault()});
 ["mousedown","mouseup","click"].forEach(function(t){document.addEventListener(t,function(e){log(t)})});</script>`)
 	tp.touch(tev(platform.TouchStart, 0, tpt(0, 50, 50)), false)
@@ -107,6 +112,7 @@ func TestTouchPointerdownPreventedCompat(t *testing.T) {
 }
 
 func TestTouchMovePreventedAndPanning(t *testing.T) {
+	t.Parallel()
 	tp := loadTouchPage(t, twoBoxes+touchLogAll+`<script>a.addEventListener("touchmove",function(e){if(e.cancelable)e.preventDefault()},{passive:false})</script>`)
 	tp.touch(tev(platform.TouchStart, 0, tpt(0, 50, 50)), false)
 	if a := tp.touch(tev(platform.TouchMove, -1, tpt(0, 60, 50)), false); !a.Prevented {
@@ -124,6 +130,7 @@ func TestTouchMovePreventedAndPanning(t *testing.T) {
 }
 
 func TestTouchCaptureRelease(t *testing.T) {
+	t.Parallel()
 	tp := loadTouchPage(t, twoBoxes+`<script>a.addEventListener("pointerdown",function(e){log("has:"+a.hasPointerCapture(e.pointerId));a.releasePointerCapture(e.pointerId)});
 ["pointermove","pointerover","gotpointercapture"].forEach(function(t){document.addEventListener(t,function(e){log(t+":"+e.target.id)})});
 document.addEventListener("touchmove",function(e){log("touchmove:"+e.target.id)});</script>`)
@@ -134,6 +141,7 @@ document.addEventListener("touchmove",function(e){log("touchmove:"+e.target.id)}
 }
 
 func TestTouchSetPointerCaptureOther(t *testing.T) {
+	t.Parallel()
 	tp := loadTouchPage(t, twoBoxes+`<script>a.addEventListener("pointerdown",function(e){b.setPointerCapture(e.pointerId)});
 document.addEventListener("pointermove",function(e){log("pointermove:"+e.target.id)});
 document.addEventListener("pointerup",function(e){log("pointerup:"+e.target.id)});</script>`)
@@ -145,6 +153,7 @@ document.addEventListener("pointerup",function(e){log("pointerup:"+e.target.id)}
 }
 
 func TestTouchAction(t *testing.T) {
+	t.Parallel()
 	tp := loadTouchPage(t, `<div id=o style="touch-action:manipulation;position:absolute;left:0;top:0;width:300px;height:300px">
 <div style="touch-action:pan-y;position:absolute;left:0;top:0;width:100px;height:100px"></div>
 <div style="touch-action:none;position:absolute;left:200px;top:0;width:100px;height:100px"></div>
@@ -162,6 +171,7 @@ func TestTouchAction(t *testing.T) {
 }
 
 func TestTouchFeatureDetection(t *testing.T) {
+	t.Parallel()
 	tp := loadTouchPage(t, `<div id=d ontouchstart="log('attr')" style="width:100px;height:100px"></div>`)
 	wantJS(t, tp, `['ontouchstart' in window,'ontouchend' in document,'ontouchmove' in document.body,navigator.maxTouchPoints,matchMedia('(pointer: coarse)').matches,matchMedia('(hover: none)').matches,matchMedia('(any-pointer: fine)').matches]`,
 		`[true,true,true,5,true,true,false]`)
@@ -176,6 +186,7 @@ func TestTouchFeatureDetection(t *testing.T) {
 }
 
 func TestTouchEventConstructor(t *testing.T) {
+	t.Parallel()
 	tp := loadTouchPage(t, `<div id=d></div>`)
 	wantJS(t, tp, `(function(){var t=new Touch({identifier:7,target:d,clientX:3,force:0.5});
 var e=new TouchEvent("touchstart",{touches:[t],changedTouches:[t],ctrlKey:true,bubbles:true});
@@ -186,6 +197,7 @@ return r})()`, `[7,3,0.5,true,1,0,true,true,true,true,"TypeError","TypeError"]`)
 }
 
 func TestTouchScrollNoWheel(t *testing.T) {
+	t.Parallel()
 	tp := loadTouchPage(t, `<div style="height:3000px">tall</div>
 <div id=box style="position:absolute;left:0;top:0;width:200px;height:200px;overflow:auto"><div style="height:1000px"></div></div>
 <script>addEventListener("wheel",function(){log("wheel")});</script>`)
@@ -196,6 +208,7 @@ func TestTouchScrollNoWheel(t *testing.T) {
 }
 
 func TestTouchLongPressContextMenu(t *testing.T) {
+	t.Parallel()
 	menus := make(chan ContextMenu, 4)
 	s := newServer(t, map[string]string{"/p": `<!doctype html><html><head><script>window.L=[];function log(s){L.push(String(s))}</script></head><body style="margin:0">
 <a id=l href="/x" style="display:block;width:100px;height:100px">link</a>
@@ -227,6 +240,7 @@ func TestTouchLongPressContextMenu(t *testing.T) {
 }
 
 func TestTouchCancel(t *testing.T) {
+	t.Parallel()
 	tp := loadTouchPage(t, twoBoxes+touchLogAll)
 	tp.touch(tev(platform.TouchStart, 0, tpt(0, 50, 50)), false)
 	tp.touch(tev(platform.TouchStart, 1, tpt(0, 50, 50), tpt(1, 250, 50)), false)
@@ -240,6 +254,7 @@ func TestTouchCancel(t *testing.T) {
 // TestTouchRandomNoPanic feeds random, inconsistent touch input (lost
 // ends, unknown ids, huge and NaN coordinates, too many fingers).
 func TestTouchRandomNoPanic(t *testing.T) {
+	t.Parallel()
 	tp := loadTouchPage(t, twoBoxes+`<script>document.addEventListener("pointerdown",function(e){e.target.setPointerCapture(e.pointerId)});
 document.addEventListener("touchmove",function(e){if(e.cancelable)e.preventDefault()},{passive:false});
 a.addEventListener("pointermove",function(){a.remove();document.body.appendChild(a)})</script>`)
@@ -280,6 +295,7 @@ a.addEventListener("pointermove",function(){a.remove();document.body.appendChild
 func nan() float64 { var z float64; return z / z }
 
 func TestTouchMoveCoalescing(t *testing.T) {
+	t.Parallel()
 	tp := loadTouchPage(t, twoBoxes+`<script>a.addEventListener("touchmove",function(e){log(e.touches[0].clientX)})</script>`)
 	tp.touch(tev(platform.TouchStart, 0, tpt(0, 10, 10)), false)
 	block, busy := make(chan struct{}), make(chan struct{})

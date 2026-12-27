@@ -43,6 +43,7 @@ func inspectTreeText(t *testing.T, tp *testPage, key string) string {
 }
 
 func TestInspectConsoleObjectSnapshot(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>window.reads = 0;
 function report(){
   let ink = {layout:{cropped:false}, get hidden(){ reads++; return 42 }, note:"<i>saved</i>"};
@@ -84,6 +85,7 @@ function report(){
 }
 
 func TestInspectConsoleEvalObjectPromise(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>let reads=0;
 const receipt={batch:{approved:true}, get additional(){reads++;}, toJSON(){reads++;}};
 const receiptPromise=Promise.resolve(receipt);
@@ -104,6 +106,7 @@ Object.defineProperty(receiptPromise, "then", {get(){reads++;}});
 }
 
 func TestInspectConsoleThrownObject(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>let reads = 0;
 const reason = new Error("display only");
 reason.stack = "Error with a saved description";
@@ -119,6 +122,7 @@ reason.toString = () => { reads++; return "converted"; };
 }
 
 func TestInspectPausedObjects(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<script>function add(ink){
   const item = {layout:{cropped:false}, ink};
   debugger;

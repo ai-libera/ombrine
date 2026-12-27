@@ -16,6 +16,7 @@ import (
 )
 
 func TestInlineLockup(t *testing.T) {
+	t.Parallel()
 	s := string(logoLockup)
 	for _, want := range []string{`<svg class="logo" aria-hidden="true" width="233" height="48" `,
 		`class="wm"`, `<path class="dot" fill="#248D91"`, `viewBox="0 0 728 150"`} {
@@ -120,6 +121,7 @@ func TestBrandLogoOnPages(t *testing.T) {
 // Internal pages get the logo as their favicon (16 px drawing at 1x, 32
 // px on HiDPI) without a fetch; about:blank gets none.
 func TestInternalPageFavicon(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		dpr  float64
 		size int

@@ -14,6 +14,7 @@ import (
 // headers with what the page did (Cloudflare's challenge page reloads
 // itself once the clearance cookie is set).
 func TestLocationReloadFetchMetadata(t *testing.T) {
+	t.Parallel()
 	var n atomic.Int32
 	sites := newReSites(t, map[string]reRoute{
 		"A/page": {fn: func(w http.ResponseWriter, r *http.Request) {

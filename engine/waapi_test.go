@@ -10,6 +10,7 @@ import (
 // pending animation tasks after the rAF callbacks, and renders script
 // animations through the document's anim.Timeline.
 func TestWebAnimationsAPI(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a": `<div id=box style="width:100px;height:10px;background:red"></div><script>
 var box = document.getElementById('box');

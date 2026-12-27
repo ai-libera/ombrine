@@ -252,6 +252,7 @@ func TestSandboxFormsBlocked(t *testing.T) {
 
 // The probe of the security review (WEB-3), kept as a regression test.
 func TestSandboxWithoutAllowFormsReviewProbe(t *testing.T) {
+	t.Parallel()
 	s := newSFServer(t, map[string]sfRoute{
 		"/":      {body: `<body><iframe sandbox="allow-scripts" src="/child"></iframe>`},
 		"/child": {body: `<body><form id=f method=post action="/submitted"><input name=probe value=synthetic></form><script>f.submit()</script>`},

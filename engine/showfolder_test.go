@@ -14,6 +14,7 @@ import (
 // reached: the page says so and the folder's file: listing opens in a new
 // tab, a navigation the policy allows from about:downloads only.
 func TestShowInFolderFallbackOpensFolder(t *testing.T) {
+	t.Parallel()
 	srv := downloadServer(t, nil)
 	m, dir := newDownloadManager(t)
 	var mu sync.Mutex

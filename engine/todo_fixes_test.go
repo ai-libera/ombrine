@@ -45,6 +45,7 @@ func TestShowOutOfMemoryRecountAfterForceGC(t *testing.T) {
 // document's InterruptHook (polled by layout) to report true while the
 // abandoned task is still running.
 func TestAbandonInterruptsLayout(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<div id=a>hello</div>`)
 	var before, after bool
 	tp.do(func(d *Doc) {
@@ -66,6 +67,7 @@ func TestAbandonInterruptsLayout(t *testing.T) {
 // from an external stylesheet use the importing sheet's URL and its
 // response's Referrer-Policy header rather than the document's.
 func TestReferrerCSSImportUsesSheetURLAndPolicy(t *testing.T) {
+	t.Parallel()
 	s := newRefServer(t, map[string]refPage{
 		"/p1": {body: `<!doctype html><head><meta name="referrer" content="origin"><link rel=stylesheet href="/ext.css?k=ext"></head><body>x</body>`},
 		"/ext.css": {
@@ -103,6 +105,7 @@ func TestReferrerCSSImportUsesSheetURLAndPolicy(t *testing.T) {
 // that module/script/worker fetches from about:srcdoc use the container
 // document's URL as referrer source.
 func TestReferrerModuleImportAndSrcdoc(t *testing.T) {
+	t.Parallel()
 	var s *refServer
 	s = newRefServer(t, map[string]refPage{
 		"/dir/a.js": {body: `import "/dir/b.js?k=b";`},
@@ -126,6 +129,7 @@ func TestReferrerModuleImportAndSrcdoc(t *testing.T) {
 // TestMiddleClickPasteRespectsPreventDefault verifies that calling
 // preventDefault() on a middle-button mousedown suppresses PRIMARY paste.
 func TestMiddleClickPasteRespectsPreventDefault(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<!doctype html><body style="margin:0;font-size:20px">
 <input id=blocked value="ab" style="font-size:20px">
@@ -161,6 +165,7 @@ document.getElementById("blocked").addEventListener("mousedown", function(e) {
 // TestTripleClickUsesComputedDisplay verifies that triple-click selects
 // the nearest block-level ancestor by computed display, not by tag name.
 func TestTripleClickUsesComputedDisplay(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<div id=outer style="font-size:20px;line-height:24px"><span id=blk style="display:block">first block</span><div id=inl style="display:inline">inline div</div> tail</div>`)
 	tripleClick := func(id string) string {
 		x, y := tp.center(id)
@@ -187,6 +192,7 @@ func TestTripleClickUsesComputedDisplay(t *testing.T) {
 // TestSelectAltArrowF4AndScrollbarDrag verifies Alt+ArrowDown/F4 popup
 // toggling and dragging the open select popup's scrollbar thumb.
 func TestSelectAltArrowF4AndScrollbarDrag(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, selectKeysPage)
 	evalJS(tp, "s.focus()")
 	tp.key("ArrowDown", platform.ModAlt)
@@ -238,6 +244,7 @@ func TestSelectAltArrowF4AndScrollbarDrag(t *testing.T) {
 // contenteditable=plaintext-only inserts "\n" when white-space preserves
 // newlines, and that Enter in an empty <li> exits the list.
 func TestContentEditablePlaintextOnlyAndEmptyListItem(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<div id=pt contenteditable="plaintext-only" style="white-space:pre-wrap">AB</div>
 <div id=ed contenteditable="true"><ul id=ul><li>one</li><li id=empty><br></li></ul></div>
 <div id=ed2 contenteditable="true"><ul id=ul2><li>one</li><li id=mid><br></li><li>two</li></ul></div>`)
@@ -269,6 +276,7 @@ func TestContentEditablePlaintextOnlyAndEmptyListItem(t *testing.T) {
 // TestRTLFieldMixedBidiCaret verifies visual caret positioning and hit
 // testing for mixed-direction (LTR + RTL) text in an RTL input field.
 func TestRTLFieldMixedBidiCaret(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<input id=i dir="rtl" value="abc &#x05d0;&#x05d1;&#x05d2;" style="width:300px;font-size:20px">`)
 	var x0, x1, x2, x3, x4, x5, x6 float64
 	var hit1, hit5 int

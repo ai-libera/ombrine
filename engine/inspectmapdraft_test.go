@@ -21,6 +21,7 @@ func inspectMapDraftField(d *Doc) *dom.Node {
 }
 
 func TestInspectMapDraftByteLimit(t *testing.T) {
+	t.Parallel()
 	var s inspectSourceState
 	text := strings.Repeat("é", inspectMapBytes/2)
 	s.saveMapDraft(text)
@@ -46,6 +47,7 @@ func TestInspectMapDraftByteLimit(t *testing.T) {
 }
 
 func TestInspectMapDraftAcrossPanels(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, "<script>"+inspectMapSampleJS+"</script><script>window.second=1</script>")
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=sources")
 	waitText(t, tp, "captured script", "Add source map")
@@ -107,6 +109,7 @@ func TestInspectMapDraftAcrossPanels(t *testing.T) {
 }
 
 func TestInspectMapDraftClearedOnBrowserReload(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, "<script>"+inspectMapSampleJS+"</script>")
 	tp := newInspectPage(t, fakeInspectHost{"t": {page: target.Page}}, "tab=t&view=sources")
 	defer target.releaseDebugger()

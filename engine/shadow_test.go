@@ -24,6 +24,7 @@ func shadowFind(root *dom.Node, id string) *dom.Node {
 // <link rel=stylesheet> inside shadow roots (declarative and attached
 // later) is loaded by the engine's sheet loader and applies to its scope.
 func TestShadowRootLinkStylesheet(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<body><div id=host><template shadowrootmode=open><link rel=stylesheet href="/in.css"><p id=inner>inner</p></template></div>
 <p id=outer>outer</p></body>`,
@@ -97,6 +98,7 @@ func TestShadowRootLinkStylesheet(t *testing.T) {
 // Click focus uses the flat tree (delegatesFocus hosts focus their
 // delegate) and Tab walks shadow trees in flat-tree order.
 func TestShadowFocus(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/p": `<body><input id=a>
 <div id=host style="padding:20px;background:#eee"><template shadowrootmode=open shadowrootdelegatesfocus><span id=label>label</span> <input id=sin></template></div>

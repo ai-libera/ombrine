@@ -104,6 +104,7 @@ func seWait(t *testing.T, tp *testPage, tag string, n int) []string {
 // container), or a page without a profile; a sessionStorage change stays
 // in its tab.
 func TestStorageEventSameOriginPages(t *testing.T) {
+	t.Parallel()
 	port, with := seServer(t)
 	a := "http://a.test:" + port
 	prof := profile.OpenInMemory()
@@ -176,6 +177,7 @@ func TestStorageEventSameOriginPages(t *testing.T) {
 // localStorage and sessionStorage events; a cross-origin frame (its own
 // partitioned area) gets none.
 func TestStorageEventFrames(t *testing.T) {
+	t.Parallel()
 	port, with := seServer(t)
 	a := "http://a.test:" + port
 	for _, tc := range []struct {
@@ -214,6 +216,7 @@ func TestStorageEventFrames(t *testing.T) {
 // page's loop is busy queues at most maxQueuedStorageEvents (webapi)
 // events there; the rest are dropped, and later events flow again.
 func TestStorageEventFloodCapped(t *testing.T) {
+	t.Parallel()
 	port, with := seServer(t)
 	a := "http://a.test:" + port
 	prof := profile.OpenInMemory()

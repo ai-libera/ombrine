@@ -110,6 +110,7 @@ func (tp *testPage) waitRef(s *refServer, keys ...string) {
 // of request; element attributes and fetch()'s referrerPolicy override
 // it.
 func TestReferrerDefaultAndElementPolicies(t *testing.T) {
+	t.Parallel()
 	var s *refServer
 	s = newRefServer(t, map[string]refPage{
 		"/p": {body: `<!doctype html><head><link rel=stylesheet href="/c.css?k=css"><link rel=stylesheet referrerpolicy=no-referrer href="/c2.css?k=css-noref"></head><body>
@@ -146,6 +147,7 @@ document.getElementById("late").setAttribute("referrerpolicy", "BOGUS");
 // requests, a <meta name=referrer> inserted later replaces it, and the
 // policy is per document: a frame without a header uses the default.
 func TestReferrerDocumentPolicy(t *testing.T) {
+	t.Parallel()
 	s := newRefServer(t, map[string]refPage{
 		"/p": {hdr: map[string]string{"Referrer-Policy": "unsafe-url, no-referrer, bogus"}, body: `<!doctype html><body>
 <img src="/i.png?k=img"><script src="/s.js?k=script"></script><iframe src="/f?k=frame"></iframe>
@@ -176,6 +178,7 @@ m.content = "never"; document.head.appendChild(m); fetch("/x?k=after-reinsert");
 // document.referrer of a navigated document is the Referer its
 // navigation request carried, after the policy of every redirect hop.
 func TestReferrerDocumentReferrer(t *testing.T) {
+	t.Parallel()
 	s := newRefServer(t, map[string]refPage{
 		"/p": {body: `<!doctype html><body><iframe id=a></iframe><iframe id=b></iframe><iframe id=c referrerpolicy=unsafe-url></iframe>
 <script>
@@ -205,6 +208,7 @@ document.getElementById("c").src = "/r?k=hop2&to=" + encodeURIComponent(X + "/r?
 // Links and areas: rel=noreferrer wins over referrerpolicy; Chromium
 // ignores rel=noreferrer on forms (the document's policy applies).
 func TestReferrerNavigations(t *testing.T) {
+	t.Parallel()
 	s := newRefServer(t, map[string]refPage{
 		"/p": {hdr: map[string]string{"Referrer-Policy": "origin"}, body: `<!doctype html><body>
 <iframe name=t1></iframe><iframe name=t2></iframe><iframe name=t3></iframe><iframe name=t4></iframe><iframe name=t5></iframe>
@@ -228,6 +232,7 @@ document.getElementById("fm").submit();
 // srcdoc and about:blank documents inherit the policy of their parent
 // (creator); a worker gets the Referrer-Policy of its script response.
 func TestReferrerInheritance(t *testing.T) {
+	t.Parallel()
 	s := newRefServer(t, map[string]refPage{
 		"/p": {hdr: map[string]string{"Referrer-Policy": "no-referrer"}, body: `<!doctype html><body>
 <iframe srcdoc="<img src='/i.png?k=srcdoc-img'><script>fetch('/x?k=srcdoc-fetch')</script>"></iframe>
@@ -249,6 +254,7 @@ new Worker("/w2.js");
 }
 
 func TestElemRefPolicy(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ v, want string }{
 		{"no-referrer", "no-referrer"}, {"ORIGIN", "origin"}, {" origin", ""}, {"origin, unsafe-url", ""},
 		{"never", ""}, {"", ""}, {"unsafe-url", "unsafe-url"},

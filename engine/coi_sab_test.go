@@ -42,6 +42,7 @@ func TestCOISharedArrayBufferExposure(t *testing.T) {
 }
 
 func TestCOIWorkerAtomicsWaitNotify(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/top": {hdr: coiIsoHdr, body: `<script>
 var sab = new SharedArrayBuffer(16), a = new Int32Array(sab);
@@ -61,6 +62,7 @@ w.postMessage({op: 'wait', sab: sab});
 }
 
 func TestCOIWorkerTerminateDuringWait(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/top": {hdr: coiIsoHdr, body: `<script>
 var w = new Worker('/w.js');

@@ -40,6 +40,7 @@ func TestPages2I18nPDFViewer(t *testing.T) {
 }
 
 func TestPages2ParsePDFZoom(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]float64{
 		"125%": 125, "125 %": 125, "125\u202f%": 125, "125\u00a0%": 125, " 80 ": 80,
 		"12,5": 12.5, "12.5%": 12.5, "１２５％": 125,

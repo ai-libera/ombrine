@@ -23,6 +23,7 @@ func openRuleEditor(t *testing.T, target *testPage) *testPage {
 }
 
 func TestInspectEditRule(t *testing.T) {
+	t.Parallel()
 	const prefix = `/* café */ #add{width:24px} .also, #add /* comment */{`
 	const body = ` /* } */ width:80px; height:23px; --message:'</textarea><img>'; `
 	const suffix = `} #peer{height:12px}
@@ -104,6 +105,7 @@ func TestInspectEditRule(t *testing.T) {
 }
 
 func TestInspectEditRuleStale(t *testing.T) {
+	t.Parallel()
 	for _, undo := range []bool{false, true} {
 		const initial = "#add{width:29px} #peer{height:19px}"
 		target := loadPage(t, `<style id=sheet>`+initial+`</style><div id=add></div><div id=peer></div>`)
@@ -133,6 +135,7 @@ func TestInspectEditRuleStale(t *testing.T) {
 }
 
 func TestInspectEditRulePolicy(t *testing.T) {
+	t.Parallel()
 	const code = "#add{width:53px}"
 	hash := sha256.Sum256([]byte(code))
 	s := newCSPServer(t, map[string]cspPage{
@@ -164,6 +167,7 @@ func TestInspectEditRulePolicy(t *testing.T) {
 }
 
 func TestInspectEditRulePause(t *testing.T) {
+	t.Parallel()
 	for _, cmd := range []string{"apply", "undo"} {
 		target := loadPage(t, `<style id=sheet>#add{width:53px}</style><div id=add></div>`)
 		tp := openRuleEditor(t, target)
@@ -189,6 +193,7 @@ func TestInspectEditRulePause(t *testing.T) {
 }
 
 func TestInspectEditRuleBoundaries(t *testing.T) {
+	t.Parallel()
 	const code = "#add{width:53px}"
 	target := loadPage(t, `<style id=sheet>`+code+`</style><div id=add></div>`)
 	target.do(func(d *Doc) {
@@ -231,6 +236,7 @@ func TestInspectEditRuleBoundaries(t *testing.T) {
 }
 
 func TestInspectEditRuleExternal(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/":          `<!doctype html><link rel=stylesheet href="/sheet.css"><style>@media all {#add{height:20px}}</style><div id=add></div>`,
 		"/sheet.css": "#add{width:78px}",

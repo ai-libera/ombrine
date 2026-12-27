@@ -11,6 +11,7 @@ import (
 // SetPrefersDark live, in style sheets and matchMedia (with change
 // events), and forced dark mode also reports dark.
 func TestPrefersColorSchemeSwitch(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<!doctype html><style>
 body{margin:0;background:rgb(250,250,250)}
 @media (prefers-color-scheme: dark){body{background:rgb(0,0,90)}}
@@ -44,6 +45,7 @@ matchMedia('(prefers-color-scheme: light)').addListener(function(e){L.push('ligh
 
 // TestPrefersDarkConfig: the initial preference comes from Config.
 func TestPrefersDarkConfig(t *testing.T) {
+	t.Parallel()
 	tp := newWebPage(t, func(c *Config) { c.PrefersDark = true })
 	tp.load(`data:text/html,<script>document.title=matchMedia("(prefers-color-scheme: dark)").matches</script>`)
 	wantJS(t, tp, `document.title`, `"true"`)
@@ -53,6 +55,7 @@ func TestPrefersDarkConfig(t *testing.T) {
 // canvas, light text, dark form controls; one that does not stays light
 // whatever the preference.
 func TestColorSchemeDarkUADefaults(t *testing.T) {
+	t.Parallel()
 	const controls = `<body style="margin:0"><input type=checkbox id=c style="position:absolute;left:10px;top:10px;width:40px;height:40px;margin:0">
 <input id=t style="position:absolute;left:100px;top:10px;width:150px;height:30px">`
 	cases := []struct {
@@ -97,6 +100,7 @@ func TestColorSchemeDarkUADefaults(t *testing.T) {
 // TestInternalPagesDark: the internal pages follow prefers-color-scheme
 // (color-scheme: light dark plus their own dark rules).
 func TestInternalPagesDark(t *testing.T) {
+	t.Parallel()
 	for _, u := range []string{"about:history", "about:bookmarks", "about:settings", "about:downloads"} {
 		for _, dark := range []bool{false, true} {
 			prof := profile.OpenInMemory()

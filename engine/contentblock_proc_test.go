@@ -15,6 +15,7 @@ import (
 // Procedural cosmetic filters hide what they select, follow DOM changes
 // and show elements again when they stop matching.
 func TestContentBlockProcedural(t *testing.T) {
+	t.Parallel()
 	rules := strings.Join([]string{
 		"127.0.0.1##div.card:has-text(Sponsored)",
 		"127.0.0.1##span.label:upward(2)",
@@ -92,6 +93,7 @@ func TestContentBlockProceduralBounded(t *testing.T) {
 // Nested about:blank / srcdoc frames get the page's cosmetic filtering
 // at any depth (A9).
 func TestContentBlockNestedSrcdocFrames(t *testing.T) {
+	t.Parallel()
 	tp, _ := cbTestPage(t, "##.ad-box\n", nil)
 	s := newServer(t, map[string]string{
 		"/p": `<!doctype html><body><iframe id="outer" srcdoc='<iframe id="inner" srcdoc="<div id=ad class=ad-box style=width:50px;height:50px>AD</div>"></iframe>'></iframe></body>`,
@@ -111,6 +113,7 @@ func TestContentBlockNestedSrcdocFrames(t *testing.T) {
 
 // The shield reports blocking as active on a $document block page (B4).
 func TestContentBlockBlockPageShield(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		w.Write([]byte(`<p>evil</p>`))
@@ -138,6 +141,7 @@ func TestContentBlockBlockPageShield(t *testing.T) {
 // and getComputedStyle sees a keyed rule right after the class is set
 // (B2).
 func TestContentBlockRelationalRules(t *testing.T) {
+	t.Parallel()
 	rules := "##.ad-marker + div\n127.0.0.1##div.card:has(.sponsored)\n##.late-keyed\n"
 	tp, _ := cbTestPage(t, rules, nil)
 	s := newServer(t, map[string]string{
@@ -179,6 +183,7 @@ func TestContentBlockRelationalRules(t *testing.T) {
 // The element picker works inside same-origin and cross-origin frames,
 // and zap mode's undo takes zaps back.
 func TestContentBlockPickerFrames(t *testing.T) {
+	t.Parallel()
 	tp, _ := cbTestPage(t, "", nil)
 	other := newServer(t, map[string]string{"/f": `<!doctype html><body style="margin:0"><div id=x class="xo-ad" style="width:120px;height:40px">cross</div></body>`})
 	s := newServer(t, map[string]string{
@@ -278,6 +283,7 @@ func TestContentBlockPickerFrames(t *testing.T) {
 // local stand-ins: pages waiting on googletag.cmd or ga()'s hitCallback
 // go on (dogfood: "ga is not defined").
 func TestContentBlockRedirectStubs(t *testing.T) {
+	t.Parallel()
 	tp, _ := cbTestPage(t, "", nil)
 	s := newServer(t, map[string]string{
 		"/p": `<!doctype html><title>start</title>
@@ -299,6 +305,7 @@ ga("send", "pageview", {hitCallback: function() { out.push("ga"); document.title
 // this rule" for blocked requests; the channel only accepts exceptions
 // and $badfilter rules (a forged form cannot add a blocking rule).
 func TestContentBlockLogFixButtons(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	svc := contentblock.New(contentblock.Options{Dir: t.TempDir(), Rules: "||ads.test^\n"})
 	l := netload.NewLoader()
@@ -347,6 +354,7 @@ func TestContentBlockLogFixButtons(t *testing.T) {
 // zapping it undoes the lock at once (dogfood: consent walls left the
 // page unable to scroll). Generated ids are not proposed first.
 func TestContentBlockPickerModal(t *testing.T) {
+	t.Parallel()
 	tp, _ := cbTestPage(t, "", nil)
 	s := newServer(t, map[string]string{"/p": `<!doctype html><html style="overflow:hidden"><body style="margin:0;overflow:hidden !important">
 <div style="height:3000px">article</div>

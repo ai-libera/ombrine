@@ -9,6 +9,7 @@ import (
 // building one from a tainted image or canvas is a SecurityError, while
 // same-origin and CORS-approved images work.
 func TestWebCodecsFrameProvenance(t *testing.T) {
+	t.Parallel()
 	s := newSecSites(t, map[string]secRoute{
 		"A/same.png":  {png: true},
 		"B/plain.png": {png: true},

@@ -29,6 +29,7 @@ func knownColorVideo() []byte {
 // drawImage, createImageBitmap, WebCodecs VideoFrame and WebGL texImage2D
 // with the right colour, and a cross-origin video taints the canvas.
 func TestVideoFrameToCanvas(t *testing.T) {
+	t.Parallel()
 	mediatest.Register()
 	file := knownColorVideo()
 	serve := func(w http.ResponseWriter, r *http.Request) bool {

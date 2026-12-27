@@ -63,6 +63,7 @@ func wantFind(t *testing.T, what string, got FindResult, active, total int) {
 }
 
 func TestFindNextBackwardWrap(t *testing.T) {
+	t.Parallel()
 	tp, rec := newFindPage(t, `<!doctype html><body style="margin:0;font:16px sans-serif">
 <p>one needle</p><p>two Nee<b>dle</b></p><div>NEEDLE</div><div>nee</div><div>dle (no match across blocks)</div>
 <p>n&eacute;&eacute;dle <span style="display:none">needle</span><span style="visibility:hidden">needle</span></p>
@@ -120,6 +121,7 @@ func TestFindNextBackwardWrap(t *testing.T) {
 // active match is scrolled into view, inside a nested scroller below the
 // fold too.
 func TestFindScrollIntoView(t *testing.T) {
+	t.Parallel()
 	tp, rec := newFindPage(t, `<!doctype html><body style="margin:0;font:16px/20px sans-serif">
 <p>needle at the top</p><div style="height:2000px"></div><p id=mid>needle in the middle</p><div style="height:2000px"></div>
 <div id=sc style="height:200px;overflow:auto;border:5px solid #000"><div style="height:1500px"></div><p>deep needle</p><div style="height:500px"></div></div>
@@ -286,6 +288,7 @@ func TestFindIncrementalAndCap(t *testing.T) {
 
 // Matches follow DOM changes; a navigation ends find.
 func TestFindDocumentChanges(t *testing.T) {
+	t.Parallel()
 	tp, rec := newFindPage(t, `<!doctype html><body><p id=a>needle one</p><p id=b>needle two</p><p id=c>needle three</p></body>`)
 	r := tp.find(rec, "needle", FindOptions{})
 	wantFind(t, "find", r, 1, 3)
@@ -322,6 +325,7 @@ func TestFindDocumentChanges(t *testing.T) {
 }
 
 func TestFindHostileQueries(t *testing.T) {
+	t.Parallel()
 	tp, rec := newFindPage(t, `<!doctype html><body><p>a&#x301;&#x301; &#x1F600; שלום `+strings.Repeat("ab", 2000)+`</p></body>`)
 	for _, q := range []string{strings.Repeat("ab", 100000), "\xff\xfe\xfd", "\u0301", "\U0001F600", strings.Repeat("\u0301", 3000), "\x00", " "} {
 		r := tp.find(rec, q, FindOptions{})
@@ -345,6 +349,7 @@ func rectIn(r, outer geom.Rect) bool {
 // (beforematch, hidden attribute removed, details opened) and scrolls it
 // into view. Plain hidden content stays unsearchable.
 func TestFindRevealHidden(t *testing.T) {
+	t.Parallel()
 	rec := &findRec{}
 	s := newServer(t, map[string]string{"/p": `<!doctype html><body style="margin:0;font:16px/20px sans-serif">
 <p>needle one</p><div style="height:3000px"></div>
@@ -402,6 +407,7 @@ func TestFindRevealHidden(t *testing.T) {
 // match is in instead of re-activating the element focused before (gov.uk:
 // Ctrl+F "Benefits", Escape, Enter re-opened the Menu button).
 func TestFindEscapeFocusesLink(t *testing.T) {
+	t.Parallel()
 	tp, rec := newFindPage(t, `<!doctype html><body style="font:16px sans-serif">
 <button id=b>Menu</button><p>Some text. <a href="#dest" id=l>Benefits</a> and <span id=s>plain</span> text.</p>
 <div style="height:2000px"></div><h2 id=dest>Destination reached</h2></body>`)

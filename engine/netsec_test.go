@@ -10,6 +10,7 @@ import (
 // Bad ports and local network protection reach every engine load path
 // (netload/localnet.go; docs/security-status.md top 7).
 func TestBadPortsAndLocalNetwork(t *testing.T) {
+	t.Parallel()
 	s := newSecSites(t, map[string]secRoute{
 		"B/p.png": {png: true},
 		"B/f":     {body: `<p>frame</p>`},

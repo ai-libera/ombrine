@@ -15,6 +15,7 @@ import (
 // same word beside the nav. A page not in the nav (about:version) marks
 // none and shows its h1.
 func TestInternalPagesNav(t *testing.T) {
+	t.Parallel()
 	want := []string{"about:help", "about:history", "about:bookmarks", "about:downloads", "about:settings"}
 	for _, page := range append(want, "about:version") {
 		tp := newTestPage(t, false)
@@ -69,6 +70,7 @@ func TestInternalPagesNav(t *testing.T) {
 // button with the shortcut as a hint, in text mode a plain link. A
 // window without a profile has no history to clear and no button.
 func TestHistoryClearDataButton(t *testing.T) {
+	t.Parallel()
 	for _, text := range []bool{false, true} {
 		tp := newTestPage(t, false, func(c *Config) { c.Profile = profile.OpenInMemory(); c.TextMode = text })
 		tp.load("about:history")

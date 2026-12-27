@@ -202,6 +202,7 @@ func attr(n interface {
 // it, in layers in paint order when header content does (frames equal to
 // direct paints either way).
 func TestTileCacheHoistedFixed(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": tileMutPage(30, false), "/o": tileMutPage(30, true)})
 	tp := newTestPage(t, false)
 	tp.load(s.URL + "/p")
@@ -232,6 +233,7 @@ func TestTileCacheHoistedFixed(t *testing.T) {
 // TestTileBandAddDirty checks the band dirty regions: at most
 // maxDirtyRects, pairwise disjoint, covering every added rectangle.
 func TestTileBandAddDirty(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewSource(3))
 	for run := 0; run < 200; run++ {
 		var b tileBand

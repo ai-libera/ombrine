@@ -152,6 +152,7 @@ func TestDeferredCapturePin(t *testing.T) {
 }
 
 func TestDeferredPrintEviction(t *testing.T) {
+	t.Parallel()
 	u := imgServer(t, `<!doctype html><img id=a src="/a.png">`, map[string][]byte{"/a.png": solidPNG(t, 400, 400, budgetColors[0])})
 	tp := newTestPage(t, false, func(c *Config) { c.OnFrame = nil })
 	tp.load(u + "/p")

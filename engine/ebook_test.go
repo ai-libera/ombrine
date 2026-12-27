@@ -24,6 +24,7 @@ import (
 )
 
 func TestBookNavigation(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ path, mime string }{
 		{"/book", "application/epub+zip"},
 		{"/one.epub", "application/octet-stream"},
@@ -36,6 +37,7 @@ func TestBookNavigation(t *testing.T) {
 }
 
 func TestBookViewer(t *testing.T) {
+	t.Parallel()
 	for _, private := range []bool{false, true} {
 		prof := profile.OpenInMemory()
 		if private {
@@ -109,6 +111,7 @@ func TestBookViewer(t *testing.T) {
 }
 
 func TestBookFile(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "example.fb2")
 	if e := os.WriteFile(path, []byte(`<FictionBook><body><section><p>A red sail.</p></section><section><p>A blue sail.</p></section></body></FictionBook>`), 0600); e != nil {
 		t.Fatal(e)
@@ -165,6 +168,7 @@ func illustratedBook(t testing.TB, width, height int) string {
 }
 
 func TestBookSpineLayout(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, true)
 	tp.load(illustratedBook(t, 8, 8))
 	tp.do(func(d *Doc) {

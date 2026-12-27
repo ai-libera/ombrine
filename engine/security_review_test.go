@@ -11,6 +11,7 @@ import (
 // headers per Fetch's "extract a MIME type" (last valid wins), matching
 // Response.finishType.
 func TestMultiHeaderContentTypeStreamAndXML(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fl, _ := w.(http.Flusher)
 		switch r.URL.Path {

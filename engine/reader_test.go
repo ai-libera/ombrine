@@ -58,6 +58,7 @@ func (tp *testPage) readerButton(act string) (int, int) {
 }
 
 func TestReaderView(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/article": readerArticle(),
 		"/shop":    `<title>Shop</title><ul>` + strings.Repeat(`<li><a href="/p">Product</a></li>`, 30) + `</ul>`,
@@ -197,6 +198,7 @@ func (tp *testPage) readerOptionsSnapshot() (o struct {
 // whose response is not an article falls back to the normal page on a
 // reader traversal.
 func TestReaderUntrustedClick(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/article": readerArticle()})
 	tp := newTestPage(t, false)
 	tp.load(s.URL + "/article")
@@ -220,6 +222,7 @@ func TestReaderUntrustedClick(t *testing.T) {
 }
 
 func TestReaderEngineComputedFixedAndBlockified(t *testing.T) {
+	t.Parallel()
 	body := strings.Repeat("<p>The committee met on Tuesday to review the budget for the coming year and voted to expand the transit line across the river with two new stations.</p>", 4)
 	page := `<!doctype html><html><head><title>Computed style reader hooks test</title><style>
 .x-ov { position: fixed; bottom: 0; left: 0; right: 0; }

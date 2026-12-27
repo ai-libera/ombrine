@@ -11,6 +11,7 @@ import (
 // (mimecheck.go; docs/security-status.md top 4, FETCH-03).
 
 func TestStrictStyleSheetMIME(t *testing.T) {
+	t.Parallel()
 	const red = "rgb(255, 0, 0)"
 	cases := []struct {
 		name    string
@@ -92,6 +93,7 @@ window.addEventListener('load', function(){
 
 // @import responses get the same check, also in nested imports.
 func TestStrictStyleSheetMIMEImport(t *testing.T) {
+	t.Parallel()
 	s := newReSites(t, map[string]reRoute{
 		"A/ok.css":      {ct: "text/css", body: `@import url("{B}/nested.html"); #a { color: rgb(0, 128, 0) }`},
 		"B/nested.html": {ct: "text/html", body: `#n { color: rgb(255, 0, 0) }`},
@@ -121,6 +123,7 @@ window.addEventListener('load', check);
 }
 
 func TestStrictClassicScriptMIME(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		site    string
@@ -190,6 +193,7 @@ func TestStrictClassicScriptMIME(t *testing.T) {
 // A script inserted by script (not parser-inserted, async path) is
 // checked too.
 func TestStrictClassicScriptMIMEDynamic(t *testing.T) {
+	t.Parallel()
 	s := newReSites(t, map[string]reRoute{
 		"B/evil.png": {ct: "image/png", body: `console.log('MIME_DYN:ran')`},
 		"B/good.js":  {ct: "text/javascript", body: `console.log('MIME_DYN:control')`},

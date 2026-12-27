@@ -21,6 +21,7 @@ function dt(d){return d?'['+[].join.call(d.types,'+')+']':'null'}
 </script>`
 
 func TestClipboardEventsTextControl(t *testing.T) {
+	t.Parallel()
 	clip := &memClipboard{}
 	tp := loadPage(t, `<textarea id=ta>alpha bravo</textarea><input id=in value="xyz">`+clipLog)
 	tp.do(func(d *Doc) { d.ds.p.cfg.Clipboard = clip })
@@ -162,6 +163,7 @@ ed.innerHTML='<p id=p2>AB</p>';ed.blur();getSelection().selectAllChildren(src)`)
 // Plain text paste into contenteditable still works without HTML, and a
 // plaintext-only host never gets markup.
 func TestClipboardEventsContentEditablePlain(t *testing.T) {
+	t.Parallel()
 	clip := &memClipboard{s: "one\ntwo"}
 	tp := loadPage(t, `<div id=ed contenteditable=plaintext-only style="width:400px;min-height:40px">x</div>`+clipLog)
 	tp.do(func(d *Doc) { d.ds.p.cfg.Clipboard = clip })
@@ -175,6 +177,7 @@ func TestClipboardEventsContentEditablePlain(t *testing.T) {
 }
 
 func TestPasteSanitizer(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, ceBox+`</div>`)
 	tp.do(func(d *Doc) {
 		host := d.ds.doc.GetElementByID("ed")
@@ -215,6 +218,7 @@ func clipOf(tp *testPage, clip *memClipboard) string {
 // execCommand insertHTML/delete at an editing host's selection; execCommand
 // edits fire input but no beforeinput.
 func TestExecCommandEditing(t *testing.T) {
+	t.Parallel()
 	clip := &memClipboard{s: "alpha"}
 	tp := loadPage(t, ceBox+`<p id=p1>golf</p></div><input id=in value="ab">`+clipLog+`<script>
 ed.addEventListener('paste',function(e){e.preventDefault();log('exec:'+document.execCommand('insertText',false,e.clipboardData.getData('text/plain')))});
@@ -241,6 +245,7 @@ document.getElementById('in').addEventListener('paste',function(e){e.preventDefa
 // Outside editable content the events still fire (canvas apps copy and
 // paste their own objects): copy without a selection, paste at the body.
 func TestClipboardEventsDocument(t *testing.T) {
+	t.Parallel()
 	clip := &memClipboard{s: "pasted"}
 	tp := loadPage(t, `<canvas id=c width=100 height=50></canvas>`+clipLog+`<script>
 document.addEventListener('copy',function(e){e.clipboardData.setData('text/plain','shapes');e.preventDefault()});

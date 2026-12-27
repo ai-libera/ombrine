@@ -19,6 +19,7 @@ import (
 // the controls' play button starts playback (a user gesture: unmuted
 // autoplay policy satisfied) and the page reports audible output.
 func TestMediaVideoPaintControlsAudible(t *testing.T) {
+	t.Parallel()
 	mediatest.Register()
 	spec := mediatest.Spec{Video: true, Audio: true, W: 64, H: 32, FPS: 10, Duration: 3 * time.Second}
 	file := mediatest.File(spec)
@@ -139,6 +140,7 @@ n.onloadedmetadata = () => document.body.dataset.meta = 1;
 // the real containers and decoders: the video's first frame is painted
 // at its natural size and the audio plays to its end.
 func TestMediaRealFiles(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/":

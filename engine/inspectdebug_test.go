@@ -8,6 +8,7 @@ import (
 )
 
 func TestInspectDebug(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, "<title>Debug target</title>")
 	tp := newInspectPage(t, fakeInspectHost{"t1": {page: target.Page}}, "tab=t1&view=debug")
 	waitText(t, tp, "debug controls", "Capture up to")
@@ -37,6 +38,7 @@ func TestInspectDebug(t *testing.T) {
 }
 
 func TestInspectDebugNavigation(t *testing.T) {
+	t.Parallel()
 	target := loadPage(t, "<title>First</title>")
 	tp := newInspectPage(t, fakeInspectHost{"t1": {page: target.Page}}, "tab=t1")
 	waitText(t, tp, "snapshot", "First")

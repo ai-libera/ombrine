@@ -9,6 +9,7 @@ import "testing"
 // reason seen in the parent's realm), and its Blob and Headers (dogfood2
 // news abortsignal-cross-realm, washingtonpost).
 func TestCrossRealmBrandChecks(t *testing.T) {
+	t.Parallel()
 	got := sivResult(t, `<!doctype html><iframe id=f></iframe><script>
 var W = f.contentWindow, out = [];
 function t(fn) { try { out.push(fn()) } catch (e) { out.push(e.name) } }

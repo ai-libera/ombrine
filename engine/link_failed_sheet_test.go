@@ -12,6 +12,7 @@ import (
 // origin-dirty after a network error or an error status, and error
 // fires. A garbage body with a CSS type loads as an empty sheet.
 func TestLinkFailedLoadSheet(t *testing.T) {
+	t.Parallel()
 	page := `<!doctype html><head>
 <script>var ev = {}; function on(id, t) { ev[id] = t }</script>
 <link id=missing rel=stylesheet href="/missing.css" onload="on(this.id,'load')" onerror="on(this.id,'error')">

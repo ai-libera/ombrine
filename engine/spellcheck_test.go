@@ -183,6 +183,7 @@ func (tp *testPage) boxOf(id string) image.Rectangle {
 }
 
 func TestSpellTextareaMarkers(t *testing.T) {
+	t.Parallel()
 	tp, fs, _ := spellPage(t, `<textarea id=t lang=fr-CA cols=40 rows=3></textarea>`)
 	tp.click("t")
 	tp.typeText("teh cat ")
@@ -222,6 +223,7 @@ func TestSpellTextareaMarkers(t *testing.T) {
 }
 
 func TestSpellAttributes(t *testing.T) {
+	t.Parallel()
 	tp, _, _ := spellPage(t, `<div spellcheck=false><input id=a value="teh"></div>
 <input id=b type=email value="teh@x.org"><input id=c type=password>
 <div spellcheck=false><input id=d spellcheck=true></div>
@@ -251,6 +253,7 @@ func TestSpellAttributes(t *testing.T) {
 }
 
 func TestSpellContentEditable(t *testing.T) {
+	t.Parallel()
 	tp, fs, _ := spellPage(t, `<div id=ce contenteditable lang=de style="width:300px;min-height:40px"><p>Hello teh</p><p>wrold <b spellcheck=false>speling</b></p></div>`)
 	tp.click("ce")
 	waitRanges(tp, "ce", "[6,9][10,15]")
@@ -267,6 +270,7 @@ func TestSpellContentEditable(t *testing.T) {
 }
 
 func TestSpellContextMenuReplace(t *testing.T) {
+	t.Parallel()
 	tp, _, cr := spellPage(t, `<textarea id=t cols=40 rows=3></textarea>`)
 	tp.click("t")
 	tp.typeText("teh cat ")
@@ -295,6 +299,7 @@ func TestSpellContextMenuReplace(t *testing.T) {
 }
 
 func TestSpellContextMenuPage(t *testing.T) {
+	t.Parallel()
 	tp, _, cr := spellPage(t, `<a id=l href="/target">a link</a><p id=p>plain</p>`)
 	x, y := tp.center("l")
 	tp.SendInput(platform.MouseEvent{X: x, Y: y, Kind: platform.MouseMove})
@@ -308,6 +313,7 @@ func TestSpellContextMenuPage(t *testing.T) {
 }
 
 func TestSpellContextMenuCanceled(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<!doctype html><body style="margin:0"><p id=p style="height:50px">x</p>
 <script>document.addEventListener("contextmenu", e => e.preventDefault())</script>`})
 	cr := &ctxRecorder{}
@@ -323,6 +329,7 @@ func TestSpellContextMenuCanceled(t *testing.T) {
 }
 
 func TestSpellHugeField(t *testing.T) {
+	t.Parallel()
 	tp, _, _ := spellPage(t, `<textarea id=t></textarea>`)
 	tp.click("t")
 	tp.do(func(d *Doc) {

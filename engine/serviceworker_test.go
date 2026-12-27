@@ -101,6 +101,7 @@ func swWaitLog(tp *testPage, prefix string, n int) {
 // with the network down, also after a restart of the profile; clearing
 // the site's data removes the registration.
 func TestServiceWorkerOffline(t *testing.T) {
+	t.Parallel()
 	port, offline, with := swTestServer(t, swOffline)
 	dir := t.TempDir()
 	prof, err := profile.Open(profile.Options{Dir: dir})
@@ -150,6 +151,7 @@ func TestServiceWorkerOffline(t *testing.T) {
 // TestServiceWorkerPrivate: a private profile's registrations live in
 // memory: gone with the profile.
 func TestServiceWorkerPrivate(t *testing.T) {
+	t.Parallel()
 	port, offline, with := swTestServer(t, swOffline)
 	prof := profile.OpenInMemory()
 	app := "http://a.localhost:" + port + "/app.html"
@@ -169,6 +171,7 @@ func TestServiceWorkerPrivate(t *testing.T) {
 // TestServiceWorkerHungNavigation: a worker that never answers a
 // navigation does not hang it: the network answers after the timeout.
 func TestServiceWorkerHungNavigation(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("waits for 10s service worker navigation timeout")
 	}
@@ -194,6 +197,7 @@ func TestServiceWorkerHungNavigation(t *testing.T) {
 // TestServiceWorkerJSBlocked: with JavaScript blocked for the site the
 // worker does not run: navigations go to the network.
 func TestServiceWorkerJSBlocked(t *testing.T) {
+	t.Parallel()
 	port, offline, with := swTestServer(t, swOffline)
 	blocked := atomic.Bool{}
 	prof := profile.OpenInMemory()
@@ -221,6 +225,7 @@ func TestServiceWorkerJSBlocked(t *testing.T) {
 // TestServiceWorkersPage: about:serviceworkers lists the registration
 // and unregisters it on a verified action.
 func TestServiceWorkersPage(t *testing.T) {
+	t.Parallel()
 	port, _, with := swTestServer(t, swOffline)
 	prof := profile.OpenInMemory()
 	defer prof.Close()

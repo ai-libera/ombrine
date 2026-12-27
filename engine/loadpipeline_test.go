@@ -23,6 +23,7 @@ import (
 // origin's six slots busy, a style sheet queued after images and a
 // script runs before them when a slot frees.
 func TestFetcherPriorityOrder(t *testing.T) {
+	t.Parallel()
 	f := newFetcher(nil)
 	ctx := context.Background()
 	release := make(chan struct{})
@@ -83,6 +84,7 @@ func TestFetcherPriorityOrder(t *testing.T) {
 // A job whose context is cancelled after pump admitted it gives its slot
 // back (it used to leak the per-host and global counts).
 func TestFetcherCancelledAdmittedJob(t *testing.T) {
+	t.Parallel()
 	f := newFetcher(nil)
 	u, _ := url.Parse("http://a.test/x")
 	for i := 0; i < 3*maxConcurrent; i++ {
@@ -106,6 +108,7 @@ func TestFetcherCancelledAdmittedJob(t *testing.T) {
 // page scrolls near them; eager and near lazy images load at once, and
 // the load event does not wait for deferred ones.
 func TestLazyImages(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/lazy": `<!DOCTYPE html><body style="margin:0">
 <img src="/img.png?eager" width=20 height=10>
@@ -175,6 +178,7 @@ func TestLazyImages(t *testing.T) {
 // preloads and module scripts found after a slow parser-blocking script
 // before that script has arrived, and the parser reuses those fetches.
 func TestPreloadScannerFindsSubresources(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	counts := map[string]int{}
 	var scriptDone atomic.Bool
@@ -247,6 +251,7 @@ func TestPreloadScannerFindsSubresources(t *testing.T) {
 // connection is up: a burst of images to an HTTP/2 server opens one
 // connection, and the rest run on it concurrently.
 func TestFetcherSingleDialForNewOrigin(t *testing.T) {
+	t.Parallel()
 	var conns atomic.Int32
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/page" {
@@ -286,6 +291,7 @@ func TestFetcherSingleDialForNewOrigin(t *testing.T) {
 // document is the same as a buffered load. Stop during the stream ends
 // the fetch.
 func TestStreamedDocument(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	var cssEarly atomic.Bool
 	var sent atomic.Bool
@@ -366,6 +372,7 @@ func TestStreamedDocument(t *testing.T) {
 // navigations until a preload fires load); an unknown as fetches nothing
 // and fires nothing; the consumer of a preload reuses its fetch.
 func TestLinkPreloadElements(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	counts := map[string]int{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -421,6 +428,7 @@ add('p6',{rel:'preload',as:'style',href:'/a.css',media:'(max-width: 1px)'});
 // A module's static imports are fetched together, not one at a time, and
 // the event loop keeps running meanwhile.
 func TestModuleGraphParallel(t *testing.T) {
+	t.Parallel()
 	var inflight, peak atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {

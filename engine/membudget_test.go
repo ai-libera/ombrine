@@ -236,6 +236,7 @@ console.log('sockets ' + ok + ' ' + refused);
 // TestStopOutOfMemory: the governor's action replaces the document by the
 // error page and frees the page's DOM.
 func TestStopOutOfMemory(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/heavy": `<!DOCTYPE html><title>heavy</title><body><script>
 for (let i = 0; i < 200000; i++) document.body.appendChild(document.createElement('div'));

@@ -312,6 +312,7 @@ func TestAutofillNotInFrames(t *testing.T) {
 }
 
 func TestAutofillOriginRules(t *testing.T) {
+	t.Parallel()
 	// a login saved for https is never offered on the http page of the
 	// same host
 	s := newServer(t, map[string]string{"/p": afFormPage})
@@ -639,6 +640,7 @@ func urlQueryEscape(s string) string {
 }
 
 func TestPasswordsPageReauthAndHistory(t *testing.T) {
+	t.Parallel()
 	v := vault.OpenMemory(vault.Options{})
 	_ = v.SaveLogin("https://example.com", "zoe", "page-secret-1", false)
 	tp := newTestPage(t, false, func(c *Config) { c.Vault = v })
@@ -691,6 +693,7 @@ func TestPasswordsPageReauthAndHistory(t *testing.T) {
 }
 
 func TestPasswordsPagePrimaryPassword(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	v := vault.Open(dir, vault.Options{Iterations: 100000}) // no keyring: needs setup
 	pp := &vpAnswerer{}                                     // vaultprompt_test.go: the browser's prompt
@@ -738,6 +741,7 @@ func TestPasswordsPagePrimaryPassword(t *testing.T) {
 }
 
 func TestPasswordsPageImportExport(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	in := filepath.Join(dir, "in.csv")
 	if err := os.WriteFile(in, []byte("name,url,username,password,note\nex,https://example.com/login,ann,imp-pw-1,\nbad,javascript:alert(1),x,y,\n"), 0o600); err != nil {
@@ -781,6 +785,7 @@ func TestPasswordsPageImportExport(t *testing.T) {
 }
 
 func TestWebPageCannotDrivePasswordsPage(t *testing.T) {
+	t.Parallel()
 	v := vault.OpenMemory(vault.Options{})
 	_ = v.SaveLogin("https://example.com", "zoe", "drive-pw-1", false)
 	s := newServer(t, map[string]string{
@@ -798,6 +803,7 @@ func TestWebPageCannotDrivePasswordsPage(t *testing.T) {
 }
 
 func TestAutofillSettingsSection(t *testing.T) {
+	t.Parallel()
 	prof := profile.OpenInMemory()
 	tp := newTestPage(t, false, withProfile(prof))
 	tp.load("about:settings")
@@ -811,6 +817,7 @@ func TestAutofillSettingsSection(t *testing.T) {
 }
 
 func TestAddressesPage(t *testing.T) {
+	t.Parallel()
 	v := vault.OpenMemory(vault.Options{})
 	tp := newTestPage(t, false, func(c *Config) { c.Vault = v })
 	tp.load("about:addresses?add=1")
@@ -864,6 +871,7 @@ func TestAutofillChangePasswordForm(t *testing.T) {
 // TestAutofillPaletteFollowsTheme: the dropdown is dark under the dark
 // browser theme (dogfood: a light dropdown under dark chrome).
 func TestAutofillPaletteFollowsTheme(t *testing.T) {
+	t.Parallel()
 	lum := func(s gfx.Solid) int { return int(s.R) + int(s.G) + int(s.B) }
 	l, d := afPalette(false), afPalette(true)
 	if lum(l.bg) < 600 || lum(l.text) > 200 {

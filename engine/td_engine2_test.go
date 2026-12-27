@@ -61,6 +61,7 @@ func TestFaviconDecodeAdmission(t *testing.T) {
 // snapshot of a contenteditable editing host does not enqueue custom element
 // upgrades for the detached snapshot clones.
 func TestUndoSnapshotSkipsCustomElementUpgrade(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<!DOCTYPE html>
 <div id=ed contenteditable=true><x-chip>hi</x-chip></div>
 <script>
@@ -261,6 +262,7 @@ func TestBFCacheSiteDataClearedEvictsEagerly(t *testing.T) {
 // scrolling on the compositor shows the decoded pixels rather than stale
 // placeholders.
 func TestCompositorPrepaintImageArrival(t *testing.T) {
+	t.Parallel()
 	colors := []color.NRGBA{
 		{220, 30, 30, 255},
 		{30, 200, 30, 255},
@@ -403,6 +405,7 @@ func TestCompositorPrepaintImageArrival(t *testing.T) {
 // (Option+arrows by word, Cmd+arrows to line/doc edges, Ctrl+arrows ignored)
 // and PageUp/PageDown movement in caret browsing.
 func TestCaretBrowsingMacKeysAndPageUpDown(t *testing.T) {
+	t.Parallel()
 	t.Run("mac-bindings", func(t *testing.T) {
 		tp := loadPage(t, `<p id=a>Hello world</p><p id=b>Second line</p><p id=c>end</p>`)
 		setKeymap(tp, keymapMac)
@@ -483,6 +486,7 @@ func TestCaretBrowsingMacKeysAndPageUpDown(t *testing.T) {
 // history entry retains its document title after navigating away, even without
 // a profile history store (private windows).
 func TestSessionHistoryPersistsTitlesWithoutProfile(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/a": `<!doctype html><title>Alpha</title><body>a</body>`,
 		"/b": `<!doctype html><title>Beta</title><body>b</body>`,
@@ -526,6 +530,7 @@ func TestMemoryPressureExported(t *testing.T) {
 // TestNavigateRestoreWithoutJS verifies that Page.NavigateRestore restores the
 // saved scroll offset natively when JavaScript is disabled.
 func TestNavigateRestoreWithoutJS(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/tall": `<!doctype html><html><body style="margin:0;height:3000px"><div style="height:3000px">tall</div></body></html>`,
 	})

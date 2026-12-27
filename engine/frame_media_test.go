@@ -3,6 +3,7 @@ package engine
 import "testing"
 
 func TestFrameMediaAfterResize(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{
 		"/": `<!doctype html><iframe src="/child" style="width:0;height:0"></iframe>
 <script>

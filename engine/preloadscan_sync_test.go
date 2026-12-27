@@ -15,6 +15,7 @@ import (
 // holds as text (HTML quoted in a <textarea>, a string in a script) and
 // apply a <meta name=referrer> that is text.
 func TestPreloadScanStaysInStep(t *testing.T) {
+	t.Parallel()
 	img := func(p string) string { return "image https://a.test" + p }
 	cases := []struct {
 		name   string
@@ -52,6 +53,7 @@ func TestPreloadScanStaysInStep(t *testing.T) {
 // consumer (the R8 case: a text <meta content=unsafe-url> used to send the
 // full page URL cross-origin).
 func TestPreloadScanMetaReferrerNeverWeaker(t *testing.T) {
+	t.Parallel()
 	tp := newTestPage(t, true)
 	tp.load("about:blank")
 	var got []string

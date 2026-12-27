@@ -97,6 +97,7 @@ addEventListener('message', e => {
 </script>`
 
 func TestPopupOpenPostMessageClose(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/opener": {body: popOpener},
 		"B/popup": {body: `<script>
@@ -134,6 +135,7 @@ console.log('closed now ' + w.closed);`)
 }
 
 func TestPopupWindowCloseFromPopup(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/opener":   {body: popOpener},
 		"B/popup":    {body: `<script>location.replace('{A}/callback')</script>`},
@@ -151,6 +153,7 @@ func TestPopupWindowCloseFromPopup(t *testing.T) {
 }
 
 func TestPopupSameOriginLocation(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/opener": {body: popOpener},
 		"A/same":   {body: `<title>same</title>`},
@@ -186,6 +189,7 @@ func TestPopupSameOriginLocation(t *testing.T) {
 }
 
 func TestPopupNoopenerAndBlocked(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/opener": {body: popOpener},
 		"B/popup":  {body: `<script>console.log('opener ' + window.opener)</script>`},
@@ -216,6 +220,7 @@ func TestPopupNoopenerAndBlocked(t *testing.T) {
 }
 
 func TestPopupNamedReuse(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/opener": {body: popOpener},
 		"B/popup":  {body: `<title>one</title>`},
@@ -240,6 +245,7 @@ func TestPopupNamedReuse(t *testing.T) {
 }
 
 func TestPopupCOOPSevers(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/opener": {body: popOpener},
 		"B/popup":  {hdr: map[string]string{"Cross-Origin-Opener-Policy": "same-origin"}, body: `<script>console.log('popup opener ' + window.opener)</script>`},
@@ -267,6 +273,7 @@ func TestPopupCOOPSevers(t *testing.T) {
 }
 
 func TestPopupProfileIsolation(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/opener": {body: popOpener},
 		"B/popup":  {body: `<script>console.log('opener ' + window.opener)</script>`},
@@ -289,6 +296,7 @@ func TestPopupProfileIsolation(t *testing.T) {
 }
 
 func TestPopupParseCOOP(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		vals []string
 		want string
@@ -304,6 +312,7 @@ func TestPopupParseCOOP(t *testing.T) {
 }
 
 func TestPopupFrameOpener(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/top": {body: `<iframe id=f src="{B}/frame" style="width:400px;height:200px;border:0"></iframe>`},
 		"B/frame": {body: `<button id=b style="width:300px;height:100px" onclick="go()">open</button><script>
@@ -332,6 +341,7 @@ addEventListener('message', e => console.log('frame got ' + e.data + ' ' + (e.so
 }
 
 func TestPopupMessageFloodBounded(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/opener": {body: popOpener},
 		"B/popup": {body: `<script>
@@ -355,6 +365,7 @@ console.log('flooded');
 // MSAL-style: open about:blank on the click, assign the URL before the
 // tab exists, then poll location.href until the same-origin redirect.
 func TestPopupEarlyLocationAssign(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/opener": {body: `<button id=b style="width:200px;height:50px" onclick="go()">open</button><script>
 var w;

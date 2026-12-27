@@ -40,6 +40,7 @@ func TestDeferredImageMetadata(t *testing.T) {
 }
 
 func TestDeferredImagePendingDecode(t *testing.T) {
+	t.Parallel()
 	u := imgServer(t, `<!doctype html><body><script>
 var i = new Image(); i.id = "pending"; i.style.display = "none";
 document.body.appendChild(i); i.src = "/i/a.png";
@@ -128,6 +129,7 @@ func TestDeferredImageGallery(t *testing.T) {
 }
 
 func TestDeferredImageInvalidPixels(t *testing.T) {
+	t.Parallel()
 	u := imgServer(t, `<!doctype html><body><script>
 var i = new Image(); i.style.display = "none"; document.body.appendChild(i);
 i.src = "/i/bad.png";

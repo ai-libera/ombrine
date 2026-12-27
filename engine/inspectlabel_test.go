@@ -19,6 +19,7 @@ func inspectLabelFixture(t *testing.T) (target, tp *testPage) {
 }
 
 func TestInspectLabelEditAndUndo(t *testing.T) {
+	t.Parallel()
 	target, tp := inspectLabelFixture(t)
 	const original, edited = "Add color", `Pick <i>ink</i> & "another"`
 	var textRef string
@@ -105,6 +106,7 @@ func TestInspectLabelEditAndUndo(t *testing.T) {
 }
 
 func TestInspectLabelStale(t *testing.T) {
+	t.Parallel()
 	for _, cmd := range []string{"apply", "undo"} {
 		t.Run(cmd, func(t *testing.T) {
 			target, tp := inspectLabelFixture(t)
@@ -139,6 +141,7 @@ func TestInspectLabelStale(t *testing.T) {
 }
 
 func TestInspectLabelSelection(t *testing.T) {
+	t.Parallel()
 	target, tp := inspectLabelFixture(t)
 	a, b := childRef(t, target, "add"), childRef(t, target, "other")
 	selectRef := func(ref string) {
@@ -192,6 +195,7 @@ func TestInspectLabelSelection(t *testing.T) {
 }
 
 func TestInspectLabelBoundaries(t *testing.T) {
+	t.Parallel()
 	target := inspectEngineTarget(t, `<main>
 <h1 id=h>Title</h1><p id=p>Words</p><a id=a href="/">Link</a><label id=l for=i>Name</label>
 <input id=i value="Name"><textarea id=field>Text</textarea><select><option id=option>Option</option></select>

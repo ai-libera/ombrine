@@ -33,6 +33,7 @@ func testSolidPNG(t *testing.T, w, h int, c color.RGBA) []byte {
 // loading="lazy" images within the captured area before painting, while
 // leaving display:none and past-cap lazy images deferred.
 func TestFullCaptureLazyImages(t *testing.T) {
+	t.Parallel()
 	green := color.RGBA{0, 200, 0, 255}
 	pngBytes := testSolidPNG(t, 100, 100, green)
 	var mu sync.Mutex

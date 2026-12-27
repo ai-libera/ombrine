@@ -10,6 +10,7 @@ import (
 )
 
 func TestPageAudioAudibleAndMute(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var reports []bool
 	p := &Page{}

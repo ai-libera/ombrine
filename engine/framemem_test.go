@@ -107,6 +107,7 @@ func TestFrameBuffersHiddenPages(t *testing.T) {
 // ReadFrame hands out the presented frame and what changed in it since
 // the previous call.
 func TestReadFrameChanged(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", `<div id=box style="position:absolute;left:300px;top:200px;width:40px;height:30px;background:red"></div>`), fl)
 	var first image.Rectangle
@@ -139,6 +140,7 @@ func TestReadFrameChanged(t *testing.T) {
 // The frame pool reuses a buffer of the same size, never hands one out
 // twice and forgets buffers once idle.
 func TestFramePool(t *testing.T) {
+	t.Parallel()
 	var fp framePool
 	a := fp.get(10, 10)
 	a.Pix[0] = 7

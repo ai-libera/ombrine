@@ -10,6 +10,7 @@ import (
 )
 
 func TestPosterIntrinsicSize(t *testing.T) {
+	t.Parallel()
 	mediatest.Register()
 	file := mediatest.File(mediatest.Spec{Video: true, W: 64, H: 32, FPS: 10, Duration: 3 * time.Second})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

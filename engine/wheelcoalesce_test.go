@@ -14,6 +14,7 @@ import (
 // merged across other input (a move, a button press, a key) or across a
 // change of modifiers or delta mode.
 func TestWheelCoalescing(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": `<!DOCTYPE html><body style="margin:0">
 <div id=a style="height:5000px">a</div>
 <script>var ev = [];

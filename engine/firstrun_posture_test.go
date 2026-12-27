@@ -11,6 +11,7 @@ import (
 // or one the GUI already started, keeps its settings. A standalone
 // private profile starts in Strict.
 func TestFirstRunTextPosture(t *testing.T) {
+	t.Parallel()
 	open := func() *profile.Profile {
 		p, err := profile.Open(profile.Options{Dir: t.TempDir(), CacheBytes: -1})
 		if err != nil {

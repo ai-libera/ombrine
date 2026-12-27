@@ -18,6 +18,7 @@ import (
 // forever must be cut short within closeUnloadBudget, not hang for the full
 // script time limit.
 func TestCloseVisibilityChangeBounded(t *testing.T) {
+	t.Parallel()
 	s := newUnloadServer(t, `<!doctype html><body>p<script>
 document.addEventListener("visibilitychange", function() {
 	localStorage.setItem("vis", document.visibilityState);
@@ -53,6 +54,7 @@ addEventListener("unload", function() {
 // TestClosePageHideThenUnloadBounded: when pagehide exhausts closeUnloadBudget,
 // unload must not get a second unbounded script run.
 func TestClosePageHideThenUnloadBounded(t *testing.T) {
+	t.Parallel()
 	s := newUnloadServer(t, `<!doctype html><body>p<script>
 addEventListener("pagehide", function() {
 	localStorage.setItem("ph", "1");
@@ -87,6 +89,7 @@ addEventListener("unload", function() {
 // TestCloseChildFrameScriptInterrupted: Close must interrupt a running script
 // in a child iframe, not only the top-level document.
 func TestCloseChildFrameScriptInterrupted(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		if r.URL.Path == "/child" {
@@ -123,6 +126,7 @@ func TestCloseChildFrameScriptInterrupted(t *testing.T) {
 // closes the pages and profile, and verifies both shutdown latency and data
 // integrity after reopening the profile.
 func TestCloseManyPagesStorageIntact(t *testing.T) {
+	t.Parallel()
 	const numPages = 100
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.SetCookie(w, &http.Cookie{
@@ -227,6 +231,7 @@ addEventListener("pagehide", function() { localStorage.setItem("bye_%s", "ok"); 
 // already-expired deadline skips slow unload handlers and still destroys all
 // pages cleanly and immediately.
 func TestClosePagesExpiredDeadlineSkipsUnload(t *testing.T) {
+	t.Parallel()
 	s := newUnloadServer(t, `<!doctype html><body>p<script>
 addEventListener("unload", function() { localStorage.setItem("ran", "1"); for (;;) {} });
 </script>`)

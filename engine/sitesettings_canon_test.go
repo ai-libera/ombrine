@@ -17,6 +17,7 @@ import (
 // meta refresh), an IPv4-mapped IPv6 literal, the other scheme
 // (fable-sec2 IP-2).
 func TestSiteSettingsRespelledHostStaysBlocked(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		switch r.URL.Path {

@@ -7,6 +7,7 @@ import (
 )
 
 func TestMobileTouchStep(t *testing.T) {
+	t.Parallel()
 	p := &Page{}
 	cp := &p.comp
 	cp.p = p
@@ -21,6 +22,7 @@ func TestMobileTouchStep(t *testing.T) {
 }
 
 func TestMobileContentsTouchAction(t *testing.T) {
+	t.Parallel()
 	tp := newCompPage(t, stripesPage("", `<div style="display:contents;touch-action:none"><div>blocked</div></div>`), &frameLog{}, func(c *Config) { c.MaxTouchPoints = 5 })
 	if tp.TouchPanImmediate() {
 		t.Error("missed touch-action on boxless ancestor")
@@ -28,6 +30,7 @@ func TestMobileContentsTouchAction(t *testing.T) {
 }
 
 func TestMobileTouchListenerInvalidates(t *testing.T) {
+	t.Parallel()
 	for _, typ := range []string{"touchstart", "touchmove"} {
 		p := &Page{}
 		p.comp.c = &compCommit{fastTouchPan: true, tgen: dom.TouchListenerGen()}
