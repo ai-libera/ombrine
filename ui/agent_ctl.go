@@ -6,10 +6,12 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"browser/agent"
@@ -890,7 +892,12 @@ func (aa *agentApp) noteInput(b *Browser) {
 // ---------------------------------------------------------------------------
 // helpers
 
+const wsaEAddrInUse = syscall.Errno(10048) // Winsock WSAEADDRINUSE (locale-independent)
+
 func isAddrInUse(err error) bool {
+	if errors.Is(err, syscall.EADDRINUSE) || (runtime.GOOS == "windows" && errors.Is(err, wsaEAddrInUse)) {
+		return true
+	}
 	var oe *net.OpError
 	if errors.As(err, &oe) {
 		return strings.Contains(strings.ToLower(oe.Err.Error()), "in use") ||

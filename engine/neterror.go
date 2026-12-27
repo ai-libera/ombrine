@@ -6,6 +6,7 @@ import (
 	"html"
 	"io"
 	"net"
+	"runtime"
 	"syscall"
 
 	"browser/internal/i18n"
@@ -88,6 +89,28 @@ const (
 	netErrRedirects
 )
 
+const (
+	// Winsock error codes (Go's syscall.ECONN* on Windows are POSIX stubs,
+	// not the Winsock WSAE* values returned by net.Dial/Read).
+	wsaEConnAborted = syscall.Errno(10053)
+	wsaEConnReset   = syscall.Errno(10054)
+	wsaEConnRefused = syscall.Errno(10061)
+)
+
+func isConnRefused(err error) bool {
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		return true
+	}
+	return runtime.GOOS == "windows" && errors.Is(err, wsaEConnRefused)
+}
+
+func isConnReset(err error) bool {
+	if errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNABORTED) {
+		return true
+	}
+	return runtime.GOOS == "windows" && (errors.Is(err, wsaEConnReset) || errors.Is(err, wsaEConnAborted))
+}
+
 func classifyNetError(err error) netErrorKind {
 	var dns *net.DNSError
 	var ne net.Error
@@ -98,12 +121,12 @@ func classifyNetError(err error) netErrorKind {
 		return netErrTLS
 	case errors.As(err, &dns) && dns.IsNotFound:
 		return netErrDNS
-	case errors.Is(err, syscall.ECONNREFUSED):
+	case isConnRefused(err):
 		return netErrRefused
 	case errors.Is(err, netload.ErrTimeout) || errors.Is(err, context.DeadlineExceeded) ||
 		errors.As(err, &ne) && ne.Timeout():
 		return netErrTimeout
-	case errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNABORTED) ||
+	case isConnReset(err) ||
 		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
 		return netErrReset
 	case errors.Is(err, netload.ErrTooManyRedirects):
