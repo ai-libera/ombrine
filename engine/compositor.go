@@ -177,6 +177,7 @@ type compositor struct {
 	compAnims     *compAnimState
 	compAnimsGen  uint64    // prevGen that compAnims was captured for
 	compAnimArmed bool      // compositor.run()'s timer is armed for compAnims
+	noCompAnims   bool      // tests: disable compositor-side transform animation takeover
 	prevGen       uint64    // bumped whenever prev is replaced by loop or scroll
 	hidden        bool      // page hidden (SetVisible); stops compositor animations immediately
 	lastLoopAt    time.Time // last main-loop frame presentation (present)

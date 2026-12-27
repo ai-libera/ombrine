@@ -80,29 +80,44 @@ func TestPartialPresent(t *testing.T) {
 				t.Cleanup(func() { forceDirectPaint.Store(false) })
 				tp := newTestPage(t, false, func(c *Config) { c.OnFrame = m.onFrame })
 				tp.load(s.URL + pg)
-				var st0 compStats
-				st0 = compStatsOf(tp)
-				for i := 0; i < 20 && !t.Failed(); i++ {
-					switch i {
-					case 8:
-						tp.do(func(d *Doc) { d.ds.scrollTo(0, 120) })
-					case 12:
-						tp.do(func(d *Doc) {
+				tp.do(func(d *Doc) {
+					p := d.ds.p
+					// Disable compositor transform-animation takeover so a slow
+					// step on a loaded host cannot preempt cp.prevLoop between
+					// explicitly driven loop frames (interleaved compositor
+					// frames are covered by TestPartialPresentAfterCompositorFrames).
+					p.comp.mu.Lock()
+					p.comp.noCompAnims = true
+					p.comp.compAnims, p.comp.compAnimsGen = nil, 0
+					p.comp.mu.Unlock()
+					p.renderStep()
+					m.check(t, p, "baseline")
+
+					p.comp.mu.Lock()
+					st0 := p.comp.stats
+					p.comp.mu.Unlock()
+
+					for i := 0; i < 20 && !t.Failed(); i++ {
+						switch i {
+						case 8:
+							d.ds.scrollTo(0, 120)
+						case 12:
 							if e := d.Document().GetElementByID("p1"); e != nil {
 								e.SetAttribute("style", "color:#c00;background:#ffc")
 							}
-						})
+						}
+						d.ds.start = d.ds.start.Add(-25 * time.Millisecond)
+						p.renderStep()
+						m.check(t, p, fmt.Sprintf("step %d", i))
 					}
-					time.Sleep(25 * time.Millisecond)
-					tp.do(func(d *Doc) {
-						d.ds.p.renderStep()
-						m.check(t, d.ds.p, fmt.Sprintf("step %d", i))
-					})
-				}
-				st := compStatsOf(tp)
-				if st.partialPresents-st0.partialPresents < 5 {
-					t.Errorf("%d partial presents, want >= 5", st.partialPresents-st0.partialPresents)
-				}
+
+					p.comp.mu.Lock()
+					st := p.comp.stats
+					p.comp.mu.Unlock()
+					if st.partialPresents-st0.partialPresents < 5 {
+						t.Errorf("%d partial presents, want >= 5", st.partialPresents-st0.partialPresents)
+					}
+				})
 			})
 		}
 	}

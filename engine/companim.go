@@ -1177,9 +1177,10 @@ func (cp *compositor) setCompAnims(st *compAnimState, frameGen uint64) {
 		}
 		return
 	}
-	// Do not publish a snapshot if the tab became hidden or a compositor
-	// scroll/frame superseded the loop frame it was captured for.
-	if cp.hidden || cp.prevGen != frameGen || cp.pend != 0 || cp.infl != 0 || cp.anim.on || cp.want || cp.drag != nil {
+	// Do not publish a snapshot if the tab became hidden, compositor animations
+	// are disabled for tests, or a compositor scroll/frame superseded the loop
+	// frame it was captured for.
+	if cp.hidden || cp.noCompAnims || cp.prevGen != frameGen || cp.pend != 0 || cp.infl != 0 || cp.anim.on || cp.want || cp.drag != nil {
 		wake := cp.compAnims != nil && cp.started
 		cp.compAnims, cp.compAnimsGen = nil, 0
 		cp.mu.Unlock()
