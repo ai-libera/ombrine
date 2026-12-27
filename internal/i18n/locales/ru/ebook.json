@@ -1,0 +1,12 @@
+{
+  "ebook.contents": {"en": "Contents", "ru": "Содержание"},
+  "ebook.previous": {"en": "Previous page", "ru": "Предыдущая страница"},
+  "ebook.next": {"en": "Next page", "ru": "Следующая страница"},
+  "ebook.smaller": {"en": "Smaller text", "ru": "Уменьшить текст"},
+  "ebook.larger": {"en": "Larger text", "ru": "Увеличить текст"},
+  "ebook.font": {"en": "Switch font", "ru": "Сменить шрифт"},
+  "ebook.lines": {"en": "Line spacing", "ru": "Межстрочный интервал"},
+  "ebook.width": {"en": "Line width", "ru": "Ширина строки"},
+  "ebook.theme": {"en": "Change theme", "ru": "Сменить тему"},
+  "ebook.error": {"en": "Cannot open this book. The format is unsupported or the file is damaged or too large.", "ru": "Не удалось открыть книгу. Формат не поддерживается, файл повреждён или слишком велик."}
+}

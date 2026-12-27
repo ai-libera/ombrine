@@ -751,6 +751,7 @@ func clearBrowsingData(prof *profile.Profile, dm *download.Manager, kind map[str
 		}
 	}
 	if kind["history"] {
+		clearBookPositions(prof, since)
 		if since.IsZero() {
 			prof.History().Clear()
 			prof.Favicons().Clear() // they list the sites visited (clearprivacy.go)

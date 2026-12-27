@@ -23,6 +23,9 @@ func (ds *docState) activation(target *dom.Node, ev *dom.Event) {
 	if ds.preview != nil && ds.preview.View != nil && ev.IsTrusted && ds.previewAction(target.GetAttr("data-action")) {
 		return
 	}
+	if ds.book != nil && ev.IsTrusted && ds.bookClick(target) {
+		return
+	}
 	if ds.gallery != nil && ev.IsTrusted && ds.gallery.click(target) {
 		return
 	}

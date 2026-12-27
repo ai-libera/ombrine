@@ -618,7 +618,12 @@ func (p *Page) commit(nav *pendingNav, resp *netload.Response, err error) {
 	p.perfNext = nav.perf.timing(req, resp, finalURL) // read by newDocIn (perftiming.go)
 	p.bfNotRestored(req)
 	sb := sandboxFlags{}
-	if err == nil && isMHTMLFile(resp) { // a saved page archive (mhtmlview.go)
+	if err == nil && !req.viewSource && bookType(resp) != "" {
+		// All book assets are data URLs. An empty archive denies every other
+		// subresource and suppresses script realm creation and network hints.
+		p.archiveNext = &docArchive{}
+		sb = archiveSandbox
+	} else if err == nil && isMHTMLFile(resp) { // a saved page archive (mhtmlview.go)
 		if p.archiveNext = openArchive(resp); p.archiveNext != nil {
 			sb = archiveSandbox
 		}
@@ -628,10 +633,10 @@ func (p *Page) commit(nav *pendingNav, resp *netload.Response, err error) {
 		err = p.coiPrepareTop(resp, finalURL, sb)                // coi.go: COOP/COEP
 	}
 	var preview string
-	if err == nil && !req.viewSource && !isMHTMLFile(resp) {
+	if err == nil && !req.viewSource && bookType(resp) == "" && !isMHTMLFile(resp) {
 		preview = previewType(resp)
 	}
-	textPrev := err == nil && !req.viewSource && preview == "" && isTextPreview(finalURL, resp)
+	textPrev := err == nil && !req.viewSource && bookType(resp) == "" && preview == "" && isTextPreview(finalURL, resp)
 	ds := p.newDocument(finalURL, nil, nil, sb, req.source, err != nil || preview != "", textPrev)
 	if textPrev {
 		ds.textView = &textPreview{}
@@ -719,6 +724,11 @@ func (p *Page) commit(nav *pendingNav, resp *netload.Response, err error) {
 		return
 	}
 	p.recordVisit(req, nav.u, finalURL)
+	if !req.viewSource && bookType(resp) != "" {
+		ds.rd.req = nil
+		ds.loadBook(resp)
+		return
+	}
 	if preview != "" {
 		ds.loadPreview(resp, preview)
 		return
@@ -806,6 +816,7 @@ func (p *Page) fragmentNavigate(u *url.URL, replace, emptyFrag bool) {
 
 func (p *Page) saveScroll() {
 	if p.cur != nil && p.histIdx >= 0 && p.histIdx < len(p.hist) {
+		p.cur.saveBook()
 		e := p.hist[p.histIdx]
 		if e.docGen == p.cur.gen {
 			e.scrollX, e.scrollY = p.cur.scrollX, p.cur.scrollY

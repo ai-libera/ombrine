@@ -169,6 +169,7 @@ type docState struct {
 	treeFont     uint64
 
 	preview *dataPreview
+	book    *bookViewer
 	gallery *galleryViewer
 	pdf     *pdfViewer // the built-in PDF viewer of this document (pdfview.go)
 	rd      docReader  // reader view: article probe, reader document (reader.go)
@@ -713,6 +714,7 @@ func (ds *docState) destroy() {
 	ds.in.scrollEvents = nil
 	ds.in.scrollEndEvents = nil
 	docGone(ds) // livecount.go
+	ds.saveBook()
 	if ds.gallery != nil {
 		ds.gallery.close()
 	}
@@ -775,6 +777,10 @@ func (ds *docState) loadResponse(resp *netload.Response) {
 	}
 	if ds.textView != nil {
 		ds.loadTextPreview(resp)
+		return
+	}
+	if ds.parent != nil && bookType(resp) != "" {
+		ds.loadString("<!doctype html>", ds.url)
 		return
 	}
 	if ds.parent == nil && (isComic(resp) || galleryRaster(ct) ||
@@ -1055,6 +1061,10 @@ func (ds *docState) checkLoad() {
 	ds.schedulePreloadSweep() // unconsumed preloads expire (preloadbudget.go)
 	ds.win.FireLifecycle("pageshow")
 	ds.checkpoint()
+	if ds.book != nil {
+		ds.book.progress = ds.doc.GetElementByID("book-progress")
+		ds.bookProgress()
+	}
 	ds.readerProbe() // reader.go: content built by script
 	ds.jsoffLoaded() // jsoff.go: empty-shell check with styles
 	if ds.restoreScroll != nil {

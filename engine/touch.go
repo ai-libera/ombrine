@@ -364,6 +364,9 @@ func (p *Page) touchStart(e platform.TouchEvent, tp platform.TouchPoint) {
 	pt := &touchPt{id: tp.ID, pid: t.nextPID, ds: d, target: target, offX: offX, offY: offY,
 		stylus: tp.Tool == platform.ToolStylus || tp.Tool == platform.ToolEraser, primary: len(t.pts) == 0}
 	pt.setPos(p, tp)
+	if v := ds.book; v != nil {
+		v.swipe, v.x, v.y = pt.primary, pt.sx, pt.sy
+	}
 	t.pts = append(t.pts, pt)
 	t.lastPID = pt.pid
 	t.ack.Allow = touchAllowAt(d, target)
@@ -479,6 +482,17 @@ func (p *Page) touchEnd(e platform.TouchEvent, tp platform.TouchPoint) {
 	}
 	t.remove(pt)
 	p.rangeTouchEnd(pt) // rangeinput.go
+	if v := pt.ds.book; v != nil && pt.ds.current() && v.swipe {
+		v.swipe = false
+		dx, dy := pt.sx-v.x, pt.sy-v.y
+		if math.Abs(dx) > max(64, 2*math.Abs(dy)) {
+			if dx < 0 {
+				pt.ds.bookStep(1)
+			} else {
+				pt.ds.bookStep(-1)
+			}
+		}
+	}
 	if pt.ds.current() && pt.ds.pdf != nil {
 		pt.ds.pdf.endSidebarTouchDrag(pt, true) // pdfview.go
 	}

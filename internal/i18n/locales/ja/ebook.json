@@ -1,0 +1,12 @@
+{
+  "ebook.contents": {"en": "Contents", "ja": "目次"},
+  "ebook.previous": {"en": "Previous page", "ja": "前のページ"},
+  "ebook.next": {"en": "Next page", "ja": "次のページ"},
+  "ebook.smaller": {"en": "Smaller text", "ja": "文字を小さく"},
+  "ebook.larger": {"en": "Larger text", "ja": "文字を大きく"},
+  "ebook.font": {"en": "Switch font", "ja": "フォントを切り替える"},
+  "ebook.lines": {"en": "Line spacing", "ja": "行間"},
+  "ebook.width": {"en": "Line width", "ja": "行幅"},
+  "ebook.theme": {"en": "Change theme", "ja": "テーマを変更"},
+  "ebook.error": {"en": "Cannot open this book. The format is unsupported or the file is damaged or too large.", "ja": "この本を開けません。形式が未対応か、ファイルが破損しているか、大きすぎます。"}
+}

@@ -30,6 +30,7 @@ var extTypes = map[string]string{
 	".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
 	".bmp": "image/bmp", ".ico": "image/x-icon", ".txt": "text/plain", ".xml": "text/xml",
 	".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf",
+	".epub": "application/epub+zip", ".fb2": "application/x-fictionbook+xml",
 	".cbz": "application/vnd.comicbook+zip", ".avif": "image/avif", ".apng": "image/apng",
 	".pdf": "application/pdf", ".wasm": "application/wasm", ".md": "text/plain",
 }

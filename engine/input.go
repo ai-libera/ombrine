@@ -1250,6 +1250,16 @@ func (ds *docState) keyScroll(f *dom.Node, k platform.KeyEvent) {
 			return
 		}
 	}
+	if ds.book != nil {
+		switch key {
+		case "ArrowLeft", "PageUp":
+			ds.bookStep(-1)
+			return
+		case "ArrowRight", "PageDown":
+			ds.bookStep(1)
+			return
+		}
+	}
 	switch key {
 	case "ArrowDown":
 		dy = lineScroll

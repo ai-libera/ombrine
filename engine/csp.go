@@ -109,9 +109,9 @@ func cspFromResponse(resp *netload.Response, u *url.URL) *csp.List {
 // cspForCommit returns the CSP list a committing document gets from its
 // response: only documents rendered from the response's own markup
 // (HTML, XML) carry it; the engine's synthesized pages for images, text,
-// PDFs and view-source do not (their own markup would be blocked).
+// books, PDFs and view-source do not (their own markup would be blocked).
 func cspForCommit(resp *netload.Response, u *url.URL, viewSource bool) *csp.List {
-	if resp == nil || viewSource {
+	if resp == nil || viewSource || bookType(resp) != "" {
 		return nil
 	}
 	ct := resp.ContentType

@@ -1,0 +1,12 @@
+{
+  "ebook.contents": {"en": "Contents", "fr": "Sommaire"},
+  "ebook.previous": {"en": "Previous page", "fr": "Page précédente"},
+  "ebook.next": {"en": "Next page", "fr": "Page suivante"},
+  "ebook.smaller": {"en": "Smaller text", "fr": "Réduire le texte"},
+  "ebook.larger": {"en": "Larger text", "fr": "Agrandir le texte"},
+  "ebook.font": {"en": "Switch font", "fr": "Changer de police"},
+  "ebook.lines": {"en": "Line spacing", "fr": "Interligne"},
+  "ebook.width": {"en": "Line width", "fr": "Largeur de ligne"},
+  "ebook.theme": {"en": "Change theme", "fr": "Changer de thème"},
+  "ebook.error": {"en": "Cannot open this book. The format is unsupported or the file is damaged or too large.", "fr": "Impossible d’ouvrir ce livre. Le format n’est pas pris en charge ou le fichier est endommagé ou trop volumineux."}
+}

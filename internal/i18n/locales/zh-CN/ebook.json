@@ -1,0 +1,12 @@
+{
+  "ebook.contents": {"en": "Contents", "zh-CN": "目录"},
+  "ebook.previous": {"en": "Previous page", "zh-CN": "上一页"},
+  "ebook.next": {"en": "Next page", "zh-CN": "下一页"},
+  "ebook.smaller": {"en": "Smaller text", "zh-CN": "缩小文字"},
+  "ebook.larger": {"en": "Larger text", "zh-CN": "放大文字"},
+  "ebook.font": {"en": "Switch font", "zh-CN": "切换字体"},
+  "ebook.lines": {"en": "Line spacing", "zh-CN": "行距"},
+  "ebook.width": {"en": "Line width", "zh-CN": "行宽"},
+  "ebook.theme": {"en": "Change theme", "zh-CN": "更改主题"},
+  "ebook.error": {"en": "Cannot open this book. The format is unsupported or the file is damaged or too large.", "zh-CN": "无法打开此书。格式不受支持，或文件已损坏或过大。"}
+}

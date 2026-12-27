@@ -87,7 +87,7 @@ func mustDownload(resp *netload.Response) bool {
 	if cd := resp.Header.Values("Content-Disposition"); len(cd) > 0 && download.ParseContentDisposition(cd[0]).Attachment {
 		return true
 	}
-	return !isComic(resp) && !canRender(resp.ContentType)
+	return bookType(resp) == "" && !isComic(resp) && !canRender(resp.ContentType)
 }
 
 // downloadsBlocked reports a document whose downloads are blocked by

@@ -1,0 +1,12 @@
+{
+  "ebook.contents": {"en": "Contents", "ko": "목차"},
+  "ebook.previous": {"en": "Previous page", "ko": "이전 페이지"},
+  "ebook.next": {"en": "Next page", "ko": "다음 페이지"},
+  "ebook.smaller": {"en": "Smaller text", "ko": "글자 작게"},
+  "ebook.larger": {"en": "Larger text", "ko": "글자 크게"},
+  "ebook.font": {"en": "Switch font", "ko": "글꼴 전환"},
+  "ebook.lines": {"en": "Line spacing", "ko": "줄 간격"},
+  "ebook.width": {"en": "Line width", "ko": "줄 너비"},
+  "ebook.theme": {"en": "Change theme", "ko": "테마 변경"},
+  "ebook.error": {"en": "Cannot open this book. The format is unsupported or the file is damaged or too large.", "ko": "이 책을 열 수 없습니다. 지원하지 않는 형식이거나 파일이 손상되었거나 너무 큽니다."}
+}

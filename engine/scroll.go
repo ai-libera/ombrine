@@ -52,6 +52,10 @@ func (ds *docState) applyViewportScroll(t *layout.Tree, x, y float64, fireEnd, h
 }
 
 func (ds *docState) pendingScroll(n *dom.Node) {
+	if n == nil && ds.book != nil {
+		ds.book.changed = true
+		ds.bookProgress()
+	}
 	if ds.in.scrollEvents == nil {
 		ds.in.scrollEvents = map[*dom.Node]bool{}
 	}

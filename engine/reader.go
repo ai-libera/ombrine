@@ -149,7 +149,7 @@ func (d *Doc) ReaderProbe() bool {
 
 // readerEligible reports documents the reader view can be made of.
 func readerEligible(ds *docState) bool {
-	if ds.parent != nil || ds.ipage != nil || ds.pdf != nil || ds.viewSource || ds.url == nil || agentInternal(ds) {
+	if ds.parent != nil || ds.ipage != nil || ds.book != nil || ds.pdf != nil || ds.viewSource || ds.url == nil || agentInternal(ds) {
 		return false
 	}
 	switch ds.url.Scheme {
