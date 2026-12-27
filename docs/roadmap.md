@@ -111,6 +111,29 @@ A certificate manager in Settings, kept per profile:
   them back on. Sites that depend on a turned-off root then show a
   certificate error.
 - Open the same details from a site's information panel.
+- Optionally check certificates against Certificate Transparency
+  logs. This is off by default. You choose the list of logs.
+
+### Display and sound
+
+- Adjust display scaling and text size on every platform.
+- Play sound on iOS and let sites use the camera and microphone
+  with your permission.
+
+### Web compatibility and testing
+
+- Reach 100/100 on the Acid3 browser test.
+- Help sites read the styles applied to a page with
+  `getComputedStyle`. Support sites that use Fetch Metadata to check
+  where requests come from and Trusted Types to prevent script injection.
+- Speed up pages that run a lot of JavaScript by improving the
+  interpreter.
+- Let developers run automated browser tests with WebDriver.
+
+### Security updates
+
+- Check for security updates by reading a signed notice on the
+  project site. The browser never downloads an update.
 
 ## Later
 
