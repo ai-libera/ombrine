@@ -18,7 +18,7 @@ func paintStorageAccessRow(p *painter, bb *permBubble, x float64) {
 	rr := geom.RectXYWH(bb.rect.Min.X+16, bb.rowsTop(), bb.rect.W()-32, permRowH-4)
 	cy := rr.Min.Y + rr.H()/2
 	paintCookieGlyph(p, x+8, cy)
-	p.text(i18n.T("permission_storage.row", "Use its cookies on this site (e.g. to sign you in)"), x+24, p.baseline(rr.Min.Y, rr.H()), rr.W()-28, colText)
+	bb.paintDescription(p, rr)
 }
 
 // paintCookieGlyph draws a 12px cookie (a disc with three chips).
@@ -35,4 +35,15 @@ func permOnceLabel(r engine.PermissionRequest) string {
 		return i18n.T("common.allow", "Allow")
 	}
 	return i18n.T("permission_storage.allow_once", "Allow this time")
+}
+
+func permDescription(r engine.PermissionRequest) string {
+	switch {
+	case r.ClipboardRead:
+		return i18n.T("permission_clipboard.read_row", "See text copied to the clipboard")
+	case r.Notifications:
+		return i18n.T("permission_clipboard.notifications_row", "Show notifications")
+	default:
+		return i18n.T("permission_storage.row", "Use its cookies on this site (e.g. to sign you in)")
+	}
 }

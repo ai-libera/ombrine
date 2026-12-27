@@ -74,10 +74,8 @@ func profileInUseTemporary() string {
 // sessionBarSecond is the "Continue in a temporary session" button,
 // left of the close button.
 func (b *Browser) sessionBarSecond(p *painter) geom.Rect {
-	r := b.sessionBarRect()
-	clsX := r.Max.X - 8 - 22
-	w := p.measure(profileInUseTemporary()) + 2*sessionBtnPad
-	return geom.RectXYWH(clsX-10-w, r.Min.Y+5, w, r.H()-10)
+	_, _, second, _ := b.sessionBarParts(p)
+	return second
 }
 
 // paintSessionBarSecond draws the second button (outlined, as the
@@ -90,7 +88,7 @@ func (b *Browser) paintSessionBarSecond(p *painter) {
 	if b.sbar.hover == "sessbarbtn2" {
 		p.round(r, 4, colHover)
 	}
-	p.text(label, r.Min.X+sessionBtnPad, p.baseline(r.Min.Y, r.H()), r.W(), colLink)
+	paintInfoLabel(p, r, label, colLink)
 }
 
 // profileInUseAction runs a button of the bar.

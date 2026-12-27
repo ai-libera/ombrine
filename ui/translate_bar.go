@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -105,12 +106,12 @@ func (b *Browser) xlBarRect() (geom.Rect, bool) {
 		return geom.Rect{}, false
 	}
 	y := b.chromeUIH()
-	if b.jsBarShown() {
-		y += jsBarH
-	} else if _, ok := b.gpuBarRect(); ok {
-		y += jsBarH
+	if r, ok := b.jsBarRect(); ok {
+		y = r.Max.Y
+	} else if r, ok := b.gpuBarRect(); ok {
+		y = r.Max.Y
 	}
-	return geom.RectXYWH(0, y, b.uiW(), jsBarH), true
+	return b.infoBarRect(y, false), true
 }
 
 // xlBarState returns the bar's message and buttons (full labels).
@@ -175,34 +176,50 @@ func (b *Browser) xlBarState(t *tab) (string, []xlBtn) {
 	return msg, bs
 }
 
-// xlBarParts lays out the bar: the close button at the right, the
-// buttons left of it (dropped from the right when the message would get
-// less than 160 px), the message in what remains.
+// Keep the language menu reachable when actions overflow.
 func (b *Browser) xlBarParts(p *painter, r geom.Rect, t *tab) (msg string, msgR geom.Rect, bs []xlBtn, closeR geom.Rect) {
 	msg, bs = b.xlBarState(t)
-	cy := r.Min.Y + (r.H()-jsBarBtnH)/2
-	closeR = geom.RectXYWH(r.Max.X-8-jsBarCloseW, r.Min.Y+(r.H()-jsBarCloseW)/2, jsBarCloseW, jsBarCloseW)
-	left := r.Min.X + 38
+	msgR, row, closeR := infoBarRows(r)
+	left := msgR.Min.X + 160
+	if r.H() > jsBarH {
+		// Keep Cancel available even with long translated labels.
+		if b.xl.confirm == t && len(bs) == 2 {
+			bs[0].r, bs[1].r = infoBarButtons(p, row, bs[0].label, bs[1].label)
+			return
+		}
+		left = row.Min.X
+	}
+	pad := sessionBtnPad
 	for len(bs) > 0 {
-		x := closeR.Min.X - 10
+		x := row.Max.X
 		for i := len(bs) - 1; i >= 0; i-- {
-			w := p.measure(bs[i].label) + 2*sessionBtnPad
+			w := p.measure(bs[i].label) + 2*pad
 			if bs[i].id == "lang" {
 				w += xlChevW
 			}
-			bs[i].r = geom.RectXYWH(x-w, cy, w, jsBarBtnH)
+			if len(bs) == 1 {
+				w = min(w, row.Max.X-left)
+			}
+			bs[i].r = geom.RectXYWH(x-w, row.Min.Y+5, w, row.H()-10)
 			x = bs[i].r.Min.X - 8
 		}
-		if x-left >= 160 || len(bs) == 1 {
+		if bs[0].r.Min.X >= left || len(bs) == 1 {
 			break
 		}
-		bs = bs[:len(bs)-1]
+		if pad > 6 {
+			pad = 6
+			continue
+		}
+		pad = sessionBtnPad
+		if bs[len(bs)-1].id == "lang" {
+			bs = bs[1:]
+		} else {
+			bs = bs[:len(bs)-1]
+		}
 	}
-	right := closeR.Min.X - 10
-	if len(bs) > 0 {
-		right = bs[0].r.Min.X - 10
+	if r.H() == jsBarH && len(bs) > 0 {
+		msgR.Max.X = bs[0].r.Min.X - 10
 	}
-	msgR = geom.RectXYWH(left, r.Min.Y, max(0, right-left), r.H())
 	return
 }
 
@@ -416,40 +433,49 @@ func (b *Browser) paintXLBar(p *painter) {
 	p.rect(r, colToolbar)
 	p.rect(geom.RectXYWH(r.Min.X, r.Max.Y-1, r.W(), 1), colBorder)
 	// the translate glyph
-	cx, cy := r.Min.X+20, r.Min.Y+r.H()/2
+	cx, cy := r.Min.X+20, msgR.Min.Y+msgR.H()/2
 	p.round(geom.RectXYWH(cx-8, cy-8, 16, 16), 4, colFocus)
 	ps := *p
 	ps.size = 10
 	ps.text("A", cx-3.4, cy+3.6, 0, colOnAccent)
-	if b.xl.confirm == t && p.measure(msg) > msgR.W() {
-		// the notice must stay readable: shorter forms first
+	forms := []string{msg}
+	if b.xl.confirm == t {
 		r := t.xl.run
 		from := xlLangName(r.lang)
-		for _, c := range []string{i18n.T("translate_bar.notice_short", "The text of {lang} pages will be sent to {provider} without asking.", "lang", from, "provider", r.provider),
-			i18n.T("translate_bar.notice_shorter", "Page text will be sent to {provider} without asking.", "provider", r.provider)} {
+		forms = append(forms, i18n.T("translate_bar.notice_short", "The text of {lang} pages will be sent to {provider} without asking.", "lang", from, "provider", r.provider),
+			i18n.T("translate_bar.notice_shorter", "Page text will be sent to {provider} without asking.", "provider", r.provider))
+	}
+	if r.H() > jsBarH {
+		paintInfoMessage(p, msgR, forms)
+	} else {
+		for _, c := range forms {
 			msg = c
 			if p.measure(c) <= msgR.W() {
 				break
 			}
 		}
-	}
-	if s := xlFit(p, msg, msgR.W()); s != "" {
-		p.text(s, msgR.Min.X, p.baseline(msgR.Min.Y, msgR.H()), msgR.W(), colText)
+		if s := xlFit(p, msg, msgR.W()); s != "" {
+			p.text(s, msgR.Min.X, p.baseline(msgR.Min.Y, msgR.H()), msgR.W(), colText)
+		}
 	}
 	for _, bt := range bs {
+		labelR := bt.r
+		if bt.id == "lang" {
+			labelR.Max.X -= xlChevW
+		}
 		if bt.primary {
 			p.round(bt.r, 4, colFocus)
 			if b.xl.hover == bt.id {
 				p.round(bt.r, 4, colHover)
 			}
-			p.text(bt.label, bt.r.Min.X+sessionBtnPad, p.baseline(bt.r.Min.Y, bt.r.H()), 0, colOnAccent)
+			paintInfoLabel(p, labelR, bt.label, colOnAccent)
 		} else {
 			p.round(bt.r, 4, colField)
 			p.strokeRound(bt.r.Inset(0.5, 0.5, 0.5, 0.5), 4, 1, colBorder)
 			if b.xl.hover == bt.id {
 				p.round(bt.r, 4, colHover)
 			}
-			p.text(bt.label, bt.r.Min.X+sessionBtnPad, p.baseline(bt.r.Min.Y, bt.r.H()), 0, colLink)
+			paintInfoLabel(p, labelR, bt.label, colLink)
 		}
 		if bt.id == "lang" {
 			// the drop-down chevron
@@ -580,7 +606,17 @@ func (b *Browser) xlLangMenu(t *tab, keyboard bool) {
 		return menuEntry{label: langLabel(tag), hint: check(assistant.LanguageName(tag) == run.to),
 			act: func() { b.xlSetTarget(t, tag) }}
 	}
-	es := []menuEntry{{label: i18n.T("translate_bar.translate_into", "Translate into"), disabled: true, bold: true}}
+	var es []menuEntry
+	_, all := b.xlBarState(t)
+	for _, bt := range all {
+		if (bt.id == "orig" || bt.id == "retry") && !slices.ContainsFunc(bs, func(v xlBtn) bool { return v.id == bt.id }) {
+			es = append(es, menuEntry{label: bt.label, act: func() { b.xlBarDo(t, bt.id) }})
+		}
+	}
+	if len(es) > 0 {
+		es = append(es, menuEntry{sep: true})
+	}
+	es = append(es, menuEntry{label: i18n.T("translate_bar.translate_into", "Translate into"), disabled: true, bold: true})
 	top := b.xlTargets()
 	for _, tag := range top {
 		es = append(es, target(tag))

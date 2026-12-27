@@ -242,7 +242,11 @@ func (b *Browser) shareBarRect() (geom.Rect, bool) {
 		return geom.Rect{}, false
 	}
 	w := minF(520, b.uiW()-16)
-	return geom.RectXYWH((b.uiW()-w)/2, b.uiH()-56, w, 42), true
+	h := 42.0
+	if b.stackInfoBar() {
+		h += 42
+	}
+	return geom.RectXYWH((b.uiW()-w)/2, b.uiH()-14-h, w, h), true
 }
 
 func minF(a, b float64) float64 {
@@ -256,10 +260,10 @@ func (b *Browser) shareBarButtons(r geom.Rect, other bool) (stop, show geom.Rect
 	// the buttons grow with their (translated) labels
 	p := b.painter(nil)
 	sw := math.Max(112, math.Ceil(p.measure(i18n.T("capturebar.stop_sharing", "Stop sharing"))+24))
-	stop = geom.RectXYWH(r.Max.X-10-sw, r.Min.Y+6, sw, 30)
+	stop = geom.RectXYWH(r.Max.X-10-sw, r.Max.Y-36, sw, 30)
 	if other {
 		hw := math.Max(70, math.Ceil(p.measure(i18n.T("capturebar.show", "Show"))+24))
-		show = geom.RectXYWH(stop.Min.X-8-hw, r.Min.Y+6, hw, 30)
+		show = geom.RectXYWH(stop.Min.X-8-hw, r.Max.Y-36, hw, 30)
 	}
 	return
 }
@@ -394,12 +398,15 @@ func (b *Browser) paintCaptureOverlays(p *painter) {
 		if other {
 			maxW = (show.Min.X - 12) - (r.Min.X + 36)
 		}
-		paintScreenGlyph(p, r.Min.X+20, r.Min.Y+r.H()/2, colToastText)
+		if b.stackInfoBar() {
+			maxW = r.W() - 48
+		}
+		paintScreenGlyph(p, r.Min.X+20, r.Min.Y+21, colToastText)
 		// the origin is shortened to the room the rest of the line leaves
 		rest := p.measure(i18n.T("capturebar.sharing_with", "{what} with {origin}", "what", what, "origin", ""))
 		line := i18n.T("capturebar.sharing_with", "{what} with {origin}", "what", what,
 			"origin", permOriginLine(p, st.Origin, maxW-rest, ""))
-		p.text(line, r.Min.X+36, p.baseline(r.Min.Y, r.H()), maxW, colToastText)
+		p.text(line, r.Min.X+36, p.baseline(r.Min.Y, 42), maxW, colToastText)
 		p.round(stop, 15, colError)
 		stopL := i18n.T("capturebar.stop_sharing", "Stop sharing")
 		sw := p.measure(stopL)

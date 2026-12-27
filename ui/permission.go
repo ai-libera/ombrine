@@ -95,16 +95,19 @@ func (pp *permPending) cancelled() bool {
 
 // permBubble is the shown camera/microphone prompt.
 type permBubble struct {
-	tab     *tab
-	pp      *permPending
-	rect    geom.Rect
-	shown   time.Time
-	focused bool
-	focus   string // focused control: "block", "once", "always", "close", "cam", "mic"
-	hover   string
-	press   string
-	cam     int // selected device indices
-	mic     int
+	deviceOffset float64 // room for the label above a wide device field
+	buttons      [3]geom.Rect
+	lines        []string
+	tab          *tab
+	pp           *permPending
+	rect         geom.Rect
+	shown        time.Time
+	focused      bool
+	focus        string // focused control: "block", "once", "always", "close", "cam", "mic"
+	hover        string
+	press        string
+	cam          int // selected device indices
+	mic          int
 }
 
 func (bb *permBubble) early() bool { return time.Since(bb.shown) < permInputDelay }
@@ -261,24 +264,46 @@ func (b *Browser) permLayout() {
 	if r.Origin != "" && r.Origin != r.TopOrigin {
 		h += 20
 	}
+	p := b.painter(nil)
+	w := min(permW, max(0, b.uiW()-8))
+	if r.Camera || r.Microphone {
+		bb.deviceOffset = 0
+		if p.measure(i18n.T("permission.default_device", "Default device")) > w-146-16 ||
+			p.measure(i18n.T("permission.camera", "Camera")) > 90 || p.measure(i18n.T("permission.microphone", "Microphone")) > 90 {
+			bb.deviceOffset = permRowH
+		}
+	}
 	if r.Camera {
-		h += permRowH + 6
+		h += permRowH + 6 + bb.deviceOffset
 	}
 	if r.Microphone {
-		h += permRowH + 6
+		h += permRowH + 6 + bb.deviceOffset
 	}
 	if r.StorageAccess || r.ClipboardRead || r.Notifications {
-		h += permRowH + 6 // permission_storage.go, permission_clipboard.go
+		bb.lines = wrapLines(p, permDescription(r), w-60, 4)
+		h += permRowH + 6 + float64(len(bb.lines)-1)*infoLineH
 	}
-	h += 12 + 30 + 14 // buttons
+	labels := []string{permOnceLabel(r), i18n.T("common.block", "Block")}
+	mins := []float64{118, 82}
+	if r.CanRemember {
+		labels = append([]string{i18n.T("permission.allow_always", "Allow always")}, labels...)
+		mins = append([]float64{104}, mins...)
+	}
+	buttons, bottom := btnRowMin(p, labels, mins, 30, 8, 8, 6, 16, w-16, h+12)
+	h = bottom + 14
 	x, y := 8.0, 8.0
 	if b.chromeShown() {
 		ar := b.addressRect()
 		x, y = ar.Min.X, ar.Max.Y+8
 	}
-	x = clampF(x, 4, math.Max(4, b.uiW()-permW-4))
+	x = clampF(x, 4, math.Max(4, b.uiW()-w-4))
 	y = clampF(y, 4, math.Max(4, b.uiH()-h-4))
-	if nr := geom.RectXYWH(x, y, permW, h); nr != bb.rect {
+	var next [3]geom.Rect
+	for i, button := range buttons {
+		next[len(buttons)-1-i] = button.Translate(x, y)
+	}
+	if nr := geom.RectXYWH(x, y, w, h); nr != bb.rect || next != bb.buttons {
+		bb.buttons = next
 		bb.rect = nr
 		bb.shown = time.Now() // moved buttons: the input delay starts again
 	}
@@ -298,30 +323,33 @@ func (bb *permBubble) rowsTop() float64 {
 	return y
 }
 
-func (bb *permBubble) camRect() geom.Rect {
-	return geom.RectXYWH(bb.rect.Min.X+130, bb.rowsTop(), bb.rect.W()-146, permRowH-4)
+func (bb *permBubble) deviceRect(y float64) geom.Rect {
+	left := 130.0
+	if bb.deviceOffset > 0 {
+		left = 40
+	}
+	return geom.RectXYWH(bb.rect.Min.X+left, y+bb.deviceOffset, bb.rect.W()-left-16, permRowH-4)
 }
+
+func (bb *permBubble) camRect() geom.Rect { return bb.deviceRect(bb.rowsTop()) }
 
 func (bb *permBubble) micRect() geom.Rect {
 	y := bb.rowsTop()
 	if bb.pp.req.Camera {
-		y += permRowH + 6
+		y += permRowH + 6 + bb.deviceOffset
 	}
-	return geom.RectXYWH(bb.rect.Min.X+130, y, bb.rect.W()-146, permRowH-4)
+	return bb.deviceRect(y)
 }
 
 // buttonRects: Block, Allow this time, Allow always (zero if not offered).
 func (bb *permBubble) buttonRects() (block, once, always geom.Rect) {
-	y := bb.rect.Max.Y - 44
-	x := bb.rect.Max.X - 16
-	if bb.pp.req.CanRemember {
-		always = geom.RectXYWH(x-104, y, 104, 30)
-		x -= 104 + 8
+	return bb.buttons[0], bb.buttons[1], bb.buttons[2]
+}
+
+func (bb *permBubble) paintDescription(p *painter, rr geom.Rect) {
+	for i, line := range bb.lines {
+		p.text(line, rr.Min.X+24, p.baseline(rr.Min.Y+float64(i)*infoLineH, rr.H()), rr.W()-28, colText)
 	}
-	once = geom.RectXYWH(x-118, y, 118, 30)
-	x -= 118 + 8
-	block = geom.RectXYWH(x-82, y, 82, 30)
-	return
 }
 
 func (bb *permBubble) controls() []string {
@@ -561,11 +589,15 @@ func (b *Browser) paintPermBubble(p *painter, bb *permBubble) {
 	row := func(label string, rr geom.Rect, choices []engine.DeviceChoice, sel int, name string, cam bool) {
 		cy := rr.Min.Y + rr.H()/2
 		if cam {
-			paintCameraGlyph(p, x+8, cy, colIcon)
+			paintCameraGlyph(p, x+8, cy-bb.deviceOffset, colIcon)
 		} else {
-			paintMicGlyph(p, x+8, cy, colIcon)
+			paintMicGlyph(p, x+8, cy-bb.deviceOffset, colIcon)
 		}
-		p.text(label, x+24, p.baseline(rr.Min.Y, rr.H()), 90, colText)
+		labelW := 90.0
+		if bb.deviceOffset > 0 {
+			labelW = rr.W()
+		}
+		p.text(label, x+24, p.baseline(rr.Min.Y-bb.deviceOffset, rr.H()), labelW, colText)
 		p.round(rr, 4, colField)
 		if bb.focused && bb.focus == name {
 			p.strokeRound(rr.Inset(1, 1, 1, 1), 4, 2, colFocus)
@@ -582,7 +614,11 @@ func (b *Browser) paintPermBubble(p *painter, bb *permBubble) {
 				lbl = i18n.T("permission.device_n", "Device {n}", "n", sel+1)
 			}
 		}
-		p.text(lbl, rr.Min.X+8, p.baseline(rr.Min.Y, rr.H()), rr.W()-30, colText)
+		space := rr.W() - 16
+		if len(choices) > 1 {
+			space -= 14
+		}
+		p.text(lbl, rr.Min.X+8, p.baseline(rr.Min.Y, rr.H()), space, colText)
 		if len(choices) > 1 {
 			ax := rr.Max.X - 14
 			p.line(ax-4, cy-2, ax, cy+2, 1.4, colTextDim)
@@ -620,8 +656,7 @@ func (b *Browser) paintPermBubble(p *painter, bb *permBubble) {
 		if bb.focused && bb.focus == name {
 			p.strokeRound(rr.Inset(-2, -2, -2, -2), 17, 2, colFocus)
 		}
-		lw := p.measure(label)
-		p.text(label, rr.Min.X+(rr.W()-lw)/2, p.baseline(rr.Min.Y, rr.H()), rr.W()-8, fg)
+		paintInfoLabel(p, rr, label, fg)
 	}
 	btn(blk, i18n.T("common.block", "Block"), "block", false)
 	btn(once, permOnceLabel(req), "once", false)

@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Keep information bars and permission prompts readable on narrow
+  screens (reported by drewwells).
 - Allow debugging the iOS app when the installation signature permits
   it.
 - Play Deep run on about:ombrine and offline error pages, including in

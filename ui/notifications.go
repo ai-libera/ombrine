@@ -239,7 +239,7 @@ func (b *Browser) notifTick() {
 func (b *Browser) notifLayout() {
 	y := 8.0
 	if b.chromeShown() {
-		y = chromeH + 8
+		y = b.chromeUIH() + 8
 	}
 	x := b.uiW() - notifToastW - 12
 	if x < 4 {

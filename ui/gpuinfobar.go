@@ -279,10 +279,26 @@ func (b *Browser) gpuBarDone(t *tab) {
 
 // gpuBarRect is the bar: the full width of the window, under the chrome.
 func (b *Browser) gpuBarRect() (geom.Rect, bool) {
-	if b.gpuBarSite() == "" {
+	req, ok := b.gpuBarCur()
+	if !ok {
 		return geom.Rect{}, false
 	}
-	return geom.RectXYWH(0, b.chromeUIH(), b.uiW(), jsBarH), true
+	return b.gpuBarRectFor(req), true
+}
+
+// A translated question can still need a second row at the breakpoint.
+// Measure the shortest form, which is independent of the site name.
+func (b *Browser) gpuBarRectFor(req gpuBarReq) geom.Rect {
+	r := b.infoBarRect(b.chromeUIH(), req.isNote())
+	if r.H() == jsBarH && (req.kind == barGPU || req.kind == barHWVideo) {
+		p := b.painter(nil)
+		msg, _, _, _ := b.gpuBarPartsFor(p, r, req)
+		forms := barMessages(gpuBarReq{kind: req.kind})
+		if p.measure(forms[len(forms)-1]) > msg.W() {
+			r.Max.Y = r.Min.Y + infoMessageH + infoActionsH
+		}
+	}
+	return r
 }
 
 // barMessages are the forms of r's message, longest first.
@@ -339,7 +355,8 @@ func gpuBarLabels(w float64) (allow, never string) {
 
 // gpuBarCloseRect returns the close button rectangle inside bar r.
 func gpuBarCloseRect(r geom.Rect) geom.Rect {
-	return geom.RectXYWH(r.Max.X-8-jsBarCloseW, r.Min.Y+(r.H()-jsBarCloseW)/2, jsBarCloseW, jsBarCloseW)
+	_, _, closeR := infoBarRows(r)
+	return closeR
 }
 
 // gpuBarParts lays out the bar like the JavaScript bar.
@@ -350,32 +367,18 @@ func (b *Browser) gpuBarParts(p *painter, r geom.Rect) (msg, allow, never, close
 
 // gpuBarPartsFor lays out req inside bar r.
 func (b *Browser) gpuBarPartsFor(p *painter, r geom.Rect, req gpuBarReq) (msg, allow, never, closeR geom.Rect) {
-	cy := r.Min.Y + (r.H()-jsBarBtnH)/2
-	closeR = gpuBarCloseRect(r)
+	msg, row, closeR := infoBarRows(r)
 	if req.isNote() {
-		// no Allow / Don't ask buttons (empty rectangles)
-		msg = geom.RectXYWH(r.Min.X+38, r.Min.Y, closeR.Min.X-10-(r.Min.X+38), r.H())
-		return
-	} else if req.isReload() {
-		lr := i18n.T("reloadbar.reload", "Reload")
-		w := p.measure(lr) + 2*sessionBtnPad
-		allow = geom.RectXYWH(closeR.Min.X-10-w, cy, w, jsBarBtnH)
-		msg = geom.RectXYWH(r.Min.X+38, r.Min.Y, allow.Min.X-10-(r.Min.X+38), r.H())
 		return
 	}
 	la, ln := gpuBarLabels(r.W())
-	x := closeR.Min.X - 10
-	// long labels in a narrow window: tighter buttons, clear of the icon
-	pad := sessionBtnPad
-	if x-p.measure(ln)-p.measure(la)-4*pad-8 < r.Min.X+38 {
-		pad = 6
+	if req.isReload() {
+		la, ln = i18n.T("reloadbar.reload", "Reload"), ""
 	}
-	w := p.measure(ln) + 2*pad
-	never = geom.RectXYWH(x-w, cy, w, jsBarBtnH)
-	x = never.Min.X - 8
-	w = p.measure(la) + 2*pad
-	allow = geom.RectXYWH(x-w, cy, w, jsBarBtnH)
-	msg = geom.RectXYWH(r.Min.X+38, r.Min.Y, allow.Min.X-10-(r.Min.X+38), r.H())
+	allow, never = infoBarButtons(p, row, la, ln)
+	if r.H() == jsBarH {
+		msg.Max.X = allow.Min.X - 10
+	}
 	return
 }
 
@@ -386,7 +389,7 @@ func (b *Browser) gpuBarCurrentSnap(p *painter) (gpuBarSnap, gpuBarReq, geom.Rec
 	if !ok || req.site == "" {
 		return gpuBarSnap{}, gpuBarReq{}, geom.Rect{}, false
 	}
-	r := geom.RectXYWH(0, b.chromeUIH(), b.uiW(), jsBarH)
+	r := b.gpuBarRectFor(req)
 	if p == nil {
 		p = b.painter(nil)
 	}
@@ -574,16 +577,6 @@ func (b *Browser) clearTabReloadBars(t *tab) {
 	}
 }
 
-// gpuBarFitMessage returns the longest form of r's message that fits in w.
-func gpuBarFitMessage(p *painter, r gpuBarReq, w float64) string {
-	for _, s := range barMessages(r) {
-		if p.measure(s) <= w {
-			return s
-		}
-	}
-	return ""
-}
-
 // paintGPUBar draws the bar (paintBrowse).
 func (b *Browser) paintGPUBar(p *painter) {
 	snap, req, msgR, ok := b.gpuBarCurrentSnap(p)
@@ -600,33 +593,31 @@ func (b *Browser) paintGPUBar(p *painter) {
 	p.rect(r, colToolbar)
 	p.rect(geom.RectXYWH(r.Min.X, r.Max.Y-1, r.W(), 1), colBorder)
 	// an "i" in a circle, as the JavaScript bar
-	cx, cy := r.Min.X+20, r.Min.Y+r.H()/2
+	cx, cy := r.Min.X+20, msgR.Min.Y+msgR.H()/2
 	p.round(geom.RectXYWH(cx-8, cy-8, 16, 16), 8, colFocus)
 	p.rect(geom.RectXYWH(cx-1, cy-1, 2, 6), colOnAccent)
 	p.rect(geom.RectXYWH(cx-1, cy-5, 2, 2), colOnAccent)
-	if msg := gpuBarFitMessage(p, req, msgR.W()); msg != "" {
-		p.text(msg, msgR.Min.X, p.baseline(msgR.Min.Y, msgR.H()), msgR.W(), colText)
-	}
+	paintInfoMessage(p, msgR, barMessages(req))
 	if req.isReload() {
 		lr := i18n.T("reloadbar.reload", "Reload")
 		p.round(allow, 4, colFocus)
 		if b.gpubar.hover == "reload" {
 			p.round(allow, 4, colHover)
 		}
-		p.text(lr, allow.Min.X+(allow.W()-p.measure(lr))/2, p.baseline(allow.Min.Y, allow.H()), allow.W(), colOnAccent)
+		paintInfoLabel(p, allow, lr, colOnAccent)
 	} else if !req.isNote() { // a note has Close only
 		la, ln := gpuBarLabels(r.W())
 		p.round(allow, 4, colFocus)
 		if b.gpubar.hover == "allow" {
 			p.round(allow, 4, colHover)
 		}
-		p.text(la, allow.Min.X+(allow.W()-p.measure(la))/2, p.baseline(allow.Min.Y, allow.H()), allow.W(), colOnAccent)
+		paintInfoLabel(p, allow, la, colOnAccent)
 		p.round(never, 4, colField)
 		p.strokeRound(never.Inset(0.5, 0.5, 0.5, 0.5), 4, 1, colBorder)
 		if b.gpubar.hover == "never" {
 			p.round(never, 4, colHover)
 		}
-		p.text(ln, never.Min.X+(never.W()-p.measure(ln))/2, p.baseline(never.Min.Y, never.H()), never.W(), colLink)
+		paintInfoLabel(p, never, ln, colLink)
 	}
 	if b.gpubar.hover == "close" {
 		p.round(closeR, jsBarCloseW/2, colHover)

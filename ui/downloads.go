@@ -899,6 +899,24 @@ func dlActions(it download.Item) [][2]string {
 	return a
 }
 
+func (b *Browser) dlPromptMessage(p *painter, pr dlPrompt, inner float64) string {
+	who := noticeHost(pr.origin)
+	msg := i18n.T("downloads.auto_page", "This page wants to download files automatically")
+	if who != "" {
+		suffix := i18n.T("downloads.auto_site", "{site} wants to download files automatically", "site", "")
+		avail := inner - p.measure(suffix)
+		if b.stackInfoBar() {
+			avail = inner / 2
+		}
+		if avail < 60 {
+			avail = 60
+		}
+		who = elideHostLeft(p, who, avail)
+		msg = i18n.T("downloads.auto_site", "{site} wants to download files automatically", "site", who)
+	}
+	return msg
+}
+
 func (b *Browser) dlLayout(p *painter) dlLayout {
 	var l dlLayout
 	w := math.Min(dlBubbleW, b.uiW()-16)
@@ -910,14 +928,18 @@ func (b *Browser) dlLayout(p *painter) dlLayout {
 	}
 	y := y0 + dlHeaderH
 	inner := w - 32
-	for i := range b.dl.prompts {
-		r := geom.RectXYWH(x0, y, w, dlPromptH)
+	for i, pr := range b.dl.prompts {
+		promptH := dlPromptH
+		if b.stackInfoBar() || p.measure(b.dlPromptMessage(p, pr, inner)) > inner {
+			promptH += 2 * infoLineH
+		}
+		labels := []string{i18n.T("common.allow", "Allow"), i18n.T("common.block", "Block")}
+		buttons, bottom := btnRow(p, labels, 70, 26, 10, 8, 6, x0+16, x0+w-16, y+promptH-34)
+		r := geom.RectXYWH(x0, y, w, bottom+8-y)
 		l.prompts = append(l.prompts, r)
-		bw := 70.0
-		allow := geom.RectXYWH(r.Max.X-16-bw, r.Min.Y+30, bw, 26)
-		block := geom.RectXYWH(allow.Min.X-8-bw, r.Min.Y+30, bw, 26)
+		allow, block := buttons[0], buttons[1]
 		l.pacts = append(l.pacts, dlHit{allow, "prompt:" + itoaUI(i) + ":allow"}, dlHit{block, "prompt:" + itoaUI(i) + ":block"})
-		y += dlPromptH
+		y = r.Max.Y
 	}
 	n := 0
 	for _, it := range b.dl.items {
@@ -1088,24 +1110,14 @@ func (b *Browser) paintDownloads(dirty image.Rectangle) image.Rectangle {
 		if b.dl.focus == h.id {
 			paintOuterFocusRing(p, h.r)
 		}
-		lw := p.measure(label)
-		p.text(label, h.r.Min.X+(h.r.W()-lw)/2, p.baseline(h.r.Min.Y, h.r.H()), h.r.W(), fg)
+		paintInfoLabel(p, h.r, label, fg)
 	}
 	for i, pr := range b.dl.prompts {
 		box := l.prompts[i]
 		p.rect(geom.RectXYWH(box.Min.X, box.Min.Y, box.W(), 1), colPopupLine)
-		who := noticeHost(pr.origin)
-		msg := i18n.T("downloads.auto_page", "This page wants to download files automatically")
-		if who != "" {
-			suffix := i18n.T("downloads.auto_site", "{site} wants to download files automatically", "site", "")
-			avail := inner - p.measure(suffix)
-			if avail < 60 {
-				avail = 60
-			}
-			who = elideHostLeft(p, who, avail)
-			msg = i18n.T("downloads.auto_site", "{site} wants to download files automatically", "site", who)
-		}
-		p.text(msg, x0, p.baseline(box.Min.Y+6, 20), inner, colText)
+		msg := b.dlPromptMessage(p, pr, inner)
+		h := l.pacts[2*i].r.Min.Y - box.Min.Y - 10
+		paintInfoMessage(p, geom.RectXYWH(x0, box.Min.Y+6, inner, h), []string{msg})
 		button(l.pacts[2*i], i18n.T("common.allow", "Allow"), true)
 		button(l.pacts[2*i+1], i18n.T("common.block", "Block"), false)
 	}

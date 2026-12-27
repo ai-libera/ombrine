@@ -574,6 +574,9 @@ func (b *Browser) agentBarShown() bool { return b.ag.v.live }
 // agentBarUIH is the bar's share of the chrome height (chrome px).
 func (b *Browser) agentBarUIH() float64 {
 	if b.agentBarShown() {
+		if b.stackInfoBar() {
+			return infoMessageH + infoActionsH
+		}
 		return agentBarH
 	}
 	return 0
@@ -582,12 +585,16 @@ func (b *Browser) agentBarUIH() float64 {
 // agentBarRect is the bar in chrome px: the bottom of the chrome, right
 // above the page.
 func (b *Browser) agentBarRect() geom.Rect {
-	return geom.RectXYWH(0, b.chromeUIH()-agentBarH, b.uiW(), agentBarH)
+	h := b.agentBarUIH()
+	return geom.RectXYWH(0, b.chromeUIH()-h, b.uiW(), h)
 }
 
 // agentBarButtons returns the Activity and Stop buttons of the bar.
 func (b *Browser) agentBarButtons(p *painter) (act, stop geom.Rect) {
 	r := b.agentBarRect()
+	if r.H() > agentBarH {
+		r.Min.Y = r.Max.Y - infoActionsH
+	}
 	sw := p.measure(i18n.T("agent_ui.stop", "Stop")) + 2*agentBtnPad
 	aw := p.measure(i18n.T("agent_ui.activity", "Activity")) + 2*agentBtnPad
 	stop = geom.RectXYWH(r.Max.X-8-sw, r.Min.Y+3, sw, r.H()-6)
@@ -631,11 +638,21 @@ func (b *Browser) paintAgentBar(p *painter) {
 	}
 	p.c.Restore()
 	act, stop := b.agentBarButtons(p)
-	tx := r.Min.X + 34
-	base := p.baseline(r.Min.Y, r.H())
-	msg := b.agentBarText()
-	p.text(msg, tx, base, act.Min.X-tx-10, colAgentText)
-	p.text(msg, tx+0.4, base, act.Min.X-tx-10, colAgentText)
+	msg := r
+	msg.Min.X += 34
+	msg.Max.X = act.Min.X - 10
+	if r.H() > agentBarH {
+		msg.Max.X = r.Max.X - 8
+		msg.Max.Y = r.Min.Y + infoMessageH
+	}
+	lines := infoBarLines(p, msg, []string{b.agentBarText()})
+	y := msg.Min.Y + (msg.H()-float64(len(lines))*infoLineH)/2
+	for _, line := range lines {
+		base := p.baseline(y, infoLineH)
+		p.text(line, msg.Min.X, base, msg.W(), colAgentText)
+		p.text(line, msg.Min.X+0.4, base, msg.W(), colAgentText)
+		y += infoLineH
+	}
 	for _, bt := range []struct {
 		r     geom.Rect
 		name  string

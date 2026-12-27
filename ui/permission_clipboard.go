@@ -2,8 +2,6 @@ package ui
 
 import (
 	"browser/internal/geom"
-
-	"browser/internal/i18n"
 )
 
 // Clipboard read prompt (engine/clipboard_perm.go): a page asks to read
@@ -19,7 +17,7 @@ func paintClipboardReadRow(p *painter, bb *permBubble, x float64) {
 	// a clipboard: board with a clip on top
 	p.strokeRound(geom.RectXYWH(x+3, cy-6, 10, 13), 1.5, 1.3, colIcon)
 	p.round(geom.RectXYWH(x+5.5, cy-8, 5, 3), 1, colIcon)
-	p.text(i18n.T("permission_clipboard.read_row", "See text copied to the clipboard"), x+24, p.baseline(rr.Min.Y, rr.H()), rr.W()-28, colText)
+	bb.paintDescription(p, rr)
 }
 
 // paintNotificationsRow draws the bubble's row of a notifications
@@ -32,5 +30,5 @@ func paintNotificationsRow(p *painter, bb *permBubble, x float64) {
 	p.round(geom.RectXYWH(x+3.5, cy-6, 9, 10), 4, colIcon)
 	p.rect(geom.RectXYWH(x+1.5, cy+3, 13, 1.6), colIcon)
 	p.round(geom.RectXYWH(x+6.5, cy+5, 3, 3), 1.5, colIcon)
-	p.text(i18n.T("permission_clipboard.notifications_row", "Show notifications"), x+24, p.baseline(rr.Min.Y, rr.H()), rr.W()-28, colText)
+	bb.paintDescription(p, rr)
 }

@@ -174,7 +174,7 @@ func (b *Browser) jsBarRect() (geom.Rect, bool) {
 	if !b.jsBarShown() {
 		return geom.Rect{}, false
 	}
-	return geom.RectXYWH(0, b.chromeUIH(), b.uiW(), jsBarH), true
+	return b.infoBarRect(b.chromeUIH(), false), true
 }
 
 // jsBarMessage is the bar's message, naming the site first so that it
@@ -213,39 +213,23 @@ func (b *Browser) jsBarButtonLabels(w float64) (always, once string) {
 	return i18n.T("jsinfobar.allow_site_short", "Allow site"), i18n.T("jsinfobar.once_short", "Once")
 }
 
-// jsBarFitMessage returns the longest form of the bar's message that fits
-// in w chrome px (the site, then "needs JavaScript"), "" when none does:
-// a word is never cut.
-func (b *Browser) jsBarFitMessage(p *painter, w float64) string {
+func (b *Browser) jsBarMessages() []string {
 	full := b.jsBarMessage()
 	cands := []string{full}
 	if k := b.jsViewOf(b.cur()).key; k != "" && k != "file:" {
 		cands = append(cands, i18n.T("jsinfobar.site_needs_short", "{site} needs JavaScript", "site", k))
 	}
 	cands = append(cands, i18n.T("jsinfobar.needs_short", "Needs JavaScript"))
-	for _, s := range cands {
-		if p.measure(s) <= w {
-			return s
-		}
-	}
-	return ""
+	return cands
 }
 
-// jsBarParts lays out the bar: the close button at the right, the action
-// buttons left of it, the message in what remains.
 func (b *Browser) jsBarParts(p *painter, r geom.Rect) (msg, always, once, closeR geom.Rect) {
-	cy := r.Min.Y + (r.H()-jsBarBtnH)/2
-	closeR = geom.RectXYWH(r.Max.X-8-jsBarCloseW, r.Min.Y+(r.H()-jsBarCloseW)/2, jsBarCloseW, jsBarCloseW)
-	x := closeR.Min.X - 10
+	msg, row, closeR := infoBarRows(r)
 	la, lo := b.jsBarButtonLabels(r.W())
-	if lo != "" {
-		w := p.measure(lo) + 2*sessionBtnPad
-		once = geom.RectXYWH(x-w, cy, w, jsBarBtnH)
-		x = once.Min.X - 8
+	always, once = infoBarButtons(p, row, la, lo)
+	if r.H() == jsBarH {
+		msg.Max.X = always.Min.X - 10
 	}
-	w := p.measure(la) + 2*sessionBtnPad
-	always = geom.RectXYWH(x-w, cy, w, jsBarBtnH)
-	msg = geom.RectXYWH(r.Min.X+38, r.Min.Y, always.Min.X-10-(r.Min.X+38), r.H())
 	return
 }
 
@@ -399,26 +383,24 @@ func (b *Browser) paintJSBar(p *painter) {
 	p.rect(r, colToolbar)
 	p.rect(geom.RectXYWH(r.Min.X, r.Max.Y-1, r.W(), 1), colBorder)
 	// an "i" in a circle
-	cx, cy := r.Min.X+20, r.Min.Y+r.H()/2
+	cx, cy := r.Min.X+20, msgR.Min.Y+msgR.H()/2
 	p.round(geom.RectXYWH(cx-8, cy-8, 16, 16), 8, colFocus)
 	p.rect(geom.RectXYWH(cx-1, cy-1, 2, 6), colOnAccent)
 	p.rect(geom.RectXYWH(cx-1, cy-5, 2, 2), colOnAccent)
-	if msg := b.jsBarFitMessage(p, msgR.W()); msg != "" {
-		p.text(msg, msgR.Min.X, p.baseline(msgR.Min.Y, msgR.H()), msgR.W(), colText)
-	}
+	paintInfoMessage(p, msgR, b.jsBarMessages())
 	la, lo := b.jsBarButtonLabels(r.W())
 	p.round(always, 4, colFocus)
 	if b.jsbar.hover == "always" {
 		p.round(always, 4, colHover)
 	}
-	p.text(la, always.Min.X+sessionBtnPad, p.baseline(always.Min.Y, always.H()), 0, colOnAccent)
+	paintInfoLabel(p, always, la, colOnAccent)
 	if lo != "" {
 		p.round(once, 4, colField)
 		p.strokeRound(once.Inset(0.5, 0.5, 0.5, 0.5), 4, 1, colBorder)
 		if b.jsbar.hover == "once" {
 			p.round(once, 4, colHover)
 		}
-		p.text(lo, once.Min.X+sessionBtnPad, p.baseline(once.Min.Y, once.H()), 0, colLink)
+		paintInfoLabel(p, once, lo, colLink)
 	}
 	if b.jsbar.hover == "close" {
 		p.round(closeR, jsBarCloseW/2, colHover)

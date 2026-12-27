@@ -71,7 +71,11 @@ func (b *Browser) sessionBarShown() bool { return b.sbar != nil }
 // sessionBarUIH is the bar's share of the chrome height (chrome px).
 func (b *Browser) sessionBarUIH() float64 {
 	if b.sessionBarShown() {
-		return sessionBarH
+		h := b.infoBarRect(0, false).H()
+		if b.stackProfileActions() {
+			h += 2*infoLineH + infoActionsH
+		}
+		return h
 	}
 	return 0
 }
@@ -79,7 +83,8 @@ func (b *Browser) sessionBarUIH() float64 {
 // sessionBarRect is the bar in chrome px: right above the page (and above
 // the agent bar when that is shown).
 func (b *Browser) sessionBarRect() geom.Rect {
-	return geom.RectXYWH(0, b.chromeUIH()-b.agentBarUIH()-sessionBarH, b.uiW(), sessionBarH)
+	h := b.sessionBarUIH()
+	return geom.RectXYWH(0, b.chromeUIH()-b.agentBarUIH()-h, b.uiW(), h)
 }
 
 func (sb *sessionBar) text() (msg, button string) {
@@ -95,18 +100,37 @@ func (sb *sessionBar) text() (msg, button string) {
 	return i18n.T("sessionbar.restored", "The browser did not shut down correctly. Your tabs were restored without loading them."), i18n.T("sessionbar.show_last", "Show last tab")
 }
 
-// sessionBarButtons returns the bar's button and close rectangles.
-func (b *Browser) sessionBarButtons(p *painter) (btn, cls geom.Rect) {
+// The profile warning has a second, sentence-length action.
+func (b *Browser) stackProfileActions() bool {
+	return b.sbar.kind == sessionBarProfileInUse && b.uiW() < 500
+}
+
+func (b *Browser) sessionBarParts(p *painter) (msg, btn, second, cls geom.Rect) {
 	r := b.sessionBarRect()
 	_, label := b.sbar.text()
-	cls = geom.RectXYWH(r.Max.X-8-22, r.Min.Y+(r.H()-22)/2, 22, 22)
-	right := cls.Min.X - 10
-	if b.sbar.kind == sessionBarProfileInUse {
-		right = b.sessionBarSecond(p).Min.X - 8 // profilelocked.go
+	if b.stackProfileActions() {
+		r.Max.Y -= infoActionsH
 	}
-	bw := p.measure(label) + 2*sessionBtnPad
-	btn = geom.RectXYWH(right-bw, r.Min.Y+5, bw, r.H()-10)
-	return btn, cls
+	msg, row, cls := infoBarRows(r)
+	if b.stackProfileActions() {
+		btn, _ = infoBarButtons(p, row, label, "")
+		second, _ = infoBarButtons(p, row.Translate(0, infoActionsH), profileInUseTemporary(), "")
+	} else {
+		other := ""
+		if b.sbar.kind == sessionBarProfileInUse {
+			other = profileInUseTemporary()
+		}
+		btn, second = infoBarButtons(p, row, label, other)
+	}
+	if r.H() == jsBarH {
+		msg.Max.X = btn.Min.X - 10
+	}
+	return
+}
+
+func (b *Browser) sessionBarButtons(p *painter) (btn, cls geom.Rect) {
+	_, btn, _, cls = b.sessionBarParts(p)
+	return
 }
 
 // paintSessionBar draws the bar (from paintChrome).
@@ -119,20 +143,18 @@ func (b *Browser) paintSessionBar(p *painter) {
 	p.rect(r, colToolbar)
 	p.rect(geom.RectXYWH(r.Min.X, r.Min.Y, r.W(), 1), colBorder)
 	p.rect(geom.RectXYWH(r.Min.X, r.Max.Y-1, r.W(), 1), colBorder)
-	btn, cls := b.sessionBarButtons(p)
-	// warning mark: a filled circle with "!"
-	cx, cy := r.Min.X+20, r.Min.Y+r.H()/2
+	msgR, btn, _, cls := b.sessionBarParts(p)
+	cx, cy := r.Min.X+20, msgR.Min.Y+msgR.H()/2
 	p.round(geom.RectXYWH(cx-8, cy-8, 16, 16), 8, colWarn)
 	p.rect(geom.RectXYWH(cx-1, cy-5, 2, 6), colOnAccent)
 	p.rect(geom.RectXYWH(cx-1, cy+3, 2, 2), colOnAccent)
 	msg, label := sb.text()
-	tx := r.Min.X + 38
-	p.text(msg, tx, p.baseline(r.Min.Y, r.H()), btn.Min.X-tx-10, colText)
+	paintInfoMessage(p, msgR, []string{msg})
 	p.round(btn, 4, colFocus)
 	if sb.hover == "sessbarbtn" {
 		p.strokeRound(btn.Inset(-1.5, -1.5, -1.5, -1.5), 5, 2, colFocusRing)
 	}
-	p.text(label, btn.Min.X+sessionBtnPad, p.baseline(btn.Min.Y, btn.H()), btn.W(), colOnAccent)
+	paintInfoLabel(p, btn, label, colOnAccent)
 	if sb.hover == "sessbarclose" {
 		p.round(cls, 11, colHover)
 	}
