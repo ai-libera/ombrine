@@ -49,10 +49,8 @@ func TestScrollBlit(t *testing.T) {
 			for _, pg := range []string{"/b", "/blur"} {
 				t.Run(fmt.Sprintf("sb%v@%v%s", sb, dpr, pg), func(t *testing.T) {
 					withScrollbarSize(t, sb)
-					// (reset after the page is closed: cleanups run last in, first out)
-					forceDirectPaint.Store(true)
-					t.Cleanup(func() { forceDirectPaint.Store(false) })
 					tp := newTestPage(t, false, func(c *Config) { c.DPR = dpr })
+					tp.directPaint.Store(true)
 					tp.load(s.URL + pg)
 					var st0 tileStats
 					tp.do(func(d *Doc) {
@@ -119,6 +117,7 @@ body{margin:0;font:14px sans-serif}
 // layer, under a translucent fixed overlay with layers in paint order,
 // and match full paints.
 func TestHoistBorderOnlyFixed(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/o": overlayPage(false), "/c": overlayPage(true)})
 	for _, pg := range []string{"/o", "/c"} {
 		t.Run(pg, func(t *testing.T) {

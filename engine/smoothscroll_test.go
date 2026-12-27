@@ -170,6 +170,7 @@ func TestSmoothScrollDefaultOff(t *testing.T) {
 // Config.NoSmoothScroll, touchpad non-animation, and preservation of
 // CSS scroll-behavior: smooth and programmatic smooth scroll options.
 func TestSmoothScrollPrefAndToggle(t *testing.T) {
+	t.Parallel()
 	t.Run("toggle-and-media-prefs", func(t *testing.T) {
 		prof := profile.OpenInMemory()
 		fl := &frameLog{}

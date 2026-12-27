@@ -192,6 +192,7 @@ func TestCanvasColor(t *testing.T) {
 // compositor (they used to land between device pixels and be declined
 // as "fractional", leaving flings to the loop).
 func TestTouchScrollFractionalDPR(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", ""), fl, func(c *Config) { c.DPR = 2.625; c.Width, c.Height = 1081, 2401 })
 	busy(t, tp, 1500*time.Millisecond)

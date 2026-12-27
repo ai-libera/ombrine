@@ -146,6 +146,7 @@ func sortedLogs(tp *testPage) []string {
 }
 
 func TestJSTierFirstPartyAdmission(t *testing.T) {
+	t.Parallel()
 	s := newTierServer(t, tierPages)
 	var notified atomic.Int64
 	ov := &jsTierOverride{}
@@ -229,6 +230,7 @@ func TestJSTierFirstPartyAdmission(t *testing.T) {
 
 // The profile's tiers (global and per site) apply without a tab override.
 func TestJSTierFromProfile(t *testing.T) {
+	t.Parallel()
 	s := newTierServer(t, tierPages)
 	prof := guiProfile()
 	prof.Prefs().SetJSTier(profile.JSFirstParty)

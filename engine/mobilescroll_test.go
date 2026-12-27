@@ -14,6 +14,7 @@ import (
 // is not over a horizontal scroll container, instead of falling back to the
 // event loop and invalidating the commit.
 func TestTouchScrollWithHorizontalDriftUsesCompositor(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", ""), fl, func(c *Config) {
 		c.DPR = 2.625
@@ -45,6 +46,7 @@ func TestTouchScrollWithHorizontalDriftUsesCompositor(t *testing.T) {
 // drags over a nested horizontal scroll container (e.g. a category carousel)
 // still reach the loop and scroll the carousel horizontally.
 func TestTouchScrollHorizontalCarouselStillScrollsLoop(t *testing.T) {
+	t.Parallel()
 	page := `<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><style>
 body{margin:0}
 #car{width:400px;height:120px;overflow-x:auto;white-space:nowrap}
@@ -69,8 +71,7 @@ body{margin:0}
 // at non-power-of-2 phone DPRs (2.6, 3.0), where (scrollY - prevY) * dpr has
 // 1-ULP floating-point rounding error.
 func TestDirectScrollBlitFractionalDPR(t *testing.T) {
-	old := forceDirectPaint.Swap(true)
-	defer forceDirectPaint.Store(old)
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": stripesPage("", "")})
 	for _, dpr := range []float64{2.6, 3.0} {
 		fl := &frameLog{}
@@ -82,6 +83,7 @@ func TestDirectScrollBlitFractionalDPR(t *testing.T) {
 			c.MaxTouchPoints = 5
 			c.OnFrame = fl.onFrame
 		})
+		tp.directPaint.Store(true)
 		tp.load(s.URL + "/p")
 		tp.idle()
 		var blits0 int

@@ -27,13 +27,14 @@ const costlyPopupAndSpellPage = `<!DOCTYPE html><body style="margin:0;font:16px 
 // repainting the whole viewport) and match a full paint pixel-for-pixel in
 // both direct and tiled modes.
 func TestOverlayDamageCESpellingAndPopup(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": costlyPopupAndSpellPage})
 	for _, tiledMode := range []bool{false, true} {
 		t.Run(fmt.Sprintf("tiled=%v", tiledMode), func(t *testing.T) {
 			sp := newFakeSpell()
 			tp := newTestPage(t, false, func(c *Config) { c.Spell = sp })
-			forceDirectPaint.Store(!tiledMode)
-			defer forceDirectPaint.Store(false)
+			tp.directPaint.Store(!tiledMode)
+			defer tp.directPaint.Store(false)
 			tp.load(s.URL + "/p")
 
 			type dmgSnap struct{ damaged, px int }

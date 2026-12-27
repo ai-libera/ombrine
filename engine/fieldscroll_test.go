@@ -23,6 +23,7 @@ func jsFloat(t *testing.T, tp *testPage, expr string) float64 {
 // keeps its outer size when the text starts to overflow: the scrollbar
 // takes its room from the content box.
 func TestTextareaScrollHeight(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<textarea id=a rows=4 cols=30 style="letter-spacing:3px"></textarea>`)
 	tp.idle()
 	w0 := jsFloat(t, tp, "a.offsetWidth")
@@ -46,6 +47,7 @@ func TestTextareaScrollHeight(t *testing.T) {
 // A message box that sets its height to its scrollHeight on input grows
 // with its text.
 func TestTextareaAutoGrow(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<textarea id=b rows=1 cols=30 style="overflow:hidden;resize:none"
  oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea>`)
 	tp.idle()
@@ -64,6 +66,7 @@ func TestTextareaAutoGrow(t *testing.T) {
 // Typing past the bottom of a textarea scrolls it so that the caret stays
 // in its content box.
 func TestTextareaScrollCaret(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<textarea id=a rows=3 cols=20></textarea>`)
 	tp.idle()
 	tp.click("a")
@@ -88,6 +91,7 @@ func TestTextareaScrollCaret(t *testing.T) {
 
 // The caret of a field with letter-spacing stands after the spaced glyphs.
 func TestFieldCaretLetterSpacing(t *testing.T) {
+	t.Parallel()
 	tp := loadPage(t, `<input id=p value="abcdef" style="width:300px;font-size:16px">
 <input id=s value="abcdef" style="width:300px;font-size:16px;letter-spacing:6px">`)
 	tp.idle()

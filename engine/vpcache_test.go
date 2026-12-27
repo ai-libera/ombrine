@@ -139,6 +139,7 @@ func TestStationaryTiledFrames(t *testing.T) {
 // per frame); a change of the fixed content is captured again, and a
 // compositor frame still equals the loop's frame.
 func TestStationaryFramesKeepCompositorCapture(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{keep: true}
 	anim := `<style>@keyframes spin{to{transform:rotate(360deg)}}#sp{width:30px;height:30px;background:#06c;animation:spin 1s linear infinite}</style>`
 	// (clipped: a rotating box at the end of the document would change

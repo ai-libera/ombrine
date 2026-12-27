@@ -112,6 +112,7 @@ func pixelDiff(a, b *image.RGBA) (int, image.Point) {
 }
 
 func TestTileCachePixelEquality(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, tilePages)
 	for _, dpr := range []float64{1, 1.5} {
 		for _, path := range []string{"/plain", "/effects", "/fixed", "/sticky", "/scroller", "/iframe", "/forms"} {

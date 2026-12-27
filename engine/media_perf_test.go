@@ -94,7 +94,6 @@ func playYTLike(t testing.TB, vw, vh, fps, cssW, cssH int, d time.Duration) play
 // TestVideoPlaybackNoRelayout: a playing video repaints only its own
 // rect, frame after frame, without laying the page out again.
 func TestVideoPlaybackNoRelayout(t *testing.T) {
-	t.Parallel()
 	if testing.Short() {
 		t.Skip("plays for a second")
 	}

@@ -95,6 +95,7 @@ func evalIn(d *Doc, src string) {
 // The compositor scrolls pages with blurred and shadowed content, and its
 // frames equal the loop's.
 func TestFilteredLayersCompositor(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{keep: true}
 	tp := newCompPage(t, filterPage(), fl)
 	waitBands(t, tp, 0, 1400)
@@ -209,6 +210,7 @@ func TestBackdropTiled(t *testing.T) {
 }
 
 func TestBackdropCompositor(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{keep: true}
 	tp := newCompPage(t, backdropPage(""), fl)
 	waitBands(t, tp, 0, 1400)
@@ -327,6 +329,7 @@ func TestComposeStale(t *testing.T) {
 // paint order, the compositor scrolls across the overlap and its frames
 // equal the loop's.
 func TestCompositorHoistRange(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	b.WriteString(`<!DOCTYPE html><style>body{margin:0;font:15px sans-serif}.r{height:60px;border-bottom:1px solid #999}</style>
 <div style="position:fixed;top:100px;left:0;width:200px;height:50px;background:rgba(200,0,0,.8)"></div>

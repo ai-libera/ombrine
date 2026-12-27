@@ -250,6 +250,7 @@ func TestSettingsScrollPhoneVisualParity(t *testing.T) {
 // steps), the loop does not clear compShown and break the compositor's
 // zero-copy swap fast path on desktop or phone viewports.
 func TestCompositorScrollKeepsSwapFastPath(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		w, h   int

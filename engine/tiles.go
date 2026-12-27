@@ -422,7 +422,7 @@ func (p *Page) paintTiled(ds *docState, tree *layout.Tree, content bool, animRec
 	var layers []layout.PaintLayer
 	var planLo, planHi float64
 	switch {
-	case p.cfg.NoTileCache || forceDirectPaint.Load():
+	case p.cfg.NoTileCache || p.directPaint.Load():
 		why = "disabled"
 	case w <= 0 || h <= 0 || !(dpr > 0):
 		why = "empty viewport"

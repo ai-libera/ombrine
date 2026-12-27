@@ -586,6 +586,11 @@ type Page struct {
 	hidTrimmed atomic.Bool
 	// hl: the layout a hidden page gave back (hiddenlayout.go)
 	hl hidLayout
+
+	// directPaint makes paintTiled decline every frame (tests of the
+	// damage-tracked direct path). Atomic: tests set it while the page
+	// loop paints.
+	directPaint atomic.Bool
 }
 
 // NewPage creates a page showing about:blank and starts its event loop.

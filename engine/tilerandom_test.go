@@ -50,6 +50,7 @@ body{margin:0;font:15px sans-serif}
 // tiled frame with a direct paint of the same state
 // (TILE_RAND_SEED, TILE_RAND_STEPS vary the runs).
 func TestTileCacheRandomMutations(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": tileMutPage(30, false), "/o": tileMutPage(30, true)})
 	steps := 40
 	if v, err := strconv.Atoi(os.Getenv("TILE_RAND_STEPS")); err == nil && v > 0 {
@@ -74,8 +75,8 @@ func TestTileCacheRandomMutations(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			rng := rand.New(rand.NewSource(base + int64(run%3)))
 			tp := newTestPage(t, false, func(c *Config) { c.DPR = dpr })
-			forceDirectPaint.Store(direct)
-			defer forceDirectPaint.Store(false)
+			tp.directPaint.Store(direct)
+			defer tp.directPaint.Store(false)
 			tp.load(s.URL + path)
 			if direct {
 				defer func() {

@@ -160,6 +160,7 @@ setInterval(function() { counter++; }, 10);
 }
 
 func TestBFCacheTimersAndTasksFrozen(t *testing.T) {
+	t.Parallel()
 	s := newBFServer(t, bfPages(`<script>
 window.ticks = 0; window.frozenTicks = -1;
 setInterval(function() { ticks++; }, 5);

@@ -319,13 +319,12 @@ img{width:150px;height:150px;display:block;background:#f0f0f0}
 func TestImageRedecodeDirectPaintAndFixedLayer(t *testing.T) {
 	t.Run("direct-damage", func(t *testing.T) {
 		setBudget(t, syncDecodeMax, 0)
-		oldDirect := forceDirectPaint.Swap(true)
-		t.Cleanup(func() { forceDirectPaint.Store(oldDirect) })
 
 		c := budgetColors[2]
 		u := imgServer(t, `<!doctype html><style>body{margin:0}img{display:block;width:200px;height:200px}</style><img id=a src="/i/a.png">`,
 			map[string][]byte{"/i/a.png": solidPNG(t, budgetImgSide, budgetImgSide, c)})
 		tp := newTestPage(t, false)
+		tp.directPaint.Store(true)
 		tp.load(u + "/p")
 		tp.waitFor("initial direct frame", func(d *Doc) bool {
 			return d.ds.p.frame != nil && d.ds.p.frame.RGBAAt(50, 50) == rgbaOf(c)

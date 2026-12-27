@@ -131,6 +131,7 @@ form input{position:fixed;left:0;top:0;width:100vw;height:100vh;border:0;padding
 // AF-1: Enter within afMinChooseDelay of the dropdown appearing picks
 // nothing (as a click); after the delay it picks.
 func TestAutofillKeyboardPickDelay(t *testing.T) {
+	t.Parallel()
 	tp, _, _, _ := afSetup(t, map[string]string{"/p": afFormPage}, saveLogin("alice", "pw-kbd-delay"))
 	tp.load(tp.urlOf("/p"))
 	tp.SendInput(platform.FocusEvent{Focused: true})
@@ -155,6 +156,7 @@ func TestAutofillKeyboardPickDelay(t *testing.T) {
 // AF-1: the dropdown closes when its field is covered or scrolled away
 // after it opened, and follows a field that moved (the delay restarts).
 func TestAutofillDropdownRevalidated(t *testing.T) {
+	t.Parallel()
 	page := afFormPage + `<div id=cover style="position:fixed;left:0;top:0;right:0;bottom:0;background:#000;display:none"></div>`
 	tp, _, _, _ := afSetup(t, map[string]string{"/p": page}, saveLogin("alice", "pw-reval"))
 	tp.load(tp.urlOf("/p"))
@@ -193,6 +195,7 @@ func TestAutofillDropdownRevalidated(t *testing.T) {
 // AF-2: press on the field, hold past the delay, release over a row: no
 // pick (the press did not begin on the row).
 func TestAutofillDragReleaseNoPick(t *testing.T) {
+	t.Parallel()
 	tp, _, _, _ := afSetup(t, map[string]string{"/p": afFormPage}, saveLogin("alice", "pw-drag"))
 	tp.load(tp.urlOf("/p"))
 	tp.SendInput(platform.FocusEvent{Focused: true})
@@ -344,6 +347,7 @@ func TestAutofillHiddenAddressFields(t *testing.T) {
 // AF-6: the page rewrites the fields from its input handler; the offer
 // carries what the user typed, never the page's password.
 func TestAutofillOfferIgnoresScriptValues(t *testing.T) {
+	t.Parallel()
 	page := `<!doctype html><form id=f><input id=u autocomplete=username style="display:block;width:200px;height:24px">
 <input id=p type=password autocomplete=current-password style="display:block;width:200px;height:24px"></form>
 <script>p.addEventListener("input",()=>{u.value="alice";p.value="attacker-chosen-pw";setTimeout(()=>history.pushState({},"","/in"),0)})</script>`
@@ -415,6 +419,7 @@ func TestAutofillPDFPasswordPrompt(t *testing.T) {
 // AF-5: "Use a strong password" never overwrites a saved login of the
 // same user name (the name may be script-set).
 func TestAutofillPresaveKeepsExistingLogin(t *testing.T) {
+	t.Parallel()
 	page := `<form><input id=u autocomplete=username value="alice" style="display:block;width:200px;height:24px">
 <input id=n type=password autocomplete=new-password style="display:block;width:200px;height:24px">
 <input id=c type=password autocomplete=new-password style="display:block;width:200px;height:24px"></form>`
@@ -442,6 +447,7 @@ func TestAutofillPresaveKeepsExistingLogin(t *testing.T) {
 // sets the field's value cannot learn from the dropdown's rows whether a
 // saved user name starts with a prefix of its choice.
 func TestAutofillRowsIgnoreScriptPrefix(t *testing.T) {
+	t.Parallel()
 	tp, _, _, _ := afSetup(t, map[string]string{"/p": afFormPage}, saveLogin("victim", "pw-prefix"))
 	tp.load(tp.urlOf("/p"))
 	tp.SendInput(platform.FocusEvent{Focused: true})

@@ -24,13 +24,14 @@ const costlyFieldPage = `<!DOCTYPE html><body style="margin:0;font:16px sans-ser
 // frames (vpcache.go) repaint the field (and what changed), not the
 // viewport, and every frame matches a full paint, caret on and off.
 func TestOverlayDamage(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/p": costlyFieldPage})
 	for _, tiledMode := range []bool{false, true} {
 		for _, dpr := range []float64{1, 1.5} {
 			t.Run(fmt.Sprint(dpr, tiledMode), func(t *testing.T) {
 				tp := newTestPage(t, false, func(c *Config) { c.DPR = dpr })
-				forceDirectPaint.Store(!tiledMode)
-				defer forceDirectPaint.Store(false)
+				tp.directPaint.Store(!tiledMode)
+				defer tp.directPaint.Store(false)
 				tp.load(s.URL + "/p")
 				// damage of the last frame: direct (damage.go) or tiled
 				// recomposited in place (vpcache.go)

@@ -320,18 +320,18 @@ Fixed: see the status of "Race/flake findings (lab)" below.
 
 ## Test suite speed (2026-12-27)
 
-- Done: 1,243 of the 1,607 top-level tests now call `t.Parallel()`
-  (`go test ./engine` on a 12-core lab host: 858 s before, about 295 s
-  after, in repeated clean runs; `-race` finds no data race). Pages get
-  the stub script window from `Config.newWindow` instead of the
-  process-wide `windowFactory`. The 364 serial tests change or read
-  process-wide state: package variables (budgets, delays,
-  `forceDirectPaint`, `layout.ScrollbarSize`), `Set...` hooks, the
-  language, the capture backend, the first-run network gate, the
-  environment, goroutine or heap counts, or the back-forward cache's
-  process-wide budget; 28 of them only failed when run in parallel or
-  under `-race` (mostly timing tests). New tests should call
-  `t.Parallel()` unless they touch such state.
+- Done: 1,296 of the 1,611 top-level tests now call `t.Parallel()`
+  (`go test ./engine` on a 12-core lab host: 858 s before, under 300 s
+  after; `-race` finds no data race). Pages get the stub script window
+  from `Config.newWindow` and direct painting from `Page.directPaint`
+  instead of process-wide variables. The 315 serial tests change or
+  read process-wide state: package variables (budgets, delays,
+  `layout.ScrollbarSize`), `Set...` hooks, the language, the capture
+  backend, the first-run network gate, the environment, goroutine or
+  heap counts, the page clipboard, or the back-forward cache's
+  process-wide budget; a few timing tests also stay serial because they
+  fail under `-race` load. New tests should call `t.Parallel()` unless
+  they touch such state.
 - Next: replace fixed sleeps (about 450 `time.Sleep` calls, 900 timer
   or deadline waits) with waits on the condition the test checks (event
   loop idle, a channel, a callback) or with the injected clocks some

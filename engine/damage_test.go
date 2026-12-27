@@ -36,13 +36,14 @@ body{margin:0;font:14px sans-serif}
 // and painted directly with damage tracking, comparing each frame with a
 // full paint of the same state.
 func TestDamageAnimations(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/s": skeletonPage()})
 	for _, direct := range []bool{false, true} {
 		for _, dpr := range []float64{1, 2} {
 			t.Run(fmt.Sprintf("direct=%v@%v", direct, dpr), func(t *testing.T) {
 				tp := newTestPage(t, false, func(c *Config) { c.DPR = dpr })
-				forceDirectPaint.Store(direct)
-				defer forceDirectPaint.Store(false)
+				tp.directPaint.Store(direct)
+				defer tp.directPaint.Store(false)
 				tp.load(s.URL + "/s")
 				for i := 0; i < 24 && !t.Failed(); i++ {
 					if i == 12 {
@@ -67,6 +68,7 @@ func TestDamageAnimations(t *testing.T) {
 // cache), offscreen animations ask for no frames, and every frame matches
 // a full paint, tiled and painted directly.
 func TestAnimatedBackgroundGIF(t *testing.T) {
+	t.Parallel()
 	g := testGIF(t, []color.RGBA{red, green, blue}, 2, 0)
 	page := `<!DOCTYPE html><body style="margin:0;font:14px sans-serif">
 <div id=bg style="width:120px;height:40px;background:url(/a.gif) 3px 2px;border:2px solid #333"></div>
@@ -79,8 +81,8 @@ func TestAnimatedBackgroundGIF(t *testing.T) {
 	for _, direct := range []bool{false, true} {
 		t.Run(fmt.Sprintf("direct=%v", direct), func(t *testing.T) {
 			tp := newTestPage(t, false)
-			forceDirectPaint.Store(direct)
-			defer forceDirectPaint.Store(false)
+			tp.directPaint.Store(direct)
+			defer tp.directPaint.Store(false)
 			tp.load(s.URL + "/")
 			tp.waitFor("animations", func(d *Doc) bool { return len(d.ds.anims) == 2 })
 			var resets int
