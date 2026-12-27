@@ -318,7 +318,7 @@ func (p *PeerConnection) offerMediaSection(t *Transceiver, mid, ufrag, pwd strin
 		}
 		entries = append(entries, e)
 	}
-	m := p.rtpSection(t, mid, entries, extensionsFor(t.kind, t.recvExt), t.direction)
+	m := p.rtpSection(t, mid, entries, extensionsFor(t.kind, t.recvExt), t.direction, nil)
 	p.transportAttrsBefore(m, ufrag, pwd, "actpass")
 	return m
 }
@@ -361,7 +361,7 @@ func extensionsFor(kind mstream.Kind, negotiated []sdp.Extmap) []sdp.Extmap {
 
 // rtpSection builds an audio/video m-section (transport attributes are
 // inserted by the caller in front of a=mid).
-func (p *PeerConnection) rtpSection(t *Transceiver, mid string, codecs []negCodec, exts []sdp.Extmap, dir string) *sdp.Media {
+func (p *PeerConnection) rtpSection(t *Transceiver, mid string, codecs []negCodec, exts []sdp.Extmap, dir string, offer *sdp.Media) *sdp.Media {
 	m := &sdp.Media{Type: t.kind.String(), Port: 9, Proto: protoRTP,
 		Connection: &sdp.Connection{NetType: "IN", AddrType: "IP4", Address: "0.0.0.0"}}
 	for _, c := range codecs {
@@ -415,9 +415,14 @@ func (p *PeerConnection) rtpSection(t *Transceiver, mid string, codecs []negCode
 	}
 	if sending {
 		rids := ridsOf(s.encodings)
-		if len(rids) > 1 {
+		if len(rids) < 2 {
+			rids = nil
+		} else if offer != nil {
+			rids = answerSendRIDs(offer, exts, rids)
+		}
+		if len(rids) != 0 {
 			for _, r := range rids {
-				a("rid", r+" send")
+				a("rid", strings.TrimPrefix(r, "~")+" send")
 			}
 			a("simulcast", "send "+strings.Join(rids, ";"))
 		} else if len(s.sim) > 1 {
@@ -459,6 +464,33 @@ func (p *PeerConnection) rtpSection(t *Transceiver, mid string, codecs []negCode
 		}
 	}
 	return m
+}
+
+// A reoffer can narrow or drop simulcast. Choose at most one declared
+// alternative per requested stream, keeping the peer's pause markers.
+func answerSendRIDs(offer *sdp.Media, exts []sdp.Extmap, configured []string) []string {
+	sc, ok := offer.Simulcast()
+	if !ok || extsFrom(exts).rid == 0 {
+		return nil
+	}
+	available := make(map[string]bool, len(configured))
+	for _, r := range offer.RIDs() {
+		if r.Direction == "recv" && slices.Contains(configured, r.ID) {
+			available[r.ID] = true
+		}
+	}
+	var answer []string
+	for _, alt := range sc.Recv {
+		for _, r := range alt {
+			id := strings.TrimPrefix(r, "~")
+			if available[id] {
+				answer = append(answer, r)
+				delete(available, id)
+				break
+			}
+		}
+	}
+	return answer
 }
 
 func ridsOf(encs []Encoding) []string {
@@ -719,7 +751,7 @@ func (p *PeerConnection) answerMediaSection(t *Transceiver, rm *sdp.Media, ufrag
 			}
 		}
 	}
-	m := p.rtpSection(t, mid, codecs, exts, dir)
+	m := p.rtpSection(t, mid, codecs, exts, dir, rm)
 	if !rm.Has("rtcp-rsize") {
 		var keep []sdp.Attribute
 		for _, a := range m.Attributes {
@@ -729,11 +761,8 @@ func (p *PeerConnection) answerMediaSection(t *Transceiver, rm *sdp.Media, ufrag
 		}
 		m.Attributes = keep
 	}
-	// An offer that sends simulcast (rids) is answered without a=rid and
-	// a=simulcast, as Chromium does: the offerer then sends only its first
-	// encoding as a plain stream (JSEP 5.3.1), which one receiver can
-	// decode. Answering the rids as recv would bring every layer, each on
-	// its own SSRC, into one receiver.
+	// Omit recv simulcast so the offerer sends one plain stream
+	// (JSEP 5.3.1). One receiver cannot decode every layer at once.
 	p.transportAttrsBefore(m, ufrag, pwd, setup)
 	return m
 }

@@ -677,7 +677,7 @@ func (p *PeerConnection) completeNegotiation(local, remote *desc, weOffered bool
 				t.remoteRIDs = append(t.remoteRIDs, r.ID)
 			}
 		}
-		t.sendRIDs, t.pausedRIDs = acceptedSendRIDs(t, rm, weOffered)
+		t.sendRIDs, t.pausedRIDs = acceptedSendRIDs(t, am, !weOffered)
 		t.remoteSim, t.remoteSimRTX = nil, nil
 		if t.kind == mstream.Video {
 			t.remoteSim, t.remoteSimRTX = simGroups(rm, p.limits.MaxSimulcastLayers)
@@ -804,19 +804,17 @@ func (p *PeerConnection) appendRemoteCandidate(m *sdp.Media, cand string) {
 	}
 }
 
-// acceptedSendRIDs returns the simulcast layers to send: our offered rids
-// (sendEncodings) that the answer lists in a=simulcast recv, not paused
-// ("~"), in encoding order. Without simulcast in the answer only the first
-// encoding is sent, as a plain stream (JSEP 5.3.1).
-func acceptedSendRIDs(t *Transceiver, answer *sdp.Media, weOffered bool) (rids, paused []string) {
-	if !weOffered || t.kind != mstream.Video {
+// A remote description requests layers with recv. When answering, apply
+// the send list we actually signalled, including any paused layers.
+func acceptedSendRIDs(t *Transceiver, m *sdp.Media, localAnswer bool) (rids, paused []string) {
+	if t.kind != mstream.Video {
 		return nil, nil
 	}
 	offered := ridsOf(t.sender.encodings)
 	if len(offered) < 2 {
 		return nil, nil
 	}
-	sc, ok := answer.Simulcast()
+	sc, ok := m.Simulcast()
 	if !ok {
 		return nil, nil
 	}
@@ -824,7 +822,11 @@ func acceptedSendRIDs(t *Transceiver, answer *sdp.Media, weOffered bool) (rids, 
 	// answer pausing every layer sends nothing, rather than falling back
 	// to one unscaled stream.
 	acc := map[string]bool{} // rid -> paused
-	for _, alt := range sc.Recv {
+	layers := sc.Recv
+	if localAnswer {
+		layers = sc.Send
+	}
+	for _, alt := range layers {
 		for _, r := range alt {
 			if id, p := strings.CutPrefix(r, "~"); p {
 				if _, seen := acc[id]; !seen {
