@@ -16,6 +16,10 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Buttons inside links now follow the link when they have no form action
+  to perform. Contributed by
+  [@drewwells](https://github.com/drewwells) in
+  [#18](https://github.com/ombrine/ombrine/pull/18).
 - Keep the text cursor of form fields in step with the text when the page
   sets letter-spacing, word-spacing or font features. Contributed by
   [@ai-libera](https://github.com/ai-libera) in
