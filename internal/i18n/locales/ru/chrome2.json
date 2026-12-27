@@ -437,6 +437,7 @@
   "reloadbar.js_short": {"en": "Reload to apply the JavaScript change.", "ru": "Обновите, чтобы применить изменение JavaScript."},
   "reloadbar.generic": {"en": "Reload this page to apply your change.", "ru": "Обновите эту страницу, чтобы применить изменение."},
   "inspect.inspect": {"en": "Inspect", "ru": "Просмотреть код"},
+  "inspect.open_tab": {"en": "Open in tab", "ru": "Открыть во вкладке"},
   "inspect.hint": {"en": "Ctrl+Shift+I", "ru": "Ctrl+Shift+I"},
   "passkey.wrong_password": {"en": "Wrong primary password. Try again.", "ru": "Неверный основной пароль. Повторите попытку."},
   "passkey.desc_create": {"en": "Create a passkey for {site} as “{user}”", "ru": "Создать ключ доступа для {site} как «{user}»"},

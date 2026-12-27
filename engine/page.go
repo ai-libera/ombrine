@@ -220,6 +220,9 @@ type Config struct {
 	// (kind, action key, text, selection, composition; textinput.go),
 	// called before OnCaretRect when it changed. nil: not reported.
 	OnTextInputState func(TextInputReport)
+	// OnAccessibilityFocus reports focus placed in this page by an assistive
+	// technology, so an embedder with multiple panes can route keyboard input.
+	OnAccessibilityFocus func()
 	// OnFavicon receives the decoded favicon (at most 64x64) of the
 	// top-level document, nil when a new document has none (yet).
 	OnFavicon func(img image.Image)

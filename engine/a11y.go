@@ -64,6 +64,9 @@ func (p *Page) setAccessibility(m *a11y.Mirror) {
 	if st.m == m {
 		return
 	}
+	if st.m != nil {
+		st.m.SetHandler(nil, nil)
+	}
 	p.a11yDetachAll()
 	st.gen++
 	st.m = m
@@ -334,6 +337,16 @@ func (p *Page) a11yAction(a a11y.Action) {
 				return
 			}
 			return
+		}
+	}
+	if focus := p.cfg.OnAccessibilityFocus; focus != nil {
+		switch a.Kind {
+		case a11y.DoDefault, a11y.DoSelect, a11y.DoFocus, a11y.DoSetValue, a11y.DoReplaceText, a11y.DoSetSelection, a11y.DoSetCaret:
+			defer func() {
+				if ds.current() && ds.doc.Focused() == el {
+					focus()
+				}
+			}()
 		}
 	}
 	switch a.Kind {

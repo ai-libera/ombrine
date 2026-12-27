@@ -209,6 +209,7 @@ func (b *Browser) setWindowHidden(hidden bool) {
 		b.snapTab(t) // framemem.go: before the engine frees its frame
 	}
 	t.page.SetVisible(!hidden)
+	b.resizeDock()
 	if !hidden {
 		b.dirtyCh, b.dirtyPg = true, true
 	}

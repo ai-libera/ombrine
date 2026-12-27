@@ -457,6 +457,9 @@ func (b *Browser) applyTheme() {
 			if t.page != nil {
 				t.page.SetPrefersDark(dark)
 			}
+			if t.dock != nil {
+				t.dock.page.SetPrefersDark(dark)
+			}
 		}
 	}
 	b.dirtyCh, b.dirtyPg = true, true

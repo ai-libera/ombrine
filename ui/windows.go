@@ -461,6 +461,7 @@ func (b *Browser) detachTab(t *tab, dst *Browser, g *tabGroup) {
 	if t.x.group != g {
 		t.x.group = g
 	}
+	b.closeInspectDock(t)
 	t.page.SetVisible(false)
 	b.tabs = append(b.tabs[:i:i], b.tabs[i+1:]...)
 	if i < b.active {

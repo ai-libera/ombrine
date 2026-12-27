@@ -57,9 +57,11 @@ type chromeAX struct {
 	stop     func()
 	unsub    func()
 
-	trees  map[*tab]*a11y.Mirror
-	tabIDs map[*tab]a11y.NodeID
-	nextID a11y.NodeID
+	trees    map[*tab]*a11y.Mirror
+	tabIDs   map[*tab]a11y.NodeID
+	nextID   a11y.NodeID
+	dock     *inspectDock
+	dockTree *a11y.Mirror
 
 	active bool                      // hub active as last seen on the ui goroutine
 	last   map[a11y.NodeID]a11y.Node // nodes as last published
@@ -114,6 +116,7 @@ func (b *Browser) stopAccessibility() {
 		return
 	}
 	ax.unsub()
+	b.detachInspectAccessibility()
 	ax.stopMu.Lock()
 	stop := ax.stop
 	ax.stop = nil
@@ -141,6 +144,7 @@ func (b *Browser) a11ySync() {
 	}
 	active := ax.hub.Active()
 	if !active {
+		b.detachInspectAccessibility()
 		if ax.active {
 			// stop every page tree
 			for t, m := range ax.trees {
@@ -182,6 +186,7 @@ func (b *Browser) a11ySync() {
 	}
 	ax.active = true
 	changed := b.reconcileTrees()
+	changed = b.reconcileInspectAccessibility() || changed
 	if !reset && !changed && !b.dirtyCh && ax.popup == b.pop.kind && b.pop.kind == popupNone && !b.assistAXDirty() {
 		return
 	}
@@ -218,8 +223,13 @@ func (b *Browser) reconcileTrees() bool {
 	// every tab tree sits below the chrome, in the page area
 	px := float64(b.pageX()) // vtabs.go: right of the vertical tabs
 	pr := geom.Rect{Min: geom.Pt(px, float64(b.ch)), Max: geom.Pt(float64(b.w), float64(b.h))}
-	for _, m := range ax.trees {
-		m.SetOrigin(px, float64(b.ch), pr)
+	cur := b.cur()
+	for t, m := range ax.trees {
+		bounds := pr
+		if t == cur {
+			bounds = b.pageAXBounds()
+		}
+		m.SetOrigin(px, float64(b.ch), bounds)
 	}
 	return changed
 }
@@ -609,7 +619,7 @@ func (b *Browser) buildChrome() ([]a11y.Node, a11y.NodeID) {
 
 	// the current tab's document
 	wv := a11y.Node{ID: axWebView, Parent: axWindow, Role: a11y.RoleWebView, States: a11y.StateShowing | a11y.StateFocusable,
-		Bounds: geom.Rect{Min: geom.Pt(float64(b.pageX()), float64(b.ch)), Max: geom.Pt(float64(b.w), float64(b.h))}}
+		Bounds: b.pageAXBounds()}
 	if t != nil {
 		wv.Name = tabTitle(t)
 		if m := ax.trees[t]; m != nil {
@@ -619,10 +629,11 @@ func (b *Browser) buildChrome() ([]a11y.Node, a11y.NodeID) {
 			wv.States |= a11y.StateBusy
 		}
 	}
+	winKids = append(winKids, axWebView)
+	winKids, rest, focus = b.inspectAXNodes(winKids, rest, names, focus)
 	if focus == axWebView {
 		wv.States |= a11y.StateFocused
 	}
-	winKids = append(winKids, axWebView)
 	win.Children = winKids
 	add(win)
 	for _, n := range rest {
@@ -721,6 +732,9 @@ func (b *Browser) publishChrome(reset bool) {
 		if old.Name != n.Name && n.Role != a11y.RoleTextField {
 			u.Events = append(u.Events, a11y.Event{Kind: a11y.EventNameChanged, Node: n.ID})
 		}
+		if n.HasRange && old.ValueNow != n.ValueNow {
+			u.Events = append(u.Events, a11y.Event{Kind: a11y.EventValueChanged, Node: n.ID})
+		}
 		if d := old.States ^ n.States; d != 0 {
 			for bit := a11y.State(1); bit != 0 && bit <= d; bit <<= 1 {
 				if d&bit != 0 && bit != a11y.StateFocused && bit != a11y.StateFocusVisible {
@@ -786,7 +800,8 @@ func sameNode(a, b *a11y.Node) bool {
 	return a.Parent == b.Parent && sameIDs(a.Children, b.Children) && a.ChildTree == b.ChildTree && a.Role == b.Role &&
 		a.Name == b.Name && a.Description == b.Description && a.Value == b.Value && a.States == b.States &&
 		a.Bounds == b.Bounds && a.PosInSet == b.PosInSet && a.SetSize == b.SetSize && a.SelStart == b.SelStart &&
-		a.SelEnd == b.SelEnd && a.Actions == b.Actions && a.KeyShortcuts == b.KeyShortcuts && a.HasPopup == b.HasPopup
+		a.SelEnd == b.SelEnd && a.Actions == b.Actions && a.KeyShortcuts == b.KeyShortcuts && a.HasPopup == b.HasPopup &&
+		a.HasRange == b.HasRange && a.ValueMin == b.ValueMin && a.ValueMax == b.ValueMax && a.ValueNow == b.ValueNow && a.ValueStep == b.ValueStep
 }
 
 // childEvents reports the children added to and removed from parent.
@@ -847,7 +862,7 @@ func (h chromeHandler) Do(a a11y.Action) bool {
 	}
 	switch a.Kind {
 	case a11y.DoDefault, a11y.DoFocus, a11y.DoSelect, a11y.DoSetValue, a11y.DoReplaceText, a11y.DoSetCaret,
-		a11y.DoSetSelection, a11y.DoBlur, a11y.DoExpand, a11y.DoCollapse:
+		a11y.DoSetSelection, a11y.DoBlur, a11y.DoExpand, a11y.DoCollapse, a11y.DoIncrement, a11y.DoDecrement:
 	case a11y.DoScrollIntoView, a11y.DoScrollToPoint:
 		return true // the chrome is always in view
 	default:
@@ -880,6 +895,10 @@ func (b *Browser) chromeAction(a a11y.Action) {
 		if a.Kind == a11y.DoFocus || a.Kind == a11y.DoDefault {
 			b.focusPage(0)
 		}
+		return
+	}
+	if name == "inspectdock" {
+		b.inspectDockAXAction(a)
 		return
 	}
 	if strings.HasPrefix(name, "row") {

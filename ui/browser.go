@@ -118,7 +118,9 @@ const (
 )
 
 type tab struct {
-	visit     siteVisit // guarded by app.visits.mu
+	visit     siteVisit   // guarded by app.visits.mu
+	preview   image.Point // active responsive preview dimensions (device pixels)
+	dock      *inspectDock
 	page      *engine.Page
 	mu        sync.Mutex
 	snap      *image.RGBA // small snapshot of the page made when hidden (tab switcher; framemem.go)
@@ -551,7 +553,7 @@ func (b *Browser) cur() *tab {
 }
 
 func (b *Browser) pageSize() (int, int) {
-	h := b.h - b.ch
+	h := b.h - b.ch - b.dockRect().Dy()
 	if h < 1 {
 		h = 1
 	}
@@ -612,6 +614,13 @@ func (b *Browser) newEnginePage(t *tab) *engine.Page {
 			t.post(func(b *Browser) {
 				if b.cur() == t {
 					b.consumeTabInd(t)
+					if t.page != nil {
+						w, h, _ := t.page.ResponsivePreview()
+						if t.preview != image.Pt(w, h) {
+							t.preview = image.Pt(w, h)
+							b.dirtyPg = true
+						}
+					}
 					b.pgRect = b.pgRect.Union(dirty)
 				}
 			})
@@ -804,6 +813,9 @@ func (b *Browser) switchTab(i int) {
 		}
 		b.snapTab(old) // framemem.go: before the engine frees its frame
 		old.page.SetVisible(false)
+		if old.dock != nil {
+			b.hideInspectDock(old.dock)
+		}
 		t.shownAt = time.Now()
 	}
 	t.page.SetVisible(!b.winHidden) // winstate.go: a minimized window's tab stays hidden
@@ -817,9 +829,7 @@ func (b *Browser) switchTab(i int) {
 	// inside the new text (slicing b.addr[:b.caret] must never panic)
 	b.anchor, b.caret = len(b.addr), len(b.addr)
 	b.syncAssistSession()
-	pw, ph := b.pageSize()
-	t.page.SendInput(platform.ResizeEvent{W: pw, H: ph})
-	b.dirtyCh, b.dirtyPg = true, true
+	b.resizePage()
 	b.updateCursor()
 	b.caretOK = false
 	b.syncVideoLayers()
@@ -912,6 +922,10 @@ func (b *Browser) updateCursor() {
 	c := platform.CursorDefault
 	if b.frame.resizeEdge != platform.ResizeEdgeNone {
 		c = resizeEdgeCursor(b.frame.resizeEdge)
+	} else if d := b.activeDock(); d != nil && (d.drag || d.overBar) {
+		c = platform.CursorNSResize
+	} else if d != nil && d.inside {
+		c = d.cursor
 	} else if b.inPage {
 		if t := b.cur(); t != nil {
 			c = t.cursor
@@ -1036,7 +1050,16 @@ func (b *Browser) handle(ev platform.Event) {
 			b.dl.unfocused = !e.Focused
 			s.mu.Unlock()
 		}
+		if d := b.activeDock(); d != nil {
+			d.page.SendInput(e)
+			if !e.Focused {
+				d.drag, d.capture = false, false
+			}
+		}
 		if !e.Focused {
+			if b.tch.preview {
+				b.previewMouse(platform.MouseEvent{Kind: platform.MouseLeave})
+			}
 			b.frame.drag = csdDragState{}
 		}
 		if e.Focused {
@@ -1081,6 +1104,7 @@ func (b *Browser) handle(ev platform.Event) {
 
 // resizePage tells the current tab its page size and repaints everything.
 func (b *Browser) resizePage() {
+	b.resizeDock()
 	pw, ph := b.pageSize()
 	if t := b.cur(); t != nil {
 		t.page.SendInput(platform.ResizeEvent{W: pw, H: ph})
@@ -1226,6 +1250,14 @@ func (b *Browser) buttonAt(x, y float64) string {
 
 func (b *Browser) handleMouse(e platform.MouseEvent) {
 	b.mouseX, b.mouseY = e.X, e.Y
+	if b.tch.preview && b.previewMouse(e) {
+		return
+	}
+	// The dock owns the rest of a drag even over a sidebar or window edge.
+	if d := b.activeDock(); d != nil && (d.drag || d.capture) && e.Kind != platform.MouseDown {
+		b.dockMouse(e)
+		return
+	}
 	if b.csdResizeMouse(e) { // csd.go: edge/corner resize
 		return
 	}
@@ -1263,8 +1295,15 @@ func (b *Browser) handleMouse(e platform.MouseEvent) {
 		return
 	}
 	b.chromeFocusMouse(e) // focus.go
+	if b.dockMouse(e) {
+		return
+	}
 	t := b.cur()
 	inPage := e.Y >= b.ch && e.Kind != platform.MouseLeave
+	outside := inPage && t != nil && t.dialog == nil && t.print == nil && t.outsidePreview(e.X-b.pageX(), e.Y-b.ch)
+	if outside {
+		inPage = false
+	}
 	if b.pressBtn == "page" && e.Kind != platform.MouseDown {
 		inPage = true // keep sending to the page while a button is held
 	}
@@ -1276,6 +1315,10 @@ func (b *Browser) handleMouse(e platform.MouseEvent) {
 		}
 	}
 	b.inPage = inPage
+	if outside && !inPage {
+		b.updateCursor()
+		return
+	}
 	if b.tabMouse(e, inPage) { // tabstrip.go: tab strip, drags, tab overlays
 		return
 	}
@@ -1288,6 +1331,9 @@ func (b *Browser) handleMouse(e platform.MouseEvent) {
 		return
 	}
 	if inPage && t != nil {
+		if b.previewMouse(e) {
+			return
+		}
 		if e.Kind == platform.MouseDown {
 			b.pressBtn = "page"
 			if b.addrFocus {
@@ -1515,6 +1561,12 @@ func (b *Browser) handleKey(e platform.KeyEvent) {
 			b.openAddressMenu(0, 0, true) // omniboxmenu.go
 		} else if e.Down {
 			b.addrKey(e)
+		}
+		return
+	}
+	if d := b.activeDock(); d != nil && d.focus {
+		if !b.inspectDockControlKey(e, d) {
+			d.page.SendInput(e)
 		}
 		return
 	}
@@ -1766,11 +1818,7 @@ func (b *Browser) render() {
 	}
 	if w != b.w || h != b.h {
 		b.w, b.h = w, h
-		pw, ph := b.pageSize()
-		if t := b.cur(); t != nil {
-			t.page.SendInput(platform.ResizeEvent{W: pw, H: ph})
-		}
-		b.dirtyCh, b.dirtyPg = true, true
+		b.resizePage()
 	}
 	if b.buf == nil || b.buf.Rect.Dx() != w || b.buf.Rect.Dy() != h {
 		b.buf = image.NewRGBA(image.Rect(0, 0, w, h))
@@ -1964,12 +2012,17 @@ func (b *Browser) i18nTick() {
 func (b *Browser) paintPage() {
 	defer b.blitAssist() // assistant_panel.go: the page never covers the panel
 	defer b.blitVTabs()  // vtabs_paint.go: nor the vertical tabs
+	defer b.paintInspectDock()
 	t := b.cur()
 	px := b.pageX() // vtabs.go
 	area := image.Rect(px, b.ch, b.w, b.h)
 	if t == nil {
 		fill(b.buf, area, color.RGBA(colPageBg))
 		return
+	}
+	bg := colPageBg
+	if w, _, _ := t.page.ResponsivePreview(); w != 0 {
+		bg = colChrome
 	}
 	drawn := false
 	t.page.ReadFrame(func(img *image.RGBA, _ image.Rectangle) { // framemem.go
@@ -1980,10 +2033,10 @@ func (b *Browser) paintPage() {
 		blit(b.buf, img, px, b.ch)
 		// clear what the frame does not cover
 		if px+img.Rect.Dx() < b.w {
-			fill(b.buf, image.Rect(px+img.Rect.Dx(), b.ch, b.w, b.h), color.RGBA(colPageBg))
+			fill(b.buf, image.Rect(px+img.Rect.Dx(), b.ch, b.w, b.h), color.RGBA(bg))
 		}
 		if b.ch+img.Rect.Dy() < b.h {
-			fill(b.buf, image.Rect(px, b.ch+img.Rect.Dy(), b.w, b.h), color.RGBA(colPageBg))
+			fill(b.buf, image.Rect(px, b.ch+img.Rect.Dy(), b.w, b.h), color.RGBA(bg))
 		}
 	})
 	if !drawn && !b.pagePlaceholder(t, area) && !b.holdPage(t) { // phone_chrome.go: the tab's snapshot
@@ -1993,7 +2046,7 @@ func (b *Browser) paintPage() {
 		p := b.painter(b.buf)
 		s := t.status
 		tw := math.Min(p.measure(s)+16, b.uiW()*0.6)
-		r := geom.RectXYWH(float64(px)/b.scale, b.uiH()-statusH, tw, statusH)
+		r := geom.RectXYWH(float64(px)/b.scale, b.uiH()-float64(b.dockRect().Dy())/b.scale-statusH, tw, statusH)
 		p.rect(r, colToolbar)
 		p.c.StrokeRect(r.Inset(0.5, 0.5, -1, -1), gfx.StrokeStyle{Width: 1}, colBorder)
 		p.text(s, r.Min.X+8, p.baseline(r.Min.Y, r.H()), tw-14, colTextDim)
@@ -2043,11 +2096,15 @@ func (b *Browser) paintPageRect(r image.Rectangle) image.Rectangle {
 		copyPagePixels(b.buf, img, src, org)
 	})
 	if t.status != "" {
-		sr := image.Rect(0, b.h-int(math.Ceil(statusH*b.scale))-1, b.w, b.h)
+		bottom := b.h - b.dockRect().Dy()
+		sr := image.Rect(0, bottom-int(math.Ceil(statusH*b.scale))-1, b.w, bottom)
 		if dst.Overlaps(sr) {
 			b.paintPage()
 			return area
 		}
+	}
+	if dst.Overlaps(b.dockRect()) {
+		b.paintInspectDock()
 	}
 	b.blitAssistRect(dst) // assistant_panel.go
 	b.blitVTabsRect(dst)  // vtabs_paint.go

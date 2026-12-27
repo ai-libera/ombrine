@@ -195,6 +195,12 @@ func (b *Browser) handleComposition(e platform.CompositionEvent) {
 		return
 	}
 	b.preedit = ""
+	if d := b.activeDock(); d != nil && d.focus {
+		if d.part == dockAXDocument {
+			d.page.SendInput(e)
+		}
+		return
+	}
 	if t := b.cur(); t != nil {
 		t.page.SendInput(e)
 	}
@@ -234,6 +240,13 @@ func (b *Browser) updateTextInputRect() {
 		}
 	case b.chromeFieldInput(): // phone_chrome.go: find bar, bookmark editor (soft keyboards)
 		return
+	case b.dockFocused():
+		d := b.activeDock()
+		if d.part != dockAXDocument || !d.caretOK {
+			b.hideTextInput()
+			return
+		}
+		r = d.caret.Add(b.dockBody().Min)
 	case b.caretOK:
 		if b.pageTextInputState() { // textinput_page.go: soft keyboards
 			return

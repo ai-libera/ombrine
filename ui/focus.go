@@ -232,6 +232,11 @@ func (b *Browser) itemValid(name string) bool {
 
 // setChromeFocus moves keyboard focus to a chrome item ("" = the page).
 func (b *Browser) setChromeFocus(name string) {
+	if d := b.activeDock(); d != nil && d.focus {
+		d.focus = false
+		b.dirtyPg = true
+		defer b.updateTextInputRect()
+	}
 	if b.fx.findFocus {
 		b.fx.findFocus = false
 		if f := b.curFind(); f != nil {
@@ -577,7 +582,7 @@ func (b *Browser) chromeFocusKey(e platform.KeyEvent) bool {
 }
 
 // paneCycle implements F6: address bar -> bookmarks bar (when shown) ->
-// infobars -> permission / downloads bubble (when shown) -> page ->
+// infobars -> permission / downloads bubble (when shown) -> page -> dock ->
 // AI assistant panel -> address bar; Shift+F6 goes the other way.
 func (b *Browser) paneCycle(back bool) {
 	if !b.chromeShown() {
@@ -608,6 +613,11 @@ func (b *Browser) paneCycle(back bool) {
 	}
 	pageIdx := len(panes)
 	panes = append(panes, "")
+	dockPane := -1
+	if b.activeDock() != nil {
+		dockPane = len(panes)
+		panes = append(panes, "inspectdock")
+	}
 	findPane := -1
 	if b.findShown() {
 		findPane = len(panes)
@@ -644,13 +654,22 @@ func (b *Browser) paneCycle(back bool) {
 		i = infobar
 	case cur != "":
 		i = 0 // anywhere in the toolbar or tab strip
+	case b.dockFocused():
+		i = dockPane
 	}
 	if back {
 		i = (i + len(panes) - 1) % len(panes)
 	} else {
 		i = (i + 1) % len(panes)
 	}
+	if d := b.activeDock(); d != nil && d.focus {
+		d.focus = false
+		b.dirtyCh, b.dirtyPg = true, true
+		b.updateTextInputRect()
+	}
 	switch panes[i] {
+	case "inspectdock":
+		b.focusInspectDock(dockAXDocument)
 	case "assistpane":
 		b.focusAssistPane()
 	case "findbar":

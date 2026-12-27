@@ -240,6 +240,7 @@ func (b *Browser) tryDiscard(t *tab) {
 // discard replaces t's page by a placeholder (UI goroutine).
 func (b *Browser) discard(t *tab, st discardState) {
 	st.url, st.title, st.at = t.url, t.title, time.Now()
+	b.closeInspectDock(t)
 	old := t.page
 	t.x.pageGen.Add(1) // late frames of the old page are ignored
 	t.page = b.placeholderPage(t)

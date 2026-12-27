@@ -53,6 +53,7 @@ const (
 
 // touchUI is Browser.tch (ui goroutine).
 type touchUI struct {
+	preview        bool // mouse is driving a simulated touch in the responsive preview
 	pull           pullIndicator
 	on             bool
 	rec            *gestureRec
@@ -140,7 +141,7 @@ func (b *Browser) touchPageAt(x, y float64) *tab {
 	}
 	o := b.pageOrigin()
 	pw, ph := b.pageSize()
-	if !image.Pt(ix, iy).In(image.Rect(o.X, o.Y, o.X+pw, o.Y+ph)) {
+	if !image.Pt(ix, iy).In(image.Rect(o.X, o.Y, o.X+pw, o.Y+ph)) || t.outsidePreview(ix-o.X, iy-o.Y) {
 		return nil
 	}
 	return t

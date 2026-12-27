@@ -427,6 +427,29 @@ func shortLabel(s string, n int) string {
 	return s
 }
 
+// editMenuEntries binds commands to the page that opened the menu.
+// A dock and its inspected page have separate editing state.
+func editMenuEntries(page *engine.Page, m engine.ContextMenu) []menuEntry {
+	cmd := func(c, arg string) func() { return func() { page.ContextCommand(m.ID, c, arg) } }
+	if !m.Editable {
+		if m.Selection == "" {
+			return nil
+		}
+		return []menuEntry{{label: i18n.T("common.copy", "Copy"), hint: accelLabel(false, "C"), act: cmd(engine.CmdCopy, "")}}
+	}
+	return []menuEntry{
+		menuEntry{label: i18n.T("common.undo", "Undo"), hint: accelLabel(false, "Z"), disabled: !m.CanUndo, act: cmd(engine.CmdUndo, "")},
+		menuEntry{label: i18n.T("common.redo", "Redo"), hint: redoLabel(), disabled: !m.CanRedo, act: cmd(engine.CmdRedo, "")},
+		menuEntry{sep: true},
+		menuEntry{label: i18n.T("common.cut", "Cut"), hint: accelLabel(false, "X"), disabled: !m.CanCut, act: cmd(engine.CmdCut, "")},
+		menuEntry{label: i18n.T("common.copy", "Copy"), hint: accelLabel(false, "C"), disabled: !m.CanCopy, act: cmd(engine.CmdCopy, "")},
+		menuEntry{label: i18n.T("common.paste", "Paste"), hint: accelLabel(false, "V"), disabled: !m.CanPaste, act: cmd(engine.CmdPaste, "")},
+		menuEntry{label: i18n.T("common.delete", "Delete"), disabled: !m.CanDelete, act: cmd(engine.CmdDelete, "")},
+		menuEntry{sep: true},
+		menuEntry{label: i18n.T("common.select_all", "Select all"), hint: accelLabel(false, "A"), disabled: !m.CanSelectAll, act: cmd(engine.CmdSelectAll, "")},
+	}
+}
+
 func (b *Browser) pageMenuEntries(t *tab, m engine.ContextMenu) []menuEntry {
 	var es []menuEntry
 	sep := func() {
@@ -504,17 +527,7 @@ func (b *Browser) pageMenuEntries(t *tab, m engine.ContextMenu) []menuEntry {
 	es = b.mediaMenuEntries(t, m, es) // mediamenu.go
 	switch {
 	case m.Editable:
-		es = append(es,
-			menuEntry{label: i18n.T("common.undo", "Undo"), hint: accelLabel(false, "Z"), disabled: !m.CanUndo, act: cmd(engine.CmdUndo, "")},
-			menuEntry{label: i18n.T("common.redo", "Redo"), hint: redoLabel(), disabled: !m.CanRedo, act: cmd(engine.CmdRedo, "")},
-			menuEntry{sep: true},
-			menuEntry{label: i18n.T("common.cut", "Cut"), hint: accelLabel(false, "X"), disabled: !m.CanCut, act: cmd(engine.CmdCut, "")},
-			menuEntry{label: i18n.T("common.copy", "Copy"), hint: accelLabel(false, "C"), disabled: !m.CanCopy, act: cmd(engine.CmdCopy, "")},
-			menuEntry{label: i18n.T("common.paste", "Paste"), hint: accelLabel(false, "V"), disabled: !m.CanPaste, act: cmd(engine.CmdPaste, "")},
-			menuEntry{label: i18n.T("common.delete", "Delete"), disabled: !m.CanDelete, act: cmd(engine.CmdDelete, "")},
-			menuEntry{sep: true},
-			menuEntry{label: i18n.T("common.select_all", "Select all"), hint: accelLabel(false, "A"), disabled: !m.CanSelectAll, act: cmd(engine.CmdSelectAll, "")},
-		)
+		es = append(es, editMenuEntries(t.page, m)...)
 		if sm != nil {
 			sep()
 			es = append(es, menuEntry{label: i18n.T("spellcheck.spell_check", "Spell check"), sub: func() []menuEntry { return b.spellSubmenu(sm) }})
@@ -522,7 +535,7 @@ func (b *Browser) pageMenuEntries(t *tab, m engine.ContextMenu) []menuEntry {
 	case m.Selection != "":
 		// Chromium: Copy, Search <engine> for "…", Print…
 		q := strings.Join(strings.Fields(m.Selection), " ")
-		es = append(es, menuEntry{label: i18n.T("common.copy", "Copy"), hint: accelLabel(false, "C"), act: cmd(engine.CmdCopy, "")})
+		es = append(es, editMenuEntries(t.page, m)...)
 		if q != "" {
 			es = append(es, menuEntry{label: b.searchSelectionLabel(q), disabled: len(b.tabs) >= maxTabs, act: func() {
 				b.openSearchTab(q)

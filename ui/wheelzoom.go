@@ -51,8 +51,19 @@ func (b *Browser) handleWheel(e platform.WheelEvent) {
 		b.printWheel(t, e) // print.go
 		return
 	}
+	if r := b.dockRect(); e.X >= r.Min.X && e.X < r.Max.X && e.Y >= r.Min.Y && e.Y < r.Max.Y {
+		if e.Y >= b.dockBody().Min.Y && t.dialog == nil {
+			e.X -= r.Min.X
+			e.Y -= b.dockBody().Min.Y
+			t.dock.page.SendInput(e)
+		}
+		return
+	}
 	e.X -= b.pageX() // vtabs.go
 	e.Y -= b.ch
+	if t.outsidePreview(e.X, e.Y) {
+		return
+	}
 	if !zoomMods {
 		t.page.SendInput(e)
 		return

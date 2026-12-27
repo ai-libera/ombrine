@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"net/url"
@@ -8,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"browser/agent"
 	"browser/engine"
@@ -18,9 +20,8 @@ import (
 
 // The console for people (engine about:inspect, suggestion #18): F12,
 // Ctrl+Shift+I (⌘⌥I) or "Inspect" in the page's context menu open
-// about:inspect?tab=<id> in a tab next to the inspected one; pressed again
-// they switch between the two. The console reads the tab's agent
-// recorder (the same one the MCP tools read: one per tab, shared with
+// about:inspect?tab=<id> in a dock (inspect_dock.go) or a separate tab.
+// The console reads the tab's agent recorder (the same one the MCP tools read: one per tab, shared with
 // agent_ctl.go), attached from the first time the console opens for the
 // tab until the tab closes, so its cost is paid only for inspected tabs.
 // Tab ids carry a per-run random part: an about:inspect tab restored
@@ -119,6 +120,7 @@ func (b *Browser) inspectPageCreated(t *tab, p *engine.Page) {
 // inspectTabClosed forgets a closed tab (its recorder is detached by
 // the caller or here).
 func (b *Browser) inspectTabClosed(t *tab) {
+	b.closeInspectDock(t)
 	inspReg.mu.Lock()
 	e := inspReg.tabs[t]
 	if e != nil {
@@ -206,38 +208,78 @@ func (b *Browser) toggleInspector() {
 			return
 		}
 	}
-	b.openInspector(t, "")
+	if t.dock != nil {
+		b.closeInspectDock(t)
+		b.resizePage()
+		return
+	}
+	b.showInspector(t, "", true)
 }
 
 // openInspector shows t's console (selecting element ref when given): the
 // existing console tab of this window, else a new tab right after t.
 func (b *Browser) openInspector(t *tab, ref string) {
+	b.showInspector(t, ref, false)
+}
+
+func (b *Browser) canOpenInspectTab(t *tab) bool {
 	if !canInspect(t) {
+		return false
+	}
+	if len(b.tabs) < maxTabs {
+		return true
+	}
+	inspReg.mu.Lock()
+	var existing *tab
+	if e := inspReg.tabs[t]; e != nil {
+		existing = e.inspector
+	}
+	inspReg.mu.Unlock()
+	return existing != nil && b.tabIndex(existing) >= 0 && strings.HasPrefix(existing.url, "about:inspect")
+}
+
+func (b *Browser) showInspector(t *tab, ref string, dock bool) {
+	if t == nil || t.page == nil {
 		return
 	}
-	prof := b.inspectProfile(t)
-	inspReg.mu.Lock()
-	e := inspEntryLocked(t)
-	attach := !e.on
-	e.on = true
-	e.prof = prof
-	insp := e.inspector
-	id := e.id
-	inspReg.mu.Unlock()
-	if attach && e.rec.AttachedPage() != t.page {
-		e.rec.Detach()
-		e.rec.Attach(t.page)
+	b.showInspectorAt(t, ref, dock, t.page.AgentGeneration())
+}
+
+func (b *Browser) showInspectorAt(t *tab, ref string, dock bool, generation uint64) {
+	if !canInspect(t) || dock && b.cur() != t {
+		return
 	}
+	if ref != "" && t.page.AgentGeneration() != generation {
+		return
+	}
+	e, id, insp := b.attachInspector(t)
 	u := inspectURL(id, ref)
 	if insp != nil {
 		if i := b.tabIndex(insp); i >= 0 && strings.HasPrefix(insp.url, "about:inspect") {
 			b.switchTab(i)
-			if ref != "" || !strings.Contains(insp.url, "tab="+url.QueryEscape(id)) {
-				b.blurAddress()
-				b.setAddrOptimistic(insp, u)
-				b.userAction(insp).Navigate(u)
+			current, err := url.Parse(insp.url)
+			if err == nil && current.Opaque == "inspect" && current.Query().Get("tab") == id && insp.page != nil {
+				if ref != "" {
+					b.blurAddress()
+					insp.page.SelectInspectedElement(id, t.page, generation, ref)
+				}
+				return
 			}
+			b.blurAddress()
+			b.setAddrOptimistic(insp, u)
+			b.userAction(insp).Navigate(u)
 			return
+		}
+	}
+	if dock && b.canDock() {
+		b.openInspectDock(t, id, ref, generation)
+		return
+	}
+	oldDock := t.dock
+	if oldDock != nil {
+		// Keep the selected view and its filters when moving into a tab.
+		if ref == "" && oldDock.url != "" {
+			u = oldDock.url
 		}
 	}
 	var nt *tab
@@ -249,6 +291,9 @@ func (b *Browser) openInspector(t *tab, ref string) {
 	if nt == nil {
 		return
 	}
+	if oldDock != nil {
+		b.detachInspectDock(t)
+	}
 	b.insertTabAfter(nt, t)
 	if i := b.tabIndex(nt); i >= 0 {
 		b.switchTab(i)
@@ -259,6 +304,19 @@ func (b *Browser) openInspector(t *tab, ref string) {
 	b.blurAddress()
 	b.setAddrOptimistic(nt, u)
 	b.userAction(nt).Navigate(u)
+	if oldDock != nil {
+		// Moving a paused debugger must never wait for the inspected
+		// page or block the window loop. Close the retired dock even
+		// if the new tab was closed before it could accept the move.
+		b.closing.Add(1)
+		go func(src, dst, target *engine.Page) {
+			defer b.closing.Done()
+			defer src.Close()
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			src.MoveInspectorTo(ctx, dst, target, id, generation)
+		}(oldDock.page, nt.page, t.page)
+	}
 }
 
 // inspectShortcut handles F12 and Ctrl+Shift+I (⌘⌥I on macOS); true if
@@ -288,7 +346,12 @@ func (b *Browser) inspectMenuEntry(t *tab, m engine.ContextMenu, es []menuEntry)
 	page, id := t.page, m.ID
 	return append(es, menuEntry{label: i18n.T("inspect.inspect", "Inspect"), hint: inspectHint(), act: func() {
 		page.ContextInspect(id, func(ref string) {
-			t.post(func(b *Browser) { b.openInspector(t, ref) })
+			generation := page.AgentGeneration()
+			t.postUser(func(b *Browser) {
+				if t.page == page && page.AgentGeneration() == generation {
+					b.showInspectorAt(t, ref, true, generation)
+				}
+			})
 		})
 	}})
 }
@@ -298,4 +361,22 @@ func inspectHint() string {
 		return "⌥⌘I"
 	}
 	return i18n.T("inspect.hint", "Ctrl+Shift+I")
+}
+
+// attachInspector starts recording once, shared by both presentations.
+func (b *Browser) attachInspector(t *tab) (*inspTab, string, *tab) {
+	prof := b.inspectProfile(t)
+	inspReg.mu.Lock()
+	e := inspEntryLocked(t)
+	attach := !e.on
+	e.on = true
+	e.prof = prof
+	insp := e.inspector
+	id := e.id
+	inspReg.mu.Unlock()
+	if attach && e.rec.AttachedPage() != t.page {
+		e.rec.Detach()
+		e.rec.Attach(t.page)
+	}
+	return e, id, insp
 }

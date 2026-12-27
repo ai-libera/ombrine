@@ -437,6 +437,7 @@
   "reloadbar.js_short": {"en": "Reload to apply the JavaScript change.", "zh-CN": "重新加载以应用 JavaScript 更改。"},
   "reloadbar.generic": {"en": "Reload this page to apply your change.", "zh-CN": "重新加载此页面以应用更改。"},
   "inspect.inspect": {"en": "Inspect", "zh-CN": "检查"},
+  "inspect.open_tab": {"en": "Open in tab", "zh-CN": "在标签页中打开"},
   "inspect.hint": {"en": "Ctrl+Shift+I", "zh-CN": "Ctrl+Shift+I"},
   "passkey.wrong_password": {"en": "Wrong primary password. Try again.", "zh-CN": "主密码错误。请重试。"},
   "passkey.desc_create": {"en": "Create a passkey for {site} as “{user}”", "zh-CN": "以“{user}”身份为 {site} 创建通行密钥"},

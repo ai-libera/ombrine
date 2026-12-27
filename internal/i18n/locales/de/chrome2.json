@@ -437,6 +437,7 @@
   "reloadbar.js_short": {"en": "Reload to apply the JavaScript change.", "de": "Neu laden, um die JavaScript-Änderung anzuwenden."},
   "reloadbar.generic": {"en": "Reload this page to apply your change.", "de": "Laden Sie diese Seite neu, um Ihre Änderung anzuwenden."},
   "inspect.inspect": {"en": "Inspect", "de": "Untersuchen"},
+  "inspect.open_tab": {"en": "Open in tab", "de": "In Tab öffnen"},
   "inspect.hint": {"en": "Ctrl+Shift+I", "de": "Strg+Umschalt+I"},
   "passkey.wrong_password": {"en": "Wrong primary password. Try again.", "de": "Falsches Hauptpasswort. Versuchen Sie es erneut."},
   "passkey.desc_create": {"en": "Create a passkey for {site} as “{user}”", "de": "Passkey für {site} als „{user}“ erstellen"},

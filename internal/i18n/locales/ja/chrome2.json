@@ -437,6 +437,7 @@
   "reloadbar.js_short": {"en": "Reload to apply the JavaScript change.", "ja": "JavaScript の変更を適用するには再読み込みしてください。"},
   "reloadbar.generic": {"en": "Reload this page to apply your change.", "ja": "変更を適用するには、このページを再読み込みしてください。"},
   "inspect.inspect": {"en": "Inspect", "ja": "検証"},
+  "inspect.open_tab": {"en": "Open in tab", "ja": "タブで開く"},
   "inspect.hint": {"en": "Ctrl+Shift+I", "ja": "Ctrl+Shift+I"},
   "passkey.wrong_password": {"en": "Wrong primary password. Try again.", "ja": "プライマリパスワードが正しくありません。もう一度お試しください。"},
   "passkey.desc_create": {"en": "Create a passkey for {site} as “{user}”", "ja": "{site} のパスキーを「{user}」として作成"},
