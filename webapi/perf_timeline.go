@@ -155,7 +155,9 @@ func (w *Window) buildResTiming(r ResourceTiming, tao bool) (rt *resTiming, star
 		if v < 0 || math.IsNaN(v) {
 			v = 0
 		}
-		return w.clampMS(v) // timeclamp.go
+		// Use the same floating-point representation as performance.now
+		// so events in the same clamped tick cannot appear out of order.
+		return w.monotonicDiffMS(w.clampMS(v))
 	}
 	if r.StartTime.IsZero() {
 		r.StartTime = r.FetchStart
