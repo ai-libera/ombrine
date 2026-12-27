@@ -595,6 +595,32 @@ func isMathFunction(name string) bool {
 	return false
 }
 
+// ResolveSourceSize resolves one HTML sizes length in the initial font.
+// Evaluate math before ordinary length folding loses NaN and infinities.
+func ResolveSourceSize(c ComponentValue, vp Viewport) (float64, bool) {
+	if c.Type != FunctionToken {
+		l, ok := parseLengthCV(&c, 0)
+		if !ok {
+			return 0, false
+		}
+		v := l.Resolve(0, 16, 16, vp)
+		return v, v >= 0 && !math.IsInf(v, 0)
+	}
+	if !isMathFunction(c.Value) {
+		return 0, false
+	}
+	n, cat, ok := parseCalcFuncPct(&c, catNumber)
+	if !ok || cat != catLength || n.hasPercent() {
+		return 0, false
+	}
+	ctx := lengthCtx{fontSize: 16, rootFontSize: 16, vw: vp.Width, vh: vp.Height, lineHeight: 19.2, rootLineHeight: 19.2}
+	v := n.eval(&ctx, 0)
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, false
+	}
+	return max(0, v), true
+}
+
 // parseLengthCV parses a <length> / <length-percentage> value.
 func parseLengthCV(c *ComponentValue, f numFlags) (Length, bool) {
 	if c == nil {

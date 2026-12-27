@@ -1321,7 +1321,7 @@ func (ds *docState) nodeInserted(root *dom.Node) {
 			case "link":
 				ds.linkChanged(n)
 			case "img":
-				ds.updateImage(n)
+				ds.updateImageOnInsertion(n, n == root && n.Parent != nil && n.Parent.IsHTMLElement("picture"))
 			case "style":
 				ds.styleChanged()
 				ds.cspStyleNoted(n) // csp.go

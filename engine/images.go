@@ -310,6 +310,10 @@ func (ds *docState) decodeAfter(inner *future, hook func(*future)) *future {
 // mode; changing it later calls updateImage again (a new load), it never
 // changes the provenance of bytes already loaded.
 func (ds *docState) updateImage(n *dom.Node) {
+	ds.updateImageOnInsertion(n, false)
+}
+
+func (ds *docState) updateImageOnInsertion(n *dom.Node, insertedIntoPicture bool) {
 	if ds.deferLazyImage(n) {
 		return // lazyimg.go: loads once near the viewport
 	}
@@ -322,11 +326,13 @@ func (ds *docState) updateImage(n *dom.Node) {
 	old, had := ds.imgCurrent(n)
 	shown := ds.displayedImage(n, old) // imghold.go: a held image counts
 	delete(ds.imgPending, n)
-	if had && old == u {
+	// Moving a loaded image directly into a picture is a relevant
+	// mutation even if the same available resource wins again.
+	if had && old == u && !(insertedIntoPicture && ds.images[u] != nil && ds.images[u].state == imgOK) {
 		ds.setImgCurrent(n, u) // inserted: back into the registry (imgnode.go)
 		return
 	}
-	if had && old != "" && u != "" {
+	if had && old != u && old != "" && u != "" {
 		if oe := ds.images[old]; oe != nil && oe.state == imgOK && old == imageKey(raw, oe.cors) {
 			// a relevant mutation (crossorigin changed) of an available
 			// image: the current request (and its provenance) stays until
@@ -498,6 +504,40 @@ type srcCandidate struct {
 	width   float64
 }
 
+// HTML floating-point syntax excludes Go extensions, a leading plus
+// and decimal points without a following digit.
+func validDescriptorNumber(s string, density bool) bool {
+	if density && strings.HasPrefix(s, "-") {
+		s = s[1:]
+	}
+	digits := func() bool {
+		start := len(s)
+		for len(s) > 0 && s[0] >= '0' && s[0] <= '9' {
+			s = s[1:]
+		}
+		return len(s) < start
+	}
+	whole := digits()
+	if density && strings.HasPrefix(s, ".") {
+		s = s[1:]
+		if !digits() {
+			return false
+		}
+	} else if !whole {
+		return false
+	}
+	if density && len(s) > 0 && (s[0] == 'e' || s[0] == 'E') {
+		s = s[1:]
+		if len(s) > 0 && (s[0] == '+' || s[0] == '-') {
+			s = s[1:]
+		}
+		if !digits() {
+			return false
+		}
+	}
+	return s == ""
+}
+
 func parseSrcset(s string) []srcCandidate {
 	var out []srcCandidate
 	for len(s) > 0 && len(out) < 64 {
@@ -515,23 +555,42 @@ func parseSrcset(s string) []srcCandidate {
 		trailingComma := strings.HasSuffix(u, ",")
 		u = strings.TrimRight(u, ",")
 		if !trailingComma {
-			if c := strings.IndexByte(s, ','); c >= 0 {
-				desc, s = s[:c], s[c+1:]
-			} else {
-				desc, s = s, ""
+			// A comma inside descriptor parentheses is part of the
+			// descriptor, even when that descriptor is invalid.
+			end := 0
+			parens := false
+			for ; end < len(s); end++ {
+				if s[end] == ',' && !parens {
+					break
+				}
+				if s[end] == '(' {
+					parens = true
+				} else if s[end] == ')' {
+					parens = false
+				}
 			}
+			desc, s = s[:end], s[end:]
 		}
 		// descriptors (HTML "parse a srcset attribute"): one of w or x,
 		// h only with w; anything else drops the candidate
 		c := srcCandidate{url: u, density: 1}
 		bad, seenW, seenX, seenH := false, false, false, false
-		for _, d := range strings.Fields(desc) {
-			if len(d) < 2 {
+		for desc != "" {
+			desc = strings.TrimLeft(desc, " \t\n\r\f")
+			if desc == "" {
+				break
+			}
+			d := desc
+			desc = ""
+			if i := strings.IndexAny(d, " \t\n\r\f"); i >= 0 {
+				d, desc = d[:i], d[i:]
+			}
+			if len(d) < 2 || len(d) > 128 || !validDescriptorNumber(d[:len(d)-1], d[len(d)-1] == 'x') {
 				bad = true
 				break
 			}
 			v, err := strconv.ParseFloat(d[:len(d)-1], 64)
-			if err != nil || v <= 0 || math.IsInf(v, 0) || math.IsNaN(v) {
+			if err != nil || v < 0 || math.IsInf(v, 0) {
 				bad = true
 				break
 			}
@@ -540,10 +599,10 @@ func parseSrcset(s string) []srcCandidate {
 				bad = seenW || seenX || seenH
 				seenX, c.density = true, v
 			case 'w':
-				bad = seenW || seenX || v != math.Trunc(v)
+				bad = seenW || seenX || v == 0
 				seenW, c.width = true, v
 			case 'h':
-				bad = seenH || seenX || v != math.Trunc(v)
+				bad = seenH || seenX || v == 0
 				seenH = true
 			default:
 				bad = true
@@ -562,47 +621,63 @@ func parseSrcset(s string) []srcCandidate {
 	return out
 }
 
-// sizesWidth evaluates a (basic) sizes attribute in CSS px.
 func (ds *docState) sizesWidth(sizes string) float64 {
-	vp := ds.viewport()
-	env := ds.mediaEnv()
-	for _, part := range strings.Split(sizes, ",") {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
-		cond, length := "", part
-		if i := strings.LastIndexAny(part, " )"); i >= 0 && strings.HasPrefix(part, "(") {
-			cond, length = strings.TrimSpace(part[:i+1]), strings.TrimSpace(part[i+1:])
-		}
-		if cond != "" && !css.ParseMediaQueryList(cond).Matches(&env) {
-			continue
-		}
-		if w, ok := parseLengthPx(length, vp.W); ok {
-			return w
-		}
+	if sizes == "" || len(sizes) > 16384 {
+		return ds.viewport().W
 	}
-	return vp.W
+	env := ds.mediaEnv()
+	return sourceSizeWidth(sizes, &env)
 }
 
-func parseLengthPx(s string, vw float64) (float64, bool) {
-	s = strings.TrimSpace(strings.ToLower(s))
-	units := []struct {
-		u string
-		f float64
-	}{{"px", 1}, {"vw", vw / 100}, {"em", 16}, {"rem", 16}}
-	for _, un := range units {
-		if strings.HasSuffix(s, un.u) {
-			v, err := strconv.ParseFloat(strings.TrimSpace(s[:len(s)-len(un.u)]), 64)
-			if err == nil && v >= 0 {
-				return v * un.f, true
-			}
+// Only top-level commas divide source sizes. The last component
+// of each entry is the length, possibly a whole math function.
+func sourceSizeWidth(sizes string, env *css.MediaEnv) float64 {
+	vp := css.Viewport{Width: env.Width, Height: env.Height}
+	values := css.ParseComponentValues(sizes)
+	for entries := 0; len(values) > 0 && entries < 128; entries++ {
+		i := 0
+		for i < len(values) && values[i].Type != css.CommaToken {
+			i++
+		}
+		part := values[:i]
+		values = values[min(i+1, len(values)):]
+		for len(part) > 0 && part[len(part)-1].Type == css.WhitespaceToken {
+			part = part[:len(part)-1]
+		}
+		if len(part) == 0 {
+			continue
+		}
+		last := len(part) - 1
+		w, ok := css.ResolveSourceSize(part[last], vp)
+		if !ok || !validSizeCondition(part[:last], 0) {
+			continue
+		}
+		// Source sizes allow a media condition, never a media type.
+		q := css.ParseMediaQueryListCV(part[:last])
+		if len(q) > 0 && q[0].Type != "" || !q.Matches(env) {
+			continue
+		}
+		return w
+	}
+	return vp.Width
+}
+
+// A stray closing bracket invalidates the entire condition, even
+// inside an otherwise unknown branch of an "or" expression.
+func validSizeCondition(v []css.ComponentValue, depth int) bool {
+	if depth > 64 {
+		return false
+	}
+	for _, c := range v {
+		switch c.Type {
+		case css.BadStringToken, css.BadURLToken, css.RightParenToken, css.RightBracketToken, css.RightBraceToken:
+			return false
+		}
+		if len(c.Children) != 0 && !validSizeCondition(c.Children, depth+1) {
+			return false
 		}
 	}
-	if strings.HasPrefix(s, "calc(") || strings.HasPrefix(s, "min(") || strings.HasPrefix(s, "max(") {
-		return vw, true
-	}
-	return 0, false
+	return true
 }
 
 func imageTypeSupported(t string) bool {
@@ -818,6 +893,9 @@ func (ds *docState) chooseImageSource(sources []imgSourceAttrs, img imgSourceAtt
 				continue
 			}
 			cands = parseSrcset(c.srcset)
+			if len(cands) == 0 {
+				continue
+			}
 			if c.hasSizes {
 				sizes = c.sizes
 			}
