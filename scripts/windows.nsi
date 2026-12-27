@@ -9,7 +9,8 @@ Name "Ombrine ${VERSION} (x64)"
 OutFile "${OUTPUT}"
 RequestExecutionLevel user
 ManifestSupportedOS all
-InstallDir "$LOCALAPPDATA\Programs\Ombrine"
+!define APPDIR "$LOCALAPPDATA\Programs\Ombrine"
+InstallDir "${APPDIR}"
 SetCompressor /SOLID lzma
 AllowSkipFiles off
 
@@ -62,8 +63,15 @@ Section "Ombrine" Core
 SectionEnd
 
 Section /o "Desktop shortcut" Desktop
+  ClearErrors
   CreateShortcut "$DESKTOP\Ombrine.lnk" "${EXE}"
+  ${If} ${Errors}
+    Abort "Could not create the desktop shortcut."
+  ${EndIf}
   WriteRegDWORD HKCU "${ARP}" "DesktopShortcut" 1
+  ${If} ${Errors}
+    Abort "Could not record the desktop shortcut."
+  ${EndIf}
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
@@ -80,6 +88,23 @@ Function .onInit
     MessageBox MB_OK|MB_ICONSTOP "This installer requires an Intel or AMD x64 PC. On ARM PCs, download the Windows arm64 ZIP." /SD IDOK
     Abort
   ${EndUnless}
+  ; /D works even without a directory page. Keep setup out of user data.
+  ${If} $LOCALAPPDATA == ""
+  ${OrIf} $INSTDIR != "${APPDIR}"
+    MessageBox MB_OK|MB_ICONSTOP "Run setup without a custom installation path." /SD IDOK
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
+  ; Check the longest installed name before extracting any files.
+  StrLen $0 "$INSTDIR\THIRD_PARTY_NOTICES.md"
+  StrLen $1 "$SMPROGRAMS\Ombrine.lnk"
+  ${If} $0 >= 260
+  ${OrIf} $1 >= 260
+  ${OrIf} $SMPROGRAMS == ""
+    MessageBox MB_OK|MB_ICONSTOP "Setup needs shorter local and Start menu paths. Use the portable ZIP instead." /SD IDOK
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
   SetRegView 64
   ReadRegDWORD $0 HKCU "${ARP}" "DesktopShortcut"
   ${If} $0 == 1
@@ -97,6 +122,16 @@ Section -Finish
     ${EndIf}
   ${EndUnless}
 SectionEnd
+
+Function un.onInit
+  ; A copied uninstaller must not delete files beside the copy.
+  ${If} $LOCALAPPDATA == ""
+  ${OrIf} $INSTDIR != "${APPDIR}"
+    MessageBox MB_OK|MB_ICONSTOP "Run the uninstaller from the Ombrine installation folder." /SD IDOK
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
+FunctionEnd
 
 Section "Uninstall"
   SetRegView 64

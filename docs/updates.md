@@ -83,7 +83,7 @@ with the name of the file you downloaded.
 
 ```powershell
 (Get-FileHash .\ombrine-VERSION-windows-amd64-setup.exe -Algorithm SHA256).Hash.ToLower()
-Select-String 'ombrine-VERSION-windows-amd64-setup.exe' .\SHA256SUMS
+Select-String -SimpleMatch 'ombrine-VERSION-windows-amd64-setup.exe' .\SHA256SUMS
 ```
 
 The two hashes must be the same. Anything else means the file is not the

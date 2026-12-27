@@ -99,6 +99,8 @@ Android targets you also need zip and the SDK and JDK of
   On Linux with Wine (including 32-bit support) and unzip, run
   `xvfb-run -a scripts/test-windows-setup.sh OLD-setup.exe NEW-setup.exe`
   with two amd64 installers and the new ZIP next to its installer.
+  The test leaves its Wine prefix and screenshot in the printed temporary
+  directory. Set `TMPDIR` to a directory with room for a full Wine prefix.
 - **Safe to re-run.** The script never deletes anything. If OUTDIR
   exists and isn't empty, it stops, unless you pass `-f`. Then it
   overwrites files of the same name in place, adds the run to
@@ -183,8 +185,8 @@ go run ./cmd/mkapp -zip ombrine-$V-macos.zip -version $V -mtime $DATE \
   not notarized, by project decision: users allow it once with Open
   Anyway in System Settings → Privacy & Security (see
   docs/getting-started.md).
-- **Windows.** The exe is not Authenticode-signed either, so SmartScreen
-  warns on first start (More info, then Run anyway).
+- **Windows.** Both the installer and browser lack Authenticode signatures.
+  SmartScreen may warn on first start (see docs/getting-started.md).
 - **Licenses.** Every release archive and installer must include
   `THIRD_PARTY_NOTICES.md` and `LICENSE` next to the binary: the BSD,
   MIT and Apache licenses of the code we include require their notices

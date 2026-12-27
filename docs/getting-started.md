@@ -62,10 +62,13 @@ If you built Ombrine from source, see [Releasing](releasing.md#icons)
 
 ### Windows
 
-On Intel or AMD PCs running Windows 10 or later, download
+On Intel or AMD x64 PCs running Windows 10 or later, download
 `ombrine-VERSION-windows-amd64-setup.exe`. On ARM PCs, use the portable
-ZIP below. Check your download before running it. SmartScreen may warn
-you that the publisher is unknown.
+ZIP below. [Check the SHA-256 checksum](updates.md#verify-the-download)
+before opening the download. The installer and browser are unsigned.
+If SmartScreen warns about an unknown publisher, proceed only if the
+checksum matches and you trust the source. When available, choose
+**More info**, then **Run anyway**.
 
 Setup installs Ombrine for your account in
 `%LOCALAPPDATA%\Programs\Ombrine` and adds it to the Start menu. You can

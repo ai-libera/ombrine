@@ -47,9 +47,12 @@ as <code>~/bin</code>.</p>
 <h2 id="windows">Windows</h2>
 <p>Windows 10 or later, amd64 and arm64.</p>
 <p>Run <code>ombrine-VERSION-windows-amd64-setup.exe</code> on Intel or AMD
-PCs. On ARM PCs, use the portable ZIP below.
-SmartScreen may warn about the unknown publisher. Check the download before
-running it.</p>
+x64 PCs. On ARM PCs, use the portable ZIP below.
+The installer and browser are unsigned.
+<a href="#verify">Check the SHA-256 checksum</a> before opening the download.
+If SmartScreen warns about an unknown publisher, proceed only if the
+checksum matches and you trust the source. When available, choose
+<strong>More info</strong>, then <strong>Run anyway</strong>.</p>
 <p>Setup adds Ombrine to your Start menu and offers a desktop shortcut.
 Close Ombrine and run the next installer to update.</p>
 <p>For a portable copy, download <code>ombrine-VERSION-windows-amd64.zip</code>
@@ -130,7 +133,7 @@ signed.</p>
 <p>Both must print <code>OK</code> for your archive. On Windows, in
 PowerShell:</p>
 <pre><code>(Get-FileHash .\ombrine-VERSION-windows-amd64-setup.exe -Algorithm SHA256).Hash.ToLower()
-Select-String 'ombrine-VERSION-windows-amd64-setup.exe' .\SHA256SUMS</code></pre>
+Select-String -SimpleMatch 'ombrine-VERSION-windows-amd64-setup.exe' .\SHA256SUMS</code></pre>
 <p>The two hashes must be the same (use the ZIP filename for
 portable downloads). Anything else means the file is not the one that was published: don't
 use it, and download it again.</p>
