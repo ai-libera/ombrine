@@ -452,11 +452,14 @@ func concatStrings(a, b *jsString) *jsString {
 	if b.left == unitsLeaf {
 		b.flat()
 	}
+	// Repeated single-byte prepends would copy the growing suffix into
+	// a fresh append buffer every time. Keep it for the short-head merge.
+	prepend := a.nb == 1 && b.ascii && b.nb > 64 && (b.buf != nil || b.left != nil)
 	// A rope's nb is only an upper bound: flattening joins a lone high and
 	// a lone low surrogate at an inner seam into one 4-byte sequence. The
 	// append-buffer paths below write len(b.flat()) bytes, so b (small
 	// there) is flattened first to make its byte length exact.
-	if b.left != nil && b.nb <= strBufStart &&
+	if b.left != nil && b.nb <= strBufStart && !prepend &&
 		((a.left == nil && (a.ascii || b.ascii)) ||
 			(a.left != nil && a.right.buf != nil && (a.right.ascii || b.ascii))) {
 		b.flat()
@@ -467,7 +470,7 @@ func concatStrings(a, b *jsString) *jsString {
 	// bytes simply concatenate)
 	// Append buffers are for adding small pieces (s + s style doubling
 	// stays a rope, so it costs no memory until flattened).
-	if a.left == nil && (a.ascii || b.ascii) && b.nb <= strBufStart {
+	if a.left == nil && (a.ascii || b.ascii) && b.nb <= strBufStart && !prepend {
 		if a.buf != nil {
 			if r := a.extend(b, n, nb, ascii); r != nil {
 				return r
