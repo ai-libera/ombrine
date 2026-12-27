@@ -109,7 +109,8 @@ type platformFonts struct {
 	generic     map[string][]string
 	aliases     map[string][]string
 	fallback    []string
-	cjkFallback map[byte][]string // 'j', 'k', 't', 's' -> preferred CJK fallback families
+	cjkSerif    map[byte][]string // Serif overrides, 0 for unspecified language
+	cjkFallback map[byte][]string // preferred families by CJK language
 	// genericAliases maps vendor names of the system UI font family to
 	// generic families. Chromium on Linux supports none of them (an
 	// unknown family is skipped).
@@ -131,8 +132,8 @@ var baseCJKFallback = map[byte][]string{
 const maxLangTagInspect = 64
 
 // cjkFallbackLang maps a BCP 47 language tag to a CJK script preference:
-// 'j' (Japanese), 'k' (Korean), 't' (Traditional Chinese), 's' (Simplified
-// Chinese), or 0 for none. Allocation-free and bounded against long tags.
+// 'j' (Japanese), 'k' (Korean), 't' (Traditional Chinese), 'h' (Hong Kong
+// or Macau), 's' (Simplified Chinese), or 0 for none. Bounded and allocation-free.
 func cjkFallbackLang(tag string) byte {
 	if tag == "" {
 		return 0
@@ -172,6 +173,7 @@ func cjkFallbackLang(tag string) byte {
 	case eqFoldASCII(primary, "ko") || eqFoldASCII(primary, "kor"):
 		return 'k'
 	case eqFoldASCII(primary, "zh") || eqFoldASCII(primary, "zho"):
+		pref := byte('s')
 		for len(rest) > 0 {
 			var sub string
 			sub, rest = nextSubtag(rest)
@@ -181,19 +183,26 @@ func cjkFallbackLang(tag string) byte {
 				break
 			}
 			switch {
-			case eqFoldASCII(sub, "hant") || eqFoldASCII(sub, "tw") || eqFoldASCII(sub, "hk") || eqFoldASCII(sub, "mo"):
+			case eqFoldASCII(sub, "hk") || eqFoldASCII(sub, "mo"):
+				return 'h'
+			case eqFoldASCII(sub, "hant") || eqFoldASCII(sub, "bopo"):
+				pref = 't'
+			case eqFoldASCII(sub, "tw"):
 				return 't'
 			case eqFoldASCII(sub, "hans") || eqFoldASCII(sub, "cn") || eqFoldASCII(sub, "sg"):
-				return 's'
+				return pref
 			}
 		}
-		return 's'
+		return pref
 	case eqFoldASCII(primary, "yue"):
 		for len(rest) > 0 {
 			var sub string
 			sub, rest = nextSubtag(rest)
 			if len(sub) == 1 {
 				break
+			}
+			if eqFoldASCII(sub, "hk") || eqFoldASCII(sub, "mo") {
+				return 'h'
 			}
 			if eqFoldASCII(sub, "hans") || eqFoldASCII(sub, "cn") || eqFoldASCII(sub, "sg") {
 				return 's'
@@ -399,7 +408,7 @@ func buildPlatformFonts(goos string) *platformFonts {
 			"Arial Unicode MS", "STIX Two Math", "Times",
 		}
 	case "android":
-		gen, ali, fb = androidTables(loadAndroidFontConfig())
+		return androidPlatformFonts(loadAndroidFontConfig())
 	}
 	return assemblePlatformFonts(goos, gen, ali, fb)
 }
@@ -429,6 +438,15 @@ func assemblePlatformFonts(goos string, gen, ali map[string][]string, fb []strin
 	for k, base := range baseCJKFallback {
 		p.cjkFallback[k] = mergeFamilies(nativeCJK[k], base)
 	}
+	// Keep serif text in Noto Serif when variable Noto Sans is installed.
+	p.cjkSerif = map[byte][]string{
+		'j': {"Noto Serif CJK JP"}, 'k': {"Noto Serif CJK KR"},
+		's': {"Noto Serif CJK SC"}, 't': {"Noto Serif CJK TC"},
+		'h': {"Noto Serif CJK HK", "Noto Serif CJK TC"},
+		0:   {"Noto Serif CJK SC", "Noto Serif CJK JP", "Noto Serif CJK KR", "Noto Serif CJK TC"},
+	}
+	// Prefer a dedicated HK face even if the font has no locl feature.
+	p.cjkFallback['h'] = mergeFamilies([]string{"PingFang HK", "Noto Sans CJK HK", "Noto Serif CJK HK"}, p.cjkFallback['t'])
 	if goos == "windows" || goos == "darwin" {
 		for k, v := range map[string]string{"ui-sans-serif": "sans-serif", "ui-serif": "serif", "ui-monospace": "monospace",
 			"ui-rounded": "sans-serif", "-apple-system": "system-ui", "blinkmacsystemfont": "system-ui"} {
@@ -804,17 +822,32 @@ func tableChecksum(b []byte) uint32 {
 	return s
 }
 
+// All members of a scanned TTC share these bytes under FontDB.mu.
+type fontCollection struct {
+	data []byte
+}
+
 // readFaceData returns the sfnt bytes of a system face and the index to
 // parse it with. A face too large for memory (a collection member or
 // plain sfnt over maxFontBytes) is loaded without its big bitmap tables,
 // returned as lazy tables read from the file per glyph (lazyfont.go).
 func readFaceData(e *faceEntry) ([]byte, int, *lazyTables, error) {
+	if c := e.collection; c != nil && c.data != nil {
+		return c.data, e.index, nil, nil
+	}
 	f, err := os.Open(e.path)
 	if err != nil {
 		return nil, 0, nil, err
 	}
 	defer f.Close()
 	switch {
+	case e.collection != nil:
+		b := make([]byte, e.size)
+		if _, err := f.ReadAt(b, 0); err != nil {
+			return nil, 0, nil, err
+		}
+		e.collection.data = b
+		return b, e.index, nil, nil
 	case e.extract:
 		st, err := f.Stat()
 		if err != nil {

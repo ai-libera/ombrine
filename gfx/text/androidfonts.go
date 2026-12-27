@@ -57,10 +57,11 @@ const fileRefPrefix = "\x00file:"
 
 // androidFont is one <font> element of fonts.xml.
 type androidFont struct {
-	file   string // base name as written (validated)
-	index  int    // collection index
-	weight int
-	italic bool
+	file        string // base name as written (validated)
+	index       int    // collection index
+	weight      int
+	italic      bool
+	fallbackFor string
 }
 
 // ref returns the family table entry of the font's file.
@@ -138,7 +139,7 @@ func parseAndroidFontsXML(data []byte) (*androidFontConfig, error) {
 			case "font":
 				if famDepth >= 0 && fontDepth < 0 {
 					fontDepth = depth
-					font = androidFont{weight: 400}
+					font = androidFont{weight: 400, fallbackFor: normKey(attr(t, "fallbackFor"))}
 					if w, err := strconv.Atoi(attr(t, "weight")); err == nil && w >= 1 && w <= 1000 {
 						font.weight = w
 					}
@@ -393,4 +394,68 @@ func hostFontOS() string {
 		return "android"
 	}
 	return runtime.GOOS
+}
+
+// androidPlatformFonts keeps OEM file/index choices ahead of the Noto
+// names used when the system configuration is missing or incomplete.
+func androidPlatformFonts(cfg *androidFontConfig) *platformFonts {
+	gen, ali, fb := androidTables(cfg)
+	p := assemblePlatformFonts("android", gen, ali, fb)
+	serifs := make(map[byte][]string)
+	sans := make(map[byte][]string)
+	if cfg != nil {
+		for _, family := range cfg.families {
+			if family.name != "" {
+				continue
+			}
+			var regular, serif []string
+			for _, font := range family.fonts {
+				switch font.fallbackFor {
+				case "":
+					regular = append(regular, font.ref())
+				case "serif":
+					serif = append(serif, font.ref())
+				}
+			}
+			var seen [256]bool
+			for _, tag := range strings.Split(family.lang, ",") {
+				if lc := cjkFallbackLang(strings.TrimSpace(tag)); lc != 0 && !seen[lc] {
+					seen[lc] = true
+					sans[lc] = append(sans[lc], regular...)
+					sans[0] = append(sans[0], regular...)
+					serifs[lc] = append(serifs[lc], serif...)
+					serifs[0] = append(serifs[0], serif...)
+				}
+			}
+		}
+	}
+	for _, lc := range []byte{0, 's', 't', 'j', 'k'} {
+		p.cjkFallback[lc] = mergeFamilies(sans[lc], p.cjkFallback[lc])
+		p.cjkSerif[lc] = mergeFamilies(serifs[lc], p.cjkSerif[lc])
+	}
+	p.cjkFallback['h'] = mergeFamilies(append(sans['h'], "Noto Sans CJK HK"), p.cjkFallback['t'])
+	p.cjkSerif['h'] = mergeFamilies(append(serifs['h'], "Noto Serif CJK HK"), p.cjkSerif['t'])
+	return p
+}
+
+func (p *platformFonts) isCJK(r rune) bool {
+	return isCJKFallbackRune(r) || (p.fileRefs && r >= 0xfe10 && r <= 0xfe19)
+}
+
+func androidTextLanguage(lang string) string {
+	if cjkFallbackLang(lang) == 0 {
+		for _, tag := range androidenv.Locales() {
+			if cjkFallbackLang(tag) != 0 {
+				return tag
+			}
+		}
+	}
+	return lang
+}
+
+func (p *platformFonts) fallbackLang(lang string) byte {
+	if p.fileRefs {
+		lang = androidTextLanguage(lang)
+	}
+	return cjkFallbackLang(lang)
 }

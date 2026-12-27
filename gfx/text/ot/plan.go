@@ -452,16 +452,31 @@ func languageTags(lang string) []Tag {
 	if lang == "" {
 		return nil
 	}
+	// Only inspect the leading subtags of an untrusted lang attribute.
+	if len(lang) > 64 {
+		lang = lang[:64]
+	}
 	l := strings.ToLower(lang)
 	if i := strings.IndexAny(l, "-_"); i >= 0 {
 		rest := l[i+1:]
 		l = l[:i]
 		if l == "zh" {
-			switch {
-			case strings.Contains(rest, "hant"), strings.HasPrefix(rest, "tw"):
+			traditional := false
+			for _, sub := range strings.FieldsFunc(rest, func(r rune) bool { return r == '-' || r == '_' }) {
+				if len(sub) == 1 {
+					break
+				} // extensions and private use
+				switch sub {
+				case "hk", "mo":
+					return []Tag{MakeTag("ZHH"), MakeTag("ZHT")}
+				case "hant", "tw", "bopo":
+					traditional = true
+				case "hans":
+					return []Tag{MakeTag("ZHS")}
+				}
+			}
+			if traditional {
 				return []Tag{MakeTag("ZHT"), MakeTag("ZHH")}
-			case strings.HasPrefix(rest, "hk"), strings.HasPrefix(rest, "mo"):
-				return []Tag{MakeTag("ZHH"), MakeTag("ZHT")}
 			}
 		}
 	}

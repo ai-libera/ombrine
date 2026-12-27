@@ -30,10 +30,23 @@ func Shape(face Face, size float64, s string, opts ShapeOptions) Glyphs {
 		return shapeSimple(face, size, s, opts)
 	}
 	mf, _ := face.(*MatchedFace)
+	cjkLanguage := opts.Language
 	var key shapeKey
 	var cache *shapeCache
 	if mf != nil {
+		// Resolve once so the cache and shaper see the same locale.
+		if mf.db != nil && mf.db.plat.fileRefs {
+			for _, r := range s {
+				if mf.db.plat.isCJK(r) {
+					cjkLanguage = androidTextLanguage(opts.Language)
+					break
+				}
+			}
+		}
 		if k, ok := shapeCacheKey(mf, size, s, opts); ok { // shapecache.go
+			if cjkLanguage != opts.Language {
+				k.cjkLanguage = cjkLanguage
+			}
 			key, cache = k, shapeCacheFor(mf)
 			if g, ok := cache.get(key); ok {
 				return g
@@ -42,7 +55,7 @@ func Shape(face Face, size float64, s string, opts ShapeOptions) Glyphs {
 	}
 	sh := shaperPool.Get().(*shaper)
 	defer shaperPool.Put(sh)
-	g := sh.shape(face, size, s, opts)
+	g := sh.shape(face, size, s, opts, cjkLanguage)
 	if cache != nil {
 		cache.put(key, g)
 	}
@@ -65,7 +78,7 @@ type shapeRun struct {
 	end    int
 }
 
-func (sh *shaper) shape(face Face, size float64, s string, opts ShapeOptions) Glyphs {
+func (sh *shaper) shape(face Face, size float64, s string, opts ShapeOptions, cjkLanguage string) Glyphs {
 	// decode
 	sh.runes = sh.runes[:0]
 	sh.offs = sh.offs[:0]
@@ -89,9 +102,15 @@ func (sh *shaper) shape(face Face, size float64, s string, opts ShapeOptions) Gl
 		return out
 	}
 	sh.features(opts)
-	runs := sh.itemize(face, opts.Language)
+	runs := sh.itemize(face, cjkLanguage)
 	for _, r := range runs {
-		out = sh.shapeRun(out, r, size, s, opts)
+		// Preserve the page language for other scripts in mixed text.
+		runOpts := opts
+		switch r.script {
+		case "Hani", "Hira", "Kana", "Hang", "Bopo":
+			runOpts.Language = cjkLanguage
+		}
+		out = sh.shapeRun(out, r, size, s, runOpts)
 	}
 	finishGlyphs(out, s, opts)
 	return out

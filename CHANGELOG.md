@@ -17,6 +17,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Render variable CFF2 system fonts, share memory across regional CJK
+  fonts and respect Hong Kong and Macau glyphs. On Android, follow the
+  device language and serif preferences for CJK fallback.
 - Reopen the keyboard on Android and iOS when tapping anywhere in a
   focused text field (reported by drewwells).
 

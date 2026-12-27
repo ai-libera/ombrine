@@ -608,13 +608,6 @@ func (db *FontDB) webFamily(fam string, weight int, style Style, stretch int, lo
 	return &segFace{db: db, members: cands, weight: weight, style: style, stretch: stretch, loadedOnly: loadedOnly, id: faceIDs.Add(1)}
 }
 
-// matchFamily matches one family of a root database.
-func (db *FontDB) matchFamily(fam string, weight int, style Style, stretch int) Face {
-	db.mu.Lock()
-	defer db.mu.Unlock()
-	return db.matchLoadableFace(fam, weight, style, stretch)
-}
-
 // MatchLoaded performs CSS font matching like Match, except unloaded or
 // loading web fonts are skipped without requesting loads or producing
 // invisible block-period text (HTML Canvas 2D / Chromium semantics).
@@ -643,12 +636,12 @@ func (db *FontDB) matchDocument(families []string, weight int, style Style, stre
 			mf.list = append(mf.list, sf)
 			continue
 		}
-		if f := root.matchFamily(fam, weight, style, stretch); f != nil {
+		if f := mf.matchFamily(fam); f != nil {
 			mf.list = append(mf.list, f)
 		}
 	}
 	for _, fam := range []string{db.DefaultFamily, "Go"} {
-		if f := root.matchFamily(fam, weight, style, stretch); f != nil {
+		if f := mf.matchFamily(fam); f != nil {
 			mf.list = append(mf.list, f)
 		}
 	}
@@ -670,7 +663,7 @@ func (db *FontDB) matchDocument(families []string, weight int, style Style, stre
 		// only web families still loading: the UA default provides the
 		// metrics meanwhile
 		for _, fam := range []string{db.DefaultFamily, "Go"} {
-			if f := root.matchFamily(fam, weight, style, stretch); f != nil {
+			if f := mf.matchFamily(fam); f != nil {
 				mf.primary = f
 				break
 			}

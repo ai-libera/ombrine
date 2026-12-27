@@ -43,10 +43,11 @@ type faceEntry struct {
 	smax       int
 	path       string
 	index      int
-	data       []byte     // in-memory font (embedded/web)
-	size       int64      // file size, or the sfnt length at off
-	off        int64      // start of the sfnt within the file (.dfont resources)
-	extract    bool       // collection member: loaded as a standalone sfnt
+	data       []byte // in-memory font (embedded/web)
+	size       int64  // file size, or the sfnt length at off
+	off        int64  // start of the sfnt within the file (.dfont resources)
+	extract    bool   // extract a standalone sfnt unless sharing the collection
+	collection *fontCollection
 	cover      runeRanges // nil = not loaded yet
 	coverOK    bool
 	unicode    runeRanges // CSS unicode-range restriction (web fonts)
@@ -108,7 +109,8 @@ type fallbackKey struct {
 	r      rune
 	weight int
 	style  Style
-	lang   byte // CJK language preference ('j', 'k', 't', 's', or 0)
+	lang   byte // CJK language preference
+	serif  bool
 }
 
 // Generic family preferences (first available wins). These are the Linux
@@ -297,6 +299,12 @@ func (db *FontDB) indexFile(path string) {
 	if err != nil {
 		return
 	}
+	// Regional CJK faces share large outline tables. Parse the TTC in
+	// place when it fits the normal font limit, loading it on first use.
+	var collection *fontCollection
+	if len(locs) > 0 && locs[0].extract && st.Size() <= maxFontBytes {
+		collection = new(fontCollection)
+	}
 	for _, loc := range locs {
 		var r io.ReaderAt = f
 		if loc.off > 0 {
@@ -319,7 +327,7 @@ func (db *FontDB) indexFile(path string) {
 			continue
 		}
 		e := &faceEntry{family: m.Family, weight: m.Weight, stretch: widthClassToPercent(m.Width), path: path,
-			index: loc.index, size: loc.size, off: loc.off, extract: loc.extract, origin: 1, metaInfo: m}
+			index: loc.index, size: loc.size, off: loc.off, extract: loc.extract, collection: collection, origin: 1, metaInfo: m}
 		if m.Italic {
 			e.style = StyleItalic
 		} else if m.Oblique {
@@ -701,21 +709,51 @@ const maxMatchRetries = 16
 
 // matchLoadableFace picks the best loadable face for fam (retrying if an
 // unparseable system face sets loadErr, bounded). Caller holds db.mu.
-func (db *FontDB) matchLoadableFace(fam string, weight int, style Style, stretch int) Face {
+func (db *FontDB) matchLoadableFace(fam string, weight int, style Style, stretch int) (Face, *faceEntry) {
 	for range maxMatchRetries {
 		faces := db.lookupFamily(fam)
 		if len(faces) == 0 {
-			return nil
+			return nil, nil
 		}
 		e := matchInFamily(faces, weight, style, stretch)
 		if f := db.faceFor(e, weight, style, stretch); f != nil {
-			return f
+			return f, e
 		}
 		if e.loadErr == nil {
-			return nil
+			return nil, nil
 		}
 	}
-	return nil
+	return nil, nil
+}
+
+// matchFamily uses the first available system family for CJK fallback.
+// Root matches already hold the lock. Document matches take it per family.
+func (m *MatchedFace) matchFamily(fam string) Face {
+	db := m.db
+	if m.doc != nil {
+		db.mu.Lock()
+		defer db.mu.Unlock()
+	}
+	f, e := db.matchLoadableFace(fam, m.weight, m.style, m.stretch)
+	if f != nil && !m.systemMatched {
+		m.systemMatched = true
+		key := normKey(fam)
+		if alias, ok := db.plat.genericAliases[key]; ok {
+			key = alias
+		}
+		if _, ok := db.plat.generic[key]; ok {
+			m.serif = key == "serif"
+		} else if e.origin == 1 {
+			// Includes aliases and OEM file references in Android's fonts.xml.
+			for _, name := range db.plat.generic["serif"] {
+				if strings.EqualFold(name, e.family) || (strings.HasPrefix(name, fileRefPrefix) && db.famKey(name) == e.key) {
+					m.serif = true
+					break
+				}
+			}
+		}
+	}
+	return f
 }
 
 // Match performs CSS font matching for a family list (names and generic
@@ -738,7 +776,7 @@ func (db *FontDB) Match(families []string, weight int, style Style, stretch int)
 	defer db.mu.Unlock()
 	mf := &MatchedFace{db: db, weight: weight, style: style, stretch: stretch}
 	for _, fam := range families {
-		if f := db.matchLoadableFace(fam, weight, style, stretch); f != nil {
+		if f := mf.matchFamily(fam); f != nil {
 			mf.list = append(mf.list, f)
 		}
 	}
@@ -747,7 +785,7 @@ func (db *FontDB) Match(families []string, weight int, style Style, stretch int)
 	// the per-character chain before system fallback), then the
 	// guaranteed Go fallback.
 	for _, fam := range []string{db.DefaultFamily, "Go"} {
-		if f := db.matchLoadableFace(fam, weight, style, stretch); f != nil {
+		if f := mf.matchFamily(fam); f != nil {
 			mf.list = append(mf.list, f)
 		}
 	}
@@ -762,17 +800,17 @@ func (db *FontDB) Match(families []string, weight int, style Style, stretch int)
 
 // fallbackFor finds a face for rune r not covered by the matched list.
 func (db *FontDB) fallbackFor(r rune, weight int, style Style, stretch int) Face {
-	return db.fallbackForCJK(r, weight, style, stretch, 0)
+	return db.fallbackForLang(r, weight, style, stretch, "")
 }
 
 // fallbackForLang is fallbackFor preferring the CJK fallback fonts of lang
 // (a BCP 47 tag) for Han ideographs and CJK scripts/symbols.
 func (db *FontDB) fallbackForLang(r rune, weight int, style Style, stretch int, lang string) Face {
 	var lc byte
-	if lang != "" && isCJKFallbackRune(r) {
-		lc = cjkFallbackLang(lang)
+	if db.plat.isCJK(r) {
+		lc = db.plat.fallbackLang(lang)
 	}
-	return db.fallbackForCJK(r, weight, style, stretch, lc)
+	return db.fallbackForCJK(r, weight, style, stretch, lc, false)
 }
 
 // isExcludedFallbackFamily reports system placeholder/keycap families
@@ -814,14 +852,15 @@ func (db *FontDB) matchCovering(faces []*faceEntry, r rune, weight int, style St
 	return nil
 }
 
-// fallbackForCJK is fallbackFor with a pre-parsed CJK script tag ('j', 'k', 't', 's', or 0).
-func (db *FontDB) fallbackForCJK(r rune, weight int, style Style, stretch int, lc byte) Face {
-	if lc != 0 && !isCJKFallbackRune(r) {
-		lc = 0
+// fallbackForCJK is fallbackFor with a pre-parsed CJK language preference.
+func (db *FontDB) fallbackForCJK(r rune, weight int, style Style, stretch int, lc byte, serif bool) Face {
+	isCJK := db.plat.isCJK(r)
+	if !isCJK {
+		lc, serif = 0, false
 	}
 	db.mu.Lock()
 	defer db.mu.Unlock()
-	k := fallbackKey{r, weight, style, lc}
+	k := fallbackKey{r, weight, style, lc, serif}
 	if e, ok := db.fallback[k]; ok {
 		if e == nil {
 			return nil
@@ -836,7 +875,14 @@ func (db *FontDB) fallbackForCJK(r rune, weight int, style Style, stretch int, l
 		return db.matchCovering(faces, r, weight, style, stretch, false)
 	}
 	var found *faceEntry
-	if lc != 0 {
+	if serif {
+		for _, fam := range db.plat.cjkSerif[lc] {
+			if found = try(db.byKey[db.famKey(fam)]); found != nil {
+				break
+			}
+		}
+	}
+	if found == nil && isCJK {
 		for _, fam := range db.plat.cjkFallback[lc] {
 			if found = try(db.byKey[db.famKey(fam)]); found != nil {
 				break
@@ -1018,13 +1064,15 @@ func (db *FontDB) Generation() uint64 {
 // MatchedFace is the result of FontDB.Match: the primary face plus the
 // faces of the remaining families, used for per-character fallback.
 type MatchedFace struct {
-	db      *FontDB
-	doc     *FontDB // the document database of a document match (else nil)
-	primary Face
-	list    []Face
-	weight  int
-	style   Style
-	stretch int
+	systemMatched bool
+	serif         bool
+	db            *FontDB
+	doc           *FontDB // the document database of a document match (else nil)
+	primary       Face
+	list          []Face
+	weight        int
+	style         Style
+	stretch       int
 }
 
 func (m *MatchedFace) Metrics() Metrics                  { return m.primary.Metrics() }
@@ -1056,8 +1104,8 @@ func (m *MatchedFace) FaceForRune(r rune) Face {
 // the locale-appropriate CJK fallback font for CJK characters.
 func (m *MatchedFace) FaceForRuneLang(r rune, lang string) Face {
 	var lc byte
-	if lang != "" && isCJKFallbackRune(r) {
-		lc = cjkFallbackLang(lang)
+	if m.db != nil && m.db.plat.isCJK(r) {
+		lc = m.db.plat.fallbackLang(lang)
 	}
 	return m.faceForRuneCJK(r, lc)
 }
@@ -1077,7 +1125,7 @@ func (m *MatchedFace) faceForRuneCJK(r rune, lc byte) Face {
 	}
 	var out Face = m.primary
 	if m.db != nil {
-		if f := m.db.fallbackForCJK(r, m.weight, m.style, m.stretch, lc); f != nil {
+		if f := m.db.fallbackForCJK(r, m.weight, m.style, m.stretch, lc, m.serif); f != nil {
 			out = f
 		}
 	}

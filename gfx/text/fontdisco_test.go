@@ -842,7 +842,7 @@ func TestIOSSymbolFallback(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(dir, "Zapf.ttf"), fontWithCmap(t, goregular.TTF, "Zapf Dingbats", "Regular", cmap))
 	db := newFontDB("ios", []string{dir})
-	if f := db.fallbackForCJK('❤', 400, StyleNormal, 100, 0); f == nil || f.Family() != "Zapf Dingbats" {
+	if f := db.fallbackForCJK('❤', 400, StyleNormal, 100, 0, false); f == nil || f.Family() != "Zapf Dingbats" {
 		t.Error("catch-all did not reach Zapf Dingbats")
 	}
 	// Use the original database before adding the preferred symbol face.
@@ -899,7 +899,7 @@ func TestIOSMixedSbix(t *testing.T) {
 	if _, ok := mf.GlyphIndex('☀'); ok {
 		t.Error("dummy claimed by primary")
 	}
-	if f := db.fallbackForCJK('☀', 400, StyleNormal, 100, 0); f != nil {
+	if f := db.fallbackForCJK('☀', 400, StyleNormal, 100, 0, false); f != nil {
 		t.Errorf("dummy fallback: %s", f.Family())
 	}
 }

@@ -56,7 +56,8 @@ type shapeKey struct {
 	faces              [shapeCacheFaces]uint64
 	size, letter, word float64
 	noKern, noLig, rtl bool
-	lang               string
+	serif              bool
+	lang, cjkLanguage  string
 	text               string
 }
 
@@ -195,7 +196,7 @@ func shapeCacheKey(mf *MatchedFace, size float64, s string, opts ShapeOptions) (
 	if mf.doc != nil {
 		gen = mf.doc.Generation()
 	}
-	k := shapeKey{db: mf.db, gen: gen, weight: mf.weight, stretch: mf.stretch, style: mf.style,
+	k := shapeKey{db: mf.db, serif: mf.serif, gen: gen, weight: mf.weight, stretch: mf.stretch, style: mf.style,
 		nfaces: len(mf.list), size: size, letter: opts.LetterSpacing, word: opts.WordSpacing,
 		noKern: opts.NoKerning, noLig: opts.NoLigatures, rtl: opts.RTL, lang: opts.Language, text: s}
 	for i, f := range mf.list {
@@ -245,7 +246,7 @@ func (c *shapeCache) put(k shapeKey, g Glyphs) {
 }
 
 func shapeEntryBytes(k shapeKey, g Glyphs) int {
-	return len(k.text) + len(k.lang) + len(g)*int(unsafe.Sizeof(Glyph{})) + int(unsafe.Sizeof(k)) + 64
+	return len(k.text) + len(k.lang) + len(k.cjkLanguage) + len(g)*int(unsafe.Sizeof(Glyph{})) + int(unsafe.Sizeof(k)) + 64
 }
 
 func (c *shapeCache) putLocked(k shapeKey, g Glyphs) {
