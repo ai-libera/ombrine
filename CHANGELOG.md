@@ -17,11 +17,28 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Check for security updates: once a week by default (Settings, About),
+  Ombrine reads a small signed notice from ombrine.org, says which
+  update is available and why it matters, and links to the download
+  page. It never downloads or installs code, and sends nothing that
+  identifies you. Verify a downloaded file against the signed checksums
+  from the About page.
+- Optional Certificate Transparency checks, off by default, with a log
+  list you choose and download only after you confirm; automatic
+  refreshes need separate consent.
 - Manage root certificates per profile and inspect the certificate chain
   from site information.
+- Run local WebDriver Classic tests with `-webdriver` in a fresh temporary
+  profile, headless or with a desktop automation indicator.
+- A Debian/Ubuntu package for amd64 (`ombrine-VERSION-linux-amd64.deb`),
+  which adds Ombrine to the applications menu and offers it as a default
+  web browser.
+- Android bundles Noto Color Emoji, so recent emoji show on older phones.
 
 ### Changed
 
+- Follow the system text size on Windows, GNOME and with `GDK_SCALE`, in
+  every window, live.
 - Decode H.264 and HEVC video on iOS and use hardware VP9 and AV1
   decoding on supported devices (reported by drewwells).
 - Show Chinese, Japanese and Korean text upright in vertical writing,
@@ -29,33 +46,27 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Render variable CFF2 system fonts, share memory across regional CJK
   fonts and respect Hong Kong and Macau glyphs. On Android, follow the
   device language and serif preferences for CJK fallback.
+- Long-lived tabs: large sessions restore faster, eligible background
+  tabs are trimmed and their state comes back when you return.
+- Site controls on desktop and phones are gathered in one place.
+- JavaScript runs faster (property caches, superinstructions, faster
+  arrays, strings, regular expressions and Math) and uses less memory
+  for values.
+- Acid3 passes 100 of 100 numbered tests.
+
+### Fixed
+
 - Reopen the keyboard on Android and iOS when tapping anywhere in a
   focused text field (reported by drewwells).
-## [Unreleased]
-
-### Fixed
-
-- Same-origin SVG documents loaded in iframes and objects are now
-  accessible through `contentDocument` and `getSVGDocument()`.
-### Fixed
-
+- `scrollend` fires once after a scroll gesture, not on every step.
+- Typing a minus sign or another incomplete value in a number field is
+  kept, and forms block submitting invalid input.
 - On phones and tablets, sites like YouTube no longer pick a video format
   that only a slow software decoder plays (AV1 on many older phones), and
   stream one the hardware decodes instead.
-- Run local WebDriver Classic tests with `-webdriver` in a fresh temporary
-  profile, headless or with a desktop automation indicator.
-- A Debian/Ubuntu package for amd64 (`ombrine-VERSION-linux-amd64.deb`),
-  which adds Ombrine to the applications menu and offers it as a default
-  web browser.
-## [Unreleased]
-
-- Added optional Certificate Transparency checks with a user-selected log list and separate consent for automatic refreshes.
-## [Unreleased]
-
-### Changed
-
-- JavaScript uses less memory for values and releases unused object layouts.
-  Pages can build small objects and parse short JSON decimals faster.
+- Ombrine starts again on Android 10.
+- Same-origin SVG documents loaded in iframes and objects are now
+  accessible through `contentDocument` and `getSVGDocument()`.
 
 ## [0.3.0] - 2026-12-27
 
