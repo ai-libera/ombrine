@@ -640,7 +640,7 @@ func (p *painter) gradientPaint(im css.Image, r geom.Rect) gfx.Paint {
 		l := math.Abs(w*dx) + math.Abs(h*dy)
 		cx, cy := r.Min.X+w/2, r.Min.Y+h/2
 		lg := &gfx.LinearGradient{X0: cx - dx*l/2, Y0: cy - dy*l/2, X1: cx + dx*l/2, Y1: cy + dy*l/2}
-		lg.Stops = gradStops(g.Stops, l, g.Repeating, &lg.Gradient)
+		lg.Stops = gradStops(g.Stops, l, g.Repeating, g.Space, g.Hue)
 		return lg
 	case *css.RadialGradient:
 		cx := r.Min.X + posOffset(g.Position.X, w)
@@ -693,32 +693,35 @@ func (p *painter) gradientPaint(im css.Image, r geom.Rect) gfx.Paint {
 			ry = 0.01
 		}
 		rg := &gfx.RadialGradient{X0: 0, Y0: 0, R0: 0, X1: 0, Y1: 0, R1: rx}
-		rg.Stops = gradStops(g.Stops, rx, g.Repeating, &rg.Gradient)
+		rg.Stops = gradStops(g.Stops, rx, g.Repeating, g.Space, g.Hue)
 		rg.Transform = geom.Translate(cx, cy).Mul(geom.Scale(1, ry/rx))
 		return rg
 	case *css.ConicGradient:
 		cx := r.Min.X + posOffset(g.Position.X, w)
 		cy := r.Min.Y + posOffset(g.Position.Y, h)
 		cg := &gfx.ConicGradient{CX: cx, CY: cy, Angle: (g.From - 90) * math.Pi / 180}
-		cg.Stops = gradStops(g.Stops, 1, g.Repeating, &cg.Gradient)
+		cg.Stops = gradStops(g.Stops, 1, g.Repeating, g.Space, g.Hue)
 		return cg
 	}
 	return nil
 }
 
-// gradStops resolves CSS color stops along a gradient line of length l
-// (CSS Images 3 §3.5), including transition hints.
-func gradStops(stops []css.ColorStop, l float64, repeating bool, g *gfx.Gradient) []gfx.GradientStop {
-	_ = g
-	type st struct {
-		pos  float64
-		set  bool
-		col  css.Color
-		hint bool
-	}
-	ss := make([]st, 0, len(stops))
+type resolvedStop struct {
+	pos  float64
+	set  bool
+	col  css.Color
+	hint bool
+}
+
+// gradStops resolves positions before interpolation (CSS Images 3 §3.5).
+func gradStops(stops []css.ColorStop, l float64, repeating bool, space, hue string) []gfx.GradientStop {
+	ss := make([]resolvedStop, 0, len(stops))
 	for _, s := range stops {
-		x := st{col: s.Color, hint: s.Hint}
+		x := resolvedStop{col: s.Color, hint: s.Hint}
+		// Only legacy colors retain the historical sRGB default.
+		if space == "" && !s.Hint && !s.Color.IsLegacy() {
+			space = "oklab"
+		}
 		if s.Pos.Unit != css.UnitAuto {
 			if l > 0 {
 				x.pos = fc.LengthOr(s.Pos, l, 0) / l
@@ -757,6 +760,7 @@ func gradStops(stops []css.ColorStop, l float64, repeating bool, g *gfx.Gradient
 	if !ss[lastC].set {
 		ss[lastC].pos, ss[lastC].set = 1, true
 	}
+	ss = ss[firstC : lastC+1]
 	// monotonic
 	maxp := math.Inf(-1)
 	for i := range ss {
@@ -784,6 +788,9 @@ func gradStops(stops []css.ColorStop, l float64, repeating bool, g *gfx.Gradient
 			ss[k].set = true
 		}
 		i = j
+	}
+	if space != "" {
+		return sampleGradient(ss, repeating, space, hue)
 	}
 	var out []gfx.GradientStop
 	add := func(pos float64, c css.Color) {
@@ -819,19 +826,15 @@ func gradStops(stops []css.ColorStop, l float64, repeating bool, g *gfx.Gradient
 		first, last := out[0].Offset, out[len(out)-1].Offset
 		span := last - first
 		n := len(out)
-		if !(span > 1e-6) {
+		if !(span > 1e-6) || math.IsInf(span, 0) {
 			c := out[n-1].Color
 			return []gfx.GradientStop{{Offset: 0, Color: c}, {Offset: 1, Color: c}}
 		}
-		k0 := math.Floor((0 - first) / span)
-		k1 := math.Ceil((1 - first) / span)
-		if (k1-k0+1)*float64(n) > 8192 {
-			k1 = k0 + math.Floor(8192/float64(n)) - 1
-		}
+		start, count := gradientPeriods(first, span)
 		var rep []gfx.GradientStop
-		for k := k0; k <= k1; k++ {
+		for k := 0; k < min(count, 8192/n); k++ {
 			for _, s := range out {
-				rep = append(rep, gfx.GradientStop{Offset: s.Offset + k*span, Color: s.Color})
+				rep = append(rep, gfx.GradientStop{Offset: repeatPosition(start, span, k, s.Offset-first), Color: s.Color})
 			}
 		}
 		out = rep

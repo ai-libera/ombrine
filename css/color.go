@@ -185,7 +185,7 @@ type colorExt struct {
 	// (color-mix(), relative color, light-dark() or contrast-color() with
 	// currentcolor inside), so its computed value keeps that form: it is
 	// re-resolved against each inheriting element's color.
-	dep uint16
+	dep   uint16
 	c     [3]float32
 	alpha float32
 }
@@ -1204,4 +1204,35 @@ func xyz65ToOklab(xyz [3]float64) [3]float64 {
 func InterpolateColor(a, b Color, t float64) Color {
 	fa, fb := legacyV(a.toF()), legacyV(b.toF())
 	return interpolateInSpace(csSRGB, "", fa, fb, t).srgb().toColor()
+}
+
+// ColorSpan interpolates between two colors in a CSS Color 4 color space
+// without reconverting the endpoints on every sample (CSS Images 4 §3.1).
+type ColorSpan struct {
+	sp   colorSpace
+	hue  string
+	a, b cval
+}
+
+// NewColorSpan prepares premultiplied interpolation from a to b in the
+// named CSS color space with the given hue interpolation method ("" =
+// shorter, else "longer", "increasing", "decreasing"). An empty or unknown
+// space falls back to srgb.
+func NewColorSpan(a, b Color, space, hue string) ColorSpan {
+	sp, ok := colorSpaceByName(space)
+	if !ok {
+		sp = csSRGB
+	}
+	return ColorSpan{
+		sp:  sp,
+		hue: hue,
+		a:   convertColor(colorV(a), sp),
+		b:   convertColor(colorV(b), sp),
+	}
+}
+
+// At returns the interpolated color at t in [0, 1], gamut-mapped to sRGB
+// for painting.
+func (s ColorSpan) At(t float64) Color {
+	return interpolateInSpace(s.sp, s.hue, s.a, s.b, t).paintSRGB().toColor()
 }
