@@ -677,9 +677,10 @@ type funcBody struct {
 
 // bodyRare holds the parts of a funcBody that few functions have.
 type bodyRare struct {
-	globals    []*globalDecls
-	argMap     []int32  // mapped arguments: param index -> env slot (-1 unmapped)
-	paramNames []string // bindings of the parameter scope (non-simple parameters only)
+	matchLocals uint64 // registers whose exec results stay private
+	globals     []*globalDecls
+	argMap      []int32  // mapped arguments: param index -> env slot (-1 unmapped)
+	paramNames  []string // bindings of the parameter scope (non-simple parameters only)
 	// modules
 	moduleDesc  *scopeDesc   // module body: environment layout
 	moduleFuncs []moduleFunc // module body: hoisted function declarations

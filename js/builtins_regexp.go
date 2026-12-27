@@ -24,6 +24,8 @@ const regexpBytesPerUnit = 1024
 
 // rxState holds per-Runtime regexp caches (see rt.rxs()).
 type rxState struct {
+	matchTag  *byte        // runtime-private identity for a replaceable match
+	spare     *Object      // one empty array retired by a failed match
 	m         regexp.Match // reused result of regexpMatch (valid until the next match)
 	instShape *Shape       // shape of a RegExp instance with only lastIndex
 	// flag accessors of RegExp.prototype as installed: slot and getter
@@ -337,9 +339,21 @@ func (rt *Runtime) regexpMatch(o *Object, r *regexpObj, s *jsString) (*regexp.Ma
 	return m, m.Indices[0][0], nil
 }
 
-func (rt *Runtime) buildMatchArray(r *regexpObj, s *jsString, m *regexp.Match, idx int) Value {
-	n := len(m.Indices)
-	elems := make([]Value, n)
+func (rt *Runtime) regexpMatchShape(hasIndices bool) *Shape {
+	x := rt.rxs()
+	if x.matchShape == nil {
+		x.matchShape = rt.arrayShape.withProp(wkey("index"), pDefault).withProp(wkey("input"), pDefault).withProp(wkey("groups"), pDefault)
+	}
+	if !hasIndices {
+		return x.matchShape
+	}
+	if x.matchShapeD == nil {
+		x.matchShapeD = x.matchShape.withProp(wkey("indices"), pDefault)
+	}
+	return x.matchShapeD
+}
+
+func fillMatchCaptures(elems []Value, s *jsString, m *regexp.Match) {
 	for i, p := range m.Indices {
 		if p[0] < 0 {
 			elems[i] = Undefined
@@ -347,18 +361,14 @@ func (rt *Runtime) buildMatchArray(r *regexpObj, s *jsString, m *regexp.Match, i
 			elems[i] = strVal(s.Substring(p[0], p[1]))
 		}
 	}
-	x := rt.rxs()
+}
+
+func (rt *Runtime) buildMatchArray(r *regexpObj, s *jsString, m *regexp.Match, idx int) Value {
+	n := len(m.Indices)
+	elems := make([]Value, n)
+	fillMatchCaptures(elems, s, m)
 	hasIndices := r.re.Flags().HasIndices
-	if x.matchShape == nil {
-		x.matchShape = rt.arrayShape.withProp(wkey("index"), pDefault).withProp(wkey("input"), pDefault).withProp(wkey("groups"), pDefault)
-	}
-	shape := x.matchShape
-	if hasIndices {
-		if x.matchShapeD == nil {
-			x.matchShapeD = x.matchShape.withProp(wkey("indices"), pDefault)
-		}
-		shape = x.matchShapeD
-	}
+	shape := rt.regexpMatchShape(hasIndices)
 	rt.alloc(allocObject + 32*n)
 	a := newObjectSlots(shape, rt.arrayProto, 4)
 	a.class = classArray

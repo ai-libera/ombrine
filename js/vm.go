@@ -3715,6 +3715,11 @@ throw:
 //
 //go:noinline
 func (vm *vm) callGeneric(fo *Object, fnIdx, argc int) error {
+	if fo == vm.rt.regexpExecFn && argc == 1 {
+		if handled, err := vm.tryLocalExec(fnIdx); handled {
+			return err
+		}
+	}
 	v, e := vm.rt.call(fo, vm.stack[fnIdx+1], vm.stack[fnIdx+2:vm.sp])
 	if e != nil {
 		return e

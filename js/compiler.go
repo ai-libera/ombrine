@@ -467,6 +467,7 @@ func compileProgram(prog *syntax.Program, ec *evalContext) (fc *FuncCode, err er
 }
 
 func (c *compiler) finish() {
+	c.findMatchLocals()
 	if len(c.code) > 0 && c.code[0] == opArguments {
 		c.forwardLocalArguments()
 	}

@@ -358,6 +358,28 @@ func (rt *Runtime) enterNative() error {
 
 func (rt *Runtime) leaveNative() { rt.callDepth-- }
 
+// A native entered with enterCall keeps its stack record and memory
+// accounting active until the result (or exception) has been built.
+type nativeState struct {
+	inNative bool
+	inflight int64
+	index    int
+}
+
+func (rt *Runtime) pushNative(fn *Object, this Value) nativeState {
+	state := nativeState{rt.mem.inNative, rt.mem.inflight, len(rt.natives)}
+	rt.mem.inNative = true
+	rt.natives = append(rt.natives, nativeRec{fn: fn, this: this, depth: int32(len(rt.vm.frames))})
+	return state
+}
+
+func (rt *Runtime) popNative(state nativeState) {
+	rt.natives[state.index] = nativeRec{}
+	rt.natives = rt.natives[:state.index]
+	rt.mem.inNative, rt.mem.inflight = state.inNative, state.inflight
+	rt.callDepth--
+}
+
 // call implements Call(F, this, args).
 func (rt *Runtime) call(fn *Object, this Value, args []Value) (Value, error) {
 	fd := fn.fn
@@ -379,15 +401,9 @@ func (rt *Runtime) call(fn *Object, this Value, args []Value) (Value, error) {
 				}
 			}
 		}
-		inNative, inflight := rt.mem.inNative, rt.mem.inflight
-		rt.mem.inNative = true
-		nn := len(rt.natives)
-		rt.natives = append(rt.natives, nativeRec{fn: fn, this: this, depth: int32(len(rt.vm.frames))})
+		state := rt.pushNative(fn, this)
 		v, err := fd.native(rt, this, args, nil)
-		rt.natives[nn] = nativeRec{}
-		rt.natives = rt.natives[:nn]
-		rt.mem.inNative, rt.mem.inflight = inNative, inflight
-		rt.callDepth--
+		rt.popNative(state)
 		return v, err
 	case fkClosure:
 		code := fd.code
