@@ -213,6 +213,9 @@ func (g *guardDialer) handshakeECH(ctx context.Context, network, addr string, ra
 			c.EncryptedClientHelloConfigList = ech
 			c.MinVersion = tls.VersionTLS13
 		}
+		if g.state != nil && g.state.trust.ct.Load() != nil {
+			c = ctDirectConfig(c, raw.RemoteAddr())
+		}
 		tc := tls.Client(raw, c)
 		hctx, cancel := context.WithTimeout(ctx, tlsHandshakeLimit)
 		err := tc.HandshakeContext(hctx)

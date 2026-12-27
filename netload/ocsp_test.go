@@ -85,6 +85,7 @@ func (ca *ocspTestCA) issue(t testing.TB, serial int64, mustStaple bool, eku []x
 }
 
 type ocspSpec struct {
+	extensions []pkix.Extension
 	status     int // 0 good, 1 revoked, 2 unknown
 	reason     int // revocation reason, -1 none
 	thisUpdate time.Time
@@ -156,6 +157,9 @@ func buildOCSP(t testing.TB, leaf, issuer *x509.Certificate, s ocspSpec) []byte 
 	single := [][]byte{certID, status, mustMarshal(s.thisUpdate.UTC(), "generalized")}
 	if !s.nextUpdate.IsZero() {
 		single = append(single, tlv(asn1.ClassContextSpecific, 0, true, mustMarshal(s.nextUpdate.UTC(), "generalized")))
+	}
+	if len(s.extensions) > 0 {
+		single = append(single, tlv(asn1.ClassContextSpecific, 1, true, mustMarshal(s.extensions, "")))
 	}
 	signer, signerKey := s.signer, s.signerKey
 	var rid []byte

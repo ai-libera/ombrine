@@ -55,7 +55,7 @@ func IsTLSError(err error) bool {
 	}
 	return errors.As(err, &te) || errors.As(err, &rh) || errors.As(err, &al) || errors.As(err, &cv) ||
 		errors.As(err, &ech) || errors.As(err, &ua) || errors.As(err, &he) || errors.As(err, &ci) || errors.As(err, &sr) ||
-		errors.As(err, &rv) || errors.As(err, &rle) || errors.As(err, &ms)
+		errors.As(err, &rv) || errors.As(err, &rle) || errors.As(err, &ms) || errors.Is(err, errCT)
 }
 
 // tlsHandshakeError classifies the error of a failed handshake: network

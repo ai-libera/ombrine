@@ -773,7 +773,8 @@ func (g *guardDialer) dialTLSProtos(ctx context.Context, network, addr string, p
 	// same ClientHello either way (tlsconfig.go)
 	cfg.ClientSessionCache = g.sessionCacheFor(raw, port)
 	if cfg.RootCAs == nil {
-		if ta := g.state.anchors(); ta != nil { // added roots (trust.go)
+		// A pool using system roots already installed the CT callback.
+		if ta := g.state.anchors(); ta != nil && (ta.pool != nil || g.tr == nil || g.tr.TLSClientConfig == nil) {
 			g.state.useAnchors(cfg, ta)
 		}
 	}

@@ -82,6 +82,11 @@ func (e *MustStapleError) Error() string {
 // requirement to a verified connection (see above). It does nothing for
 // a connection without verified chains.
 func VerifyStapledOCSP(cs tls.ConnectionState) error {
+	return verifyStapledOCSP(cs, nil)
+}
+
+// Only expose extensions of a verified, fresh, good leaf response.
+func verifyStapledOCSP(cs tls.ConnectionState, extensions *asn1.RawValue) error {
 	if len(cs.VerifiedChains) == 0 || len(cs.VerifiedChains[0]) == 0 {
 		return nil
 	}
@@ -119,6 +124,9 @@ func VerifyStapledOCSP(cs tls.ConnectionState) error {
 			case st.status == ocspRevoked:
 				return &CertRevokedError{Subject: certName(leaf), RevokedAt: st.revokedAt, Reason: st.reason}
 			case st.status == ocspGood:
+				if extensions != nil {
+					*extensions = st.extensions
+				}
 				return nil
 			default:
 				problem = "status unknown"
@@ -244,9 +252,10 @@ const (
 )
 
 type ocspResult struct {
-	status    ocspStatus
-	revokedAt time.Time
-	reason    int
+	extensions asn1.RawValue
+	status     ocspStatus
+	revokedAt  time.Time
+	reason     int
 }
 
 var errOCSPMalformed = errors.New("malformed response")
@@ -339,6 +348,7 @@ func checkOCSPStaple(der []byte, leaf, issuer *x509.Certificate, now time.Time) 
 	switch {
 	case st.Tag == 0 && !st.IsCompound && len(st.Bytes) == 0:
 		res.status = ocspGood
+		res.extensions = single.Extensions
 	case st.Tag == 1 && st.IsCompound:
 		ri := ocspRevokedASN1{Reason: -1}
 		if rest, err := asn1.UnmarshalWithParams(st.FullBytes, &ri, "tag:1"); err != nil || len(rest) > 0 {

@@ -4,11 +4,13 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/asn1"
 	"encoding/pem"
 	"errors"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // Extra trust anchors: certificate authorities the user added (the
@@ -106,8 +108,16 @@ type trustAnchors struct {
 	added map[[32]byte]bool // SHA-256 of the added roots
 }
 
-// trustState is the added-roots part of a NetworkState.
+// SetCT replaces the policy for new connections of this profile.
+func (s *NetworkState) SetCT(p *CTPolicy) {
+	if s.trust.ct.Swap(p) != p {
+		s.TLS.Clear()
+		s.CloseConnections()
+	}
+}
+
 type trustState struct {
+	ct      atomic.Pointer[CTPolicy]
 	mu      sync.Mutex
 	certs   []*x509.Certificate // SetExtraRoots
 	cur     *trustAnchors       // built for (gen, process gen)
@@ -148,9 +158,8 @@ func (s *NetworkState) ExtraRoots() []*x509.Certificate {
 	return append([]*x509.Certificate(nil), s.trust.certs...)
 }
 
-// anchors returns the root pool to verify with, nil when no root was
-// added (the system roots: RootCAs stays nil) except under the Android
-// shell, where the system roots are androidRootPool.
+// A policy also needs the verification callback when using the system
+// pool. Keep RootCAs nil for native system verification in that case.
 func (s *NetworkState) anchors() *trustAnchors {
 	pgen := processRootsGen.Load()
 	var proc []*x509.Certificate
@@ -166,7 +175,10 @@ func (s *NetworkState) anchors() *trustAnchors {
 	s.trust.mu.Lock()
 	defer s.trust.mu.Unlock()
 	if len(proc) == 0 && len(s.trust.certs) == 0 {
-		return androidAnchors()
+		if a := androidAnchors(); a != nil || s.trust.ct.Load() == nil {
+			return a
+		}
+		return &trustAnchors{}
 	}
 	if s.trust.cur == nil || s.trust.curGen != s.trust.gen || s.trust.curPGen != pgen {
 		s.trust.cur = buildAnchors(proc, s.trust.certs)
@@ -208,11 +220,36 @@ func (s *NetworkState) useAnchors(cfg *tls.Config, ta *trustAnchors) {
 				return err
 			}
 		}
+		if s != nil {
+			if p := s.trust.ct.Load(); p != nil && !ta.onlyAdded(cs, s.rootPolicy()) {
+				var ext asn1.RawValue
+				if len(cs.OCSPResponse) > 0 {
+					if err := verifyStapledOCSP(cs, &ext); err != nil {
+						return err
+					}
+				}
+				if err := p.verify(cs, ext, time.Now()); err != nil {
+					return err
+				}
+			}
+		}
 		if cs.ServerName != "" { // IP literals: guardDialer.noteIPVerified (localnet.go)
 			s.noteVerified(cs.ServerName, ta, cs)
 		}
 		return nil
 	}
+}
+
+func (ta *trustAnchors) onlyAdded(cs tls.ConnectionState, f *rootFilter) bool {
+	for _, ch := range cs.VerifiedChains {
+		if f != nil && !f.allowed(ch) {
+			continue // a chain the root policy rejects does not count
+		}
+		if len(ch) == 0 || !ta.added[sha256Of(ch[len(ch)-1])] {
+			return false
+		}
+	}
+	return len(cs.VerifiedChains) > 0
 }
 
 // noteVerified records whether host's connection cs was verified only
@@ -221,17 +258,7 @@ func (s *NetworkState) noteVerified(host string, ta *trustAnchors, cs tls.Connec
 	if s == nil || ta == nil || len(cs.VerifiedChains) == 0 {
 		return
 	}
-	user := true
-	f := s.rootPolicy()
-	for _, ch := range cs.VerifiedChains {
-		if f != nil && !f.allowed(ch) {
-			continue
-		}
-		if len(ch) == 0 || !ta.added[sha256Of(ch[len(ch)-1])] {
-			user = false
-			break
-		}
-	}
+	user := ta.onlyAdded(cs, s.rootPolicy())
 	host = normHost(host)
 	s.trust.mu.Lock()
 	defer s.trust.mu.Unlock()
