@@ -67,6 +67,7 @@ func portalConn(t *testing.T, bus *dbustest.Bus) *PortalConn {
 type fakeScreenCast struct {
 	mu        sync.Mutex
 	version   uint32
+	window    bool
 	startCode uint32 // Response code of Start
 	noStart   bool   // never answer Start
 	selected  map[string]dbus.Variant
@@ -128,11 +129,15 @@ func (f *fakeScreenCast) install(bus *dbustest.Bus) {
 			p.Reply(m, "o", dbus.ObjectPath(requestPath+senderPath(p.Name)+"/"+token(m, 2)))
 			return
 		}
+		source := uint32(SourceMonitor)
+		if f.window {
+			source = SourceWindow
+		}
 		streams := dbus.Variant{Sig: "a(ua{sv})", Value: []dbus.Struct{
 			{uint32(57), map[string]dbus.Variant{
 				"size":        {Sig: "(ii)", Value: dbus.Struct{int32(1920), int32(1080)}},
 				"position":    {Sig: "(ii)", Value: dbus.Struct{int32(10), int32(-20)}},
-				"source_type": dbus.MakeVariant(uint32(SourceMonitor)),
+				"source_type": dbus.MakeVariant(source),
 			}},
 		}}
 		respond(p, m, token(m, 2), code, map[string]dbus.Variant{"streams": streams})
@@ -283,5 +288,39 @@ func TestParseStreamsHostile(t *testing.T) {
 	got := parseStreams(dbus.Variant{Sig: "a(ua{sv})", Value: list})
 	if len(got) != maxStreams || got[0].Width != 0 || got[0].Height != 0 {
 		t.Fatalf("streams %+v", got[:1])
+	}
+}
+
+func TestScreenCastWindowOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		window bool
+	}{
+		{"window", true},
+		{"unexpected monitor", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bus := dbustest.New(t)
+			f := &fakeScreenCast{version: 5, window: tc.window}
+			f.install(bus)
+			c := portalConn(t, bus)
+			_, err := StartScreenCast(context.Background(), c, ScreenCastOptions{Types: SourceWindow})
+			if tc.window {
+				// The fake bus cannot pass fds, but a window must reach this step.
+				if !errors.Is(err, ptypes.ErrNoCapture) || !strings.Contains(err.Error(), "OpenPipeWireRemote") {
+					t.Errorf("expected OpenPipeWireRemote, got %v", err)
+				}
+			} else if !errors.Is(err, ptypes.ErrCaptureDenied) {
+				t.Errorf("unexpected monitor should be rejected before opening PipeWire, got %v", err)
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if u, _ := unwrap(f.selected["types"]).(uint32); u != SourceWindow {
+				t.Errorf("types %v, want window only", f.selected["types"])
+			}
+			if len(f.closed) != 1 {
+				t.Errorf("session not closed: %v", f.closed)
+			}
+		})
 	}
 }

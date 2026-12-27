@@ -197,6 +197,14 @@ func StartScreenCast(ctx context.Context, conn *PortalConn, o ScreenCastOptions)
 		return fail(fmt.Errorf("%w: no stream picked", ptypes.ErrCaptureDenied))
 	}
 
+	// Older portals omit source_type. When present it must agree
+	// with the source types offered in the dialog.
+	for _, stream := range s.Streams {
+		if t := stream.SourceType; t != 0 && t&o.Types != t {
+			return fail(fmt.Errorf("%w: unexpected source type %#x", ptypes.ErrCaptureDenied, t))
+		}
+	}
+
 	// OpenPipeWireRemote
 	octx, ocancel := context.WithTimeout(ctx, o.StepTimeout)
 	fd, err := conn.callFD(octx, portalDest, portalPath, screenCastIf, "OpenPipeWireRemote", "oa{sv}",

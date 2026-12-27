@@ -26,6 +26,7 @@ type (
 	DisplayKind          = ptypes.DisplayKind
 	DisplaySource        = ptypes.DisplaySource
 	ScreenCapturer       = ptypes.ScreenCapturer
+	WindowPicker         = ptypes.WindowPicker
 	CaptureBackend       = ptypes.CaptureBackend
 	CaptureClock         = ptypes.CaptureClock
 	VoiceOutputter       = ptypes.VoiceOutputter

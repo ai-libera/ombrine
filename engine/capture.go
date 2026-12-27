@@ -143,11 +143,11 @@ type permPrompt struct {
 
 // dispTarget is a display source chosen by token.
 type dispTarget struct {
-	tab   bool
-	sys   bool // the OS picker
-	id    string
-	kind  string // "monitor", "window"
-	title string
+	tab    bool
+	picker platform.WindowPicker // restricted OS picker
+	id     string
+	kind   string // "monitor", "window"
+	title  string
 }
 
 // captureSession is the set of sources one request opened.
@@ -1342,7 +1342,11 @@ func (c *pageCapture) displayChoices(p *Page, pp *permPrompt, r *capReq, req *Pe
 			}
 			out := base
 			out.Displays = append([]DisplayChoice(nil), base.Displays...)
+			allowMonitor := r.dreq.MonitorTypeSurfaces != "exclude"
 			for _, s := range srcs {
+				if !allowMonitor && s.Kind == platform.DisplayMonitor {
+					continue
+				}
 				t := newToken()
 				kind := s.Kind.String()
 				pp.disp[t] = dispTarget{id: s.ID, kind: kind, title: s.Title}
@@ -1361,8 +1365,14 @@ func (c *pageCapture) displayChoices(p *Page, pp *permPrompt, r *capReq, req *Pe
 					}})
 			}
 			if sys {
-				out.SystemPicker = true
-				pp.disp[SystemPickerToken] = dispTarget{sys: true, kind: "monitor"}
+				picker, _ := sc.(platform.WindowPicker)
+				if allowMonitor {
+					out.SystemPicker = true
+					pp.disp[SystemPickerToken] = dispTarget{kind: "monitor"}
+				} else if picker != nil {
+					out.SystemPicker = true
+					pp.disp[SystemPickerToken] = dispTarget{kind: "window", picker: picker}
+				}
 			}
 			if len(out.Displays) == 0 && !out.SystemPicker {
 				for _, w := range pp.waiters {
@@ -1455,15 +1465,17 @@ func (c *pageCapture) openDisplay(r *capReq, d PermissionDecision, pp *permPromp
 			// (macOS: CGRequestScreenCaptureAccess; ErrCaptureDenied maps to
 			// NotAllowedError in openErr). Asking for VideoInput showed a
 			// camera prompt for a screen share (dogfood F-5).
-			sc, err := platform.ScreenCapture(nil)
-			if err != nil {
-				return openErr(err, "video")
+			var cap platform.VideoCapture
+			var err error
+			if tgt.picker != nil {
+				cap, err = tgt.picker.OpenWindow(30, true)
+			} else {
+				sc, e := platform.ScreenCapture(nil)
+				if e != nil {
+					return openErr(e, "video")
+				}
+				cap, err = sc.Open(tgt.id, 30, true)
 			}
-			id := tgt.id
-			if tgt.sys {
-				id = ""
-			}
-			cap, err := sc.Open(id, 30, true)
 			if err != nil {
 				return openErr(err, "video")
 			}

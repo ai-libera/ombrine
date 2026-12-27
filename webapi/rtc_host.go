@@ -62,6 +62,7 @@ type DisplayRequest struct {
 	Video, Audio                       bool
 	VideoConstraints, AudioConstraints mstream.Constraints
 	PreferCurrentTab                   bool
+	MonitorTypeSurfaces                string // "include", "exclude", ""
 	SelfBrowserSurface                 string // "include", "exclude", ""
 	SystemAudio                        string // "include", "exclude", ""
 	SurfaceSwitching                   string // "include", "exclude", ""

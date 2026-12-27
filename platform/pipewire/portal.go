@@ -28,6 +28,7 @@ func NewPortalScreenCapturer(parentWindow string) *PortalScreenCapturer {
 }
 
 var _ ptypes.ScreenCapturer = (*PortalScreenCapturer)(nil)
+var _ ptypes.WindowPicker = (*PortalScreenCapturer)(nil)
 
 // SystemPicker is true: the portal picks the source.
 func (p *PortalScreenCapturer) SystemPicker() bool { return true }
@@ -51,6 +52,15 @@ func (p *PortalScreenCapturer) OpenContext(ctx context.Context, id string, fps f
 	if id != "" {
 		return nil, ptypes.ErrDeviceNotFound
 	}
+	return p.open(ctx, fps, cursor, 0)
+}
+
+// OpenWindow restricts the portal dialog to individual windows.
+func (p *PortalScreenCapturer) OpenWindow(fps float64, cursor bool) (ptypes.VideoCapture, error) {
+	return p.open(context.Background(), fps, cursor, xdgportal.SourceWindow)
+}
+
+func (p *PortalScreenCapturer) open(ctx context.Context, fps float64, cursor bool, types uint32) (ptypes.VideoCapture, error) {
 	dctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	conn, err := xdgportal.DialPortal(dctx)
 	cancel()
@@ -58,7 +68,7 @@ func (p *PortalScreenCapturer) OpenContext(ctx context.Context, id string, fps f
 		return nil, ptypes.ErrNoCapture
 	}
 	sess, err := xdgportal.StartScreenCast(ctx, conn, xdgportal.ScreenCastOptions{
-		ParentWindow: p.ParentWindow, Cursor: cursor, StartTimeout: p.StartTimeout,
+		ParentWindow: p.ParentWindow, Cursor: cursor, StartTimeout: p.StartTimeout, Types: types,
 	})
 	if err != nil {
 		conn.Close()

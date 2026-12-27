@@ -296,6 +296,12 @@ type ScreenCapturer interface {
 	Open(id string, fps float64, cursor bool) (VideoCapture, error)
 }
 
+// WindowPicker is an optional ScreenCapturer capability for system
+// dialogs that can restrict the user's choices to individual windows.
+type WindowPicker interface {
+	OpenWindow(fps float64, cursor bool) (VideoCapture, error)
+}
+
 // CaptureBackend is what package platform's capture functions dispatch
 // to: the native backend of the OS, or synthetic devices
 // (headless.CaptureSet) installed with platform.SetCaptureBackend.

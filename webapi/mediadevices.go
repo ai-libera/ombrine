@@ -298,10 +298,26 @@ func (w *Window) getDisplayMedia(c *Call) js.Value {
 		}
 		return c.Get(o, name)
 	}
+	enumOr := func(v js.Value, allowed ...string) string {
+		if v.IsUndefined() {
+			return ""
+		}
+		s := w.toStr(v)
+		for _, a := range allowed {
+			if s == a {
+				return s
+			}
+		}
+		c.TypeError("%sThe provided value '%s' is not a valid enum value.", pfx, s)
+		return ""
+	}
 	// dictionary members in lexicographic order
 	av := get("audio")
+	monitors := enumOr(get("monitorTypeSurfaces"), "include", "exclude")
 	pct := get("preferCurrentTab")
-	sbs, ssw, sa := get("selfBrowserSurface"), get("surfaceSwitching"), get("systemAudio")
+	sbs := enumOr(get("selfBrowserSurface"), "include", "exclude")
+	ssw := enumOr(get("surfaceSwitching"), "include", "exclude")
+	sa := enumOr(get("systemAudio"), "include", "exclude")
 	vv := get("video")
 	if vv.IsUndefined() {
 		vv = js.Bool(true) // video defaults to true
@@ -332,6 +348,9 @@ func (w *Window) getDisplayMedia(c *Call) js.Value {
 			}
 		}
 	}
+	if monitors == "exclude" && onlyMonitors(vc.Basic["displaySurface"].Ideal) {
+		return w.RejectedPromise(TypeErr("%sCannot request a monitor while excluding monitor surfaces.", pfx))
+	}
 	if !w.fullyActive() {
 		return w.RejectedPromise(DOMErr("InvalidStateError", "The document is not fully active."))
 	}
@@ -339,29 +358,26 @@ func (w *Window) getDisplayMedia(c *Call) js.Value {
 		return w.RejectedPromise(DOMErr("InvalidStateError", "getDisplayMedia() requires transient activation (user gesture)."))
 	}
 	// the host consumes the activation (engine: RequestDisplayCapture)
-	enumOr := func(v js.Value, allowed ...string) string {
-		if v.IsUndefined() {
-			return ""
-		}
-		s := w.toStr(v)
-		for _, a := range allowed {
-			if s == a {
-				return s
-			}
-		}
-		c.TypeError("%sThe provided value '%s' is not a valid enum value.", pfx, s)
-		return ""
-	}
 	req := DisplayRequest{Video: vok, Audio: aok, VideoConstraints: vc, AudioConstraints: ac,
-		PreferCurrentTab:   c.RT.ToBoolean(pct),
-		SelfBrowserSurface: enumOr(sbs, "include", "exclude"),
-		SurfaceSwitching:   enumOr(ssw, "include", "exclude"),
-		SystemAudio:        enumOr(sa, "include", "exclude")}
+		MonitorTypeSurfaces: monitors,
+		PreferCurrentTab:    c.RT.ToBoolean(pct),
+		SelfBrowserSurface:  sbs,
+		SurfaceSwitching:    ssw,
+		SystemAudio:         sa}
 	p, resolve, reject := w.rt.NewPromise()
 	host.RequestDisplayCapture(req, func(res CaptureResult) {
 		w.Post("mediadevices", func() { w.settleCapture(res, resolve, reject) })
 	})
 	return p.Value()
+}
+
+func onlyMonitors(surfaces []string) bool {
+	for _, s := range surfaces {
+		if s != "monitor" {
+			return false
+		}
+	}
+	return len(surfaces) != 0
 }
 
 // maxQueuedApply bounds the applyConstraints calls of one track waiting
