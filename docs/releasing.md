@@ -224,6 +224,14 @@ go run ./cmd/mkapp -zip ombrine-$V-macos.zip -version $V -mtime $DATE \
 
 ## The Android APK
 
+Both Android build targets require Python 3 and the Noto Color Emoji
+download (about 5 MB). For an offline release, reuse `android/out/fonts`
+or point `ANDROID_FONT_CACHE` at a previous Android or iOS font cache.
+The build verifies the size and SHA-256 of `Noto-COLRv1.ttf` against
+`ios/fonts.lock` even on cache hits. Check the unsigned APK for
+`assets/Fonts/Noto-COLRv1.ttf` and `assets/Fonts/OFL.txt`. Never commit
+the downloaded font.
+
 Android installs only signed APKs, and it installs an update only over an
 app signed with the same key. APKs are signed with `apksigner` (APK
 Signature Scheme v2 and v3). Set `UNSIGNED_ONLY=1` to skip signing and

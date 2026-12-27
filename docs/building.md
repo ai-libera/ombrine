@@ -234,8 +234,8 @@ directly.
 
 You need:
 
-- Go (the version in `go.mod`), `zip`, and a JDK 17 or later (only `javac`
-  and `keytool` are used);
+- Go (the version in `go.mod`), Python 3, `zip`, and a JDK 17 or later (only
+  `javac` and `keytool` are used);
 - an Android SDK with exactly these packages, which the script checks for:
   - `build-tools;37.0.0` (`aapt2`, `d8`, `zipalign`, `apksigner`);
   - `platforms;android-37.0` (`android.jar`, used for compiling only).
@@ -248,6 +248,13 @@ You need:
 
   These tools run at build time only. Nothing of them ships in the APK
   except the dex of our own Java code.
+
+The first build downloads Noto Color Emoji (about 5 MB) for consistent
+emoji on older phones. The build checks the byte count and SHA-256 in
+[`ios/fonts.lock`](../ios/fonts.lock) on every use. For offline builds,
+keep `android/out/fonts` or set `ANDROID_FONT_CACHE` to a populated cache
+directory. The cache uses the same filenames as `IOS_FONT_CACHE`, so the
+two builds can share it. A mismatch stops the build.
 
 Build:
 
@@ -272,7 +279,8 @@ The script does this:
    `android.jar`, and dexes it with `d8 --min-api 29`.
 3. Links the manifest and the launcher icon (from `internal/brand/assets`)
    with `aapt2`.
-4. Adds `classes.dex` and `lib/`, sorted and with fixed timestamps, then
+4. Adds `classes.dex`, `lib/` and the emoji font and licence under
+   `assets/Fonts/`, sorted and with fixed timestamps, then
    runs `zipalign -p 4`. The manifest sets `extractNativeLibs="true"`:
    Android must unpack the browser into `nativeLibraryDir`, the only place
    an app may execute a file from.

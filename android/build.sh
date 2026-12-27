@@ -15,6 +15,7 @@
 #
 # Environment:
 #   ANDROID_SDK    SDK root with build-tools/$BUILD_TOOLS and platforms/$PLATFORM (required)
+#   ANDROID_FONT_CACHE  verified emoji download (default: android/out/fonts)
 #   BUILD_TOOLS    pinned build-tools version (default 37.0.0)
 #   PLATFORM       pinned platform (default android-37.0)
 #   ABIS           ABIs to build (default "arm64-v8a x86_64")
@@ -47,6 +48,7 @@ for f in "$BT/aapt2" "$BT/d8" "$BT/zipalign" "$BT/apksigner" "$AJ"; do
 done
 command -v javac >/dev/null || { echo "build.sh: javac (a JDK, 17 or later) is required" >&2; exit 1; }
 command -v zip >/dev/null || { echo "build.sh: zip is required" >&2; exit 1; }
+command -v python3 >/dev/null || { echo "build.sh: python3 is required for the emoji font" >&2; exit 1; }
 if [ -z "${SOURCE_DATE_EPOCH:-}" ]; then
   SOURCE_DATE_EPOCH=$(git -C "$repo" log -1 --format=%ct 2>/dev/null || echo 0)
 fi
@@ -61,6 +63,7 @@ stamp=$OUT/.build-start
 mkdir -p "$stage" "$classes" "$res/mipmap-xxxhdpi" "$flat"
 sleep 1 # a whole second between the stamp and older files (coarse mtimes)
 touch "$stamp"
+python3 "$repo/ios/fonts.py" --android "$stage/assets/Fonts"
 sleep 1
 
 # 1. the Go browser, once per ABI
@@ -101,9 +104,14 @@ done
     --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
     -o "$OUT/unsigned.apk" $(find "$flat" -name '*.flat' -newer "$stamp" | LC_ALL=C sort)
 
-# 4. dex and native libs into the APK, with fixed timestamps and order
+# 4. dex, fonts and native libs into the APK, with fixed timestamps and order
 echo "zip + zipalign"
-files=$(cd "$stage" && { echo classes.dex; for abi in $ABIS; do echo "lib/$abi/libombrine.so"; done; } | LC_ALL=C sort)
+files=$({
+  echo classes.dex
+  echo assets/Fonts/Noto-COLRv1.ttf
+  echo assets/Fonts/OFL.txt
+  for abi in $ABIS; do echo "lib/$abi/libombrine.so"; done
+} | LC_ALL=C sort)
 touchts=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y%m%d%H%M.%S 2>/dev/null ||
           date -u -r "$SOURCE_DATE_EPOCH" +%Y%m%d%H%M.%S)
 (cd "$stage" && touch -h -t "$touchts" $files && echo "$files" | zip -q -X -D "$OUT/unsigned.apk" -@)

@@ -1,4 +1,4 @@
-"""Install verified font resources in an unsigned iOS app."""
+"""Install verified font resources for iOS and Android."""
 import hashlib
 import http.client
 import os
@@ -39,7 +39,7 @@ def cache_dir():
     return Path(os.getenv("IOS_FONT_CACHE") or ROOT / "out" / "fonts")
 
 
-def install(dest, cache, required):
+def install(dest, cache, required, *, emoji_only=False):
     cache.mkdir(parents=True, exist_ok=True)
     dest.mkdir(parents=True, exist_ok=True)
     pins = manifest(ROOT / "fonts.lock")
@@ -50,6 +50,8 @@ def install(dest, cache, required):
         return
     installed = False
     for name, (digest, size, url) in pins.items():
+        if emoji_only and name != "Noto-COLRv1.ttf":
+            continue
         cached = cache / digest
         target = dest / name
         if cached.exists():
@@ -84,5 +86,9 @@ def install(dest, cache, required):
 
 
 if __name__ == "__main__":
-    install(Path(sys.argv[1]), cache_dir(),
-            os.getenv("IOS_REQUIRE_FONTS") == "1")
+    if sys.argv[1] == "--android":
+        cache = Path(os.getenv("ANDROID_FONT_CACHE") or ROOT.parent / "android/out/fonts")
+        install(Path(sys.argv[2]), cache, True, emoji_only=True)
+    else:
+        install(Path(sys.argv[1]), cache_dir(),
+                os.getenv("IOS_REQUIRE_FONTS") == "1")

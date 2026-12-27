@@ -169,6 +169,29 @@ final class Shell {
         }
     }
 
+    // Go indexes fonts by path. Android clears the code cache on app
+    // upgrades, so a new APK replaces the previous font even offline.
+    private void prepareEmoji(java.util.Map<String, String> env) {
+        try {
+            File dir = new File(app.getCodeCacheDir(), "fonts");
+            File font = new File(dir, "Noto-COLRv1.ttf");
+            if (!font.isFile()) {
+                dir.mkdirs();
+                File staging = new File(dir, "emoji.part");
+                try (InputStream in = app.getAssets().open("Fonts/" + font.getName());
+                     OutputStream out = new FileOutputStream(staging)) {
+                    byte[] buf = new byte[32768];
+                    int n;
+                    while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                }
+                Os.rename(staging.getPath(), font.getPath());
+            }
+            env.put("OMBRINE_ANDROID_FONTS", dir.getPath());
+        } catch (Exception e) {
+            Log.w(TAG, "Using system emoji fonts", e);
+        }
+    }
+
     private void spawn() throws Exception {
         String exe = app.getApplicationInfo().nativeLibraryDir + "/libombrine.so";
         File cache = app.getCacheDir();
@@ -191,6 +214,7 @@ final class Shell {
         }
         ProcessBuilder pb = new ProcessBuilder(argv);
         java.util.Map<String, String> env = pb.environment();
+        prepareEmoji(env);
         env.put("OMBRINE_ANDROID_SOCK", sockPath);
         env.put("OMBRINE_ANDROID_SDK", Integer.toString(android.os.Build.VERSION.SDK_INT));
         env.put("HOME", app.getFilesDir().getPath());

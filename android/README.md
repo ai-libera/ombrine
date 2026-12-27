@@ -85,7 +85,8 @@ API 37 x86_64 emulators:
 - Android support in the Go tree:
   - DNS from the shell (Private DNS strict over DNS-over-TLS) and the
     Conscrypt CA store;
-  - fonts from `fonts.xml`, and `file://` under the app sandbox;
+  - system fonts from `fonts.xml`, bundled Noto Color Emoji for emoji
+    presentation, and `file://` under the app sandbox;
   - memory budgets by RAM class, and tab discarding on `onTrimMemory`;
   - the session always restored, since the system kills apps routinely;
 - touch: Touch and Pointer Events in pages, touch-action, tap, long press
@@ -145,8 +146,10 @@ Real-device numbers (Pixel 10a, Android 17):
   - first frame about 100 ms after exec;
 - drag scroll on a Wikipedia article: 41-46 fps, 25 ms from input to
   frame;
-- `oom_score_adj` 0/0 in the foreground and 700/700 in the background;
-- APK size about 30 MB per ABI; the release APK carries arm64-v8a and x86_64 (for Chromebooks and the emulator), about 61 MB.
+- `oom_score_adj` 0/0 in the foreground and 700/700 in the background.
+
+The two-ABI APK (arm64-v8a and x86_64 for Chromebooks and the emulator)
+is about 67 MB, including about 2.9 MB for the shared emoji font.
 
 Debugging: `adb shell dumpsys activity org.ombrine.browser/.MainActivity
 ombrine-mem` prints the browser's memory counters, and `ombrine-heap` a
@@ -164,5 +167,7 @@ log is `adb logcat -s ombrine ombrine-go`.
   single-process browser. There is no per-site renderer isolation on
   Android yet.
 - **Storage.** With `extractNativeLibs`, the browser is stored twice: once
-  compressed in the APK (about 30 MB for the device's ABI) and once unpacked (about 60 MB).
+  compressed in the APK (about 31–33 MB for the device's ABI) and once
+  unpacked (about 79 MB). The shell also extracts the 5 MB emoji font
+  into the private code cache.
 - **arm64 testing.** arm64 builds can only be tested on real devices.

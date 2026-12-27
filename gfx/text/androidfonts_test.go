@@ -1,6 +1,8 @@
 package text
 
 import (
+	"encoding/binary"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -257,4 +259,116 @@ func FuzzParseAndroidFontsXML(f *testing.F) {
 			t.Fatal("no sans-serif")
 		}
 	})
+}
+
+func TestAndroidBundledEmoji(t *testing.T) {
+	bundle := t.TempDir()
+	t.Setenv("OMBRINE_ANDROID_FONTS", bundle)
+	dirs := fontDirsFor("android", os.Getenv, "")
+	if len(dirs) < 2 || dirs[0] != bundle || dirs[1] != "/system/fonts" {
+		t.Errorf("font directories %q", dirs)
+	}
+	cfg, err := parseAndroidFontsXML([]byte(sampleFontsXML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen, ali, fb := androidTables(cfg)
+	data, err := os.ReadFile("testdata/colrv1.ttf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Map each rune to a single color glyph ID in colrv1.ttf (4 = A, 5 = B).
+	colorEmoji := func(family string, gid GlyphID, runes ...rune) []byte {
+		ranges := make([][2]rune, len(runes))
+		for i, r := range runes {
+			ranges[i] = [2]rune{r, r}
+		}
+		cmap := cmapFormat12(ranges...)
+		for i := range ranges {
+			binary.BigEndian.PutUint32(cmap[12+16+12*i+8:], uint32(gid))
+		}
+		return fontWithCmap(t, data, family, "Regular", cmap)
+	}
+	const (
+		bundleGID GlyphID = 4
+		sysGID    GlyphID = 5
+	)
+	writeFile(t, filepath.Join(bundle, "Noto-COLRv1.ttf"), colorEmoji("Noto Color Emoji", bundleGID,
+		'#', '*', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 0x20E3, 0x2764, 0x1FAE0))
+
+	makeSys := func(sysFamily string) string {
+		sys := t.TempDir()
+		writeFile(t, filepath.Join(sys, "Roboto-Regular.ttf"),
+			fontWithRunes(t, goregular.TTF, "Roboto", "Regular", [2]rune{' ', 'z'}, [2]rune{0x2764, 0x2764}))
+		writeFile(t, filepath.Join(sys, "NotoColorEmoji.ttf"),
+			colorEmoji(sysFamily, sysGID, 0x1F600, 0x1FAE0))
+		return sys
+	}
+	newAndroidDB := func(dirs ...string) *FontDB {
+		db := newFontDB("android", dirs)
+		db.plat = assemblePlatformFonts("android", gen, ali, fb)
+		return db
+	}
+
+	// Distinct vendor emoji family listed first in fonts.xml.
+	sysVendor := makeSys("Vendor Emoji")
+	for _, tc := range []struct {
+		dirs    []string
+		wantFam string
+		wantGID GlyphID
+	}{
+		{[]string{bundle, sysVendor}, "Noto Color Emoji", bundleGID},
+		{[]string{sysVendor}, "Vendor Emoji", sysGID},
+	} {
+		f := newAndroidDB(tc.dirs...).Match([]string{"sans-serif"}, 400, StyleNormal, 100)
+		gs := Shape(f, 32, "A🫠", ShapeOptions{})
+		if len(gs) != 2 || gs[0].Face.Family() != "Roboto" || gs[1].Face.Family() != tc.wantFam ||
+			gs[1].ID != tc.wantGID || !IsColorGlyph(gs[1].Face, gs[1].ID) {
+			t.Errorf("vendor case want Roboto and %s (gid %d), got %+v", tc.wantFam, tc.wantGID, gs)
+		}
+	}
+
+	// Same-family tie ("Noto Color Emoji" in both bundle and /system/fonts),
+	// system fallback for unbundled codepoints, and text vs emoji presentation.
+	sysSame := makeSys("Noto Color Emoji")
+	fBoth := newAndroidDB(bundle, sysSame).Match([]string{"sans-serif"}, 400, StyleNormal, 100)
+	if gs := Shape(fBoth, 32, "A🫠", ShapeOptions{}); len(gs) != 2 ||
+		gs[0].Face.Family() != "Roboto" || IsColorGlyph(gs[0].Face, gs[0].ID) ||
+		gs[1].Face.Family() != "Noto Color Emoji" || gs[1].ID != bundleGID || !IsColorGlyph(gs[1].Face, gs[1].ID) {
+		t.Errorf("same-family tie: want Roboto + bundled gid %d, got %+v", bundleGID, gs)
+	}
+	if gs := Shape(fBoth, 32, "😀", ShapeOptions{}); len(gs) != 1 ||
+		gs[0].Face.Family() != "Noto Color Emoji" || gs[0].ID != sysGID || !IsColorGlyph(gs[0].Face, gs[0].ID) {
+		t.Errorf("missing from bundle: want system gid %d, got %+v", sysGID, gs)
+	}
+	for _, textOnly := range []string{"0123456789 # *", "\u2764\uFE0E"} {
+		gs := Shape(fBoth, 32, textOnly, ShapeOptions{})
+		if len(gs) == 0 {
+			t.Errorf("%q shaped to 0 glyphs", textOnly)
+		}
+		for _, g := range gs {
+			if g.Face.Family() != "Roboto" || IsColorGlyph(g.Face, g.ID) {
+				t.Errorf("%q picked %s (color=%v), want Roboto non-color", textOnly, g.Face.Family(), IsColorGlyph(g.Face, g.ID))
+			}
+		}
+	}
+	for _, emojiSeq := range []string{"\u2764\uFE0F", "1\uFE0F\u20E3"} {
+		gs := Shape(fBoth, 32, emojiSeq, ShapeOptions{})
+		if len(gs) == 0 {
+			t.Errorf("%q shaped to 0 glyphs", emojiSeq)
+		}
+		for _, g := range gs {
+			if g.Face.Family() != "Noto Color Emoji" || g.ID != bundleGID || !IsColorGlyph(g.Face, g.ID) {
+				t.Errorf("%q picked %s gid %d (color=%v), want bundled Noto Color Emoji gid %d",
+					emojiSeq, g.Face.Family(), g.ID, IsColorGlyph(g.Face, g.ID), bundleGID)
+			}
+		}
+	}
+	// Without the bundle, the system "Noto Color Emoji" face is used.
+	fSys := newAndroidDB(sysSame).Match([]string{"sans-serif"}, 400, StyleNormal, 100)
+	if gs := Shape(fSys, 32, "A🫠", ShapeOptions{}); len(gs) != 2 ||
+		gs[0].Face.Family() != "Roboto" || gs[1].Face.Family() != "Noto Color Emoji" ||
+		gs[1].ID != sysGID || !IsColorGlyph(gs[1].Face, gs[1].ID) {
+		t.Errorf("system-only same-family: want Roboto + system gid %d, got %+v", sysGID, gs)
+	}
 }

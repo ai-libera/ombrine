@@ -44,6 +44,7 @@ The shell connects by retrying every 20 ms for up to 10 s.
 |---|---|
 | `OMBRINE_ANDROID_SOCK` | socket path; its presence selects `platform/android` (`internal/androidenv.Active`) |
 | `OMBRINE_ANDROID_SDK` | `Build.VERSION.SDK_INT` |
+| `OMBRINE_ANDROID_FONTS` | directory containing the bundled emoji font in the private code cache, omitted if extraction failed |
 | `HOME`, `OMBRINE_FILES_DIR` | `Context.getFilesDir()` (the profile lives under it) |
 | `TMPDIR` | `getCacheDir()/tmp` |
 | `OMBRINE_CACHE_DIR` | `getCacheDir()` |

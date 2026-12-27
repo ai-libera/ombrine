@@ -93,6 +93,10 @@ func fontDirsFor(goos string, getenv func(string) string, home string) []string 
 			"/private/var/MobileAsset/AssetsV2/com_apple_MobileAsset_Font*",
 		)
 	case "android": // also the GOOS=linux build under the Android shell (hostFontOS)
+		// Index the bundled face before a system face of the same name.
+		if dir := getenv("OMBRINE_ANDROID_FONTS"); dir != "" {
+			dirs = append(dirs, dir)
+		}
 		dirs = append(dirs, "/system/fonts", "/product/fonts", "/system_ext/fonts", "/vendor/fonts")
 	default: // Linux, BSDs, ...
 		dirs = append(dirs, "/usr/share/fonts", "/usr/local/share/fonts", "/usr/share/texmf/fonts/opentype")
@@ -455,6 +459,11 @@ func assemblePlatformFonts(goos string, gen, ali map[string][]string, fb []strin
 	}
 	for k, v := range genericFamilies {
 		p.generic[k] = mergeFamilies(gen[k], v)
+	}
+	if goos == "android" {
+		// A vendor emoji face may come first in fonts.xml. Leave ordinary
+		// fallback in system order.
+		p.generic["emoji"] = mergeFamilies([]string{androidFont{file: "Noto-COLRv1.ttf"}.ref()}, p.generic["emoji"])
 	}
 	for k, v := range familyAliases {
 		p.aliases[k] = mergeFamilies(ali[k], v)

@@ -56,6 +56,20 @@ class BundleTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     fonts.install(self.dest, self.cache, False)
 
+    def test_android_emoji(self):
+        name = "Noto-COLRv1.ttf"
+        data = name.encode()
+        with patch("urllib.request.urlopen", return_value=io.BytesIO(data)) as download:
+            fonts.install(self.dest, self.cache, True, emoji_only=True)
+            download.assert_called_once_with("https://example.invalid/" + name, timeout=30)
+        self.assertEqual({p.name for p in self.dest.iterdir()}, {name, "OFL.txt"})
+        with patch("urllib.request.urlopen", side_effect=AssertionError):
+            fonts.install(self.dest, self.cache, True, emoji_only=True)
+            self.assertEqual((self.dest / name).read_bytes(), data)
+            (self.cache / hashlib.sha256(data).hexdigest()).write_bytes(b"x" * len(data))
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                fonts.install(self.dest, self.cache, True, emoji_only=True)
+
     def test_missing_pins(self):
         (fonts.ROOT / "fonts.lock").write_text("# no pins")
         fonts.install(self.dest, self.cache, False)

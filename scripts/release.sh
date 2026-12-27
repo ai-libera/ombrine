@@ -389,6 +389,7 @@ if want_prefix linux- || want web; then
 fi
 if [ "$android" = 1 ]; then
 	need zip "Info-ZIP, for the APK"
+	need python3 "Python 3, for the Android emoji font"
 fi
 if want deb-amd64; then
 	need dpkg-buildpackage "dpkg-dev, for the .deb (or leave out deb-amd64)"
