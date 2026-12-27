@@ -845,6 +845,36 @@ func (vm *vm) fastBoundCall(f *frame, b *boundFunc, fnIdx, argc int) (bool, erro
 	return false, nil
 }
 
+// callPackedSpread consumes opPackSpread and its following opCallSpread.
+// A short, ordinary dense array with the original iterator contributes
+// exactly its current elements. Snapshot them before calling any JS.
+func (vm *vm) callPackedSpread(n, callPC int) (bool, error) {
+	var args [8]Value
+	at := vm.sp - n - 3
+	target, tail := vm.stack[at], vm.stack[vm.sp-1]
+	if target.kind != KindObject || tail.kind != KindObject {
+		return false, nil
+	}
+	fo, src := target.obj(), tail.obj()
+	if fd := fo.fn; fd == nil || fd.kind != fkClosure || !fd.plain || fo.flags&ofCallable == 0 ||
+		len(src.elems)+n > len(args) || len(src.elems) != int(src.alen) || src.shape.idxKeys != 0 ||
+		!vm.rt.isPlainArray(src) || !noHoles(src) {
+		return false, nil
+	}
+	this := vm.stack[at+1]
+	copy(args[:], vm.stack[at+2:vm.sp-1])
+	argc := n + copy(args[n:], src.elems)
+	clear(vm.stack[at:vm.sp])
+	vm.sp = at
+	// Use the ordinary nested JS call, including its reentry and depth checks.
+	vm.frames[len(vm.frames)-1].pc = int32(callPC)
+	value, err := vm.callClosure(fo, this, args[:argc], nil, false)
+	if err == nil {
+		vm.push(value)
+	}
+	return true, err
+}
+
 // applyListFast reports whether o's elements are its whole argument list
 // for apply (CreateListFromArrayLike) without observable lookups: a dense
 // array, or an arguments object whose length is untouched, with no holes.

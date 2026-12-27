@@ -2184,11 +2184,15 @@ redispatch:
 		o := newObjectSlots(rt.emptyShape, rt.objectProto, int(insns[pc+1]))
 		vm.push(Value{kind: KindObject, ref: o})
 		pc += 2
-	case opNewArray:
+	case opNewArray, opCheckInterrupt:
 		if rt.interruptFlag.Load() != 0 {
 			if err = rt.checkInterrupt(); err != nil {
 				goto throw
 			}
+		}
+		if op == opCheckInterrupt {
+			pc++
+			break
 		}
 		n := int(insns[pc+1])
 		rt.alloc(allocObject + 32*n)
@@ -2433,7 +2437,36 @@ redispatch:
 		vm.sp = fnIdx + 1
 		vm.stack[fnIdx] = v
 		pc += 2
-	case opCallSpread:
+	case opPackSpread:
+		n := int(insns[pc+1])
+		if ok, e := vm.callPackedSpread(n, pc+2); ok {
+			pc += 2
+			if err = e; err != nil {
+				goto throw
+			}
+			pc++
+			break
+		}
+		// Materialize the hidden argument array only on a miss.
+		tail := vm.pop()
+		first := vm.sp - n
+		// Avoid growing the list repeatedly on small fallback arrays.
+		// This is only a capacity hint. spreadInto still reads every value.
+		size := n + 1
+		if tail.kind == KindObject && tail.obj().class == classArray {
+			size = n + min(len(tail.obj().elems), 32)
+		}
+		elems := make([]Value, n, size)
+		copy(elems, vm.stack[first:vm.sp])
+		a := rt.newArrayFromSlice(elems)
+		clear(vm.stack[first:vm.sp])
+		vm.sp = first
+		vm.push(a.Value())
+		if err = vm.spreadInto(a, tail, code, pc); err != nil {
+			goto throw
+		}
+		pc += 2
+	case opCallSpread, opCallEvalSpread:
 		var v Value
 		av := vm.pop()
 		this := vm.pop()
@@ -2442,7 +2475,11 @@ redispatch:
 			err = vm.notCallable(code, pc, fv)
 			goto throw
 		}
-		v, err = rt.call(fv.obj(), this, av.obj().elems)
+		if op == opCallEvalSpread && fv.obj() == rt.evalFn {
+			v, err = vm.directEval(f, av.obj().elems, !code.simpleParams && int32(pc) < code.paramsEnd)
+		} else {
+			v, err = rt.call(fv.obj(), this, av.obj().elems)
+		}
 		if err != nil {
 			goto throw
 		}

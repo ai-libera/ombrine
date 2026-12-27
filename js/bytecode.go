@@ -266,6 +266,9 @@ const (
 	opAsyncIterCloseQuiet // r t : -> result (or jump; errors jump too)
 	opAsyncIterCheck      // result -> (TypeError if not an object)
 	opResumeAwaitQuiet    // received mode -> (the awaited value or error is dropped)
+	opCheckInterrupt      // preserve the hidden argument array's pre-allocation poll
+	opPackSpread          // n : fn this prefix... iterable -> fn this arr, then opCallSpread
+	opCallEvalSpread      // fn this arr -> v, check for a direct eval after argument evaluation
 
 	numOps
 )
@@ -304,7 +307,9 @@ var opInfo = [numOps]opDesc{
 	opSetProtoLit: {"setprotolit", 0}, opToPropertyKey: {"topropertykey", 0}, opRegExp: {"regexp", 1}, opTemplateObj: {"templateobj", 1},
 	opClosure: {"closure", 1}, opClass: {"class", 2}, opSetHome: {"sethome", 0}, opSetFuncName: {"setfuncname", 0},
 	opSetClassFields: {"setclassfields", 0}, opCallInit: {"callinit", 0},
-	opCall: {"call", 1}, opCallSpread: {"callspread", 0}, opNew: {"new", 1}, opNewSpread: {"newspread", 0},
+	opCheckInterrupt: {"checkinterrupt", 0}, opPackSpread: {"packspread", 1},
+	opCallEvalSpread: {"callevalspread", 0},
+	opCall:           {"call", 1}, opCallSpread: {"callspread", 0}, opNew: {"new", 1}, opNewSpread: {"newspread", 0},
 	opSuperCall: {"supercall", 1}, opSuperCallSpread: {"supercallspread", 0}, opSuperCallFwd: {"supercallfwd", 0},
 	opCallEval: {"calleval", 1}, opReturn: {"return", 0}, opReturnDerived: {"returnderived", 0},
 	opThis: {"this", 0}, opNewTarget: {"newtarget", 0}, opCallee: {"callee", 0}, opArguments: {"arguments", 0},

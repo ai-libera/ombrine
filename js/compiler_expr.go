@@ -1085,9 +1085,18 @@ func (c *compiler) calleeAndThis(callee syntax.Expr) {
 
 func (c *compiler) callExpr(x *syntax.CallExpr) {
 	// direct eval
-	if id, ok := x.Callee.(*syntax.Identifier); ok && id.Name == "eval" && !x.Optional && !hasSpread(x.Args) {
-		c.loadName("eval", id.Start)
-		c.emit(opUndef)
+	if id, ok := x.Callee.(*syntax.Identifier); ok && id.Name == "eval" && !x.Optional {
+		c.calleeAndThis(id)
+		if hasSpread(x.Args) {
+			// Materialize the entire list, even when eval uses only its first
+			// argument. A later iterator can have effects or throw.
+			pos := posOr(x.CallPos, x.Start)
+			c.argsArray(x.Args, pos)
+			c.markPos(pos)
+			pc := c.emit(opCallEvalSpread)
+			c.recordCall(pc, x, x.Callee)
+			return
+		}
 		for _, a := range x.Args {
 			c.expr(a)
 		}
@@ -1121,7 +1130,21 @@ func (c *compiler) callExpr(x *syntax.CallExpr) {
 	}
 	callPos := posOr(x.CallPos, x.Start)
 	if hasSpread(x.Args) {
-		c.argsArray(x.Args, callPos)
+		// Keep a short fixed prefix on the stack until the sole trailing
+		// spread. The call site retains its own PC for exceptions.
+		n := len(x.Args) - 1
+		if spread, ok := x.Args[n].(*syntax.SpreadElement); ok && n <= 4 && !hasSpread(x.Args[:n]) {
+			c.emit(opCheckInterrupt) // replaces opNewArray before evaluating any argument
+			for _, arg := range x.Args[:n] {
+				c.expr(arg)
+			}
+			c.expr(spread.X)
+			c.markPos(callPos)
+			at := c.emit(opPackSpread, int32(n))
+			c.recordSite(at, siteText(c.an.src.Text, spread.X, false), siteAux(siteSpreadArg, -1))
+		} else {
+			c.argsArray(x.Args, callPos)
+		}
 		c.markPos(callPos)
 		pc := c.emit(opCallSpread)
 		c.recordCall(pc, x, x.Callee)

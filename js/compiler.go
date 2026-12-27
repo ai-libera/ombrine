@@ -142,9 +142,9 @@ func stackEffect(op int32, args []int32) int {
 		return -2
 	case opCall, opCallEval:
 		return -int(args[0]) - 1
-	case opNew, opSuperCall:
+	case opNew, opSuperCall, opPackSpread:
 		return -int(args[0])
-	case opCallSpread:
+	case opCallSpread, opCallEvalSpread:
 		return -2
 	case opNewSpread:
 		return -1
