@@ -36,6 +36,7 @@ It says nothing about whether work has stopped.
 | NetSurf | C | Duktape | Not stated | 3.11 · 2023-12-28 |
 | Nordstjernen | C, Rust | QuickJS | 2026-12-26 | 1.0.60 · 2026-12-22 |
 | Servo | Rust | SpiderMonkey | 2026-12-27 | 0.9.0 · 2026-12-11 |
+| Snowlark | Rust | V8 | 2026-12-13 | Preview · 2026-12-12 |
 | Soie | C99 | QuickJS | 2026-12-24 | 0.2.2 · 2026-12-24 |
 | tinybrowser | Rust | QuickJS-ng | 2026-12-26 | 0.0.28 · 2026-12-25 |
 | Toile (Soie) | C99 | QuickJS | 2026-12-24 | 1.6 · 2026-12-20 |
@@ -169,6 +170,17 @@ It uses SpiderMonkey for JavaScript. The
 added HTML popovers and CSS text underline offsets.
 Its [WPT dashboard](https://servo.org/wpt/) distinguishes a score
 that weights each file equally from one that weights each subtest equally.
+
+## Snowlark
+
+[Snowlark](https://snowlark.org/) is an MPL-2.0 browser written in Rust,
+in early preview for Windows 10 and 11 and Linux on Wayland.
+Its [rendering engine](https://github.com/snowlark-browser/snowlark)
+implements the DOM, block and inline layout and painting. It uses Stylo
+for CSS, Taffy for flex and grid layout and V8 for JavaScript.
+In its 4 December 2026 WPT run, the project reports passing 972,276 of
+1,083,993 testharness subtests (89.7%) and 20,974 of 28,527 reference
+tests (73.5%).
 
 ## Soie
 
