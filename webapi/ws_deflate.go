@@ -32,6 +32,10 @@ const (
 	// wsDeflateMaxScratch caps the reusable compress output buffer kept
 	// between messages so one large send does not pin multi-MiB memory.
 	wsDeflateMaxScratch = 256 << 10
+
+	// Allow 1.25 MiB for flate.Writer (about 1.03 MiB on amd64)
+	// and 256 KiB for the inflater, dictionary and read scratch.
+	wsCodecBytes = 1536 << 10
 )
 
 var (
@@ -104,6 +108,43 @@ func (r *wsTailReader) ReadByte() (byte, error) {
 	return 0, io.EOF
 }
 
+// wsDeflateBuffer charges capacity, including both arrays while copying.
+// A failed write invalidates the compression stream and ends the socket.
+type wsDeflateBuffer struct {
+	nb   *netBudget
+	data []byte
+}
+
+func (b *wsDeflateBuffer) Cap() int { return cap(b.data) }
+
+func (b *wsDeflateBuffer) release() {
+	n := b.Cap()
+	b.data = nil
+	if b.nb != nil {
+		b.nb.uncharge(int64(n))
+	}
+}
+
+func (b *wsDeflateBuffer) Write(p []byte) (int, error) {
+	const limit = 2 * wsMaxQueued
+	if len(p) > limit-len(b.data) {
+		return 0, errWSDeflateBudget
+	}
+	need := len(b.data) + len(p)
+	if need > b.Cap() {
+		size := min(limit, max(256, need, b.Cap()+b.Cap()/2))
+		if b.nb != nil && !b.nb.tryCharge(int64(size)) {
+			return 0, errWSDeflateBudget
+		}
+		data := make([]byte, len(b.data), size)
+		copy(data, b.data)
+		b.release()
+		b.data = data
+	}
+	b.data = append(b.data, p...)
+	return len(p), nil
+}
+
 // wsDeflater compresses outgoing WebSocket messages (writer goroutine
 // only). Go's compress/flate uses a fixed 32 KiB LZ77 window; when the
 // server negotiates client_max_window_bits < 15, we use flate.HuffmanOnly
@@ -111,7 +152,7 @@ func (r *wsTailReader) ReadByte() (byte, error) {
 type wsDeflater struct {
 	noContextTakeover bool
 	huffmanOnly       bool
-	buf               bytes.Buffer
+	buf               wsDeflateBuffer
 	w                 *flate.Writer // persistent only when context takeover is active
 }
 
@@ -131,9 +172,9 @@ func newWSDeflater(cfg netload.WebSocketDeflate) *wsDeflater {
 // persistent flate.Writer because &d.buf does not move.
 func (d *wsDeflater) trimScratch() {
 	if d.buf.Cap() > wsDeflateMaxScratch {
-		d.buf = bytes.Buffer{}
+		d.buf.release()
 	} else {
-		d.buf.Reset()
+		d.buf.data = d.buf.data[:0]
 	}
 }
 
@@ -172,7 +213,7 @@ func (d *wsDeflater) compress(payload []byte) ([]byte, error) {
 	if err := w.Flush(); err != nil {
 		return nil, err
 	}
-	b := d.buf.Bytes()
+	b := d.buf.data
 	if len(b) < 4 || !bytes.Equal(b[len(b)-4:], wsFlushTail) {
 		return nil, errWSDeflateCorrupt
 	}
@@ -213,9 +254,9 @@ func newWSInflater(cfg netload.WebSocketDeflate) *wsInflater {
 }
 
 // inflate decompresses one RFC 7692 message payload. If charge is non-nil,
-// every decoded chunk is charged before growing the output buffer, and
-// the total charged bytes are returned (including on error so the caller
-// can release them).
+// positive deltas admit replacement capacity before allocation; negative
+// deltas refund old capacity after copying and must succeed. The returned
+// charge is net retained capacity, including on error, for the caller to release.
 func (d *wsInflater) inflate(compressed []byte, charge func(int64) bool) ([]byte, int64, error) {
 	src := &wsTailReader{data: compressed}
 	// Clear src.data before returning so the reused flate.Reader never
@@ -250,13 +291,15 @@ func (d *wsInflater) inflate(compressed []byte, charge func(int64) bool) ([]byte
 			if newLen > ratioCap {
 				return nil, charged, errWSDeflateBomb
 			}
-			if charge != nil {
-				if !charge(int64(n)) {
-					return nil, charged, errWSDeflateBudget
-				}
-				charged += int64(n)
+			next, ok := wsGrowReceive(out, int(newLen), int(d.maxMsg), charge)
+			if !ok {
+				return nil, charged, errWSDeflateBudget
 			}
-			out = append(out, d.scratch[:n]...)
+			copy(next[len(out):], d.scratch[:n])
+			out = next
+			if charge != nil {
+				charged = int64(cap(out))
+			}
 		}
 		if rerr == io.EOF {
 			break
@@ -347,4 +390,25 @@ func readWSFrameHeader(br *bufio.Reader, deflateEnabled bool, maxMsg uint64) (fi
 		return false, false, 0, 0, 1009, nil
 	}
 	return fin, rsv1, op, n, 0, nil
+}
+
+// wsGrowReceive admits both backing arrays during replacement. Doubling
+// bounds cumulative allocation and copying while retaining capacity ownership.
+func wsGrowReceive(buf []byte, size, limit int, charge func(int64) bool) ([]byte, bool) {
+	if size < len(buf) || size > limit {
+		return buf, false
+	}
+	if size <= cap(buf) {
+		return buf[:size], true
+	}
+	capacity := min(limit, max(size, 2*cap(buf)))
+	if charge != nil && !charge(int64(capacity)) {
+		return buf, false
+	}
+	next := make([]byte, size, capacity)
+	copy(next, buf)
+	if charge != nil && cap(buf) > 0 {
+		charge(-int64(cap(buf)))
+	}
+	return next, true
 }

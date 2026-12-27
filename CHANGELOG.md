@@ -9,6 +9,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Limit memory and processing time used by WebSocket connections.
 - Improve animations of intrinsic sizes and colors, and render more CSS
   math expressions correctly.
 - Preserve print margin rules when pages edit styles and update sibling

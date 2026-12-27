@@ -78,9 +78,19 @@ var errNetQueue = &netError{msg: "too many pending network requests (net::ERR_IN
 // wsProcessCount counts the open WebSockets of the process.
 var wsProcessCount atomic.Int64
 
+// All page ledger transactions share a lock so checking process headroom
+// and committing held bytes or reservations is indivisible across pages.
+var netAdmissionLock sync.Mutex
+
+type netAdmissionMutex struct{}
+
+func (*netAdmissionMutex) Lock()   { netAdmissionLock.Lock() }
+func (*netAdmissionMutex) Unlock() { netAdmissionLock.Unlock() }
+
 // netBudget is the shared network state of a page (goroutine-safe).
 type netBudget struct {
-	mu       sync.Mutex
+	wsWork   wsWork
+	mu       netAdmissionMutex
 	limit    int64
 	held     int64 // charged bytes
 	reserved int64 // reservations of requests in flight

@@ -12,10 +12,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"net"
 	"net/url"
-	"slices"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"browser/internal/csp"
+	"browser/internal/gctune"
 	"browser/js"
 	"browser/netload"
 )
@@ -40,6 +40,8 @@ const (
 const (
 	wsMaxMessage     = 64 << 20  // incoming message (close 1009 beyond)
 	wsMaxQueued      = 128 << 20 // bufferedAmount not yet written: the socket fails beyond
+	wsMaxSendFrames  = 4096      // includes the frame being written
+	wsFrameCharge    = 64        // queue node with padding and small payload rounding
 	wsMaxPending     = 16 << 20  // undelivered incoming bytes: reading pauses beyond
 	wsMaxPendingMsgs = 256       // undelivered incoming messages: reading pauses beyond
 	wsReadChunk      = 64 << 10  // payload read granularity (buffers grow with received data)
@@ -69,12 +71,21 @@ type wsFrame struct {
 	payload []byte
 }
 
+// One allocation per entry avoids spare slice capacity and lets each
+// completed write release its entire charge.
+type wsEntry struct {
+	wsFrame
+	next *wsEntry
+}
+
 // wsConn is the goroutine side of a WebSocket. Only its own methods and
 // goroutines touch it, apart from enqueue/abort (mutex-protected).
 type wsConn struct {
-	mu     sync.Mutex
-	queue  []wsFrame
-	queued int // payload bytes of queued data and close frames not yet written
+	mu          sync.Mutex
+	head, tail  *wsEntry
+	pong        *wsEntry
+	outstanding int // data frames, including a blocked write
+	queued      int // payload bytes of data frames not yet written
 	// wmu serializes frame writes: the writer goroutine sends data frames,
 	// the reader answers close frames and protocol errors
 	wmu       sync.Mutex
@@ -90,7 +101,7 @@ type wsConn struct {
 	closeTimer *time.Timer
 
 	nb       *netBudget // the page's budget (captured on the event loop)
-	sendHeld int64      // bytes of queued sends charged to nb
+	sendHeld int64      // pending entries only, writer owns its charge separately
 	// incoming messages posted to the event loop but not yet delivered
 	pendBytes int64
 	pendMsgs  int
@@ -106,39 +117,69 @@ func newWSConn(nb *netBudget, cancel context.CancelFunc) *wsConn {
 }
 
 func (c *wsConn) enqueue(f wsFrame) bool {
+	return c.enqueueMessage(f, "")
+}
+
+// Copy script-owned data only after admission. Text is already UTF-8.
+func (c *wsConn) enqueueMessage(f wsFrame, text string) bool {
 	c.mu.Lock()
-	if c.shutdown || c.closing || int64(c.queued+len(f.payload)) > wsSendLimit.Load() {
-		c.mu.Unlock()
+	defer c.mu.Unlock()
+	if c.shutdown || c.closing {
 		return false
 	}
-	if n := int64(len(f.payload)); f.op != 8 && n > 0 {
-		// queued sends are page memory too
-		if !c.nb.tryCharge(n) {
-			c.mu.Unlock()
+	if f.op == 8 {
+		if len(f.payload) > 125 {
 			return false
 		}
-		c.sendHeld += n
+		c.closing = true // one close slot independent of both data limits
+	} else {
+		n := len(f.payload) + len(text)
+		charge := int64(n) + wsFrameCharge
+		if c.outstanding >= wsMaxSendFrames || int64(n) > wsSendLimit.Load()-int64(c.queued) || !c.nb.tryCharge(charge) {
+			return false
+		}
+		c.sendHeld += charge
+		c.outstanding++
+		c.queued += n
+		data := make([]byte, n)
+		if text != "" {
+			copy(data, text)
+		} else {
+			copy(data, f.payload)
+		}
+		f.payload = data
 	}
-	if f.op == 8 {
-		c.closing = true
+	c.pushLocked(f)
+	return true
+}
+
+func (c *wsConn) pushLocked(f wsFrame) {
+	e := &wsEntry{wsFrame: f}
+	if c.tail == nil {
+		c.head = e
+	} else {
+		c.tail.next = e
 	}
-	c.queue = append(c.queue, f)
-	c.queued += len(f.payload)
-	c.mu.Unlock()
+	c.tail = e
 	select {
 	case c.wake <- struct{}{}:
 	default:
 	}
-	return true
 }
 
-// releaseSend returns up to n charged send bytes to the budget.
-func (c *wsConn) releaseSend(n int64) {
-	c.mu.Lock()
-	n = min(n, c.sendHeld)
-	c.sendHeld -= n
-	c.mu.Unlock()
-	c.nb.uncharge(n)
+func (c *wsConn) popLocked() wsFrame {
+	e := c.head
+	c.head = e.next
+	if c.head == nil {
+		c.tail = nil
+	}
+	if e == c.pong {
+		c.pong = nil
+	}
+	if e.op < 8 {
+		c.sendHeld -= int64(len(e.payload)) + wsFrameCharge
+	}
+	return e.wsFrame
 }
 
 // delivered records that an incoming message of n bytes reached script
@@ -182,19 +223,22 @@ func (c *wsConn) abort() {
 		close(c.stopped)
 	}
 	c.shutdown = true
+	held := c.sendHeld
+	c.head, c.tail, c.pong = nil, nil, nil
+	c.sendHeld, c.queued, c.outstanding = 0, 0, 0
 	conn := c.conn
 	if c.closeTimer != nil {
 		c.closeTimer.Stop()
 		c.closeTimer = nil
 	}
 	c.mu.Unlock()
+	c.nb.uncharge(held)
 	if c.cancel != nil {
 		c.cancel()
 	}
 	if conn != nil {
 		conn.Close()
 	}
-	c.releaseSend(math.MaxInt64)
 	select {
 	case c.wake <- struct{}{}:
 	default:
@@ -290,21 +334,22 @@ func (w *Window) installWebSocket() {
 		}
 		v := c.Arg(0)
 		var f wsFrame
+		var text string
 		if b, ok := blobOf(v); ok {
 			f = wsFrame{op: 2, payload: b.data}
-		} else if b, ok, err := w.BytesOf(v); ok {
-			c.Check(err)
+		} else if b, ok := w.bufferSource(v); ok {
 			f = wsFrame{op: 2, payload: b}
 		} else {
-			f = wsFrame{op: 1, payload: []byte(c.Str(0))}
+			f.op = 1
+			text = c.Str(0)
 		}
-		ws.buffered += int64(len(f.payload))
+		ws.buffered += int64(len(f.payload) + len(text))
 		if ws.state != wsOpen {
 			return js.Undefined
 		}
-		if !ws.conn.enqueue(f) {
-			// bufferedAmount over its limit (or the page's network
-			// budget): fail the connection; later sends only count
+		if !ws.conn.enqueueMessage(f, text) {
+			// WebSockets send(): a full buffer closes the connection.
+			// Later sends still increase bufferedAmount.
 			ws.state = wsClosing
 			w.consoleOut("error", "WebSocket connection to '"+ws.url+"' failed: send queue overflow (bufferedAmount "+itoa(int(ws.buffered))+")")
 			ws.conn.abort()
@@ -494,10 +539,23 @@ func (w *Window) wsConnect(ws *webSocket, rec *urlRec, protocols []string) {
 		// netload dials with the page's network policy: Mixed Content,
 		// HSTS, bad ports, local network access on the connected IP, the
 		// proxy, and a bounded handshake (netload/websocket.go)
+		// Reserve both directions before offering the extension. A peer
+		// that declines it frees the reservation immediately.
+		var state int64
+		if nb.tryCharge(wsCodecBytes) {
+			state = wsCodecBytes
+			defer func() { nb.uncharge(state) }()
+		} else {
+			wr.DisableCompression = true
+		}
 		wsc, err := ld.DialWebSocket(ctx, wr)
 		if err != nil {
 			fail(strings.TrimPrefix(err.Error(), "netload: "))
 			return
+		}
+		if !wsc.Deflate.Enabled {
+			nb.uncharge(state)
+			state = 0
 		}
 		conn := wsc.Conn
 		wc.mu.Lock()
@@ -512,6 +570,16 @@ func (w *Window) wsConnect(ws *webSocket, rec *urlRec, protocols []string) {
 		proto := wsc.Protocol
 		exts := wsc.Extensions
 		defl := wsc.Deflate
+		if defl.Enabled {
+			// A client may reset its own history even when the server
+			// permits takeover. Leave the peer's history and extensions alone.
+			nb.mu.Lock()
+			tight := nb.freeLocked() < netMaxReserve
+			nb.mu.Unlock()
+			if tight || gctune.BudgetScale() < 1 {
+				defl.ClientNoContextTakeover = true
+			}
+		}
 		w.Post("websocket", func() {
 			if ws.state != wsConnecting {
 				wc.abort()
@@ -523,7 +591,10 @@ func (w *Window) wsConnect(ws *webSocket, rec *urlRec, protocols []string) {
 			ws.extensions = exts
 			w.FireEvent(ws, "open", false, false)
 		})
+		// Keep the codec reservation until both goroutines have exited.
+		writerDone := make(chan struct{})
 		go func() {
+			defer close(writerDone)
 			defer func() {
 				if r := recover(); r != nil {
 					wc.abort()
@@ -531,6 +602,7 @@ func (w *Window) wsConnect(ws *webSocket, rec *urlRec, protocols []string) {
 			}()
 			w.wsWriter(ws, wc, conn, defl)
 		}()
+		defer func() { <-writerDone }()
 		w.wsReader(ws, wc, conn, wsc.Reader, defl)
 	}()
 }
@@ -539,6 +611,8 @@ func (w *Window) wsWriter(ws *webSocket, wc *wsConn, conn net.Conn, defl netload
 	var def *wsDeflater
 	if defl.Enabled {
 		def = newWSDeflater(defl)
+		def.buf.nb = wc.nb
+		defer def.buf.release()
 	}
 	for {
 		wc.mu.Lock()
@@ -546,48 +620,48 @@ func (w *Window) wsWriter(ws *webSocket, wc *wsConn, conn net.Conn, defl netload
 			wc.mu.Unlock()
 			return
 		}
-		q := wc.queue
-		wc.queue = nil
-		wc.mu.Unlock()
-		if len(q) == 0 {
+		if wc.head == nil {
+			wc.mu.Unlock()
 			<-wc.wake
 			continue
 		}
-		for _, f := range q {
-			wire := f.payload
-			rsv1 := false
-			if def != nil && (f.op == 1 || f.op == 2) {
-				comp, err := def.compress(wire)
-				if err != nil {
-					wc.abort()
-					return
-				}
-				wire, rsv1 = comp, true
-			}
-			err := wc.writeFrame(conn, f.op, rsv1, wire)
-			if rsv1 {
-				// Release oversized compression scratch as soon as the
-				// frame is written so idle sockets never pin large sends.
-				def.trimScratch()
-			}
-			if err != nil {
-				wc.abort()
-				return
-			}
+		f := wc.popLocked()
+		wc.mu.Unlock()
+		if err := wc.writeQueued(conn, def, f); err != nil {
+			wc.abort()
+			return
+		}
+		if f.op < 8 && len(f.payload) > 0 {
 			n := int64(len(f.payload))
-			if f.op != 10 { // pongs are not counted (enqueuePong)
-				// the bytes leave the send queue only once written, so
-				// that enqueue keeps bounding them while a write blocks
-				wc.mu.Lock()
-				wc.queued -= len(f.payload)
-				wc.mu.Unlock()
-			}
-			if f.op == 1 || f.op == 2 {
-				wc.releaseSend(n)
-				w.Post("websocket", func() { ws.buffered -= n })
-			}
+			w.Post("websocket", func() { ws.buffered -= n })
 		}
 	}
+}
+
+func (c *wsConn) writeQueued(conn net.Conn, def *wsDeflater, f wsFrame) error {
+	if f.op >= 8 {
+		return c.writeFrame(conn, f.op, false, f.payload)
+	}
+	n := len(f.payload)
+	defer func() {
+		c.mu.Lock()
+		if !c.shutdown {
+			c.queued -= n
+			c.outstanding--
+		}
+		c.mu.Unlock()
+		c.nb.uncharge(int64(n) + wsFrameCharge)
+	}()
+	wire := f.payload
+	if def != nil {
+		defer def.trimScratch()
+		var err error
+		wire, err = def.compress(wire)
+		if err != nil {
+			return err
+		}
+	}
+	return c.writeFrame(conn, f.op, def != nil, wire)
 }
 
 var errWSCloseSent = errors.New("websocket: close frame already sent")
@@ -657,6 +731,8 @@ func (w *Window) wsReader(ws *webSocket, wc *wsConn, conn net.Conn, br *bufio.Re
 	msgOp := byte(0)
 	msgCompressed := false
 	emptyFrames := 0
+	var work wsWork
+	var progress time.Time
 	var inf *wsInflater
 	if defl.Enabled {
 		inf = newWSInflater(defl)
@@ -676,6 +752,19 @@ func (w *Window) wsReader(ws *webSocket, wc *wsConn, conn net.Conn, br *bufio.Re
 		// messages already received
 		if !wc.waitDrained() {
 			closeConn(false, 1006, "", false)
+			return
+		}
+		if msgOp == 0 {
+			conn.SetReadDeadline(time.Time{})
+			if _, err := br.Peek(1); err != nil {
+				closeConn(false, 1006, "", false)
+				return
+			}
+			progress = time.Now().Add(30 * time.Second)
+		}
+		conn.SetReadDeadline(progress)
+		if !wc.receiveWork(&work) {
+			failProto(1008)
 			return
 		}
 		fin, rsv1, op, n, protoErr, ioErr := readWSFrameHeader(br, defl.Enabled, wsMaxMessage)
@@ -706,7 +795,7 @@ func (w *Window) wsReader(ws *webSocket, wc *wsConn, conn net.Conn, br *bufio.Re
 			if op == 0 && !fin && n == 0 {
 				emptyFrames++
 				if emptyFrames > wsMaxEmptyFrames {
-					failProto(1002)
+					failProto(1008)
 					return
 				}
 			}
@@ -715,20 +804,20 @@ func (w *Window) wsReader(ws *webSocket, wc *wsConn, conn net.Conn, br *bufio.Re
 			// chunk is charged to the page's budget first
 			for left := int64(n); left > 0; {
 				k := min(left, wsReadChunk)
-				if !wc.nb.waitCharge(k, wsBudgetWait, wc.stopped) {
-					wc.mu.Lock()
-					aborted := wc.shutdown
-					wc.mu.Unlock()
-					if aborted {
-						closeConn(false, 1006, "", false)
-					} else {
-						failProto(1009) // the page's network memory is exhausted
+				off := len(msg)
+				next, ok := wsGrowReceive(msg, off+int(k), wsMaxMessage, func(delta int64) bool {
+					if delta < 0 {
+						wc.nb.uncharge(-delta)
+						return true
 					}
+					return wc.nb.waitCharge(delta, wsBudgetWait, wc.stopped)
+				})
+				if !ok {
+					failProto(1009)
 					return
 				}
-				msgCharged += k
-				off := len(msg)
-				msg = slices.Grow(msg, int(k))[:off+int(k)]
+				msg = next
+				msgCharged = int64(cap(msg))
 				if _, err := io.ReadFull(br, msg[off:]); err != nil {
 					closeConn(false, 1006, "", false)
 					return
@@ -750,6 +839,11 @@ func (w *Window) wsReader(ws *webSocket, wc *wsConn, conn net.Conn, br *bufio.Re
 			if compressed {
 				compCharged := msgCharged
 				out, _, err := inf.inflate(data, func(k int64) bool {
+					if k < 0 {
+						wc.nb.uncharge(-k)
+						msgCharged += k
+						return true
+					}
 					select {
 					case <-wc.stopped:
 						return false
@@ -792,9 +886,11 @@ func (w *Window) wsReader(ws *webSocket, wc *wsConn, conn net.Conn, br *bufio.Re
 			// the charge follows the message's bytes: released when
 			// script has received it, or when the bytes are garbage (a
 			// task dropped because the window closed)
-			wc.nb.uncharge(msgCharged)
+			charge := &netCharge{b: wc.nb, n: msgCharged}
+			if len(data) > 0 {
+				runtime.AddCleanup(&data[0], (*netCharge).release, charge)
+			}
 			msgCharged = 0
-			charge, _ := wc.nb.chargeBuf(data, true)
 			size := int64(len(data))
 			wc.mu.Lock()
 			wc.pendBytes += size
@@ -831,7 +927,15 @@ func (w *Window) wsReader(ws *webSocket, wc *wsConn, conn net.Conn, br *bufio.Re
 			code, reason := 1005, ""
 			if len(payload) >= 2 {
 				code = int(binary.BigEndian.Uint16(payload))
-				reason = netload.DecodeUTF8(payload[2:])
+				if !wsValidClose(code, nil) {
+					failProto(1002)
+					return
+				}
+				if !utf8.Valid(payload[2:]) {
+					failProto(1007)
+					return
+				}
+				reason = string(payload[2:])
 			} else if len(payload) == 1 {
 				failProto(1002)
 				return
@@ -864,26 +968,16 @@ func (w *Window) wsReader(ws *webSocket, wc *wsConn, conn net.Conn, br *bufio.Re
 // cannot grow the queue.
 func (c *wsConn) enqueuePong(p []byte) {
 	c.mu.Lock()
-	if c.shutdown {
-		c.mu.Unlock()
+	defer c.mu.Unlock()
+	if c.shutdown || c.closing || len(p) > 125 {
 		return
 	}
-	replaced := false
-	for i := range c.queue {
-		if c.queue[i].op == 10 {
-			c.queue[i].payload = p
-			replaced = true
-			break
-		}
+	if c.pong != nil {
+		c.pong.payload = p
+		return
 	}
-	if !replaced {
-		c.queue = append(c.queue, wsFrame{op: 10, payload: p})
-	}
-	c.mu.Unlock()
-	select {
-	case c.wake <- struct{}{}:
-	default:
-	}
+	c.pushLocked(wsFrame{op: 10, payload: p})
+	c.pong = c.tail
 }
 
 func wsOrigin(u string) string {

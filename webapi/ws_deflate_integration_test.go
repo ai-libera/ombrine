@@ -461,6 +461,20 @@ func TestWebSocketDeflateBombAndProtocolErrors(t *testing.T) {
 			wantCode: 1002,
 		},
 		{
+			name: "invalid_close_reason",
+			send: func(w io.Writer) {
+				writeServerFrame(w, true, false, 8, []byte{3, 232, 255})
+			},
+			wantCode: 1007,
+		},
+		{
+			name: "invalid_close_status",
+			send: func(w io.Writer) {
+				writeServerFrame(w, true, false, 8, []byte{3, 237})
+			},
+			wantCode: 1002,
+		},
+		{
 			name: "corrupt_deflate",
 			send: func(w io.Writer) {
 				writeServerFrame(w, true, true, 1, []byte("not valid deflate"))

@@ -284,7 +284,8 @@ the dedicated workers they create:
 | WebSockets | 200 per page, 30 per host, 1024 per process; beyond, error + close (1006) |
 | WebSocket message | 64 MiB (close 1009); read in 64 KiB chunks charged to the budget |
 | WebSocket backpressure | reading stops while 16 MiB or 256 messages are undelivered |
-| WebSocket send queue | 128 MiB of `bufferedAmount` not yet written; beyond, the socket fails |
+| WebSocket send queue | 4096 data frames or 128 MiB of unwritten payload, including the active write. Each frame costs 64 extra budget bytes. Overflow closes the socket |
+| WebSocket compression | 1.5 MiB reserved before offering permessage-deflate, plus output capacity. Without room for state the handshake omits compression |
 | WebSocket handshake head | 256 KiB |
 
 netload buffers whole bodies, so a request reserves its body limit when
