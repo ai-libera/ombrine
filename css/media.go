@@ -68,6 +68,7 @@ type MediaCondition struct {
 	Feature *MediaFeature
 	Args    []*MediaCondition
 	Style   *StyleFeature // MCStyle
+	general string        // preserve unknown conditions for CSSOM
 }
 
 // MediaFeature is a single feature test. For range forms with two
@@ -336,7 +337,7 @@ func (m *mqParser) inParens() (*MediaCondition, bool) {
 	if feat, ok := parseMediaFeature(inner, m.container); ok {
 		return &MediaCondition{Kind: MCFeature, Feature: feat}, true
 	}
-	return &MediaCondition{Kind: MCGeneral}, true
+	return &MediaCondition{Kind: MCGeneral, general: SerializeValue([]ComponentValue{*c})}, true
 }
 
 func isComparisonStart(c *ComponentValue) bool {
@@ -634,6 +635,10 @@ func (q *MediaQuery) String() string {
 
 func (c *MediaCondition) String() string {
 	switch c.Kind {
+	case MCGeneral:
+		if c.general != "" {
+			return c.general
+		}
 	case MCFeature:
 		return "(" + c.Feature.String() + ")"
 	case MCStyle:
