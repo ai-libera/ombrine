@@ -150,6 +150,14 @@ func main() {
 		initUILanguage(nil, false) // headless, -dump, -mcp: English unless -ui-lang (uilang.go)
 	}
 
+	if *webDriverMode {
+		if *profileDir != "" || *mcpMode || target != "" {
+			warn("-webdriver requires a temporary profile, no URL and no -mcp")
+			os.Exit(2)
+		}
+		os.Exit(runWebDriver(*headless))
+	}
+
 	// hardware video answers stay the same for the whole session (hwcaps.go);
 	// temporary and private sessions read the snapshot but do not save it
 	fixHWVideoCaps(*profileDir, !*private && (gui || *profileDir != ""))

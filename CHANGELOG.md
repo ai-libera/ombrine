@@ -42,6 +42,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - On phones and tablets, sites like YouTube no longer pick a video format
   that only a slow software decoder plays (AV1 on many older phones), and
   stream one the hardware decodes instead.
+- Run local WebDriver Classic tests with `-webdriver` in a fresh temporary
+  profile, headless or with a desktop automation indicator.
 
 ## [0.3.0] - 2026-12-27
 

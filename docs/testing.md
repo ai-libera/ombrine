@@ -13,6 +13,7 @@ For the rules about tests in a change, see
 |---|---|---|
 | [Unit tests](#unit-tests) | `go test -timeout 60m ./...` | Go |
 | [Chromium oracle](#the-chromium-oracle) | `go run ./cmd/oracle` | Linux, Chromium |
+| [WebDriver Classic](#webdriver-classic) | `browser -webdriver -headless` | A local WebDriver client |
 | [web-platform-tests](#web-platform-tests) | `go run ./cmd/wpt -suite smoke` | Linux, a WPT checkout |
 | [test262](#test262) | `go run ./cmd/test262 -root DIR` | a test262 checkout |
 | [WebGL conformance](#webgl-conformance-tests) | `go run ./cmd/webglcts -cts DIR` | Linux, a WebGL checkout |
@@ -205,6 +206,112 @@ records that in its `second_opinion` field. WebKitGTK's MiniBrowser has no
 headless mode, so the oracle starts an Xvfb server for it. Executables
 are found through `$FIREFOX` and `$WEBKIT_DRIVER` (or `-firefox`,
 `-webkit`), then the usual paths.
+
+## WebDriver Classic
+
+Start a dedicated Ombrine process for a trusted local test client.
+
+```sh
+browser -webdriver -headless
+```
+
+Omit `-headless` for a desktop monitor of the selected tab. The orange
+WebDriver banner stays outside the page and its screenshots. Window
+rectangles describe virtual viewports. Resizing the monitor scales the
+preview. Send input through WebDriver.
+
+The first line on stdout is the server URL. Keep the **entire URL secret**,
+including its path. Anyone with it on this machine can control the test
+browser. Never forward the port or put the URL in logs or web content.
+The server listens on a random IPv4 loopback port and rejects requests
+with an unexpected Host or browser origin headers. It runs one session
+at a time, each with a fresh in-memory profile. It refuses `-profile`,
+startup URLs and `-mcp`. Stop it with Ctrl+C or close its window.
+
+With WPT's `tools/webdriver` on PYTHONPATH, a Python client can read the
+line from the browser's stdout pipe and start a session.
+
+```python
+from urllib.parse import urlsplit
+from webdriver import Session
+
+endpoint = urlsplit(browser.stdout.readline().strip())
+session = Session(endpoint.hostname, endpoint.port, url_prefix=endpoint.path)
+session.start()
+try:
+    print(session.execute_script("return navigator.webdriver"))
+finally:
+    session.end()
+```
+
+Use HTTP(S), data URLs or about:blank. Certificate checks stay enabled.
+The initial implementation supports top-level tabs, normal page loading,
+JavaScript and async callbacks, element lookup and input, actions,
+cookies and viewport screenshots. Limits include eight windows, 4 Mi
+pixels per viewport, 2 MiB request bodies, 4 MiB script results and ten
+minutes per timeout (including a null script timeout). Frame switching,
+BiDi, file uploads, virtual devices and full action interpolation are
+outside this subset.
+
+### Local wptrunner experiment
+
+The upstream runner needs a product adapter. In a **disposable WPT copy**
+with the runner dependencies and WPT hosts already configured, use its
+Ladybird product slot for a local Classic testharness run. This reuses
+the generic WebDriver executor with empty capabilities. The report will
+carry the wrong product name, so keep it local. These instructions target
+the runner with `LadybirdBrowser(WebDriverBrowser)` and
+`WebDriverProtocol.connect` splitting the URL into host and port.
+
+In `tools/wptrunner/wptrunner/browsers/ladybird.py`, add the following
+methods inside `LadybirdBrowser`. They launch Ombrine and pass the
+private path separately so the executor logs only the host and port.
+
+```python
+    def start(self, group_metadata, **kwargs):
+        from subprocess import Popen, PIPE
+        from urllib.parse import urlsplit
+        self.child = Popen([self.webdriver_binary, "-webdriver", "-headless"],
+                           stdout=PIPE, text=True, env=self.env)
+        endpoint = urlsplit(self.child.stdout.readline().strip())
+        if endpoint.hostname != "127.0.0.1" or not endpoint.port:
+            self.stop()
+            raise RuntimeError("Ombrine did not start")
+        self._port = endpoint.port
+        self.private_path = endpoint.path
+
+    def executor_browser(self):
+        cls, options = super().executor_browser()
+        return cls, dict(options, private_path=self.private_path)
+
+    @property
+    def pid(self):
+        return self.child.pid if self.is_alive() else None
+
+    def is_alive(self):
+        return hasattr(self, "child") and self.child.poll() is None
+
+    def stop(self, force=False):
+        from subprocess import TimeoutExpired
+        if self.is_alive():
+            self.child.terminate()
+            try:
+                self.child.wait(timeout=5)
+            except TimeoutExpired:
+                self.child.kill()
+                self.child.wait()
+        return True
+```
+
+In `tools/wptrunner/wptrunner/executors/executorwebdriver.py`, add
+`url_prefix=getattr(self.browser, "private_path", "/")` as a keyword
+argument to `Session(...)` in `WebDriverProtocol.connect`. Run from
+the WPT root with an absolute path to the Ombrine binary.
+
+```sh
+./wpt run --webdriver-binary="$OMBRINE" --processes=1 --test-types=testharness \
+  ladybird dom/nodes/Node-isConnected.html dom/nodes/Node-contains.html
+```
 
 ## web-platform-tests
 
