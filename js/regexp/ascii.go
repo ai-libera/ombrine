@@ -400,6 +400,39 @@ func (re *Regexp) execASCIINew(ctx context.Context, input string, start int) (*M
 	return m, nil
 }
 
+// stickyReject reports a definite miss before a choice or poll. Skip
+// only capture saves and alternatives already rejected by their guard.
+// A long literal fails in its first 256-byte chunk, below checkEvery.
+func (re *Regexp) stickyReject(b byte) bool {
+	for pc, fuel := 0, 8; fuel > 0; fuel-- {
+		in := &re.prog[pc]
+		if in.back {
+			return false
+		}
+		if in.op == opStar && in.min > 0 {
+			in = in.sub
+		}
+		switch in.op {
+		case opSave:
+			pc++
+		case opSplit:
+			if in.cls == nil || in.cls.matchASCII(b) {
+				return false
+			}
+			pc = int(in.y)
+		case opClass:
+			return !in.cls.matchASCII(b)
+		case opChar:
+			return rune(b) != in.c
+		case opStr:
+			return in.lit.asciiStr == "" || in.lit.asciiStr[0] != b
+		default:
+			return false
+		}
+	}
+	return false
+}
+
 func (re *Regexp) execASCII(ctx context.Context, input string, start int, dst *Match) (bool, error) {
 	n := len(input)
 	if n > MaxInputLength {
@@ -422,6 +455,9 @@ func (re *Regexp) execASCII(ctx context.Context, input string, start int, dst *M
 	}
 	if f := re.asciiFilter; f != nil && f.pureMatch && len(re.asciiPrefix) < 2 {
 		return re.execASCIIPureFilter(ctx, f, input, start, dst)
+	}
+	if re.flags.Sticky && start < n && re.stickyReject(input[start]) {
+		return false, nil
 	}
 	m := re.getMachine()
 	ok, err := re.searchASCII(m, ctx, input, start, dst)
