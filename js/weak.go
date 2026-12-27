@@ -111,10 +111,10 @@ func (rt *Runtime) addToKeptObjects(v Value) {
 	if rt.keptSet == nil {
 		rt.keptSet = make(map[any]struct{}, 8)
 	}
-	if _, ok := rt.keptSet[v.ref]; ok {
+	if _, ok := rt.keptSet[v.payload()]; ok {
 		return
 	}
-	rt.keptSet[v.ref] = struct{}{}
+	rt.keptSet[v.payload()] = struct{}{}
 	rt.kept = append(rt.kept, v)
 	rt.alloc(int(sizeValue) + 16)
 }

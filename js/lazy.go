@@ -3,7 +3,7 @@ package js
 import (
 	"fmt"
 	"hash/fnv"
-	"math/big"
+
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -680,7 +680,7 @@ func compareCode(a, b *FuncCode) string {
 				return fmt.Sprintf("constant %d", i)
 			}
 		case KindBigInt:
-			if x.ref.(*big.Int).Cmp(y.ref.(*big.Int)) != 0 {
+			if x.big().Cmp(y.big()) != 0 {
 				return fmt.Sprintf("constant %d", i)
 			}
 		default:

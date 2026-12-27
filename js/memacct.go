@@ -952,7 +952,10 @@ func (w *memWalker) bigint(b *big.Int) {
 }
 
 func (w *memWalker) val(v Value) {
-	switch r := v.ref.(type) {
+	if (v.kind == kindAccessor || v.kind == kindInternal) && w.mark(v.ref) {
+		w.total += int64(unsafe.Sizeof(any(nil)))
+	}
+	switch r := v.payload().(type) {
 	case nil:
 	case *jsString:
 		w.str(r)
@@ -1102,7 +1105,7 @@ func descend(t reflect.Type) bool {
 }
 
 func computeDescend(t reflect.Type, depth int) bool {
-	if depth > 8 {
+	if t == typValue || depth > 8 {
 		return true
 	}
 	if t.Name() != "" && t.PkgPath() != "" && !memWalkPkgs[t.PkgPath()] {
@@ -1189,7 +1192,8 @@ func (w *memWalker) rv(v reflect.Value) {
 			if v.CanAddr() {
 				w.val(*(*Value)(unsafe.Pointer(v.UnsafeAddr())))
 			} else {
-				w.rv(v.Field(2))
+				// Map elements may be unaddressable.
+				w.val(Value{kind: Kind(v.Field(0).Uint()), ref: v.Field(2).UnsafePointer()})
 			}
 			return
 		}

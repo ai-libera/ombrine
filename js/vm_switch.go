@@ -73,7 +73,7 @@ func switchElem(f *frame, stack []Value, a Value, k *switchKey) (Value, bool) {
 	if a.kind != KindObject {
 		return Value{}, false
 	}
-	o := a.ref.(*Object)
+	o := a.obj()
 	if o.flags&ofExotic != 0 {
 		return Value{}, false
 	}
@@ -138,7 +138,7 @@ func (vm *vm) switchTarget(f *frame, t *switchTable, stack []Value, disc Value, 
 	if from == 0 && (t.strs != nil || t.nums != nil) {
 		switch disc.kind {
 		case KindString:
-			if s := disc.ref.(*jsString); s.left == nil {
+			if s := disc.str(); s.left == nil {
 				if b, ok := t.strs[s.s]; ok {
 					return int(b)
 				}
@@ -159,7 +159,7 @@ func (vm *vm) switchTarget(f *frame, t *switchTable, stack []Value, disc Value, 
 		}
 	}
 	if disc.kind == KindString {
-		if ds := disc.ref.(*jsString); ds.left == nil {
+		if ds := disc.str(); ds.left == nil {
 			return vm.switchTargetStr(f, t, stack, ds, from)
 		}
 	}
@@ -289,7 +289,7 @@ func (vm *vm) switchTargetStr(f *frame, t *switchTable, stack []Value, ds *jsStr
 		if c.xor {
 			continue // a number (ToNumber of a string runs no code): never === a string
 		}
-		vs := v.ref.(*jsString)
+		vs := v.str()
 		if vs == ds {
 			if c.or && n == 0 {
 				return int(c.test) // "" is falsy

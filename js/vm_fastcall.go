@@ -87,7 +87,7 @@ func (rt *Runtime) markFastNatives() {
 			return
 		}
 		if s := o.shape.lookup(wkey(name)); s >= 0 {
-			if m, ok := o.slots[s].ref.(*lazyBuiltin); ok {
+			if m, ok := o.slots[s].payload().(*lazyBuiltin); ok {
 				m.fast = id
 				return
 			}
@@ -185,7 +185,7 @@ func (vm *vm) fastNativeExec(id uint8, this Value, args []Value) (Value, bool) {
 				p = 0
 			}
 		}
-		s := this.ref.(*jsString)
+		s := this.str()
 		if p = math.Trunc(p); p < 0 || p >= float64(s.n) {
 			return valNaN, true
 		}
@@ -367,7 +367,7 @@ func (vm *vm) fastNativeExec(id uint8, this Value, args []Value) (Value, bool) {
 		if this.kind != KindObject || argc < 1 {
 			return Value{}, false
 		}
-		o := this.ref.(*Object)
+		o := this.obj()
 		if o.class != classMap {
 			return Value{}, false
 		}
@@ -384,7 +384,7 @@ func (vm *vm) fastNativeExec(id uint8, this Value, args []Value) (Value, bool) {
 		if this.kind != KindObject {
 			return Value{}, false
 		}
-		o := this.ref.(*Object)
+		o := this.obj()
 		if o.class != classMap {
 			return Value{}, false
 		}
@@ -407,7 +407,7 @@ func (vm *vm) fastNativeExec(id uint8, this Value, args []Value) (Value, bool) {
 		if this.kind != KindObject {
 			return Value{}, false
 		}
-		o := this.ref.(*Object)
+		o := this.obj()
 		if o.class != classMap {
 			return Value{}, false
 		}
@@ -424,7 +424,7 @@ func (vm *vm) fastNativeExec(id uint8, this Value, args []Value) (Value, bool) {
 		if this.kind != KindObject {
 			return Value{}, false
 		}
-		o := this.ref.(*Object)
+		o := this.obj()
 		if o.class != classSet {
 			return Value{}, false
 		}
@@ -441,7 +441,7 @@ func (vm *vm) fastNativeExec(id uint8, this Value, args []Value) (Value, bool) {
 		if this.kind != KindObject {
 			return Value{}, false
 		}
-		o := this.ref.(*Object)
+		o := this.obj()
 		if o.class != classSet {
 			return Value{}, false
 		}
@@ -461,7 +461,7 @@ func (vm *vm) fastNativeExec(id uint8, this Value, args []Value) (Value, bool) {
 		if this.kind != KindObject {
 			return Value{}, false
 		}
-		o := this.ref.(*Object)
+		o := this.obj()
 		if o.class != classSet {
 			return Value{}, false
 		}
@@ -478,7 +478,7 @@ func (vm *vm) fastNativeExec(id uint8, this Value, args []Value) (Value, bool) {
 		if this.kind != KindObject || argc != 1 {
 			return Value{}, false
 		}
-		o := this.ref.(*Object)
+		o := this.obj()
 		if !fastArray(o) || len(o.elems) >= cap(o.elems) || len(o.elems)+1 >= maxDenseElems || (!(o.proto == vm.rt.arrayProto && vm.rt.noIndexedProto) && vm.protoHasIndexed(o)) {
 			return Value{}, false
 		}
@@ -491,7 +491,7 @@ func (vm *vm) fastNativeExec(id uint8, this Value, args []Value) (Value, bool) {
 		if this.kind != KindObject {
 			return Value{}, false
 		}
-		o := this.ref.(*Object)
+		o := this.obj()
 		if !fastArray(o) {
 			return Value{}, false
 		}
@@ -511,8 +511,8 @@ func (vm *vm) fastNativeExec(id uint8, this Value, args []Value) (Value, bool) {
 		if this.kind != KindObject || argc < 1 || args[0].kind != KindString {
 			return Value{}, false
 		}
-		o := this.ref.(*Object)
-		ks := args[0].ref.(*jsString)
+		o := this.obj()
+		ks := args[0].str()
 		if o.flags&ofExotic != 0 || ks.left != nil || maybeIndex(ks.s) || (o.class == classArray && ks.s == "length") {
 			return Value{}, false
 		}
@@ -529,7 +529,7 @@ func (vm *vm) fastDateExec(id uint8, this Value, args []Value) (Value, bool) {
 	if this.kind != KindObject {
 		return Value{}, false
 	}
-	o := this.ref.(*Object)
+	o := this.obj()
 	if o.class != classDate || o.x == nil || o.x.primitive.kind != KindNumber {
 		return Value{}, false
 	}
@@ -609,7 +609,7 @@ func (vm *vm) fastCall(f *frame, id uint8, fnIdx, argc int) (bool, error) {
 	this := stack[fnIdx+1]
 	args := stack[fnIdx+2 : vm.sp]
 	if id == fastNone {
-		return vm.fastBoundCall(f, stack[fnIdx].ref.(*Object).fn.bound, fnIdx, argc)
+		return vm.fastBoundCall(f, stack[fnIdx].obj().fn.bound, fnIdx, argc)
 	}
 	if id > fastFnApply {
 		v, ok := vm.fastNativeExec(id, this, args)
@@ -627,7 +627,7 @@ func (vm *vm) fastCall(f *frame, id uint8, fnIdx, argc int) (bool, error) {
 		if this.kind != KindObject {
 			return false, nil
 		}
-		fo := this.ref.(*Object)
+		fo := this.obj()
 		fd := fo.fn
 		if fd == nil {
 			return false, nil
@@ -675,7 +675,7 @@ func (vm *vm) fastCall(f *frame, id uint8, fnIdx, argc int) (bool, error) {
 			if argc == 2 {
 				lv := args[1]
 				if lv.kind == KindObject {
-					o := lv.ref.(*Object)
+					o := lv.obj()
 					var ok bool
 					if ax, ok = applyListFast(o); !ok {
 						return false, nil
@@ -810,7 +810,7 @@ func (vm *vm) fastBoundCall(f *frame, b *boundFunc, fnIdx, argc int) (bool, erro
 		if b.this.kind != KindObject {
 			return false, nil
 		}
-		fo := b.this.ref.(*Object)
+		fo := b.this.obj()
 		fd := fo.fn
 		if fd == nil {
 			return false, nil
@@ -883,7 +883,7 @@ func (vm *vm) fastBoundCall(f *frame, b *boundFunc, fnIdx, argc int) (bool, erro
 			}
 			stack = vm.stack
 		}
-		stack[fnIdx] = Value{kind: KindObject, ref: t}
+		stack[fnIdx] = objVal(t)
 		stack[fnIdx+1] = b.this
 		if nb > 0 {
 			copy(stack[fnIdx+2+nb:fnIdx+2+total], stack[fnIdx+2:fnIdx+2+argc])

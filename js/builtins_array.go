@@ -131,7 +131,7 @@ func (rt *Runtime) plainSpecies(o *Object) bool {
 	if s < 0 || rt.arraySpeciesGetter == nil {
 		return false
 	}
-	acc, ok := rt.arrayCtor.slots[s].ref.(*accessor)
+	acc, ok := rt.arrayCtor.slots[s].payload().(*accessor)
 	return ok && acc.get == rt.arraySpeciesGetter
 }
 
@@ -565,7 +565,7 @@ func (rt *Runtime) initArray() {
 		return this, nil
 	})
 	if s := ctor.shape.lookup(SymKey(SymSpecies)); s >= 0 {
-		if acc, ok := ctor.slots[s].ref.(*accessor); ok {
+		if acc, ok := ctor.slots[s].payload().(*accessor); ok {
 			rt.arraySpeciesGetter = acc.get
 		}
 	}

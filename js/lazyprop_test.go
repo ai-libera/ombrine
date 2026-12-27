@@ -325,7 +325,7 @@ fs`)
 		return e.Object()
 	}
 	sh := rt.closureShapes()
-	lazy := func(o *Object) bool { _, ok := o.slots[2].ref.(*lazyProto); return ok }
+	lazy := func(o *Object) bool { _, ok := o.slots[2].payload().(*lazyProto); return ok }
 	for _, i := range []int{0, 1, 7} {
 		if !lazy(f(i)) {
 			t.Errorf("function %d: prototype created without need", i)

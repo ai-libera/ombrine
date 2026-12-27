@@ -1017,7 +1017,7 @@ func (vm *vm) pushGetterFrame(o, g *Object, ret, base int, nextPC int32) (bool, 
 		return false, nil
 	}
 	code := fd.code
-	thisv := Value{kind: KindObject, ref: o}
+	thisv := objVal(o)
 	if code.ics != nil {
 		lb := base + code.nparams
 		newSP := lb + code.nlocals
@@ -1249,7 +1249,7 @@ const keyedICs = 128
 // not an array index or "length" through the keyed caches; ok is false if
 // it does not apply.
 func (vm *vm) keyedGet(ov, kv Value) (v Value, ok bool, err error) {
-	ks := kv.ref.(*jsString)
+	ks := kv.str()
 	name := ks.flat()
 	if maybeIndex(name) || name == "length" {
 		return Value{}, false, nil
@@ -1265,7 +1265,7 @@ func (vm *vm) keyedGet(ov, kv Value) (v Value, ok bool, err error) {
 	}
 	k := PropertyKey{name: name}
 	if ov.kind == KindObject {
-		o := ov.ref.(*Object)
+		o := ov.obj()
 		if v, ok := icGet(o, &e.ic); ok {
 			return v, true, nil
 		}
@@ -1601,7 +1601,7 @@ func (rt *Runtime) arrayIterIntact() bool {
 		}
 		c.ap, c.apVer, c.ip, c.ipVer, c.apSlot, c.ipSlot = ap.shape, ap.shape.version, ip.shape, ip.shape.version, int32(s1), int32(s2)
 	}
-	return ap.slots[c.apSlot].ref == any(rt.arrayProtoValues) && ip.slots[c.ipSlot].ref == any(rt.arrayIterNext)
+	return ap.slots[c.apSlot].payload() == any(rt.arrayProtoValues) && ip.slots[c.ipSlot].payload() == any(rt.arrayIterNext)
 }
 
 // arrayIterCache remembers where Array.prototype[Symbol.iterator] and
@@ -1893,7 +1893,7 @@ func (vm *vm) materializeArguments(f *frame) *Object {
 	o.addSlot(wkey("length"), pWritable|pConfigurable, Int(argc))
 	o.addSlot(SymKey(SymIterator), pWritable|pConfigurable, rt.arrayProtoValues.Value())
 	if f.code.strict || !f.code.simpleParams {
-		o.addSlot(wkey("callee"), pAccessor, Value{kind: kindAccessor, ref: &accessor{get: rt.throwTypeErrorFn, set: rt.throwTypeErrorFn}})
+		o.addSlot(wkey("callee"), pAccessor, accessorVal(&accessor{get: rt.throwTypeErrorFn, set: rt.throwTypeErrorFn}))
 	} else if f.fn != nil {
 		o.addSlot(wkey("callee"), pWritable|pConfigurable, f.fn.Value())
 	}
@@ -2346,10 +2346,10 @@ func (rt *Runtime) iterResultValues(res Value) (Value, bool, error) {
 	return v, false, nil
 }
 
-// virtIterTag marks a virtual array iterator. opGetIteratorV (for-of and
+// virtualIterator marks a virtual array iterator. opGetIteratorV (for-of and
 // array destructuring) over a plain array whose iteration protocol is
 // intact (isPlainArray) leaves the array itself in iterator slot r and
-// Value{kind: kindInternal, num: next index, ref: virtIterTag} in slot
+// Value{kind: kindInternal, num: next index, ref: virtualIterator.ref} in slot
 // r+1 instead of allocating an %ArrayIterator%: the iterator object is
 // never visible to script there, and the steps are the same as
 // %ArrayIteratorPrototype%.next's (arrayIterStep), whose original was
@@ -2357,9 +2357,11 @@ func (rt *Runtime) iterResultValues(res Value) (Value, bool, error) {
 // iterStep and iterClose (and destructStep/destructRest through them) read
 // these slots; closing materializes an iterator when a "return" method has
 // been added to its prototype chain.
-var virtIterTag = &struct{ _ byte }{}
+var virtualIterator = internalVal(&struct{ _ byte }{})
 
-func isVirtIter(next Value) bool { return next.kind == kindInternal && next.ref == any(virtIterTag) }
+func isVirtIter(next Value) bool {
+	return next.kind == kindInternal && next.ref == virtualIterator.ref
+}
 
 func (vm *vm) iterStep(r int) (Value, bool, error) {
 	var v Value
@@ -2614,7 +2616,7 @@ func (vm *vm) forInStart(v Value) (Value, error) {
 	rt := vm.rt
 	it := &forInIter{}
 	if v.IsNullish() {
-		return Value{kind: kindInternal, ref: it}, nil
+		return internalVal(it), nil
 	}
 	o, err := rt.ToObject(v)
 	if err != nil {
@@ -2646,7 +2648,7 @@ func (vm *vm) forInStart(v Value) (Value, error) {
 			} else if it.keys, err = forInWithElems(rt, o, e); err != nil {
 				return Undefined, err
 			}
-			return Value{kind: kindInternal, ref: it}, nil
+			return internalVal(it), nil
 		}
 	}
 	seen := map[PropertyKey]bool{}
@@ -2682,11 +2684,11 @@ func (vm *vm) forInStart(v Value) (Value, error) {
 			return Undefined, rt.rangeError("prototype chain too long")
 		}
 	}
-	return Value{kind: kindInternal, ref: it}, nil
+	return internalVal(it), nil
 }
 
 func (vm *vm) forInNext(iv Value) (Value, bool, error) {
-	it := iv.ref.(*forInIter)
+	it := iv.payload().(*forInIter)
 	if it.vals != nil && it.obj.shape == it.shape && it.shape.version == it.ver && it.i < len(it.vals) {
 		// unchanged shape: every key is still present
 		it.i++

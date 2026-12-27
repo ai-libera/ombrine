@@ -129,7 +129,7 @@ func (rt *Runtime) closureShapes() *closureShapeSet {
 			withProto: ln.withProp(wkey("prototype"), pWritable),
 			protoLazy: ln.withProp(wkey("prototype"), pWritable|pAccessor|pLazy),
 			protoObj:  rt.emptyShape.withProp(wkey("constructor"), pWritable|pConfigurable),
-			lazy:      Value{kind: kindAccessor, ref: &lazyProto{rt: rt}},
+			lazy:      accessorVal(&lazyProto{rt: rt}),
 		}
 	}
 	return rt.clShapes

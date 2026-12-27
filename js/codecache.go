@@ -283,7 +283,7 @@ func cloneStrings(vs []Value) []Value {
 	for i, v := range vs {
 		if v.kind == KindString {
 			s := v.str()
-			v = Value{kind: KindString, ref: newFlatStringKnown(s.flat(), s.n, s.ascii)}
+			v = strVal(newFlatStringKnown(s.flat(), s.n, s.ascii))
 		}
 		out[i] = v
 	}

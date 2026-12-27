@@ -235,7 +235,7 @@ func (rt *Runtime) generatorStep(g *generator) (Value, bool, error) {
 	}
 	// the frame of Generator.prototype.next, which this stands for
 	nn := len(rt.natives)
-	rt.natives = append(rt.natives, nativeRec{fn: rt.genNext, this: Value{kind: KindObject, ref: g.obj}, depth: int32(len(rt.vm.frames))})
+	rt.natives = append(rt.natives, nativeRec{fn: rt.genNext, this: objVal(g.obj), depth: int32(len(rt.vm.frames))})
 	res, err := g.resume(rt, Undefined, resumeNext)
 	rt.truncateNatives(nn)
 	if err != nil {

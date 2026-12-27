@@ -719,7 +719,7 @@ func (o *Object) Value() Value {
 	if o == nil {
 		return Null
 	}
-	return Value{kind: KindObject, ref: o}
+	return objVal(o)
 }
 
 // Host returns the Go value attached with NewHostObject (nil otherwise).
@@ -1288,7 +1288,7 @@ func (o *Object) ordinaryOwnKeys() []PropertyKey {
 
 func (rt *Runtime) ordinarySet(o *Object, k PropertyKey, v Value, recv Value) (bool, error) {
 	// fast path: own writable data property, receiver is o
-	if recv.kind == KindObject && recv.ref == o {
+	if recv.kind == KindObject && recv.obj() == o {
 		if i, ok := o.findElem(k); ok {
 			o.elems[i] = v
 			return true, nil
@@ -1488,7 +1488,7 @@ func (rt *Runtime) validateAndApply(o *Object, k PropertyKey, d PropertyDescript
 				a.set = d.Set.obj()
 			}
 			f := pAccessor | flagsOf(false, d.Enumerable, d.Configurable)
-			rt.storeNewProp(o, k, f, Value{kind: kindAccessor, ref: a})
+			rt.storeNewProp(o, k, f, accessorVal(a))
 			return true, nil
 		}
 		v := d.Value
@@ -1560,7 +1560,7 @@ func (rt *Runtime) validateAndApply(o *Object, k PropertyKey, d PropertyDescript
 				a.set = d.Set.obj()
 			}
 		}
-		rt.replaceProp(o, k, pAccessor|flagsOf(false, enum, conf), Value{kind: kindAccessor, ref: a})
+		rt.replaceProp(o, k, pAccessor|flagsOf(false, enum, conf), accessorVal(a))
 		return true, nil
 	}
 	v := cur.Value
@@ -1772,7 +1772,7 @@ func (o *Object) setOwn(k PropertyKey, v Value, f propFlags) {
 }
 
 func (o *Object) setOwnAccessor(k PropertyKey, get, set *Object, f propFlags) {
-	v := Value{kind: kindAccessor, ref: &accessor{get: get, set: set}}
+	v := accessorVal(&accessor{get: get, set: set})
 	f |= pAccessor
 	f &^= pWritable
 	if s := o.shape.lookup(k); s >= 0 {

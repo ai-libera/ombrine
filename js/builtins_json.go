@@ -352,7 +352,7 @@ func (p *jsonParser) value0() (Value, error) {
 			return Undefined, err
 		}
 		if ascii {
-			return Value{kind: KindString, ref: newFlatStringKnown(s, len(s), true)}, nil
+			return strVal(newFlatStringKnown(s, len(s), true)), nil
 		}
 		return wstr(s), nil
 	case c == 't':
@@ -1072,7 +1072,7 @@ func (js *jsonStringifier) serialize(holder *Object, k jsonKey, val Value) (bool
 		return false, err
 	}
 	var err error
-	if val.kind == KindBigInt || val.kind == KindObject && !js.noToJSON(val.ref.(*Object)) {
+	if val.kind == KindBigInt || val.kind == KindObject && !js.noToJSON(val.obj()) {
 		// (a getter may run script)
 		js.plainProtos = false
 		tj, err := rt.getV(val, wkey("toJSON"))

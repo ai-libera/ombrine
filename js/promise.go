@@ -556,7 +556,7 @@ func (rt *Runtime) initPromise() {
 		return this, nil
 	})
 	if sl := ctor.shape.lookup(SymKey(SymSpecies)); sl >= 0 {
-		rt.promiseSpecies = ctor.slots[sl].ref.(*accessor).get
+		rt.promiseSpecies = ctor.slots[sl].payload().(*accessor).get
 	}
 
 	rt.promiseThen = rt.defineMethod(proto, "then", 2, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
@@ -847,10 +847,10 @@ func (rt *Runtime) promiseSpeciesIntact(p *Object) bool {
 		}
 		c.ps, c.pver, c.cs, c.cver, c.pslot, c.cslot = pp.shape, pp.shape.version, pc.shape, pc.shape.version, int32(s1), int32(s2)
 	}
-	if v := pp.slots[c.pslot]; v.kind != KindObject || v.ref.(*Object) != pc {
+	if v := pp.slots[c.pslot]; v.kind != KindObject || v.obj() != pc {
 		return false
 	}
-	a, ok := pc.slots[c.cslot].ref.(*accessor)
+	a, ok := pc.slots[c.cslot].payload().(*accessor)
 	return ok && a.get == rt.promiseSpecies
 }
 

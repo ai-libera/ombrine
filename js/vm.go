@@ -155,7 +155,7 @@ func (vm *vm) callClosureInline(fo *Object, fd *funcData, fnIdx, argc int) error
 		thisOK := true
 		if !code.strict && !code.isArrow {
 			if thisv.kind == KindUndefined || thisv.kind == KindNull {
-				thisv = Value{kind: KindObject, ref: rt.global}
+				thisv = objVal(rt.global)
 			} else if thisv.kind != KindObject && thisv.kind != kindEmpty {
 				thisOK = false
 			}
@@ -584,7 +584,7 @@ outer:
 				// executes the original pair at its original positions.
 				if ov := stack[sp-1]; ov.kind == KindObject {
 					e := vm.envAt(f.env, insns[pc+1])
-					if pn, ok := e.slots[insns[pc+2]].ref.(*privateName); ok {
+					if pn, ok := e.slots[insns[pc+2]].payload().(*privateName); ok {
 						o := ov.obj()
 						if i := o.findPriv(pn); i >= 0 && o.x.priv[i].kind != 2 {
 							// The ordinary pair would pop and clear the name.
@@ -636,7 +636,7 @@ outer:
 				}
 			case opGetProp:
 				if ov := stack[sp-1]; ov.kind == KindObject {
-					o := ov.ref.(*Object)
+					o := ov.obj()
 					ic := &f.code.ics[insns[pc+2]]
 					if o.flags&ofExotic == 0 {
 						if o.shape == ic.shape && o.shape.version == ic.version {
@@ -680,7 +680,7 @@ outer:
 				goto called
 			case opGetMethod:
 				if ov := stack[sp-1]; ov.kind == KindObject {
-					o := ov.ref.(*Object)
+					o := ov.obj()
 					ic := &f.code.ics[insns[pc+2]]
 					if o.flags&ofExotic == 0 {
 						if o.shape == ic.shape && o.shape.version == ic.version {
@@ -713,7 +713,7 @@ outer:
 				goto called
 			case opPutProp:
 				if ov := stack[sp-2]; ov.kind == KindObject {
-					o := ov.ref.(*Object)
+					o := ov.obj()
 					ic := &f.code.ics[insns[pc+2]]
 					if o.flags&ofExotic == 0 {
 						if o.shape == ic.shape && o.shape.version == ic.version && ic.holder == nil {
@@ -750,7 +750,7 @@ outer:
 				goto called
 			case opGetElem:
 				if ov, kv := stack[sp-2], stack[sp-1]; ov.kind == KindObject && kv.kind == KindNumber {
-					o := ov.ref.(*Object)
+					o := ov.obj()
 					if i := int(kv.num); float64(i) == kv.num && i >= 0 {
 						if o.flags&ofExotic == 0 {
 							if i < len(o.elems) {
@@ -802,7 +802,7 @@ outer:
 				goto called
 			case opPutElem:
 				if ov, kv := stack[sp-3], stack[sp-2]; ov.kind == KindObject && kv.kind == KindNumber {
-					o := ov.ref.(*Object)
+					o := ov.obj()
 					if i := int(kv.num); float64(i) == kv.num && i >= 0 {
 						if o.flags&ofExotic == 0 {
 							if i < len(o.elems) {
@@ -863,7 +863,7 @@ outer:
 				argc := int(insns[pc+1])
 				fnIdx := sp - argc - 2
 				if fv := stack[fnIdx]; fv.kind == KindObject {
-					fo := fv.ref.(*Object)
+					fo := fv.obj()
 					if fd := fo.fn; fd != nil && fd.plain && fd.kind == fkClosure {
 						if rt.callDepth >= rt.maxCallDepth || rt.interruptFlag.Load() != 0 {
 							break
@@ -906,7 +906,7 @@ outer:
 				}
 			case opNew:
 				if fv := stack[sp-int(insns[pc+1])-1]; fv.kind == KindObject {
-					if fo := fv.ref.(*Object); fo.flags&ofConstructor != 0 && rt.callDepth < rt.maxCallDepth && rt.interruptFlag.Load() == 0 {
+					if fo := fv.obj(); fo.flags&ofConstructor != 0 && rt.callDepth < rt.maxCallDepth && rt.interruptFlag.Load() == 0 {
 						vm.sp = sp
 						f.pc = int32(pc)
 						err = vm.slowNew(fo)
@@ -941,7 +941,7 @@ outer:
 			case opNewObject:
 				if rt.interruptFlag.Load() == 0 {
 					rt.alloc(allocObject)
-					stack[sp] = Value{kind: KindObject, ref: newObjectSlots(rt.emptyShape, rt.objectProto, int(insns[pc+1]))}
+					stack[sp] = objVal(newObjectSlots(rt.emptyShape, rt.objectProto, int(insns[pc+1])))
 					sp++
 					pc += 2
 					continue
@@ -954,7 +954,7 @@ outer:
 				}
 			case opClosure:
 				if rt.interruptFlag.Load() == 0 {
-					stack[sp] = Value{kind: KindObject, ref: rt.makeClosure(f.code.funcs[insns[pc+1]], f.env, f.fn)}
+					stack[sp] = objVal(rt.makeClosure(f.code.funcs[insns[pc+1]], f.env, f.fn))
 					sp++
 					pc += 2
 					continue
@@ -1180,7 +1180,7 @@ outer:
 				}
 			case opFThisGetProp:
 				if t := f.this; t.kind == KindObject {
-					o := t.ref.(*Object)
+					o := t.obj()
 					ic := &f.code.ics[insns[pc+3]]
 					if o.flags&ofExotic == 0 {
 						if o.shape == ic.shape && o.shape.version == ic.version {
@@ -1221,7 +1221,7 @@ outer:
 					a = stack[f.lb+insns[pc+1]]
 				}
 				if a.kind == KindObject {
-					o := a.ref.(*Object)
+					o := a.obj()
 					ic := &f.code.ics[insns[pc+4]]
 					if o.flags&ofExotic == 0 {
 						if o.shape == ic.shape && o.shape.version == ic.version {
@@ -1312,7 +1312,7 @@ outer:
 				continue
 			case opFPutPropPop:
 				if ov := stack[sp-2]; ov.kind == KindObject {
-					o := ov.ref.(*Object)
+					o := ov.obj()
 					ic := &f.code.ics[insns[pc+2]]
 					if o.flags&ofExotic == 0 {
 						if o.shape == ic.shape && o.shape.version == ic.version && ic.holder == nil {
@@ -1392,7 +1392,7 @@ outer:
 			case opFLocalGetElem:
 				ov, kv := stack[f.lb+insns[pc+1]], stack[f.lb+insns[pc+3]]
 				if ov.kind == KindObject && kv.kind == KindNumber {
-					o := ov.ref.(*Object)
+					o := ov.obj()
 					if i := int(kv.num); float64(i) == kv.num && i >= 0 {
 						if o.flags&ofExotic == 0 {
 							if i < len(o.elems) {
@@ -1503,8 +1503,8 @@ outer:
 			case opIterStep:
 				// virtual array iterator over dense elements (vm.iterStep)
 				r := int(f.lb + insns[pc+1])
-				if n := &stack[r+1]; n.kind == kindInternal && n.ref == any(virtIterTag) {
-					if o := stack[r].ref.(*Object); o.flags&ofExotic == 0 {
+				if n := &stack[r+1]; n.kind == kindInternal && n.ref == virtualIterator.ref {
+					if o := stack[r].obj(); o.flags&ofExotic == 0 {
 						if i := int64(n.num); i < int64(len(o.elems)) && i < int64(o.alen) {
 							if v := o.elems[i]; v.kind != kindEmpty {
 								n.num++
@@ -1525,7 +1525,7 @@ outer:
 					}
 				}
 			case opArrayPush:
-				if a := stack[sp-2].ref.(*Object); len(a.elems) < cap(a.elems) {
+				if a := stack[sp-2].obj(); len(a.elems) < cap(a.elems) {
 					sp--
 					n := len(a.elems)
 					a.elems = a.elems[:n+1]
@@ -1536,7 +1536,7 @@ outer:
 					continue
 				}
 			case opDefineFieldName:
-				o := stack[sp-2].ref.(*Object)
+				o := stack[sp-2].obj()
 				if ic := &f.code.ics[insns[pc+2]]; o.shape == ic.shape && ic.hshape != nil && o.flags&ofExotic == 0 && len(o.slots) < cap(o.slots) {
 					// cached transition of a literal's shape (see runSlow)
 					sp--
@@ -1826,11 +1826,11 @@ redispatch:
 		if err != nil {
 			goto throw
 		}
-		vm.push(Value{kind: kindInternal, ref: ref})
+		vm.push(internalVal(ref))
 		pc += 2
 	case opGetRef:
 		var v Value
-		ref, _ := vm.stack[vm.sp-1].ref.(*nameRef)
+		ref, _ := vm.stack[vm.sp-1].payload().(*nameRef)
 		v, err = vm.getRef(ref, code.names[insns[pc+1]].name, code.strict)
 		if err != nil {
 			goto throw
@@ -1840,7 +1840,7 @@ redispatch:
 	case opPutRef:
 		var v Value
 		v = vm.pop()
-		ref, _ := vm.stack[vm.sp-1].ref.(*nameRef)
+		ref, _ := vm.stack[vm.sp-1].payload().(*nameRef)
 		if err = vm.putRef(ref, code.names[insns[pc+1]].name, v, insns[pc+2] != 0); err != nil {
 			goto throw
 		}
@@ -1902,7 +1902,7 @@ redispatch:
 		var v Value
 		ov := vm.stack[vm.sp-1]
 		if ov.kind == KindObject {
-			o := ov.ref.(*Object)
+			o := ov.obj()
 			ic := &code.ics[insns[pc+2]]
 			if o.flags&ofExotic == 0 {
 				if o.shape == ic.shape && o.shape.version == ic.version {
@@ -1942,7 +1942,7 @@ redispatch:
 		var v Value
 		ov := vm.stack[vm.sp-1]
 		if ov.kind == KindObject {
-			o := ov.ref.(*Object)
+			o := ov.obj()
 			ic := &code.ics[insns[pc+2]]
 			if o.flags&ofExotic == 0 {
 				if o.shape == ic.shape && o.shape.version == ic.version {
@@ -1977,7 +1977,7 @@ redispatch:
 		ov := vm.stack[vm.sp-2]
 		v = vm.stack[vm.sp-1]
 		if ov.kind == KindObject {
-			o := ov.ref.(*Object)
+			o := ov.obj()
 			ic := &code.ics[insns[pc+2]]
 			if o.flags&ofExotic == 0 && o.shape == ic.shape && o.shape.version == ic.version && ic.holder == nil {
 				o.slots[ic.slot] = v
@@ -1998,7 +1998,7 @@ redispatch:
 		ov := vm.stack[vm.sp-2]
 		kv := vm.stack[vm.sp-1]
 		if ov.kind == KindObject && kv.kind == KindNumber {
-			o := ov.ref.(*Object)
+			o := ov.obj()
 			if i := int(kv.num); float64(i) == kv.num && i >= 0 && i < len(o.elems) && o.flags&ofExotic == 0 {
 				if ev := o.elems[i]; ev.kind != kindEmpty {
 					vm.sp--
@@ -2032,7 +2032,7 @@ redispatch:
 		kv := vm.stack[vm.sp-2]
 		v = vm.stack[vm.sp-1]
 		if ov.kind == KindObject && kv.kind == KindNumber {
-			o := ov.ref.(*Object)
+			o := ov.obj()
 			if i := int(kv.num); float64(i) == kv.num && i >= 0 && o.flags&ofExotic == 0 {
 				if i < len(o.elems) && o.elems[i].kind != kindEmpty {
 					o.elems[i] = v
@@ -2062,7 +2062,7 @@ redispatch:
 	case opDeleteProp:
 		ov := vm.pop()
 		var ok bool
-		ok, err = vm.deleteProp(ov, Value{kind: KindString, ref: newFlatString(code.names[insns[pc+1]].name)}, code.strict)
+		ok, err = vm.deleteProp(ov, strVal(newFlatString(code.names[insns[pc+1]].name)), code.strict)
 		if err != nil {
 			goto throw
 		}
@@ -2104,7 +2104,7 @@ redispatch:
 			err = rt.typeError("Cannot use 'in' operator to search for a private field in a non-object")
 			goto throw
 		}
-		vm.push(Bool(ov.obj().findPriv(pv.ref.(*privateName)) >= 0))
+		vm.push(Bool(ov.obj().findPriv(pv.payload().(*privateName)) >= 0))
 		pc++
 	case opGetSuper:
 		var v Value
@@ -2141,7 +2141,7 @@ redispatch:
 		var v Value
 		pv := vm.pop()
 		ov := vm.pop()
-		v, err = vm.getPrivate(ov, pv.ref.(*privateName))
+		v, err = vm.getPrivate(ov, pv.payload().(*privateName))
 		if err != nil {
 			goto throw
 		}
@@ -2152,7 +2152,7 @@ redispatch:
 		v = vm.pop()
 		pv := vm.pop()
 		ov := vm.pop()
-		if err = vm.putPrivate(ov, pv.ref.(*privateName), v); err != nil {
+		if err = vm.putPrivate(ov, pv.payload().(*privateName), v); err != nil {
 			goto throw
 		}
 		vm.push(v)
@@ -2162,7 +2162,7 @@ redispatch:
 		v = vm.pop()
 		pv := vm.pop()
 		ov := vm.stack[vm.sp-1]
-		if err = vm.defPrivate(ov, pv.ref.(*privateName), v); err != nil {
+		if err = vm.defPrivate(ov, pv.payload().(*privateName), v); err != nil {
 			goto throw
 		}
 		pc++
@@ -2170,13 +2170,13 @@ redispatch:
 		fv := vm.pop()
 		pv := vm.pop()
 		ov := vm.stack[vm.sp-1]
-		if err = vm.addPrivMethod(ov, pv.ref.(*privateName), fv.obj(), insns[pc+1]); err != nil {
+		if err = vm.addPrivMethod(ov, pv.payload().(*privateName), fv.obj(), insns[pc+1]); err != nil {
 			goto throw
 		}
 		pc += 2
 	case opNewPrivateName:
 		name := code.names[insns[pc+1]].name
-		vm.push(Value{kind: kindInternal, ref: &privateName{desc: name}})
+		vm.push(internalVal(&privateName{desc: name}))
 		pc += 2
 
 	case opNewObject:
@@ -2190,7 +2190,7 @@ redispatch:
 		}
 		rt.alloc(allocObject)
 		o := newObjectSlots(rt.emptyShape, rt.objectProto, int(insns[pc+1]))
-		vm.push(Value{kind: KindObject, ref: o})
+		vm.push(objVal(o))
 		pc += 2
 	case opNewArray, opCheckInterrupt:
 		if rt.interruptFlag.Load() != 0 {
@@ -2221,19 +2221,19 @@ redispatch:
 	case opArrayPush:
 		var v Value
 		v = vm.pop()
-		a := vm.stack[vm.sp-1].ref.(*Object)
+		a := vm.stack[vm.sp-1].obj()
 		a.elems = append(a.elems, v)
 		a.alen++
 		pc++
 	case opArrayHole:
-		a := vm.stack[vm.sp-1].ref.(*Object)
+		a := vm.stack[vm.sp-1].obj()
 		a.elems = append(a.elems, empty)
 		a.alen++
 		pc++
 	case opArraySpread:
 		var v Value
 		v = vm.pop()
-		a := vm.stack[vm.sp-1].ref.(*Object)
+		a := vm.stack[vm.sp-1].obj()
 		if err = vm.spreadInto(a, v, code, pc); err != nil {
 			goto throw
 		}
@@ -2242,7 +2242,7 @@ redispatch:
 		var v Value
 		v = vm.pop()
 		kv := vm.pop()
-		o := vm.stack[vm.sp-1].ref.(*Object)
+		o := vm.stack[vm.sp-1].obj()
 		var k PropertyKey
 		k, err = rt.toPropertyKey(kv)
 		if err != nil {
@@ -2255,7 +2255,7 @@ redispatch:
 	case opDefineFieldName:
 		var v Value
 		v = vm.pop()
-		o := vm.stack[vm.sp-1].ref.(*Object)
+		o := vm.stack[vm.sp-1].obj()
 		ic := &code.ics[insns[pc+2]]
 		if o.shape == ic.shape && ic.hshape != nil && o.flags&ofExotic == 0 {
 			// cached transition of a literal's shape (non-dict, so the
@@ -2279,7 +2279,7 @@ redispatch:
 	case opDefineMethod:
 		fv := vm.pop()
 		kv := vm.pop()
-		o := vm.stack[vm.sp-1].ref.(*Object)
+		o := vm.stack[vm.sp-1].obj()
 		if err = vm.defineMethod(o, kv, fv.obj(), insns[pc+1], insns[pc+2]); err != nil {
 			goto throw
 		}
@@ -2287,7 +2287,7 @@ redispatch:
 	case opCopyData:
 		var v Value
 		v = vm.pop()
-		o := vm.stack[vm.sp-1].ref.(*Object)
+		o := vm.stack[vm.sp-1].obj()
 		if err = rt.copyDataProperties(o, v, nil); err != nil {
 			goto throw
 		}
@@ -2311,7 +2311,7 @@ redispatch:
 	case opSetProtoLit:
 		var v Value
 		v = vm.pop()
-		o := vm.stack[vm.sp-1].ref.(*Object)
+		o := vm.stack[vm.sp-1].obj()
 		if v.kind == KindObject {
 			o.proto = v.obj()
 		} else if v.kind == KindNull {
@@ -2364,11 +2364,11 @@ redispatch:
 		pc += 3
 	case opSetHome:
 		h := vm.pop()
-		fo := vm.stack[vm.sp-1].ref.(*Object)
+		fo := vm.stack[vm.sp-1].obj()
 		fo.fn.home = h.obj()
 		pc++
 	case opSetFuncName:
-		fo := vm.stack[vm.sp-1].ref.(*Object)
+		fo := vm.stack[vm.sp-1].obj()
 		kv := vm.stack[vm.sp-2]
 		var k PropertyKey
 		k, err = rt.toPropertyKey(kv)
@@ -2379,8 +2379,8 @@ redispatch:
 		pc++
 	case opSetClassFields:
 		fv := vm.pop()
-		proto := vm.stack[vm.sp-1].ref.(*Object)
-		ctor := vm.stack[vm.sp-2].ref.(*Object)
+		proto := vm.stack[vm.sp-1].obj()
+		ctor := vm.stack[vm.sp-2].obj()
 		fv.obj().fn.home = proto
 		ctor.fn.fields = fv.obj()
 		pc++
@@ -2402,7 +2402,7 @@ redispatch:
 		fnIdx := vm.sp - argc - 2
 		fv := vm.stack[fnIdx]
 		if fv.kind == KindObject {
-			fo := fv.ref.(*Object)
+			fo := fv.obj()
 			if fd := fo.fn; fd != nil && fd.plain && fd.kind == fkClosure {
 				// inline JS-to-JS call
 				if rt.callDepth >= rt.maxCallDepth {
@@ -2522,7 +2522,7 @@ redispatch:
 		fnIdx := vm.sp - argc - 1
 		fv := vm.stack[fnIdx]
 		if fv.kind == KindObject {
-			fo := fv.ref.(*Object)
+			fo := fv.obj()
 			if fd := fo.fn; fd != nil && fd.kind == fkClosure && fo.flags&ofConstructor != 0 && fd.fields == nil && !fd.code.isDerived {
 				// inline [[Construct]] of an ordinary or base-class constructor
 				if pv, ok := rt.ctorPrototype(fo); ok {
@@ -2537,14 +2537,14 @@ redispatch:
 					}
 					proto := rt.objectProto
 					if pv.kind == KindObject {
-						proto = pv.ref.(*Object)
+						proto = pv.obj()
 					}
 					rt.alloc(allocObject)
 					this := newObjectSlots(rt.emptyShape, proto, int(fd.instSlots))
 					rt.callDepth++
 					vm.frames[len(vm.frames)-1].pc = int32(pc + 2)
 					nf := vm.pushFrame()
-					if err = vm.setupFrame(nf, fo, fd.code, fnIdx+1, argc, Value{kind: KindObject, ref: this}, fv); err != nil {
+					if err = vm.setupFrame(nf, fo, fd.code, fnIdx+1, argc, objVal(this), fv); err != nil {
 						rt.callDepth--
 						vm.popFrame()
 						goto throw
@@ -2657,7 +2657,7 @@ redispatch:
 			v = vm.pop()
 			if f.construct && f.this.kind == KindObject && f.fn != nil && f.fn.fn != nil {
 				// slack tracking: presize the slots of the next instances
-				if n := len(f.this.ref.(*Object).slots); n > int(f.fn.fn.instSlots) && n <= 64 {
+				if n := len(f.this.obj().slots); n > int(f.fn.fn.instSlots) && n <= 64 {
 					f.fn.fn.instSlots = uint8(n)
 				}
 			}
@@ -2768,7 +2768,7 @@ redispatch:
 		if a.kind == KindNumber && b.kind == KindNumber {
 			vm.stack[vm.sp-2] = Value{kind: KindNumber, num: a.num + b.num}
 		} else if a.kind == KindString && b.kind == KindString {
-			as, bs := a.ref.(*jsString), b.ref.(*jsString)
+			as, bs := a.str(), b.str()
 			if as.n+bs.n > MaxStringLength {
 				err = rt.rangeError("Invalid string length")
 				goto throw
@@ -2778,7 +2778,7 @@ redispatch:
 			} else {
 				rt.alloc(allocRope)
 			}
-			vm.stack[vm.sp-2] = Value{kind: KindString, ref: vm.appendString(as, bs)}
+			vm.stack[vm.sp-2] = strVal(vm.appendString(as, bs))
 		} else {
 			v, err = rt.addSlow(a, b)
 			if err != nil {
@@ -3240,7 +3240,7 @@ redispatch:
 	case opGetIteratorV:
 		if ov := vm.stack[vm.sp-1]; ov.kind == KindObject && rt.isPlainArray(ov.obj()) {
 			// virtual array iterator: the array stays in slot r
-			vm.stack[vm.sp] = Value{kind: kindInternal, ref: virtIterTag}
+			vm.stack[vm.sp] = virtualIterator
 			vm.sp++
 			pc++
 			break
@@ -3458,7 +3458,7 @@ redispatch:
 	// re-dispatch their first instruction ----
 	case opFThisGetProp:
 		if t := f.this; t.kind == KindObject {
-			if v, ok := icGet(t.ref.(*Object), &code.ics[insns[pc+3]]); ok {
+			if v, ok := icGet(t.obj(), &code.ics[insns[pc+3]]); ok {
 				vm.stack[vm.sp] = v
 				vm.sp++
 				pc += 4
@@ -3481,7 +3481,7 @@ redispatch:
 			a = vm.stack[f.lb+insns[pc+1]]
 		}
 		if a.kind == KindObject {
-			o := a.ref.(*Object)
+			o := a.obj()
 			if v, ok := icGet(o, &code.ics[insns[pc+4]]); ok {
 				vm.stack[vm.sp] = v
 				vm.sp++
@@ -3542,7 +3542,7 @@ redispatch:
 		pc += 4
 	case opFPutPropPop:
 		if ov := vm.stack[vm.sp-2]; ov.kind == KindObject {
-			o := ov.ref.(*Object)
+			o := ov.obj()
 			ic := &code.ics[insns[pc+2]]
 			if o.flags&ofExotic == 0 {
 				if o.shape == ic.shape && o.shape.version == ic.version && ic.holder == nil {
@@ -3761,7 +3761,7 @@ func (vm *vm) doArrayLit(sp, n int) int {
 	a := vm.rt.newArrayLit(stack[sp-n : sp])
 	clear(stack[sp-n : sp])
 	sp -= n - 1
-	stack[sp-1] = Value{kind: KindObject, ref: a}
+	stack[sp-1] = objVal(a)
 	return sp
 }
 
@@ -3802,7 +3802,7 @@ func (vm *vm) slowGetProp(method bool) error {
 	var v Value
 	var err error
 	if ov.kind == KindObject {
-		o := ov.ref.(*Object)
+		o := ov.obj()
 		k := code.names[insns[pc+1]]
 		if !method && o.class == classArray && k.name == "length" && k.sym == nil {
 			v = Number(float64(o.alen))
@@ -3863,7 +3863,7 @@ func (vm *vm) slowPutProp(pop bool) error {
 	v := vm.stack[vm.sp-1]
 	k := code.names[insns[pc+1]]
 	if ov.kind == KindObject {
-		o := ov.ref.(*Object)
+		o := ov.obj()
 		ic := &code.ics[insns[pc+2]]
 		if o.shape == ic.shape && o.shape.version == ic.version && ic.holder == nil && o.flags&ofExotic == 0 {
 			o.slots[ic.slot] = v
@@ -3893,8 +3893,8 @@ func (vm *vm) slowPutProp(pop bool) error {
 func (vm *vm) slowGetElem() error {
 	ov, kv := vm.stack[vm.sp-2], vm.stack[vm.sp-1]
 	var v Value
-	if ov.kind == KindObject && kv.kind == KindNumber && ov.ref.(*Object).class == classTypedArray {
-		if ta, ok := ov.ref.(*Object).internal.(*typedArray); ok {
+	if ov.kind == KindObject && kv.kind == KindNumber && ov.obj().class == classTypedArray {
+		if ta, ok := ov.obj().internal.(*typedArray); ok {
 			if i := int(kv.num); float64(i) == kv.num && i >= 0 && i < ta.length() {
 				v = ta.get(i)
 				goto done
@@ -3924,7 +3924,7 @@ func (vm *vm) slowPutElem() error {
 	ov, kv, v := vm.stack[vm.sp-3], vm.stack[vm.sp-2], vm.stack[vm.sp-1]
 	done := false
 	if ov.kind == KindObject && kv.kind == KindNumber {
-		o := ov.ref.(*Object)
+		o := ov.obj()
 		if i := int(kv.num); float64(i) == kv.num && i >= 0 && o.class == classTypedArray && (v.kind == KindNumber || v.kind == KindBigInt) {
 			// a numeric value of the array's type needs no conversion (no
 			// user code): TypedArraySetElement is then a checked store
@@ -3975,14 +3975,14 @@ func (vm *vm) slowNew(fo *Object) error {
 		if pv, ok := rt.ctorPrototype(fo); ok {
 			proto := rt.objectProto
 			if pv.kind == KindObject {
-				proto = pv.ref.(*Object)
+				proto = pv.obj()
 			}
 			rt.alloc(allocObject)
 			this := newObjectSlots(rt.emptyShape, proto, int(fd.instSlots))
 			rt.callDepth++
 			vm.frames[len(vm.frames)-1].pc = int32(pc + 2)
 			nf := vm.pushFrame()
-			if err := vm.setupFrame(nf, fo, fd.code, fnIdx+1, argc, Value{kind: KindObject, ref: this}, fo.Value()); err != nil {
+			if err := vm.setupFrame(nf, fo, fd.code, fnIdx+1, argc, objVal(this), fo.Value()); err != nil {
 				rt.callDepth--
 				vm.popFrame()
 				vm.frames[len(vm.frames)-1].pc = int32(pc)
@@ -4034,7 +4034,7 @@ func (vm *vm) slowAdd() error {
 	rt := vm.rt
 	a, b := vm.stack[vm.sp-2], vm.stack[vm.sp-1]
 	if a.kind == KindString && b.kind == KindString {
-		as, bs := a.ref.(*jsString), b.ref.(*jsString)
+		as, bs := a.str(), b.str()
 		if as.n+bs.n > MaxStringLength {
 			return rt.rangeError("Invalid string length")
 		}
@@ -4043,7 +4043,7 @@ func (vm *vm) slowAdd() error {
 		} else {
 			rt.alloc(allocRope)
 		}
-		vm.stack[vm.sp-2] = Value{kind: KindString, ref: vm.appendString(as, bs)}
+		vm.stack[vm.sp-2] = strVal(vm.appendString(as, bs))
 	} else {
 		v, err := rt.addSlow(a, b)
 		if err != nil {
@@ -4070,7 +4070,7 @@ func (vm *vm) slowReturn() error {
 	if f.construct {
 		if f.this.kind == KindObject && f.fn != nil && f.fn.fn != nil {
 			// slack tracking: presize the slots of the next instances
-			if n := len(f.this.ref.(*Object).slots); n > int(f.fn.fn.instSlots) && n <= 64 {
+			if n := len(f.this.obj().slots); n > int(f.fn.fn.instSlots) && n <= 64 {
 				f.fn.fn.instSlots = uint8(n)
 			}
 		}
@@ -4151,9 +4151,9 @@ func fastTruthy(v Value) (t, ok bool) {
 	case KindUndefined, KindNull:
 		return false, true
 	case KindString:
-		return v.ref.(*jsString).n != 0, true
+		return v.str().n != 0, true
 	case KindObject:
-		return v.ref.(*Object).flags&ofHTMLDDA == 0, true
+		return v.obj().flags&ofHTMLDDA == 0, true
 	}
 	return false, false
 }
@@ -4172,9 +4172,9 @@ func fastStrictEquals(a, b Value) (eq, ok bool) {
 	case KindSymbol:
 		return a.sym() == b.sym(), true
 	case KindObject:
-		return a.ref.(*Object) == b.ref.(*Object), true
+		return a.obj() == b.obj(), true
 	case KindString:
-		if as, bs := a.ref.(*jsString), b.ref.(*jsString); as == bs {
+		if as, bs := a.str(), b.str(); as == bs {
 			return true, true
 		} else if as.n != bs.n {
 			return false, true
@@ -4212,7 +4212,7 @@ func fastLooseEquals(a, b Value) (eq, ok bool) {
 	}
 	// a is nullish, b is not
 	if b.kind == KindObject {
-		return b.ref.(*Object).flags&ofHTMLDDA != 0, true
+		return b.obj().flags&ofHTMLDDA != 0, true
 	}
 	return false, true
 }

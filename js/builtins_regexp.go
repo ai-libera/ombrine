@@ -494,7 +494,7 @@ func (rt *Runtime) pristineFlags(o *Object) *regexpObj {
 	}
 	rp := rt.regexpProto
 	for i, sl := range x.flagSlots {
-		a, ok := rp.slots[sl].ref.(*accessor)
+		a, ok := rp.slots[sl].payload().(*accessor)
 		if !ok || a.get != x.flagGets[i] {
 			return nil
 		}
@@ -970,7 +970,7 @@ func (rt *Runtime) initRegExp() {
 	x.instShape = rt.emptyShape.withProp(wkey("lastIndex"), pWritable)
 	for i, name := range rxFlagNames {
 		sl := rp.shape.lookup(wkey(name))
-		a, ok := rp.slots[sl].ref.(*accessor)
+		a, ok := rp.slots[sl].payload().(*accessor)
 		if sl < 0 || !ok {
 			x.flagGets[0] = nil
 			break

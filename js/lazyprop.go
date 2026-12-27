@@ -10,7 +10,7 @@ package js
 // them. A lazy property keeps only its slot and a LazyProperty value until
 // something needs the functions.
 //
-// Representation: the slot holds Value{kind: kindAccessor, ref: lp} where
+// Representation: the slot holds accessorVal(lp) where
 // lp is not an *accessor.
 //   - A lazy accessor has the flags of the accessor it becomes (pAccessor
 //     and its attributes); creating its functions replaces the slot's ref
@@ -46,7 +46,7 @@ func (o *Object) DefineLazyMethod(key string, p LazyProperty, writable, enumerab
 	k := StrKey(key)
 	if o.lazyOK(k) {
 		o.ensureDict()
-		o.addSlot(k, flagsOf(writable, enumerable, configurable)|pAccessor|pLazy, Value{kind: kindAccessor, ref: p})
+		o.addSlot(k, flagsOf(writable, enumerable, configurable)|pAccessor|pLazy, accessorVal(p))
 		return
 	}
 	v := Undefined
@@ -66,7 +66,7 @@ func (o *Object) DefineLazyAccessor(key string, p LazyProperty, enumerable, conf
 	k := StrKey(key)
 	if o.lazyOK(k) {
 		o.ensureDict()
-		o.addSlot(k, flagsOf(false, enumerable, configurable)|pAccessor, Value{kind: kindAccessor, ref: p})
+		o.addSlot(k, flagsOf(false, enumerable, configurable)|pAccessor, accessorVal(p))
 		return
 	}
 	get, set := p.ResolveLazy()
@@ -90,7 +90,7 @@ func (o *Object) lazyOK(k PropertyKey) bool {
 // caller reads o.slots[s] and o.shape.props[s].flags again (o.shape may
 // have changed).
 func (o *Object) accessorAt(s int) *accessor {
-	if a, ok := o.slots[s].ref.(*accessor); ok {
+	if a, ok := o.slots[s].payload().(*accessor); ok {
 		return a
 	}
 	return o.forceLazy(s)
@@ -101,7 +101,7 @@ func (o *Object) accessorAt(s int) *accessor {
 // true when the slot was a lazy data property, whose value is now in
 // o.slots[s].
 func (o *Object) lazyGetter(s int, v Value) (get *Object, isData bool) {
-	if a, ok := v.ref.(*accessor); ok {
+	if a, ok := v.payload().(*accessor); ok {
 		return a.get, false
 	}
 	if a := o.forceLazy(s); a != nil {
@@ -117,7 +117,8 @@ func (o *Object) forceLazy(s int) *accessor {
 	if s < 0 || s >= len(o.slots) || s >= len(o.shape.props) {
 		return &accessor{}
 	}
-	ref := o.slots[s].ref
+	slot := o.slots[s]
+	ref := slot.payload()
 	if a, ok := ref.(*accessor); ok {
 		return a
 	}
@@ -134,11 +135,11 @@ func (o *Object) forceLazy(s int) *accessor {
 	if lp != nil {
 		fn, set = lp.ResolveLazy()
 	}
-	if s >= len(o.slots) || s >= len(o.shape.props) || o.slots[s].ref != ref {
+	if s >= len(o.slots) || s >= len(o.shape.props) || o.slots[s].ref != slot.ref {
 		// defensive: the slot changed under ResolveLazy (it must not run
 		// script); describe whatever is there now
 		if s < len(o.slots) {
-			if a, ok := o.slots[s].ref.(*accessor); ok {
+			if a, ok := o.slots[s].payload().(*accessor); ok {
 				return a
 			}
 			if s < len(o.shape.props) && o.shape.props[s].flags&pAccessor == 0 {
@@ -149,7 +150,7 @@ func (o *Object) forceLazy(s int) *accessor {
 	}
 	if f&pLazy == 0 {
 		a := &accessor{get: fn, set: set}
-		o.slots[s] = Value{kind: kindAccessor, ref: a}
+		o.slots[s] = accessorVal(a)
 		return a
 	}
 	v := Undefined
@@ -168,7 +169,7 @@ func (o *Object) forceLazy(s int) *accessor {
 // setLazyData turns the lazy data property in slot s of o into an
 // ordinary data property with value v.
 func (o *Object) setLazyData(s int, v Value) {
-	p, _ := o.slots[s].ref.(*lazyProto)
+	p, _ := o.slots[s].payload().(*lazyProto)
 	o.slots[s] = v
 	if p != nil && p.rt.protoResolved(o, s) {
 		return // a function's prototype: shared shapes (function.go)

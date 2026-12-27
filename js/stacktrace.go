@@ -824,11 +824,11 @@ func (fr *stackFrame) methodName(rt *Runtime) string {
 			if f&pLazy != 0 {
 				return false
 			}
-			a, ok := o.slots[s].ref.(*accessor)
+			a, ok := o.slots[s].payload().(*accessor)
 			return ok && (a.get == fn || a.set == fn)
 		}
 		v := o.slots[s]
-		return v.kind == KindObject && v.ref == any(fn)
+		return v.kind == KindObject && v.payload() == any(fn)
 	}
 	if name != "" {
 		k := wkey(name)
@@ -918,7 +918,7 @@ func errorDataOf(o *Object) *errorData {
 	}
 	if o.x != nil && len(o.x.priv) != 0 {
 		if i := o.findPriv(capturedStackKey); i >= 0 {
-			d, _ := o.x.priv[i].value.ref.(*errorData)
+			d, _ := o.x.priv[i].value.payload().(*errorData)
 			return d
 		}
 	}
@@ -934,10 +934,10 @@ func setErrorData(o *Object, d *errorData) {
 		}
 	}
 	if i := o.findPriv(capturedStackKey); i >= 0 {
-		o.x.priv[i].value = Value{kind: kindInternal, ref: d}
+		o.x.priv[i].value = internalVal(d)
 		return
 	}
-	o.ext().priv = append(o.ext().priv, privEntry{name: capturedStackKey, value: Value{kind: kindInternal, ref: d}})
+	o.ext().priv = append(o.ext().priv, privEntry{name: capturedStackKey, value: internalVal(d)})
 }
 
 // stackAccessors returns the getter and setter every "stack" property
@@ -1085,7 +1085,7 @@ func (rt *Runtime) stackAccessorIntact(o *Object) bool {
 	if s < 0 || o.shape.props[s].flags&pAccessor == 0 || s >= len(o.slots) {
 		return false
 	}
-	a, ok := o.slots[s].ref.(*accessor)
+	a, ok := o.slots[s].payload().(*accessor)
 	return ok && a.get == rt.stackGet
 }
 

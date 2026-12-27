@@ -3,6 +3,7 @@ package js
 import (
 	"runtime"
 	"testing"
+	"unsafe"
 )
 
 func TestLazyDateFields(t *testing.T) {
@@ -157,9 +158,10 @@ func TestLazyBuiltinSlotAccounting(t *testing.T) {
 	if len(rt.lazyBuiltins) == 0 {
 		t.Fatal("no lazy builtins")
 	}
-	var w memWalker
-	w.val(Value{kind: kindAccessor, ref: rt.lazyBuiltins[0]})
-	if w.total != 0 {
+	w := memWalker{seen: map[uintptr]struct{}{}}
+	w.val(accessorVal(LazyProperty(rt.lazyBuiltins[0])))
+	// Only the slot's interface box is charged, never the record itself.
+	if w.total != int64(unsafe.Sizeof(any(nil))) {
 		t.Fatalf("charged %d extra bytes for a method already counted through the runtime", w.total)
 	}
 }

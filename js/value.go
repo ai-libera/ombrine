@@ -3,6 +3,7 @@ package js
 import (
 	"math"
 	"math/big"
+	"unsafe"
 )
 
 // Kind is the type tag of a Value.
@@ -23,11 +24,38 @@ const (
 	kindInternal // arbitrary Go value on the operand stack
 )
 
-// Value is a JavaScript value.
+// Value is a JavaScript value. Its zero value is undefined. Keep the
+// float intact (including signed zero and NaN) and the reference visible
+// to the collector. Only the constructors below pair tags with pointers.
+// Convert back to the original type only after checking the tag. Never
+// change a reference tag in place or serialize the in-memory layout.
 type Value struct {
 	kind Kind
 	num  float64
-	ref  any // *jsString, *Symbol, *big.Int, *Object, *accessor, or internal
+	ref  unsafe.Pointer
+}
+
+func objVal(o *Object) Value { return Value{kind: KindObject, ref: unsafe.Pointer(o)} }
+
+// Internal and lazy slots have heterogeneous payloads. Keep their dynamic
+// type in a separate box so script values need no interface word.
+func accessorVal(x any) Value { return Value{kind: kindAccessor, ref: unsafe.Pointer(&x)} }
+func internalVal(x any) Value { return Value{kind: kindInternal, ref: unsafe.Pointer(&x)} }
+
+func (v Value) payload() any {
+	switch v.kind {
+	case KindObject:
+		return v.obj()
+	case KindString:
+		return v.str()
+	case KindBigInt:
+		return v.big()
+	case KindSymbol:
+		return v.sym()
+	case kindAccessor, kindInternal:
+		return *(*any)(v.ref)
+	}
+	return nil
 }
 
 var (
@@ -58,16 +86,16 @@ func Number(f float64) Value { return Value{kind: KindNumber, num: f} }
 func Int(i int) Value { return Value{kind: KindNumber, num: float64(i)} }
 
 // String returns a string Value from a Go (UTF-8) string.
-func String(s string) Value { return Value{kind: KindString, ref: newStringFromGo(s)} }
+func String(s string) Value { return strVal(newStringFromGo(s)) }
 
-func strVal(s *jsString) Value { return Value{kind: KindString, ref: s} }
+func strVal(s *jsString) Value { return Value{kind: KindString, ref: unsafe.Pointer(s)} }
 
 // asciiOrWTF8 makes a string value from canonical WTF-8.
-func wstr(s string) Value { return Value{kind: KindString, ref: newFlatString(s)} }
+func wstr(s string) Value { return strVal(newFlatString(s)) }
 
-func symVal(s *Symbol) Value { return Value{kind: KindSymbol, ref: s} }
+func symVal(s *Symbol) Value { return Value{kind: KindSymbol, ref: unsafe.Pointer(s)} }
 
-func bigVal(b *big.Int) Value { return Value{kind: KindBigInt, ref: b} }
+func bigVal(b *big.Int) Value { return Value{kind: KindBigInt, ref: unsafe.Pointer(b)} }
 
 // Kind returns the value's type tag.
 func (v Value) Kind() Kind { return v.kind }
@@ -84,24 +112,39 @@ func (v Value) IsBigInt() bool    { return v.kind == KindBigInt }
 
 // IsCallable reports whether v is a callable object.
 func (v Value) IsCallable() bool {
-	return v.kind == KindObject && v.ref.(*Object).isCallable()
+	return v.kind == KindObject && v.obj().isCallable()
 }
 
 // Object returns the object, or nil if v is not an object.
-func (v Value) Object() *Object {
-	if v.kind == KindObject {
-		return v.ref.(*Object)
+func (v Value) Object() *Object { return v.obj() }
+
+func (v Value) obj() *Object {
+	if v.kind != KindObject {
+		return nil
 	}
-	return nil
+	return (*Object)(v.ref)
 }
 
-func (v Value) obj() *Object { return v.ref.(*Object) }
+func (v Value) str() *jsString {
+	if v.kind != KindString {
+		return nil
+	}
+	return (*jsString)(v.ref)
+}
 
-func (v Value) str() *jsString { return v.ref.(*jsString) }
+func (v Value) sym() *Symbol {
+	if v.kind != KindSymbol {
+		return nil
+	}
+	return (*Symbol)(v.ref)
+}
 
-func (v Value) sym() *Symbol { return v.ref.(*Symbol) }
-
-func (v Value) big() *big.Int { return v.ref.(*big.Int) }
+func (v Value) big() *big.Int {
+	if v.kind != KindBigInt {
+		return nil
+	}
+	return (*big.Int)(v.ref)
+}
 
 // Float returns the number value (0 if not a number).
 func (v Value) Float() float64 {
