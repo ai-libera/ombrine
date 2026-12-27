@@ -711,23 +711,85 @@ func (vm *vm) fastCall(f *frame, id uint8, fnIdx, argc int) (bool, error) {
 			argc = len(list)
 			vm.sp = fnIdx + 2 + argc
 		}
-		// inline JS-to-JS call, as opCall does for a plain closure
-		rt.callDepth++
-		f.pc += 2
-		nf := vm.pushFrame()
-		if err := vm.setupFrame(nf, fo, fd.code, fnIdx+2, argc, stack[fnIdx+1], Undefined); err != nil {
-			// the stack was rearranged: throw at the call
-			rt.callDepth--
-			vm.popFrame()
-			vm.frames[len(vm.frames)-1].pc -= 2
-			return true, err
-		}
-		nf.ret = int32(fnIdx)
-		nf.entry = false
-		nf.construct = false
-		return true, nil
+		return vm.pushAppliedClosure(f, fo, fnIdx, argc)
 	}
 	return false, nil
+}
+
+func (vm *vm) pushAppliedClosure(f *frame, fo *Object, fnIdx, argc int) (bool, error) {
+	rt := vm.rt
+	// inline JS-to-JS call, as opCall does for a plain closure
+	rt.callDepth++
+	f.pc += 2
+	nf := vm.pushFrame()
+	if err := vm.setupFrame(nf, fo, fo.fn.code, fnIdx+2, argc, vm.stack[fnIdx+1], Undefined); err != nil {
+		// the stack was rearranged: throw at the call
+		rt.callDepth--
+		vm.popFrame()
+		vm.frames[len(vm.frames)-1].pc -= 2
+		return true, err
+	}
+	nf.ret = int32(fnIdx)
+	nf.entry = false
+	nf.construct = false
+	return true, nil
+}
+
+// forwardArguments recognizes a complete zero-parameter wrapper whose
+// arguments binding is local and used exactly once, in
+// this.method.apply(this, arguments). Leave the wrapper on the stack:
+// legacy caller and arguments accessors can still inspect its actuals.
+func (vm *vm) forwardArguments(f *frame) (bool, error) {
+	fc, rt := f.code, vm.rt
+	c := fc.code
+	if len(c) != 18 || f.pc != 0 || f.argsObj != nil || f.gen != nil ||
+		fc.nparams != 0 || !fc.simpleParams || len(fc.argMap) != 0 || fc.nlocals != 1 || f.this.kind != KindObject ||
+		c[0] != opArguments || c[1] != opPutLocal || c[2] != 0 ||
+		c[3] != opFThisGetProp || c[4] != opGetProp || c[7] != opGetMethod ||
+		c[10] != opThis || c[11] != opGetLocal || c[12] != 0 ||
+		c[13] != opCall || c[14] != 2 || c[15] != opPop || c[16] != opUndef || c[17] != opReturn {
+		return false, nil
+	}
+	base, argc, at := int(f.base), int(f.argc), vm.sp
+	if base < 0 || argc < 0 || argc > maxFastApplyArgs || base+argc != int(f.lb) ||
+		at != int(f.lb)+1 || at+2+argc > len(vm.stack) || rt.callDepth >= rt.maxCallDepth ||
+		rt.mem.alloc > rt.mem.trigger-allocObject {
+		return false, nil
+	}
+	// Re-read both data properties without invoking getters or hooks. A
+	// custom apply can observe the arguments object, so it must miss.
+	target, found, _ := f.this.obj().LookupDataNoSide(fc.names[c[5]])
+	if !found || target.kind != KindObject {
+		return false, nil
+	}
+	fo := target.obj()
+	if fd := fo.fn; fd == nil || !fd.plain || fd.kind != fkClosure || fo.flags&ofCallable == 0 {
+		return false, nil
+	}
+	apply, found, _ := fo.LookupDataNoSide(fc.names[c[8]])
+	if !found || apply.kind != KindObject {
+		return false, nil
+	}
+	if fd := apply.obj().fn; fd == nil || fd.kind != fkNative || fd.fast != fastFnApply || apply.obj().flags&ofCallable == 0 {
+		return false, nil
+	}
+	args := vm.stack[base : base+argc]
+	for _, arg := range args {
+		if arg.kind == kindEmpty {
+			return false, nil
+		}
+	}
+	if rt.interruptFlag.Load() != 0 {
+		return false, nil
+	}
+	// Keep the normal allocation charge without crossing a collection
+	// threshold. Only the unused wrapper local remains undefined.
+	rt.alloc(allocObject)
+	vm.stack[at], vm.stack[at+1] = target, f.this
+	copy(vm.stack[at+2:], args)
+	vm.sp = at + 2 + argc
+	f.pc = 13
+	return vm.pushAppliedClosure(f, fo, at, argc)
 }
 
 // fastBoundCall handles calling a bound function directly on the VM stack

@@ -131,7 +131,7 @@ func stackEffect(op int32, args []int32) int {
 	case opDup, opPick, opUndef, opNull, opTrue, opFalse, opEmpty, opInt, opConst, opGetLocal, opGetLocalChk,
 		opGetArg, opGetEnv, opGetEnvChk, opGetGlobal, opGetGlobalTypeof, opGetName, opTypeofName, opDeleteName,
 		opNewObject, opNewArray, opRegExp, opTemplateObj, opClosure, opThis, opNewTarget, opCallee, opArguments,
-		opRestArgs, opArgc, opGetMethod, opIterStep, opIterCallNext, opDestructStep, opDestructRest, opForInNext,
+		opRestArgs, opArgc, opDeferArguments, opApplyArguments, opGetMethod, opIterStep, opIterCallNext, opDestructStep, opDestructRest, opForInNext,
 		opNewPrivateName, opGetImport, opImportMeta, opResolveName, opGetRef, opDeclareEvalFuncB:
 		return 1
 	case opDup2, opGetNameThis, opGetIterator, opGetAsyncIterator, opGetIteratorV:
@@ -467,6 +467,9 @@ func compileProgram(prog *syntax.Program, ec *evalContext) (fc *FuncCode, err er
 }
 
 func (c *compiler) finish() {
+	if len(c.code) > 0 && c.code[0] == opArguments {
+		c.forwardLocalArguments()
+	}
 	fuse(c.code)
 	c.fc.code = append(make([]int32, 0, len(c.code)), c.code...)
 	if cap(c.code) <= 1<<16 {

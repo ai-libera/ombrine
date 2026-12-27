@@ -1874,13 +1874,20 @@ func (vm *vm) createClass(f *frame, ctorCode *FuncCode, flags int32) error {
 
 // createArguments builds an (unmapped) arguments object for the frame.
 func (vm *vm) createArguments(f *frame) *Object {
+	if f.argsObj == nil {
+		vm.rt.alloc(allocObject)
+	}
+	return vm.materializeArguments(f)
+}
+
+// materializeArguments uses the original prologue's allocation charge.
+func (vm *vm) materializeArguments(f *frame) *Object {
 	if f.argsObj != nil {
 		return f.argsObj
 	}
 	rt := vm.rt
 	base, argc := int(f.base), int(f.argc)
 	elems := append([]Value(nil), vm.stack[base:base+argc]...)
-	rt.alloc(allocObject)
 	o := newObjectSlots(rt.emptyShape, rt.objectProto, 3) // length, @@iterator, callee
 	o.class, o.elems = classArguments, elems
 	o.addSlot(wkey("length"), pWritable|pConfigurable, Int(argc))

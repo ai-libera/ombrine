@@ -266,9 +266,13 @@ const (
 	opAsyncIterCloseQuiet // r t : -> result (or jump; errors jump too)
 	opAsyncIterCheck      // result -> (TypeError if not an object)
 	opResumeAwaitQuiet    // received mode -> (the awaited value or error is dropped)
-	opCheckInterrupt      // preserve the hidden argument array's pre-allocation poll
-	opPackSpread          // n : fn this prefix... iterable -> fn this arr, then opCallSpread
-	opCallEvalSpread      // fn this arr -> v, check for a direct eval after argument evaluation
+
+	opCheckInterrupt // preserve the hidden argument array's pre-allocation poll
+	opPackSpread     // n : fn this prefix... iterable -> fn this arr, then opCallSpread
+	opCallEvalSpread // fn this arr -> v, check for a direct eval after argument evaluation
+
+	opDeferArguments // charge for a private unmapped arguments object
+	opApplyArguments // r: private arguments in final position before a two-argument call
 
 	numOps
 )
@@ -282,6 +286,7 @@ type opDesc struct {
 }
 
 var opInfo = [numOps]opDesc{
+	opDeferArguments: {"deferarguments", 0}, opApplyArguments: {"applyarguments", 1},
 	opNop: {"nop", 0}, opPop: {"pop", 0}, opDup: {"dup", 0}, opDup2: {"dup2", 0}, opSwap: {"swap", 0},
 	opRot3: {"rot3", 0}, opRot4: {"rot4", 0}, opPick: {"pick", 1},
 	opUndef: {"undef", 0}, opNull: {"null", 0}, opTrue: {"true", 0}, opFalse: {"false", 0}, opEmpty: {"empty", 0},

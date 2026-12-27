@@ -2718,7 +2718,27 @@ redispatch:
 	case opCallee:
 		vm.push(f.fn.Value())
 		pc++
+	case opDeferArguments:
+		rt.alloc(allocObject)
+		pc += 3 // skip the unobservable store too
+	case opApplyArguments:
+		if ok, e := vm.applyArguments(f); ok {
+			if e != nil {
+				err, pc = e, int(vm.frames[len(vm.frames)-1].pc)
+				goto throw
+			}
+			return Value{}, false, nil
+		}
+		vm.push(vm.materializeArguments(f).Value())
+		pc += 2
 	case opArguments:
+		if ok, e := vm.forwardArguments(f); ok {
+			if e != nil {
+				err, pc = e, int(vm.frames[len(vm.frames)-1].pc)
+				goto throw
+			}
+			return Value{}, false, nil
+		}
 		vm.push(vm.createArguments(f).Value())
 		pc++
 	case opRestArgs:
