@@ -1214,6 +1214,15 @@ func (st *state) crossSizes() {
 			f.setBaselines(r)
 		} else {
 			f.hypCross = f.colW
+			// Flexbox §9.4 step 7 uses the resolved main size, not the
+			// intrinsic width used to measure the flex base (§9.2).
+			if f.crossAuto && f.ratio > 0 && f.it.IsReplaced() {
+				w := math.Max(0, f.target-f.mainBP)*f.ratio + f.crossBP
+				if f.borderBoxRatio() {
+					w = math.Max(f.crossBP, f.target*f.ratio)
+				}
+				f.hypCross = nonneg(fc.ClampSize(w, f.minCross, f.maxCross))
+			}
 			// Column container cross-axis synthesized baseline (CSS Align 3):
 			// border-box left edge for first baseline, right edge for last.
 			f.baseline = 0
