@@ -535,7 +535,7 @@ type transIC struct {
 	pvers    [maxTransProtos]uint32
 }
 
-const maxTransProtos = 4
+const maxTransProtos = 5
 
 // transSentinel marks a propIC that holds a transition (so the own-slot
 // fast path in the interpreter loop does not match it).

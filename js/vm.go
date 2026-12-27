@@ -628,6 +628,10 @@ outer:
 							stack[sp-1] = o.slots[ic.slot2]
 							pc += 3
 							continue
+						} else if ic.poly != nil && o.shape.ownDataAt(ic.slot, f.code.names[insns[pc+1]]) {
+							stack[sp-1] = o.slots[ic.slot]
+							pc += 3
+							continue
 						}
 					}
 					if o.class == classArray {
@@ -1145,6 +1149,11 @@ outer:
 							sp++
 							pc += 4
 							continue
+						} else if ic.poly != nil && o.shape.ownDataAt(ic.slot, f.code.names[insns[pc+2]]) {
+							stack[sp] = o.slots[ic.slot]
+							sp++
+							pc += 4
+							continue
 						}
 					}
 					vm.sp = sp
@@ -1178,6 +1187,11 @@ outer:
 							}
 						} else if o.shape == ic.shape2 && o.shape.version == ic.ver2 {
 							stack[sp] = o.slots[ic.slot2]
+							sp++
+							pc += 5
+							continue
+						} else if ic.poly != nil && o.shape.ownDataAt(ic.slot, f.code.names[insns[pc+3]]) {
+							stack[sp] = o.slots[ic.slot]
 							sp++
 							pc += 5
 							continue

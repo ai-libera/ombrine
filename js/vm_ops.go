@@ -2935,8 +2935,17 @@ func transFor(o *Object, before *Shape, k PropertyKey) (transIC, bool) {
 	}
 	t.newShape = after
 	for p := o.proto; p != nil; p = p.proto {
-		if t.nprotos == maxTransProtos || p.ex != nil || p.shape.lookup(k) >= 0 {
+		if t.nprotos == maxTransProtos || p.ex != nil {
 			return t, false
+		}
+		if s := p.shape.lookup(k); s >= 0 {
+			// OrdinarySet creates the same own property when it shadows
+			// inherited writable data. Recheck the entire chain on every
+			// hit, including this holder's shape and descriptor version.
+			if p.class != classObject || k.sym != nil || maybeIndex(k.name) || k.name == "length" ||
+				p.shape.props[s].flags&(pAccessor|pWritable) != pWritable {
+				return t, false
+			}
 		}
 		if k.sym == nil && p.class == classArray && k.name == "length" {
 			return t, false
@@ -2976,4 +2985,16 @@ func envLookup(env *Env, name string) (Value, bool) {
 		}
 	}
 	return Undefined, false
+}
+
+// ownDataAt treats a slot from an unrelated shape as a hint only. The caller
+// excludes exotics. A live matching descriptor in the current shape proves
+// this is the unique own property, even after dictionary edits. Lazy data
+// properties carry pAccessor and must go through the ordinary getter path.
+func (s *Shape) ownDataAt(slot int32, k PropertyKey) bool {
+	if uint32(slot) >= uint32(len(s.props)) {
+		return false
+	}
+	p := &s.props[slot]
+	return p.flags&(pDeleted|pAccessor) == 0 && p.key.sym == k.sym && p.key.name == k.name
 }

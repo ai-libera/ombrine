@@ -163,6 +163,10 @@ test/built-ins pass) and the remaining failure groups are documented in
     getters up to 4 levels down (validated per object on the path), global
     bindings (inlined in the dispatch loop), add-property transitions and
     `defineField`; String/Number prototype methods on primitives;
+  - at polymorphic read sites, a cached slot can identify an own data
+    property across different shapes. For ordinary receivers the current
+    descriptor must match the key and be live data, including after
+    dictionary edits. A miss continues through the existing caches.
   - superinstructions: a peephole pass (`fuse`) rewrites common pairs
     (`this`/`getarg`/`getlocal` + `getprop`, local/arg/int pushes,
     `putlocal getlocal`, `putprop pop`, compare + conditional jump) in
