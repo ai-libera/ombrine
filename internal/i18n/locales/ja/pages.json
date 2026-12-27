@@ -347,6 +347,7 @@
   "aboutversion.hw_os": {"en": "operating system codecs", "ja": "OS のコーデック"},
   "aboutversion.hw_vaapi": {"en": "VA-API (system libva)", "ja": "VA-API（システムの libva）"},
   "aboutversion.hw_none": {"en": "not in this build (novaapi): no H.264", "ja": "このビルドには含まれていません（novaapi）：H.264 非対応"},
+  "aboutversion.hw_unavailable": {"en": "not available", "ja": "利用不可"},
   "aboutversion.plain_go": {"en": "plain Go", "ja": "標準 Go"},
   "aboutversion.simd": {"en": "AVX2 vector paths (experimental GOEXPERIMENT=simd build)", "ja": "AVX2 ベクトルパス（実験的 GOEXPERIMENT=simd ビルド）"},
   "aboutversion.hsts_hosts": {"en": "{n} built-in hosts", "ja": "{n} 件の内蔵ホスト"},

@@ -349,6 +349,7 @@
   "aboutversion.hw_os": {"en": "operating system codecs", "fr": "codecs du système d’exploitation"},
   "aboutversion.hw_vaapi": {"en": "VA-API (system libva)", "fr": "VA-API (libva du système)"},
   "aboutversion.hw_none": {"en": "not in this build (novaapi): no H.264", "fr": "absent de cette version (novaapi) : pas de H.264"},
+  "aboutversion.hw_unavailable": {"en": "not available", "fr": "non disponible"},
   "aboutversion.plain_go": {"en": "plain Go", "fr": "Go pur"},
   "aboutversion.simd": {"en": "AVX2 vector paths (experimental GOEXPERIMENT=simd build)", "fr": "chemins vectoriels AVX2 (version expérimentale GOEXPERIMENT=simd)"},
   "aboutversion.hsts_hosts": {"en": "{n} built-in hosts", "fr": "{n} hôtes intégrés"},

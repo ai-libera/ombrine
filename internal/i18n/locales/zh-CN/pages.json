@@ -347,6 +347,7 @@
   "aboutversion.hw_os": {"en": "operating system codecs", "zh-CN": "操作系统编解码器"},
   "aboutversion.hw_vaapi": {"en": "VA-API (system libva)", "zh-CN": "VA-API（系统 libva）"},
   "aboutversion.hw_none": {"en": "not in this build (novaapi): no H.264", "zh-CN": "未包含在此构建中（novaapi）：不支持 H.264"},
+  "aboutversion.hw_unavailable": {"en": "not available", "zh-CN": "不可用"},
   "aboutversion.plain_go": {"en": "plain Go", "zh-CN": "纯 Go"},
   "aboutversion.simd": {"en": "AVX2 vector paths (experimental GOEXPERIMENT=simd build)", "zh-CN": "AVX2 向量路径（实验性 GOEXPERIMENT=simd 构建）"},
   "aboutversion.hsts_hosts": {"en": "{n} built-in hosts", "zh-CN": "{n}个内置主机"},

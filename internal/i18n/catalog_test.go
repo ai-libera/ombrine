@@ -401,4 +401,13 @@ func TestCatalogTranslationFixes(t *testing.T) {
 	if got := TL(Spanish, "aboutversion.user_agent", "User agent"); got != "Agente de usuario" {
 		t.Errorf("es aboutversion.user_agent = %q, want %q", got, "Agente de usuario")
 	}
+	for _, l := range translatedLangs() {
+		if !Has(l, "aboutversion.hw_unavailable", "not available") {
+			t.Errorf("%s: missing translation for aboutversion.hw_unavailable", l)
+			continue
+		}
+		if got := TL(l, "aboutversion.hw_unavailable", "not available"); got == "not available" {
+			t.Errorf("%s: aboutversion.hw_unavailable is still English (%q)", l, got)
+		}
+	}
 }

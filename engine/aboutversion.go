@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"browser/internal/brand"
@@ -33,6 +34,44 @@ func init() {
 
 // versionNow is the clock of the old-build note (tests replace it).
 var versionNow = time.Now
+
+// iosHWVideo records whether this iOS build has a hardware video decoder
+// (such as VideoToolbox). False in 0.3; the iOS VideoToolbox work can
+// enable it via SetIOSHardwareVideo.
+var iosHWVideo atomic.Bool
+
+// SetIOSHardwareVideo records whether hardware video decoding (such as
+// VideoToolbox) is available on iOS for the about:version Hardware video row.
+func SetIOSHardwareVideo(available bool) { iosHWVideo.Store(available) }
+
+// hardwareVideoStatus describes the build's hardware/OS video codec
+// support for about:version.
+func hardwareVideoStatus(b buildinfo.Info) string {
+	switch b.GOOS {
+	case "linux":
+		if b.HasTag("novaapi") {
+			return i18n.T("aboutversion.hw_none", "not in this build (novaapi): no H.264")
+		}
+		if b.HasTag("nogpu") {
+			return i18n.T("aboutversion.hw_unavailable", "not available")
+		}
+		return i18n.T("aboutversion.hw_vaapi", "VA-API (system libva)")
+	case "darwin", "windows":
+		if b.HasTag("nogpu") {
+			return i18n.T("aboutversion.hw_unavailable", "not available")
+		}
+		return i18n.T("aboutversion.hw_os", "operating system codecs")
+	case "android":
+		return i18n.T("aboutversion.hw_os", "operating system codecs")
+	case "ios":
+		if iosHWVideo.Load() {
+			return i18n.T("aboutversion.hw_os", "operating system codecs")
+		}
+		return i18n.T("aboutversion.hw_unavailable", "not available")
+	default:
+		return i18n.T("aboutversion.hw_unavailable", "not available")
+	}
+}
 
 type versionRow struct{ K, V string }
 
@@ -250,14 +289,7 @@ func (p *Page) versionFeatures(b buildinfo.Info) []versionRow {
 		f = append(f, versionRow{"JavaScript", onOff(p.cfg.ScriptingEnabled)})
 	}
 	f = append(f, versionRow{"WebRTC", onOff(p.rtcPrefs().Enabled)})
-	hw := i18n.T("aboutversion.hw_os", "operating system codecs")
-	if b.GOOS == "linux" {
-		hw = i18n.T("aboutversion.hw_vaapi", "VA-API (system libva)")
-		if b.HasTag("novaapi") {
-			hw = i18n.T("aboutversion.hw_none", "not in this build (novaapi): no H.264")
-		}
-	}
-	f = append(f, versionRow{"Hardware video", hw})
+	f = append(f, versionRow{"Hardware video", hardwareVideoStatus(b)})
 	simd := i18n.T("aboutversion.plain_go", "plain Go")
 	if b.HasExperiment("simd") {
 		// GOEXPERIMENT=simd build: AVX2 paths in the VP9 decoder and

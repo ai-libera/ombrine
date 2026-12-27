@@ -347,6 +347,7 @@
   "aboutversion.hw_os": {"en": "operating system codecs", "ko": "운영체제 코덱"},
   "aboutversion.hw_vaapi": {"en": "VA-API (system libva)", "ko": "VA-API(시스템 libva)"},
   "aboutversion.hw_none": {"en": "not in this build (novaapi): no H.264", "ko": "이 빌드에 없음(novaapi): H.264 미지원"},
+  "aboutversion.hw_unavailable": {"en": "not available", "ko": "사용할 수 없음"},
   "aboutversion.plain_go": {"en": "plain Go", "ko": "일반 Go"},
   "aboutversion.simd": {"en": "AVX2 vector paths (experimental GOEXPERIMENT=simd build)", "ko": "AVX2 벡터 경로(실험적 GOEXPERIMENT=simd 빌드)"},
   "aboutversion.hsts_hosts": {"en": "{n} built-in hosts", "ko": "기본 제공 호스트 {n}개"},

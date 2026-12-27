@@ -135,3 +135,49 @@ func TestAboutVersionCopy(t *testing.T) {
 		t.Errorf("clipboard holds markup:\n%s", clip)
 	}
 }
+
+func TestAboutVersionHardwareVideo(t *testing.T) {
+	tp := newTestPage(t, false, withProfile(profile.OpenInMemory()))
+	tp.load("about:blank")
+	rowOf := func(b buildinfo.Info) string {
+		_, text := tp.versionRender(b, true)
+		for _, line := range strings.Split(text, "\n") {
+			if v, ok := strings.CutPrefix(line, "Hardware video: "); ok {
+				return v
+			}
+		}
+		t.Fatalf("Hardware video row missing for %+v:\n%s", b, text)
+		return ""
+	}
+	cases := []struct {
+		name string
+		info buildinfo.Info
+		want string
+	}{
+		{"linux", buildinfo.Info{GOOS: "linux", GOARCH: "amd64"}, "VA-API (system libva)"},
+		{"linux-novaapi", buildinfo.Info{GOOS: "linux", GOARCH: "amd64", Tags: []string{"novaapi"}}, "not in this build (novaapi): no H.264"},
+		{"linux-novaapi-nogpu", buildinfo.Info{GOOS: "linux", GOARCH: "amd64", Tags: []string{"novaapi", "nogpu"}}, "not in this build (novaapi): no H.264"},
+		{"linux-nogpu", buildinfo.Info{GOOS: "linux", GOARCH: "amd64", Tags: []string{"nogpu"}}, "not available"},
+		{"darwin", buildinfo.Info{GOOS: "darwin", GOARCH: "arm64"}, "operating system codecs"},
+		{"darwin-nogpu", buildinfo.Info{GOOS: "darwin", GOARCH: "arm64", Tags: []string{"nogpu"}}, "not available"},
+		{"windows", buildinfo.Info{GOOS: "windows", GOARCH: "amd64"}, "operating system codecs"},
+		{"windows-nogpu", buildinfo.Info{GOOS: "windows", GOARCH: "amd64", Tags: []string{"nogpu"}}, "not available"},
+		{"android", buildinfo.Info{GOOS: "android", GOARCH: "arm64"}, "operating system codecs"},
+		{"ios-default", buildinfo.Info{GOOS: "ios", GOARCH: "arm64"}, "not available"},
+		{"unknown-os", buildinfo.Info{GOOS: "freebsd", GOARCH: "amd64"}, "not available"},
+	}
+	for _, tc := range cases {
+		if got := rowOf(tc.info); got != tc.want {
+			t.Errorf("%s: Hardware video = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	SetIOSHardwareVideo(true)
+	t.Cleanup(func() { SetIOSHardwareVideo(false) })
+	if got := rowOf(buildinfo.Info{GOOS: "ios", GOARCH: "arm64"}); got != "operating system codecs" {
+		t.Errorf("ios-videotoolbox: Hardware video = %q, want %q", got, "operating system codecs")
+	}
+	SetIOSHardwareVideo(false)
+	if got := rowOf(buildinfo.Info{GOOS: "ios", GOARCH: "arm64"}); got != "not available" {
+		t.Errorf("ios-reset: Hardware video = %q, want %q", got, "not available")
+	}
+}
