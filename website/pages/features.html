@@ -12,6 +12,10 @@ site, DNS over HTTPS, HTTPS-Only mode, Global Privacy Control, and
 phishing and malware lists checked on your computer.</li>
 <li>No telemetry: no usage statistics, no crash reports, no analytics, no
 account.</li>
+<li>A weekly check for security updates, on by default: Ombrine reads a
+small signed notice from ombrine.org and tells you when a new version is
+out and why it matters. It never downloads or installs anything. You can
+also check a downloaded file against the signed checksums.</li>
 <li>Choose a starting point on the welcome page: <strong>Strict</strong> (the
 default for new profiles), <strong>Balanced</strong> or
 <strong>Permissive</strong>.</li>
@@ -29,6 +33,9 @@ certificate authorities.</li>
 <li>Trusted certificate authorities for your own servers (in Settings or
 with <code>-extra-ca</code>); connections verified only by an authority you
 added show a blue padlock with a dot in the address bar.</li>
+<li>A root certificate manager per profile (turn authorities off, see any
+site's certificate chain) and optional Certificate Transparency checks
+with a log list you choose.</li>
 <li>Ombrine's own TLS profile and HTTP/2 on the wire: TLS 1.2+ with
 forward-secret AEAD cipher suites only (AES-GCM and ChaCha20-Poly1305, no
 CBC or static RSA), post-quantum hybrid <code>X25519MLKEM768</code> key
@@ -44,7 +51,10 @@ makes on its own).</p>
 
 <h2 id="javascript">JavaScript under your control</h2>
 <p>JavaScript is on by default. Use the toolbar button or the menu on
-phones to set a site to Blocked, First-party only or Allowed. To keep the
+phones to set a site to Blocked, First-party only or Allowed. The same
+button opens the site controls: content blocking, pop-ups, images, local
+network devices, clearing the site's data when you leave, and the site's
+permissions. To keep the
 choice, turn on the switch labeled <strong>Remember for example.com</strong>
 (with the site’s own name).
 Settings can block scripts everywhere and allow them per site. More:
@@ -70,6 +80,9 @@ turn on uBlock filters and uBlock filters – Quick fixes automatically. More:
 <ul>
 <li>On Android and iOS phones, pull down at the top of a page to reload.
 You can turn this off in Settings under Appearance.</li>
+<li>Keep hundreds of tabs open for weeks: large sessions restore quickly,
+and tabs Memory Saver unloaded come back with their scroll position, form
+contents and media position.</li>
 <li>Pinned tabs, tab groups, vertical tabs, tab search, session restore
 after a restart or a crash, and Memory Saver.</li>
 <li>Address bar suggestions from history, bookmarks and open tabs, and a
@@ -152,7 +165,8 @@ H.264 and HEVC need a supported system or hardware decoder and site permission.<
 <p>A full browser in your terminal (<code>ombrine -text</code>), where arrow
 keys move spatially between links and fields, plus
 <code>-dump</code> to print pages as text, JSON or Markdown. Without a window,
-Ombrine takes screenshots, prints to PDF and saves pages. More:
+Ombrine takes screenshots, prints to PDF and saves pages, and
+<code>-webdriver</code> serves WebDriver Classic to a local test client. More:
 <a href="docs/text-mode.html">Text mode</a>,
 <a href="docs/command-line.html">Command line</a>.</p>
 
@@ -202,7 +216,8 @@ bounds-checked interpreter with no executable memory.</li>
 <li>WebGL 1 and WebGL 2 in software, or on the GPU in a sandboxed helper
 process for the sites you allow (on Linux).</li>
 <li>Canvas 2D, SVG, web fonts and OpenType
-shaping for complex scripts.</li>
+shaping for complex scripts, with its own color emoji on every platform
+(or the system's, if you prefer).</li>
 <li>Image decoders for PNG/APNG, JPEG, GIF, WebP, AVIF, BMP and ICO.</li>
 <li>Its own window backends for X11, Wayland (with client-side window
 controls and edge resizing on GNOME and other compositors without
@@ -252,7 +267,7 @@ Video and Spotify don't play. See the <a href="docs/faq.html#why-cant-i-watch-ne
 <tr><th scope="col">System</th><th scope="col">Versions</th><th scope="col">Notes</th></tr>
 </thead>
 <tbody>
-<tr><td>Linux</td><td>X11 or Wayland, amd64 and arm64</td><td>The standard build uses VA-API (libva) for hardware video and needs glibc. Static releases also support musl and omit hardware video and GPU WebGL.</td></tr>
+<tr><td>Linux</td><td>X11 or Wayland, amd64 and arm64</td><td>The standard build uses VA-API (libva) for hardware video and needs glibc. Static releases also support musl and omit hardware video and GPU WebGL. A .deb package for Debian and Ubuntu (amd64).</td></tr>
 <tr><td>Windows</td><td>10 and later, amd64 and arm64</td><td>Installer for x64 PCs. Portable ZIPs for both.</td></tr>
 <tr><td>macOS</td><td>12 and later, Apple silicon and Intel</td><td>One universal app, not notarized: allow it once with Open Anyway.</td></tr>
 <tr><td>Android</td><td>10 and later, 64-bit (arm64 and x86_64)</td><td>An early preview, installed from the APK file. Not on any app store. Includes private tabs, hardware video layers, and camera and microphone for video calls.</td></tr>
