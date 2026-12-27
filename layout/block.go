@@ -617,7 +617,10 @@ func (l *lctx) layoutMarker(b *Box) {
 	fy, ok := firstBaseline(b)
 	if !ok {
 		f := l.font(b.Style)
-		fy = b.contentY() + f.ascent + (l.lineHeight(b.Style, f)-f.ascent-f.descent)/2
+		// Match the first line's rounded half-leading and include the
+		// marker itself, which can be taller than the text strut.
+		lead := l.lineHeight(b.Style, f) - (f.ascent + f.descent)
+		fy = b.contentY() + math.Max(base, f.ascent+math.Floor(lead/2))
 	}
 	if b.Style.Direction == css.DirectionRtl {
 		m.X = b.contentX() + b.contentW()
