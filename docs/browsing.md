@@ -315,6 +315,16 @@ To animate mouse-wheel scrolling instead, turn on Settings › Appearance ›
 stays off while your system's reduced-motion accessibility setting is on,
 and never turns off smooth scrolling requested by a page itself.
 
+## Play Deep run
+
+Enter `about:ombrine` in the address bar. You can also play when a
+page fails to load because you're offline. Tap the game or press Space
+or the Up arrow to swim up. Dodge hooks, nets and jellyfish, and catch
+bubbles to add to your distance. Press P to pause and Space to resume.
+
+In [text mode](text-mode.md), choose **Play Deep run**. Use Space or
+the Up arrow to swim and Esc to return to the page.
+
 ## Zoom in and out
 
 - Press Ctrl+Plus, Ctrl+Minus and Ctrl+0, or hold Ctrl and turn the mouse

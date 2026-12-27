@@ -529,7 +529,7 @@ func build(root, out string) (*site, error) {
 		{"features.html", "pages/features.html", "Features · Ombrine",
 			"What Ombrine does: privacy by default, JavaScript controls, tabs, passwords, PDF, calls, text mode and more.", "features", nil},
 		{"download.html", "pages/download.html", "Download · Ombrine",
-			"Download Ombrine for Linux, Windows, macOS or Android from GitHub Releases, and check the SHA-256 checksums.", "download", nil},
+			"Download Ombrine for Linux, Windows, macOS, Android, iPhone or iPad from GitHub Releases, and check the SHA-256 checksums.", "download", nil},
 		{"privacy.html", "pages/privacy.html", "Website privacy · Ombrine",
 			"The ombrine.org website has no cookies, no analytics and no scripts.", "privacy", nil},
 		{"licence.html", "pages/licence.html", "License and credits · Ombrine",

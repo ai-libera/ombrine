@@ -1,6 +1,6 @@
 # Roadmap
 
-What we plan to work on after 0.2, roughly in order. Plans change: the
+Our plans for Ombrine, roughly in order. The
 [changelog](../CHANGELOG.md) says what actually shipped. Ideas, bug
 reports and help are welcome on
 [GitHub](https://github.com/ombrine/ombrine/issues).
@@ -10,6 +10,9 @@ just-in-time compiler for JavaScript (see the [FAQ](faq.md)), no
 telemetry, no automatic updates.
 
 ## 0.3
+
+This section records the original plan for 0.3. See the changelog for
+the features and fixes that made it into the release.
 
 ### Speed
 
@@ -55,7 +58,7 @@ details are in the TODO files of the packages concerned.
 
 ### iPhone and iPad
 
-The app ships as a preview in 0.2. Next:
+After the 0.2 preview, the plan was to work on the following items.
 
 - Sound, camera and microphone, and downloads to Files.
 - Keyboard and input-method polish.

@@ -8,7 +8,8 @@ the Android APK and listed in `SHA256SUMS`.
 
 The `.ipa` carries an ad-hoc signature with `get-task-allow` for debugging.
 As with any development-signed app, a computer your device trusts can
-attach a debugger when Developer Mode is enabled.
+attach a debugger if your new signature keeps this entitlement and
+Developer Mode is enabled.
 
 You still need to sign it with your own Apple ID (called **Apple Account** on
 iOS 18 and later) using a sideloading tool or Xcode. This works anywhere,
@@ -16,14 +17,18 @@ including in the EU; see [AltStore PAL in the EU](#altstore-pal-in-the-eu)
 below for why EU alternative app marketplaces cannot install unsigned
 `.ipa` files.
 
-## What works in the first version
-
-The first native iOS version is an early preview:
+## What works in the preview
 
 - **Works:** browsing, tabs, bookmarks, history, saved passwords (wrapped
   with the iOS Keychain), dark mode, portrait and landscape rotation,
   file uploads, share sheet, content blocker, reader view, and left-edge
   swipe to go back.
+- On iPhone, pull down at the top of a page until the arrow changes
+  color, then release to reload. To turn this off, go to **Settings ›
+  Appearance › Pull down to reload**.
+- The address bar keyboard includes a space key. Number fields that
+  accept negative values have a minus key. Page password fields omit
+  the system Passwords button because its logins aren't tied to the site.
 - **Local notifications** for sites and completed downloads ask for
   permission on first use. Tap a site alert to return to its open tab.
   There is no remote push.
@@ -38,6 +43,18 @@ The first native iOS version is an early preview:
 - **Graphics and video:** WebGL runs in software (no GPU WebGL); H.264
   and HEVC video do not play.
 
+### Read pages with VoiceOver
+
+With VoiceOver on, explore the address bar, tabs, menus and page
+controls. Use the rotor to move between headings, links or form
+controls. The rotor covers what's on screen. Scroll to reach more items.
+Double-tap a text field to edit it.
+
+### Fonts
+
+Ombrine includes Noto fonts for color emoji and Simplified Chinese.
+You don't need to download fonts to read that text offline.
+
 ## Download and verify the `.ipa`
 
 On [GitHub Releases](https://github.com/ombrine/ombrine/releases),
@@ -46,7 +63,7 @@ download two files from the newest release into the same folder:
 - `ombrine-VERSION-ios-unsigned.ipa`
 - `SHA256SUMS`
 
-Replace `VERSION` with the release version, for example `0.2.0`.
+Replace `VERSION` with the release version, for example `0.3.0`.
 
 Before you sign or install the `.ipa`, check its SHA-256 hash against
 `SHA256SUMS`. This confirms the file was not corrupted or modified in
@@ -145,7 +162,7 @@ requires every app distributed through an EU alternative marketplace to
 be **notarized by Apple**. Because of that rule, **AltStore PAL does
 not accept arbitrary or unsigned `.ipa` files.**
 
-To install Ombrine's unsigned `.ipa` in the EU, use **AltStore Classic**
+To install Ombrine's `.ipa` in the EU, use **AltStore Classic**
 below, or one of the other methods on this page.
 
 ### What you need
@@ -358,7 +375,7 @@ third-party signing tool, you can build Ombrine from source with
 
 ### Steps
 
-1. Clone the repository and build the Go library and unsigned `.ipa`
+1. Clone the repository and build the Go library and ad hoc signed `.ipa`
    with `ios/build.sh`:
 
    ```sh

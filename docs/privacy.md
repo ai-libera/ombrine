@@ -83,7 +83,7 @@ lists and waits to refresh them. It checks about once a minute while a
 refresh is due. This works on Android, Windows and Linux with NetworkManager.
 If the network cost is unknown, the usual schedule applies. To allow
 automatic refreshes on metered networks, turn on **Refresh lists on metered
-connections** in **Settings › Privacy and security › Content blocking**.
+connections** in **Settings › Content blocking**.
 The first download of a missing list and **Update now** still work as usual.
 
 The Strict and Balanced starting points (the welcome page; a new profile

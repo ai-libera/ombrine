@@ -7,7 +7,7 @@ on the first start, and find your way around the toolbar.
 
 Download the package for your system from
 [GitHub Releases](https://github.com/ombrine/ombrine/releases).
-Each archive also holds `LICENSE`,
+Each desktop archive also holds `LICENSE`,
 `README.md` and `THIRD_PARTY_NOTICES.md` (plus a `share/` folder with the
 desktop entry and icons on Linux).
 
@@ -18,8 +18,11 @@ unidentified developer. The steps below show how to get past the warning.
 Before you do, you can check that the file you downloaded is the one the
 release published, with the `SHA256SUMS` file next to it: see
 [Verify the download](updates.md#verify-the-download). The Android APK is
-signed with the project's release key, and the release notes give that
-key's certificate fingerprint.
+signed with the project's release key. The download page lists the
+signing certificate's SHA-256 fingerprint.
+
+On iPhone or iPad, follow the [sideloading guide](ios-install.md) to
+verify and sign the IPA yourself.
 
 To build Ombrine from source instead, see [Building](building.md).
 

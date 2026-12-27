@@ -44,11 +44,14 @@ the newest release and download, into one folder:
     `ombrine-VERSION-linux-arm64.tar.gz`, or the static build
     `ombrine-VERSION-linux-amd64-static.tar.gz` or
     `ombrine-VERSION-linux-arm64-static.tar.gz`;
-  - Windows: `ombrine-VERSION-windows-amd64-setup.exe`. For portable copies,
+  - Windows: `ombrine-VERSION-windows-amd64-setup.exe` (x64 only).
+    For portable copies on x64 or ARM64,
     use `ombrine-VERSION-windows-amd64.zip` or `ombrine-VERSION-windows-arm64.zip`;
   - macOS: `ombrine-VERSION-macos.zip` (one app for Apple silicon and
     Intel Macs);
   - Android: `ombrine-VERSION-android.apk`;
+  - iPhone and iPad: `ombrine-VERSION-ios-unsigned.ipa`. Verify and sign it
+    yourself as described in [Updating on iOS](ios-install.md#updating-ombrine).
 - `SHA256SUMS` (the SHA-256 checksum of every file of the release).
 
 Read the release notes too: they say when a release fixes a security
@@ -89,7 +92,7 @@ Select-String -SimpleMatch 'ombrine-VERSION-windows-amd64-setup.exe' .\SHA256SUM
 The two hashes must be the same. Anything else means the file is not the
 one that was published: don't use it, and download it again.
 
-Replace `VERSION` with the release's version number, for example `0.2.0`.
+Replace `VERSION` with the release's version number, for example `0.3.0`.
 
 As an optional extra check: if the release notes on GitHub also show the
 checksum of your file, compare it with the one you computed. It's the
@@ -108,7 +111,7 @@ Close Ombrine first (all its windows). Then:
   install -m 755 ombrine ~/bin/ombrine
   ```
 
-- **Windows.** Run the new installer to update in place. For a portable
+- **Windows.** On x64, run the new installer to update in place. For a portable
   copy, extract the ZIP and copy the new files over the old ones.
 - **macOS.** Unzip the archive and drag the new **Ombrine** to your
   Applications folder; choose **Replace**. As with the first install, macOS
@@ -123,6 +126,8 @@ Close Ombrine first (all its windows). Then:
   build: find out where it comes from before you do anything else.
   Uninstalling the old app would let it install, but it also deletes
   Ombrine's data on the phone (bookmarks, history, settings).
+- **iPhone and iPad.** Follow the [sideloading instructions](ios-install.md#updating-ombrine)
+  for your installation method.
 
 Start Ombrine and open `about:version` to see the new version.
 

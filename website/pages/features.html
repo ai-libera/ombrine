@@ -15,12 +15,15 @@ account.</li>
 <li>Choose a starting point on the welcome page: <strong>Strict</strong> (the
 default for new profiles), <strong>Balanced</strong> or
 <strong>Permissive</strong>.</li>
-<li>Third-party cookies, the HTTP cache, connection pools and storage are
-partitioned by top-level site in every setup.</li>
+<li>On Android, iPhone, iPad and Linux with a location service,
+choose <strong>Approximate</strong>
+or <strong>Precise</strong> when a secure site asks for your location.
+Only a visible tab can use it.</li>
+<li>Strict blocks third-party cookies. Balanced keeps them separate per
+site. Permissive allows them. Site storage stays separate in all three.</li>
 <li>Lookalike domain warnings, and an option to clear browsing data on
 exit.</li>
-<li>Chromium's full HSTS preload list (about 98,000 sites, compiled in and
-refreshed with each release) and certificate revocation checks from stapled
+<li>Chromium's HSTS preload list and certificate revocation checks from stapled
 OCSP responses (including OCSP Must-Staple), without ever contacting
 certificate authorities.</li>
 <li>Trusted certificate authorities for your own servers (in Settings or
@@ -40,23 +43,33 @@ request priorities.</li>
 makes on its own).</p>
 
 <h2 id="javascript">JavaScript under your control</h2>
-<p>JavaScript is on by default. One button in the toolbar sets each site to
-Blocked, First-party only or Allowed, and a pin remembers the choice.
+<p>JavaScript is on by default. Use the toolbar button or the menu on
+phones to set a site to Blocked, First-party only or Allowed. To keep the
+choice, use the pin on desktop or the switch labeled
+<strong>Remember for example.com</strong> on phones (with the site’s own name).
 Settings can block scripts everywhere and allow them per site. More:
 <a href="docs/javascript.html">JavaScript</a>.</p>
+
+<p>If a site blocks the usual menu, hold Shift and right-click or press Shift+F10.
+Choose <strong>Allow text selection on this page</strong> to select text.
+To keep right-click, copy and paste working on that site, turn on
+<strong>Protect right-click, copy and paste</strong> in site information.
+See <a href="docs/browsing.html">Browsing</a>.</p>
 
 <h2 id="blocker">Content blocker</h2>
 <p>Compatible with Adblock Plus and uBlock Origin filter lists, with an
 element picker and zapper, your own filters, a request log
 (<code>about:blocked</code>) and per-site styles. uBlock Origin scriptlet rules
 (<code>##+js(...)</code>) run natively in Go on pages where JavaScript is on,
-removing YouTube in-player ads and anti-adblock walls; filter lists never
+helping block ads and anti-adblock messages. Filter lists never
 become executable page code, even from trusted lists. Strict and Balanced
 turn on uBlock filters and uBlock filters – Quick fixes automatically. More:
 <a href="docs/content-blocker.html">Content blocker</a>.</p>
 
 <h2 id="tabs">Tabs, windows and containers</h2>
 <ul>
+<li>On Android and iOS phones, pull down at the top of a page to reload.
+You can turn this off in Settings under Appearance.</li>
 <li>Pinned tabs, tab groups, vertical tabs, tab search, session restore
 after a restart or a crash, and Memory Saver.</li>
 <li>Address bar suggestions from history, bookmarks and open tabs, and a
@@ -69,6 +82,9 @@ windows), and private tabs on Android (kept in memory only, with
 screenshots blocked while one is open).</li>
 <li>Containers: separate identities (such as Work or Banking), each with
 its own cookies, cache and site data.</li>
+<li>If the server supports it, you can keep an
+<a href="docs/profiles-containers.html#save-a-profile-in-the-web-version">encrypted profile</a> on the computer
+serving the web version of Ombrine and unlock it with a passphrase.</li>
 </ul>
 <p class="shot">{{img .Root "docs/images/vtabs.png" "Tabs on the side, with a pinned tab and a group" true}}</p>
 <p>More: <a href="docs/browsing.html">Browsing</a>,
@@ -83,6 +99,15 @@ passphrase-encrypted file. More: <a href="docs/passwords.html">Passwords and
 passkeys</a>.</p>
 
 <h2 id="reading">Reading</h2>
+<ul>
+<li>Read unencrypted books in EPUB and FictionBook formats. Choose a font,
+adjust the line spacing and pick up where you left off.</li>
+<li>Open a folder in <a href="docs/gallery.html">Gallery view</a> for a slideshow, or read a CBZ comic
+two pages at a time, left to right or right to left.</li>
+<li>Follow the outline of a Markdown file or jump to a line in a patch.
+Explore JSON and XML as trees and sort CSV and TSV tables.
+See <a href="docs/files-and-printing.html">Files, printing and PDF</a>.</li>
+</ul>
 <p>Reader view, find in page, zoom, optional smooth scrolling for the mouse
 wheel (off by default, respecting your system's reduced-motion setting),
 light and dark themes, and a forced dark mode for pages. Spell checking
@@ -99,17 +124,28 @@ download a site starts without your click asks first (Allow or Block),
 remembered per site in Settings. More: <a href="docs/files-and-printing.html">Files,
 printing and PDF</a>.</p>
 
+<p>On Android, downloads can continue in the background. Pause or cancel
+a transfer from its notification. On iPhone and iPad, switch back to
+Ombrine to continue a long download. Finished files appear in Files.
+On desktop, Ombrine can let you know when a download finishes while
+all windows for that profile are in the background. Private downloads
+are excluded.</p>
+
 <h2 id="calls">Calls and media</h2>
 <ul>
-<li>WebRTC video calls with camera, microphone and screen sharing. It is
-on by default; turn it off in Settings or with <code>-no-webrtc</code>. More:
+<li>On desktop, WebRTC supports video calls with camera, microphone and
+screen sharing. It is on by default. Turn it off in Settings or with <code>-no-webrtc</code>. More:
 <a href="docs/calls.html">Video calls</a>.</li>
-<li>Per-site autoplay control: blocks audio and video by default (a blocked
-video shows a play button), with Allow, Limit sound and Block audio choices
-globally and per site. Video calls keep playing on sites with camera or
+<li>Per-site autoplay control defaults to <strong>Block audio and video</strong>.
+A blocked video shows a play button. The other options apply globally or per site.
+<ul>
+<li>Allow audio and video</li>
+<li>Limit sound until you interact with the page</li>
+<li>Block audio</li>
+</ul> Video calls keep playing on sites with camera or
 microphone permission.</li>
 <li>VP8, VP9 and AV1 video and the common audio formats are decoded in Go;
-H.264 and HEVC go through the system's hardware decoders.</li>
+H.264 and HEVC need a supported system or hardware decoder and site permission.</li>
 </ul>
 
 <h2 id="text">Text mode and headless use</h2>
@@ -134,6 +170,8 @@ inspection, and "Copy as cURL" or "Copy as fetch" for requests.</p>
 
 <h2 id="a11y">Accessibility and languages</h2>
 <ul>
+<li>Explore pages, tabs and browser controls with TalkBack on Android
+or <a href="docs/ios-install.html#read-pages-with-voiceover">VoiceOver</a> on iPhone and iPad.</li>
 <li>Screen reader support on Linux (AT-SPI2), Windows (UI Automation) and
 macOS (NSAccessibility); keyboard access to the toolbar, tabs and menus;
 caret browsing and forced colors.</li>
@@ -144,7 +182,7 @@ translated.</li>
 </ul>
 
 <h2 id="engine">Under the hood</h2>
-<p>Every engine in Ombrine was written for it, in Go. It does not run on
+<p>Ombrine uses its own browser engine written in Go. It does not run on
 Blink (Chromium, Edge, Brave, Opera), WebKit (Safari), Gecko (Firefox) or
 Ladybird:</p>
 <ul>
@@ -157,10 +195,9 @@ transitions.</li>
 multi-column, vertical writing modes, bidirectional text and paged layout
 for printing.</li>
 <li>A JavaScript engine for modern ECMAScript: a bytecode compiler and
-interpreter with its own regular expression engine. It passes 99.39% of
-test262.</li>
-<li>WebAssembly 2.0 and the proposals Chrome turns on by default (SIMD,
-threads, exception handling, garbage collection and more), run by a
+interpreter with its own regular expression engine.</li>
+<li>WebAssembly 2.0 with support for SIMD,
+threads, exception handling, garbage collection and more, run by a
 bounds-checked interpreter with no executable memory.</li>
 <li>WebGL 1 and WebGL 2 in software, or on the GPU in a sandboxed helper
 process for the sites you allow (on Linux).</li>
@@ -171,41 +208,41 @@ shaping for complex scripts.</li>
 controls and edge resizing on GNOME and other compositors without
 server-side title bars), Windows and macOS.</li>
 <li>Release builds use profile-guided optimization (a committed CPU profile
-in <code>cmd/browser/default.pgo</code>, making JavaScript about 3%
-faster).</li>
+in <code>cmd/browser/default.pgo</code>).</li>
 </ul>
 <p>The <a href="changelog.html">changelog</a> lists everything in detail. And
 if you ever wonder what the browser is named after, type
-<code>about:ombrine</code> in the address bar.</p>
+<code>about:ombrine</code> in the address bar. You can play
+<a href="docs/browsing.html#play-deep-run">Deep run</a> there, even
+in text mode.</p>
 
 <h2 id="limitations">Limitations</h2>
 <ul>
 <li>Web pages run in a single process: they are isolated from each other
-by the engine, not by an operating-system sandbox. Only video codecs and
-GPU drivers run in sandboxed helper processes.</li>
+by the engine, not by an operating-system sandbox. On desktop, system video codecs and
+accelerated WebGL run in sandboxed helper processes.</li>
 <li>JavaScript and WebAssembly are interpreted, without a JIT, so large web
 apps and games can be slower than in Chrome.</li>
-<li>Ombrine presents itself as Firefox, which gets through Cloudflare's bot
-checks on the sites we tested; if a "Verify you are human" check doesn't
+<li>Ombrine uses a Firefox-compatible browser identity by default. If a "Verify you are human" check doesn't
 complete, please report the site.</li>
 <li>WebGL renders in software by default; GPU rendering runs in a sandboxed
 helper only for sites you allow, on Linux.</li>
-<li>No extensions, by design, and no sync.</li>
-<li>On Linux without VA-API there is no H.264, so some video calls have no
+<li>No extensions, by design, and no sync between devices in the
+desktop and mobile apps.</li>
+<li>On Linux, H.264 needs VA-API or V4L2 video decoding. Without it, some calls have no
 video.</li>
 <li>The desktop builds are not code-signed or notarized, and there are no
 automatic updates, both by design.</li>
 <li>Android is an early preview: a signed APK you install yourself, with no
 app store and no automatic updates.</li>
-<li>iPhone and iPad are an early preview too: an unsigned <code>.ipa</code>
+<li>iPhone and iPad are an early preview too: sideload an <code>.ipa</code>
 you sign yourself, for now without sound, camera, microphone or GPU
 WebGL.</li>
 </ul>
 
 <h2 id="drm">No DRM, by design</h2>
-<p>Ombrine ships no closed content-decryption module (such as Widevine), so
-all the code that handles web content is open and memory-safe. The other
-side of that choice: DRM-protected streams such as Netflix, Disney+, Prime
+<p>Ombrine ships no closed content-decryption module.
+DRM-protected streams such as Netflix, Disney+, Prime
 Video and Spotify don't play. See the <a href="docs/faq.html#why-cant-i-watch-netflix-disney-prime-video-or-spotify">FAQ</a>.</p>
 
 <h2 id="platforms">Supported systems</h2>
@@ -215,11 +252,11 @@ Video and Spotify don't play. See the <a href="docs/faq.html#why-cant-i-watch-ne
 <tr><th scope="col">System</th><th scope="col">Versions</th><th scope="col">Notes</th></tr>
 </thead>
 <tbody>
-<tr><td>Linux</td><td>X11 or Wayland, amd64 and arm64</td><td>The standard build uses VA-API (libva) for hardware video and needs glibc. A static build runs anywhere but has no H.264 or GPU WebGL.</td></tr>
-<tr><td>Windows</td><td>10 and later, amd64 and arm64</td><td></td></tr>
+<tr><td>Linux</td><td>X11 or Wayland, amd64 and arm64</td><td>The standard build uses VA-API (libva) for hardware video and needs glibc. Static releases also support musl and omit hardware video and GPU WebGL.</td></tr>
+<tr><td>Windows</td><td>10 and later, amd64 and arm64</td><td>Installer for x64 PCs. Portable ZIPs for both.</td></tr>
 <tr><td>macOS</td><td>12 and later, Apple silicon and Intel</td><td>One universal app, not notarized: allow it once with Open Anyway.</td></tr>
 <tr><td>Android</td><td>10 and later, 64-bit (arm64 and x86_64)</td><td>An early preview, installed from the APK file. Not on any app store. Includes private tabs, hardware video layers, and camera and microphone for video calls.</td></tr>
-<tr><td>iPhone and iPad</td><td>iOS and iPadOS 15 and later, 64-bit (arm64)</td><td>An early preview, published as an unsigned <code>.ipa</code> that you sign yourself (AltStore, SideStore, Sideloadly or Xcode). See the <a href="docs/ios-install.html">installation guide</a>.</td></tr>
+<tr><td>iPhone and iPad</td><td>iOS and iPadOS 15 and later, 64-bit (arm64)</td><td>An early preview, available only by sideloading. Sign the <code>.ipa</code> yourself. See the <a href="docs/ios-install.html">installation guide</a>.</td></tr>
 </tbody>
 </table>
 </div>

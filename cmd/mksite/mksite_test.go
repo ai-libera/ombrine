@@ -299,7 +299,7 @@ func TestBranchIsOneSetting(t *testing.T) {
 var reUKSpelling = regexp.MustCompile(`(?i)\b(notaris\w*|colour\w*|behaviour\w*|honour\w*|minimis\w*|optimis\w*|defenc\w*|grey\w*|serialis\w*|randomis\w*)\b`)
 
 // TestSiteUSEnglishAndReleaseContent checks US English consistency across
-// rendered site/manual pages and verifies the 0.2 release highlights on
+// rendered site/manual pages and verifies the 0.3 release highlights on
 // the home, features and download pages.
 func TestSiteUSEnglishAndReleaseContent(t *testing.T) {
 	pages := sitePages(t, buildTestSite(t))
@@ -327,7 +327,8 @@ func TestSiteUSEnglishAndReleaseContent(t *testing.T) {
 
 	home := strings.Join(strings.Fields(pages["index.html"]), " ")
 	for _, want := range []string{
-		"early public release (0.2)",
+		"early public release (0.3.0)",
+		"EPUB", "Permissive", "Remember for",
 		`"Verify you are human" check doesn't`,
 	} {
 		if !strings.Contains(home, want) {
@@ -338,6 +339,8 @@ func TestSiteUSEnglishAndReleaseContent(t *testing.T) {
 	feat := strings.Join(strings.Fields(pages["features.html"]), " ")
 	for _, want := range []string{
 		"Per-site autoplay control",
+		"Allow text selection on this page", "Protect right-click, copy and paste",
+		"FictionBook", "CBZ", "JSON and XML", "TalkBack", "VoiceOver", "Deep run",
 		"Automatic downloads are off by default",
 		"choice of search engine",
 		"blue padlock",
@@ -354,5 +357,22 @@ func TestSiteUSEnglishAndReleaseContent(t *testing.T) {
 		if !strings.Contains(feat, want) {
 			t.Errorf("features.html: missing %q", want)
 		}
+	}
+}
+
+func TestReleaseDownloads(t *testing.T) {
+	page := sitePages(t, buildTestSite(t))["download.html"]
+	for _, want := range []string{
+		"Ombrine 0.3.0", "December 27, 2026", "Sign the <code>.ipa</code> yourself",
+		"ombrine-VERSION-windows-amd64-setup.exe", "ombrine-VERSION-windows-amd64.zip",
+		"ombrine-VERSION-windows-arm64.zip",
+		"ombrine-VERSION-android.apk", "ombrine-VERSION-ios-unsigned.ipa", "get-task-allow",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("download.html: missing %q", want)
+		}
+	}
+	if strings.Contains(page, "windows-arm64-setup.exe") {
+		t.Error("download.html: unexpected ARM installer")
 	}
 }

@@ -31,9 +31,9 @@ Yes. Ombrine is open source under the Apache License 2.0. See
 
 Linux (X11 and Wayland), Windows 10 and later, and macOS 12 and later.
 Android 10 and later has an early preview, an APK you install yourself
-(see [Getting started](getting-started.md#android)). There's no iOS
-version. A way to run Ombrine in Safari on an iPhone or iPad, served
-from your own computer, is planned.
+(see [Getting started](getting-started.md#android)). There's also a preview for
+[iPhone and iPad](ios-install.md) running iOS or iPadOS 15 or later.
+Download the `.ipa` and sign it with your own Apple ID.
 
 ## Privacy
 
@@ -51,9 +51,12 @@ token at the end, so sites work and can still tell it apart.
 
 ### Can I sync my bookmarks and passwords between computers?
 
-Not yet: there's no sync. You can move your data with Settings › You and
-your data › Back up and restore, or export bookmarks to an HTML file and
-passwords to a CSV file.
+The desktop and mobile apps don't sync. You can move your data with
+**Settings › You and your data › Back up and restore**, or export
+bookmarks to an HTML file and passwords to a CSV file. In the web
+version, a server can offer an
+[encrypted profile](profiles-containers.md#save-a-profile-in-the-web-version)
+that you reopen on another computer.
 
 ### Can I import my data from another browser?
 
@@ -118,13 +121,15 @@ Both are deliberate choices, not missing features:
 ### Why is JavaScript on by default?
 
 Most sites need it to work. You can block it per site with the JavaScript
-button, or for every site in Settings. See [JavaScript](javascript.md).
+button (the **JavaScript** menu item on phones), or for every site
+in Settings. See [JavaScript](javascript.md).
 
 ### Can it play video?
 
 Yes. VP8, VP9, AV1, Opus, Vorbis, AAC, MP3 and FLAC are decoded by
 Ombrine's own Go code. H.264 and HEVC use your system's or graphics card's
-decoders (on Linux, VA-API; the static Linux build has no H.264). On
+decoders where supported. On Linux this requires VA-API or V4L2 hardware.
+The static Linux release and iOS preview lack H.264 and HEVC. On
 Linux, VP9 and AV1 also use the graphics card when it decodes them, which
 saves CPU and battery.
 

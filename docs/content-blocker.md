@@ -88,7 +88,7 @@ On a metered connection, automatic refreshes of saved filter, phishing and
 malware lists wait until the connection is unmetered. Ombrine checks again
 about once a minute. Missing lists still download as usual. Press **Update now**
 for a one-time refresh, or turn on **Refresh lists on metered connections**
-in **Settings › Privacy and security › Content blocking** to keep the
+in **Settings › Content blocking** to keep the
 usual schedule. See [Privacy](privacy.md#content-blocker-filter-lists)
 for platform support.
 

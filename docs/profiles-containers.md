@@ -52,6 +52,29 @@ passwords and bookmarks, and you can run them side by side.
 
 To run without a profile at all, use `-private` (see below).
 
+## Save a profile in the web version
+
+When you run Ombrine inside another browser, your profile normally
+stays in memory. If the person running the server enables encrypted
+profiles, Ombrine opens `about:webprofile` at startup.
+
+1. Create a passphrase of at least 12 characters (excluding leading and
+   trailing spaces), or enter your existing one to unlock the profile.
+   Only use a server you trust. It supplies the code that handles your
+   passphrase.
+2. Before closing the tab, open `about:webprofile` and choose **Sync now**.
+   Check the last save time and wait for **Synced**. Changes made offline
+   can be lost if you close the tab or lock the profile before saving.
+3. Choose **Lock profile** when you're done.
+
+Only one tab can save at a time. Choosing **Take over this profile**
+stops the other tab from saving. Sync there first if you can.
+
+Ombrine encrypts your bookmarks, history, tabs, settings, persistent
+cookies and password vault before saving them on the server. The server
+can see the optional device label. Some site data, including IndexedDB
+databases and service worker registrations, stays in memory.
+
 ## Use containers
 
 A container is a separate identity inside your profile, as in Firefox's

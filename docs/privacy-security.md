@@ -10,12 +10,12 @@ browser makes on its own, see [Privacy statement](privacy.md).
 ## Know the limits first
 
 - **Web pages aren't sandboxed.** All web pages run in one browser
-  process, without an operating system sandbox around them. Only video
-  codecs and GPU drivers run in separate, sandboxed helper processes. A
+  process, without an operating system sandbox around them. On desktop, system video
+  codecs and GPU WebGL run in separate, sandboxed helper processes. A
   bug in the browser could give a malicious page the same access to your
   files as the browser has. Ombrine is written in memory-safe Go, which
   rules out many classic exploits, but not all of them.
-- **No extensions and no sync.** Blocking, passwords and passkeys are built
+- **No extensions or sync in the desktop and mobile apps.** Blocking, passwords and passkeys are built
   in. To move your data, use
   [an encrypted backup](profiles-containers.md#back-up-and-restore-a-profile).
 - **Fingerprinting.** Ombrine is a rare browser, so sites can tell it apart.
@@ -251,12 +251,12 @@ to follow you from site to site.
 Set the mode in **Settings › Privacy and security › JavaScript, images and
 cookies › Third-party cookies**:
 
-- **Keep separate per site** (the default, Balanced): an embedded site gets a
+- **Keep separate per site** (Balanced): an embedded site gets a
   separate cookie jar for each site you visit, so it can't follow you across
   sites. Embedded sign-ins and players still work inside each site.
 - **Allow** (Permissive): embedded sites use their usual cookies, as in most
   other browsers.
-- **Block** (Strict): embedded sites get no cookies.
+- **Block** (Strict, the default for new profiles): embedded sites get no cookies.
 
 Cookies that a site marks `Partitioned` (CHIPS) always go to the jar of the
 site you are on, whatever the mode. Site storage (localStorage and
@@ -337,6 +337,7 @@ Common rules:
   and forget every decision when they close.
 - [Containers](profiles-containers.md) keep their own permission decisions.
 
+On Android, iPhone, iPad and Linux with a supported location service,
 **Location** starts at Ask, including in Strict mode. A secure site can
 ask for your position while its tab is visible. The prompt names the site
 in the address bar. Your decision applies to the top-level origin.
@@ -344,9 +345,9 @@ Embedded sites from other origins are refused location access, even
 when the page delegates it.
 
 Choose **Approximate** (the default) to share a position rounded to a
-grid about two kilometres across. The grid stays fixed for that site so
+grid about two kilometers across. The grid stays fixed for that site so
 repeating the request at the same spot gives the same rounded fix.
-This can still reveal your neighbourhood. **Precise** lets the site
+This can still reveal your neighborhood. **Precise** lets the site
 receive the accuracy your operating system allows, including altitude,
 heading and speed when available. Choose **Allow this time**, **Allow
 always** or **Block**. Private windows do not save a location grant.
@@ -367,7 +368,9 @@ click the red icon in the address bar and choose **Stop**.
 
 Click the icon left of the address to open the **site information popup**.
 It shows whether the connection is secure and has switches for the site:
-**JavaScript**, **Images**, **Content blocking** and **Cookies of embedded
+**JavaScript**, **Images**, **Content blocking**,
+[**Protect right-click, copy and paste**](browsing.md#when-a-site-blocks-the-menu-or-clipboard)
+and **Cookies of embedded
 sites**, plus the site's [Autoplay](#autoplay) setting and **Browser
 identity for this site**. **Site settings** opens the full list in
 **Settings › Site settings**, where you can also add a site before you
@@ -630,7 +633,7 @@ Ombrine does and doesn't do:
   your operating system plus a product token:
 
   ```
-  Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0 Ombrine/0.2
+  Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0 Ombrine/0.3
   ```
 
   Like Firefox, the default identity sends no `Sec-CH-UA` client hints and
