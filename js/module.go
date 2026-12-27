@@ -245,6 +245,9 @@ func (rt *Runtime) moduleFromSourceTx(url, src string, depth int, added *[]strin
 	}
 	m := &moduleRecord{url: url, info: prog.Module, code: code, requested: map[string]*moduleRecord{}}
 	setModule(code, m)
+	if rt.bytecode != nil {
+		rt.bytecode.capture(code)
+	}
 	desc := code.moduleDesc
 	m.env = newEnv(desc, nil)
 	m.slotOf = make(map[string]int, len(desc.names))

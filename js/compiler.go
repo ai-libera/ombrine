@@ -902,7 +902,9 @@ func (c *compiler) stmt(st syntax.Stmt) {
 		c.initName(syntax.DefaultBinding, "const")
 	case *syntax.BlockStmt:
 		c.block(s)
-	case *syntax.EmptyStmt, *syntax.DebuggerStmt:
+	case *syntax.EmptyStmt:
+	case *syntax.DebuggerStmt:
+		c.emit(opDebugger)
 	case *syntax.IfStmt:
 		c.ifStmt(s)
 	case *syntax.ForStmt:

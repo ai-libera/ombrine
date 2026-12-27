@@ -469,6 +469,9 @@ var lazyStats struct {
 }
 
 func (rt *Runtime) compileLazy(code *FuncCode) error {
+	if a := rt.bytecode; a != nil && code.unit != nil && code.unit.debugCode != nil {
+		defer a.compiled(code.unit.debugCode, code)
+	}
 	lz := code.lazy
 	if p := lz.compiled.Load(); p != nil {
 		adoptLazy(code, p)

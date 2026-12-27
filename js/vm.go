@@ -331,6 +331,9 @@ func (vm *vm) callClosure(fn *Object, this Value, args []Value, newTarget *Objec
 // runCode runs top-level code (script/eval) as an entry frame.
 func (vm *vm) runCode(code *FuncCode, env *Env, this Value, fn *Object, nt Value) (Value, error) {
 	rt := vm.rt
+	if rt.bytecode != nil && code.isTopLevel {
+		rt.bytecode.capture(code)
+	}
 	if err := rt.enterCall(); err != nil {
 		return Undefined, err
 	}
@@ -438,6 +441,11 @@ func newEnv(desc *scopeDesc, parent *Env) *Env {
 
 // run executes the top frame until the entry frame returns.
 func (vm *vm) run() (Value, error) {
+	if begin := vm.rt.entryProfiler; begin != nil && len(vm.frames) > 0 {
+		if end := begin(vm.frames[len(vm.frames)-1].code.name); end != nil {
+			defer end()
+		}
+	}
 	// script code is not a native: what it allocates is reachable from the
 	// VM (or garbage), not in flight inside a native
 	m := &vm.rt.mem

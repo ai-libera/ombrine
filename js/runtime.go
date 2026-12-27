@@ -38,8 +38,10 @@ type Env struct {
 // and job queue. A Runtime must only be used from one goroutine at a time
 // (Interrupt may be called from any goroutine).
 type Runtime struct {
-	vm         *vm
-	emptyShape *Shape
+	bytecode      *bytecodeArchive
+	entryProfiler func(string) func()
+	vm            *vm
+	emptyShape    *Shape
 	// arrayShape is the root shape of Array exotic objects. Arrays keep
 	// "length" and their elements outside the shape, so they must never
 	// share a shape with ordinary objects: every shape-keyed inline cache

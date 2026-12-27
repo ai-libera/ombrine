@@ -782,6 +782,8 @@ func (fc *FuncCode) sites() *stateSites {
 // codeUnit is what all functions compiled from one source share.
 type codeUnit struct {
 	tag any // host tag (RunScriptTagged / Script.SetTag)
+	// debugCode is the optional bytecode listing for this runtime's script.
+	debugCode *bytecodeScript
 	// referrer is the URL of the script or module whose code created this
 	// eval / Function code ([[ScriptOrModule]] of the active script or
 	// module at creation), used as the referrer of import() inside it
