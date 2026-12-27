@@ -169,6 +169,7 @@ type docState struct {
 	treeFont     uint64
 
 	preview *dataPreview
+	game    *deepRunHost // the built-in Deep run game (deeprun.go)
 	book    *bookViewer
 	gallery *galleryViewer
 	pdf     *pdfViewer // the built-in PDF viewer of this document (pdfview.go)
@@ -499,6 +500,9 @@ func (p *Page) newDocument(u *url.URL, parent *docState, el *dom.Node, sb sandbo
 	if internal && !failed && parent == nil {
 		if ds.ipage = newInternalDoc(u); ds.ipage != nil { // internalchannel.go
 			ds.ipageInit()
+			if ds.ipage.name == "ombrine" {
+				ds.attachDeepRun() // deeprun.go
+			}
 		}
 	}
 	doc.OnSelectionChange = func() { p.dirty = true }
@@ -723,6 +727,7 @@ func (ds *docState) destroy() {
 		ds.preview = nil
 	}
 	ds.pdf.close()          // pdfview.go (nil-safe)
+	ds.game.close()         // deeprun.go (nil-safe)
 	ds.imedia.close()       // internalmedia.go (nil-safe)
 	ds.p.captureDocGone(ds) // capture.go: end its captures and prompts
 	// storageaccess.go: withdraw its Storage Access prompt
@@ -1099,6 +1104,11 @@ func (ds *docState) nextWake() (time.Duration, bool) {
 	if ds.in.caretVisible() {
 		if c := caretBlink - time.Since(ds.in.blinkStart)%caretBlink; !ok || c < d {
 			d, ok = c, true
+		}
+	}
+	if ds.game != nil {
+		if g, gok := ds.game.nextWake(time.Now()); gok && (!ok || g < d) {
+			d, ok = g, true
 		}
 	}
 	return d, ok

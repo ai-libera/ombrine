@@ -765,6 +765,9 @@ func (p *Page) SetVisible(visible bool) {
 			} else {
 				ds.releaseAnimCanvases() // animdec.go: a paused animation holds one frame
 			}
+			if ds.game != nil {
+				ds.game.setHidden(!visible) // deeprun.go: pause and stop waking when hidden
+			}
 		}
 		if visible {
 			p.dirty = true
@@ -1243,7 +1246,10 @@ func (p *Page) runTask(t task) {
 			return
 		}
 	}
-	if t.source != "probe" {
+	// "probe" (WaitIdle) and "a11y-sync" (rate-limited accessibility tree
+	// refreshes) are passive observers, not page work; counting them as busy
+	// lets an active mirror on a CSS-animated page starve WaitIdle.
+	if t.source != "probe" && t.source != "a11y-sync" {
 		p.busyUntil = time.Now()
 	}
 	p.taskDoc.Store(ds)

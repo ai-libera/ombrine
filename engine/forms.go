@@ -32,6 +32,9 @@ func (ds *docState) activation(target *dom.Node, ev *dom.Event) {
 	if ds.pdf != nil && ev.IsTrusted && ds.pdf.onClick(target) { // viewer toolbar (pdfview.go)
 		return
 	}
+	if ds.game != nil && ev.IsTrusted && ds.game.onClick(target) { // Deep run play button (deeprun.go)
+		return
+	}
 	if ds.rd.req != nil && ev.IsTrusted && ds.readerClick(target) { // reader view toolbar (reader.go)
 		return
 	}

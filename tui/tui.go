@@ -196,6 +196,7 @@ const (
 	modeSelect // select popup
 	modeDialog // JS dialog
 	modeHelp
+	modeGame // Deep run ASCII game (deeprun.go)
 )
 
 // app is the TUI state. Everything runs on the UI goroutine (run);
@@ -251,6 +252,7 @@ type app struct {
 
 	// authQueue: sign-in prompts waiting (authprompt.go)
 	authQueue []*jsDialog
+	game      *deepRunTUI // Deep run interactive game (deeprun.go)
 }
 
 func newApp(cfg Config, t Terminal) *app {
@@ -368,6 +370,7 @@ func (a *app) run() error {
 	defer tick.Stop()
 	resized := a.t.Resized()
 	defer a.imagesLeave()
+	defer a.closeDeepRun()
 	for !a.quit {
 		if !a.suspended { // (stopped: the screen is the shell's until SIGCONT)
 			a.draw()
@@ -402,6 +405,8 @@ func (a *app) run() error {
 				a.status = ""
 			}
 			a.probeTimeout()
+		case <-a.gameTickC():
+			a.gameTick()
 		case err := <-a.inErr:
 			if errors.Is(err, io.EOF) {
 				return nil

@@ -256,7 +256,7 @@ func (a *app) placements() []placeKey {
 		return nil
 	}
 	switch a.mode {
-	case modeDialog, modeSelect, modeArea, modeHelp:
+	case modeDialog, modeSelect, modeArea, modeHelp, modeGame:
 		return nil // boxes over the page
 	}
 	top, rows := a.pageTop(), a.pageRows()

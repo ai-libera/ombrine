@@ -1154,6 +1154,11 @@ func (pr provider) Canvas(n *dom.Node) *image.RGBA {
 			return img
 		}
 	}
+	if pr.ds.game != nil {
+		if img, ok := pr.ds.game.canvas(n); ok { // Deep run game (deeprun.go)
+			return img
+		}
+	}
 	return pr.ds.win.CanvasBitmap(n)
 }
 

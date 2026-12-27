@@ -58,6 +58,8 @@ func (a *app) draw() {
 		a.drawDialog()
 	case modeHelp:
 		a.drawHelp()
+	case modeGame:
+		a.drawGame()
 	}
 	a.flushWithImages() // images.go
 }

@@ -485,6 +485,8 @@ func (ds *docState) handleMouse(e platform.MouseEvent) {
 			// a range input's thumb follows the pointer (rangeinput.go)
 		} else if ok && ok2 && e.Button == platform.ButtonLeft && ds.pdf != nil && ds.pdf.startSidebarMouseDrag(target, in.mx, in.clickCount) {
 			// PDF sidebar resize drag starts (pdfview.go): no text selection
+		} else if ok && ok2 && e.Button == platform.ButtonLeft && ds.game != nil && ds.game.onMouseDown(target) {
+			// Deep run canvas press (deeprun.go): immediate swim, no text selection
 		} else if ok && ok2 && e.Button == platform.ButtonLeft {
 			ds.mouseDownDefault(target)
 			if ds.current() && ds.listBoxMouseDown(target) { // listbox.go
@@ -607,6 +609,9 @@ func (ds *docState) click(target *dom.Node, d *MouseDetail) {
 	ev := mouseEvent("click", true, true, &cp, "PointerEvent")
 	ok := ds.dispatch(target, ev)
 	if ok && ds.current() {
+		if ds.game != nil && ds.game.onCanvasClick(target, &cp) { // Deep run a11y/synthetic click (deeprun.go)
+			return
+		}
 		if m := mediaAncestor(target); m != nil && ds.mediaClick(m, &cp) { // default media controls (media.go)
 			return
 		}
@@ -1062,6 +1067,9 @@ func (ds *docState) keyDefault(f *dom.Node, k platform.KeyEvent) {
 		return
 	}
 	if ds.pdf != nil && ds.pdf.onKey(f, k) { // pdfview.go: sidebar resize handle
+		return
+	}
+	if ds.game != nil && ds.game.onKey(f, k) { // deeprun.go: Deep run controls
 		return
 	}
 	switch k.Key {

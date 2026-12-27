@@ -6,7 +6,9 @@ import (
 	"html"
 	"io"
 	"net"
+	"net/url"
 	"runtime"
+	"strings"
 	"syscall"
 
 	"browser/internal/i18n"
@@ -175,9 +177,56 @@ func netErrorHint(err error) string {
 	return ""
 }
 
+// isOfflineNetError reports whether err is a connection/network failure
+// where the offline Deep run game should be offered (never TLS/cert
+// warnings, out-of-memory stops, or redirect loops).
+func isOfflineNetError(err error) bool {
+	if err == nil {
+		return false
+	}
+	switch classifyNetError(err) {
+	case netErrMemory, netErrTLS, netErrRedirects:
+		return false
+	case netErrDNS, netErrRefused, netErrTimeout, netErrReset:
+		return true
+	}
+	var dns *net.DNSError
+	if errors.As(err, &dns) {
+		return true
+	}
+	var op *net.OpError
+	if errors.As(err, &op) && op.Op == "dial" {
+		return true
+	}
+	return false
+}
+
 // netErrorPageHTML is the error page of a load of u that failed with err
 // (errorPageHTML in nav.go; secure DNS failures have their own page).
 func netErrorPageHTML(u string, err error) string {
+	return netErrorPageHTMLWith(u, err, false, 0, false)
+}
+
+// netErrorPageFor builds the top-level error page for ds and attaches the
+// built-in Deep run game on offline connection failures.
+func (p *Page) netErrorPageFor(ds *docState, u *url.URL, err error) string {
+	raw := ""
+	if u != nil {
+		raw = u.String()
+	}
+	if h, ok := secureDNSErrorPageHTML(raw, err); ok {
+		return h
+	}
+	withGame := ds != nil && ds.parent == nil && isOfflineNetError(err)
+	best := 0
+	if withGame {
+		best = LoadDeepRunBest(p.cfg.Profile)
+		ds.attachDeepRun()
+	}
+	return netErrorPageHTMLWith(raw, err, p.cfg.TextMode, best, withGame)
+}
+
+func netErrorPageHTMLWith(u string, err error, textMode bool, best int, withGame bool) string {
 	title := netErrorTitle(err) // by error type, never by message text
 	msg := err.Error()
 	var rle *netload.RevocationListError
@@ -190,10 +239,26 @@ func netErrorPageHTML(u string, err error) string {
 	if h := netErrorHint(err); h != "" {
 		hint = `<p>` + html.EscapeString(h) + `</p>`
 	}
-	return `<!DOCTYPE html><html lang="` + i18n.Current().Tag() + `"><head><title>` + html.EscapeString(title) + `</title><style>
+	retry := ""
+	if pu, perr := netload.ParseURL(u); perr == nil && pu != nil && pu.User == nil && (strings.EqualFold(pu.Scheme, "http") || strings.EqualFold(pu.Scheme, "https")) {
+		retry = `<p class="retry"><a class="btn" id="neterr-retry" href="` + html.EscapeString(pu.String()) + `">` +
+			html.EscapeString(i18n.T("common.retry", "Try again")) + `</a></p>`
+	}
+	extraCSS := ""
+	gameHTML := ""
+	if withGame {
+		extraCSS = deepRunCSS
+		gameHTML = deepRunSectionHTML(textMode, best, true)
+	}
+	return `<!DOCTYPE html><html lang="` + i18n.Current().Tag() + `"><head>` + internalViewportMeta + `<title>` + html.EscapeString(title) + `</title><style>
 body{font-family:sans-serif;background:#f5f5f7;color:#222;margin:0}
-.box{max-width:640px;margin:12vh auto;padding:32px;background:#fff;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.15);overflow-wrap:break-word}
+.wrap{max-width:640px;margin:8vh auto 36px;padding:0 16px;box-sizing:border-box}
+.box{padding:28px 32px;background:#fff;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.15);overflow-wrap:break-word;box-sizing:border-box}
 h1{font-size:22px;margin:0 0 12px} p{line-height:1.5} code{word-break:break-all;color:#555}
-` + internalDarkCSS + `</style></head><body><div class="box"><h1>` + html.EscapeString(title) + `</h1><p><code>` + html.EscapeString(u) +
-		`</code></p>` + hint + `<p>` + html.EscapeString(msg) + `</p></div></body></html>`
+.retry{margin:16px 0 0}
+a.btn{display:inline-block;padding:8px 18px;background:#1a73e8;color:#fff;border-radius:4px;text-decoration:none;font-size:14px}
+a.btn:hover{background:#1557b0}
+@media (max-width:520px){.wrap{margin:16px auto}.box{padding:18px 16px}}
+` + internalDarkCSS + extraCSS + `</style></head><body><div class="wrap"><div class="box" id="neterr-top"><h1>` + html.EscapeString(title) + `</h1><p><code>` + html.EscapeString(u) +
+		`</code></p>` + hint + `<p>` + html.EscapeString(msg) + `</p>` + retry + `</div>` + gameHTML + `</div></body></html>`
 }

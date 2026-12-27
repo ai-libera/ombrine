@@ -67,6 +67,9 @@ func (p *Page) SetMediaPrefs(m MediaPrefs) {
 			ds.applyForcedColors()
 			ds.res.SetMedia(ds.mediaEnv()) // also drops every cached style
 			ds.resGen++                    // relayout and full repaint
+			if ds.game != nil {
+				ds.game.setReducedMotion(m.ReducedMotion) // deeprun.go
+			}
 		}
 		p.invalidate()
 	})

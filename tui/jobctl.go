@@ -45,6 +45,9 @@ func (a *app) suspend() {
 	if a.mode == modeEdit {
 		a.endEdit()
 	}
+	if a.mode == modeGame && a.game != nil {
+		a.game.pause()
+	}
 	a.imagesLeave()
 	a.img.kitty, a.img.shown = nil, false // freed: sent again after fg
 	a.scr.Leave()

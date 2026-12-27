@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Play Deep run on about:ombrine and offline error pages, including in
+  text mode.
 - Rename the “Chrome-like” privacy preset to “Permissive” on the welcome
   page.
 - Save an encrypted profile across visits in the web version when the

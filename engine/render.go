@@ -209,7 +209,8 @@ func (p *Page) wantsFrame() bool {
 		// (a hidden page runs no animation frame callbacks: hiddentrim.go)
 		if !p.hidden && ds.win.HasAnimationFrameCallbacks() || ds.renderVer() != ds.frameVer || ds.resGen != ds.frameRes ||
 			len(ds.in.scrollEvents) > 0 || len(ds.in.scrollEndEvents) > 0 || ds.hasSmoothScrolls() ||
-			ds.animPending || ds.animFull || ds.animationsRunning() || ds.smilDue() {
+			ds.animPending || ds.animFull || ds.animationsRunning() || ds.smilDue() ||
+			(!p.hidden && ds.game != nil && ds.game.due(time.Now())) {
 			return true
 		}
 	}
@@ -460,6 +461,9 @@ func (p *Page) renderStep() {
 			d.commitWebAnimations() // waapi.go: pending play/pause tasks
 			d.updateAnimations()
 			d.updateSMIL()
+			if d.game != nil {
+				d.game.stepAndPaint(time.Now()) // deeprun.go
+			}
 		}
 		if p.cur != ds {
 			return

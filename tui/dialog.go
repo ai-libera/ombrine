@@ -82,6 +82,9 @@ func (a *app) showDialog(d *jsDialog) {
 	if a.mode == modeEdit {
 		a.endEdit()
 	}
+	if a.mode == modeGame {
+		a.stopDeepRun()
+	}
 	a.popup, a.area, a.prompt = nil, nil, nil
 	d.shown = time.Now()
 	a.dialog = d

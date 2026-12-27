@@ -42,6 +42,9 @@ func (a *app) handle(ev vt.Event) {
 			a.mode = modeNormal
 		}
 		return
+	case modeGame:
+		a.gameEvent(ev)
+		return
 	}
 	if a.hints != nil {
 		a.hintEvent(ev) // hints.go
@@ -297,6 +300,16 @@ func (a *app) activate() {
 		// that a reload loop could sit behind
 		if e.Kind == textgrid.ElemLink || e.Kind == textgrid.ElemButton && (e.Type == "submit" || e.Type == "image") {
 			a.userNav = true
+		}
+		if e.Kind == textgrid.ElemButton {
+			a.do(func(d *engine.Doc) {
+				if d.IsDeepRunPlay(n) {
+					a.post(a.startDeepRun)
+					return
+				}
+				d.TextActivate(n)
+			})
+			return
 		}
 		a.do(func(d *engine.Doc) { d.TextActivate(n) })
 	}

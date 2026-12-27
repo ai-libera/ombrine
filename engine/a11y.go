@@ -258,6 +258,8 @@ func (p *Page) loadingNow() bool {
 }
 
 // a11ySchedule runs a11yStep after d (one pending timer at a time).
+// Uses source "a11y-sync" (excluded from WaitIdle's busyUntil) because
+// deferred tree refreshes are passive observers like afterRender, not page work.
 func (p *Page) a11ySchedule(d time.Duration) {
 	st := &p.ax
 	if st.timerSet {
@@ -266,7 +268,7 @@ func (p *Page) a11ySchedule(d time.Duration) {
 	st.timerSet = true
 	gen := st.gen
 	time.AfterFunc(d, func() {
-		p.post("accessibility", func() {
+		p.post("a11y-sync", func() {
 			st.timerSet = false
 			if st.gen == gen {
 				p.a11yStep()

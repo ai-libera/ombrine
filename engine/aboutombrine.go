@@ -61,10 +61,11 @@ const ombrineASCIIFish = "" + // i18n:ignore (ASCII art)
 
 type ombrinePageData struct {
 	internalData
-	TextMode  bool
-	FishSVG   htmltemplate.HTML
-	ASCIIFish string
-	CroakURL  htmltemplate.URL
+	TextMode    bool
+	FishSVG     htmltemplate.HTML
+	ASCIIFish   string
+	CroakURL    htmltemplate.URL
+	GameSection htmltemplate.HTML
 }
 
 func (p *Page) ombrinePage(q url.Values, ic *ipCtx) string {
@@ -74,6 +75,7 @@ func (p *Page) ombrinePage(q url.Values, ic *ipCtx) string {
 		FishSVG:      ombrineFishSVG,
 		ASCIIFish:    ombrineASCIIFish,
 		CroakURL:     ombrineCroakDataURL,
+		GameSection:  htmltemplate.HTML(deepRunSectionHTML(p.cfg.TextMode, LoadDeepRunBest(p.cfg.Profile), false)),
 	}
 	var buf bytes.Buffer
 	if err := ombrineTemplates.ExecuteTemplate(&buf, "ombrine", d); err != nil {
@@ -118,7 +120,7 @@ main.egg-wrap{max-width:600px;margin:28px auto 48px;padding:0 20px}
 
 var ombrineTemplates = htmltemplate.Must(htmltemplate.Must(internalTemplates.Clone()).Parse(`
 {{define "ombrine"}}{{template "head" .}}</header>
-<style>` + ombrineCSS + `</style>
+<style>` + ombrineCSS + deepRunCSS + `</style>
 <main class="egg-wrap">
 <section class="egg{{if .TextMode}} text-mode{{end}}">
 {{if .TextMode}}<pre class="ascii-fish" role="img" aria-label="{{T "aboutombrine.art_alt" "Ombrine fish swimming in an ink disc"}}">{{.ASCIIFish}}</pre>
@@ -126,5 +128,6 @@ var ombrineTemplates = htmltemplate.Must(htmltemplate.Must(internalTemplates.Clo
 {{end}}<p class="blurb">{{T "aboutombrine.card" "Ombrine (Argyrosomus regius). Up to 2 m long. Drums to find its friends. This browser is smaller, quieter, and sends no drumming to anyone."}}</p>
 <div class="croak"><div class="croak-label" id="croak-label">{{T "aboutombrine.croak" "Croak"}}</div><audio id="croak" controls preload="none" aria-labelledby="croak-label" src="{{.CroakURL}}"></audio></div>
 </section>
+{{.GameSection}}
 </main></body></html>{{end}}
 `))

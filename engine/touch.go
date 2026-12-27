@@ -397,6 +397,10 @@ func (p *Page) touchStart(e platform.TouchEvent, tp platform.TouchPoint) {
 		t.ack.Allow &= TouchZoom // the drag moves the thumb (rangeinput.go)
 	} else if !t.compatOff && d.current() && d.pdf != nil && d.pdf.startSidebarTouchDrag(pt) {
 		t.ack.Allow = 0 // the drag resizes the PDF sidebar (pdfview.go)
+	} else if !t.compatOff && d.current() && d.game != nil && d.game.onTouchStart(target) {
+		t.seqPrevented = true
+		t.ack.Prevented = true
+		t.ack.Allow = 0 // active Deep run tap swims immediately without pan/zoom (deeprun.go)
 	}
 }
 

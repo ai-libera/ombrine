@@ -49,6 +49,7 @@ engine/welcomepage.go 2
 engine/xmldoc.go 0
 tui/authprompt.go 0
 tui/consolelog.go 1
+tui/deeprun.go 0
 tui/dialog.go 0
 tui/draw.go 0
 tui/edit.go 0

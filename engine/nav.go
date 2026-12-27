@@ -720,7 +720,7 @@ func (p *Page) commit(nav *pendingNav, resp *netload.Response, err error) {
 		return
 	}
 	if err != nil {
-		ds.loadString(errorPageHTML(finalURL.String(), err), finalURL)
+		ds.loadString(p.netErrorPageFor(ds, finalURL, err), finalURL)
 		return
 	}
 	p.recordVisit(req, nav.u, finalURL)
