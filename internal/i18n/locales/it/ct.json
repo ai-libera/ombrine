@@ -1,0 +1,54 @@
+{
+  "ct.title": {
+    "en": "Certificate Transparency",
+    "it": "Trasparenza dei certificati"
+  },
+  "ct.desc": {
+    "en": "Check public certificates against a log list you choose. Checks pause after ten weeks without a fresh list.",
+    "it": "Verifica i certificati pubblici con una lista di registri a tua scelta. Le verifiche vengono sospese dopo dieci settimane senza una lista recente."
+  },
+  "ct.list": {
+    "en": "Log list (v3 JSON, HTTPS)",
+    "it": "Lista dei registri (JSON v3, HTTPS)"
+  },
+  "ct.sig": {
+    "en": "Detached signature (optional, HTTPS)",
+    "it": "Firma separata (facoltativa, HTTPS)"
+  },
+  "ct.key": {
+    "en": "Public key for the signature (PEM)",
+    "it": "Chiave pubblica della firma (PEM)"
+  },
+  "ct.warning": {
+    "en": "This list is authenticated only by HTTPS. Download without a signature?",
+    "it": "Solo HTTPS autentica questa lista. Scaricare senza firma?"
+  },
+  "ct.auto": {
+    "en": "Keep the list up to date",
+    "it": "Mantieni aggiornata la lista"
+  },
+  "ct.download": {
+    "en": "Download",
+    "it": "Scarica"
+  },
+  "ct.refresh": {
+    "en": "Refresh",
+    "it": "Aggiorna"
+  },
+  "ct.busy": {
+    "en": "Downloading… Check status",
+    "it": "Download in corso… Controlla lo stato"
+  },
+  "ct.stale": {
+    "en": "Certificate Transparency list is out of date",
+    "it": "La lista di trasparenza dei certificati non è aggiornata"
+  },
+  "ct.error": {
+    "en": "Could not load or verify the list. Check the URLs, key and connection.",
+    "it": "Impossibile caricare o verificare la lista. Controlla gli URL, la chiave e la connessione."
+  },
+  "ct.reason": {
+    "en": "Certificate Transparency failed. The certificate lacks enough valid log signatures.",
+    "it": "Verifica della trasparenza dei certificati non riuscita. Il certificato non ha abbastanza firme valide dei registri."
+  }
+}

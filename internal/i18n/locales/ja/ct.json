@@ -1,0 +1,54 @@
+{
+  "ct.title": {
+    "en": "Certificate Transparency",
+    "ja": "証明書の透明性"
+  },
+  "ct.desc": {
+    "en": "Check public certificates against a log list you choose. Checks pause after ten weeks without a fresh list.",
+    "ja": "選択したログリストで公開証明書を確認します。新しいリストがないまま10週間経過すると確認を一時停止します。"
+  },
+  "ct.list": {
+    "en": "Log list (v3 JSON, HTTPS)",
+    "ja": "ログリスト（JSON v3、HTTPS）"
+  },
+  "ct.sig": {
+    "en": "Detached signature (optional, HTTPS)",
+    "ja": "分離署名（任意、HTTPS）"
+  },
+  "ct.key": {
+    "en": "Public key for the signature (PEM)",
+    "ja": "署名検証用の公開鍵（PEM）"
+  },
+  "ct.warning": {
+    "en": "This list is authenticated only by HTTPS. Download without a signature?",
+    "ja": "このリストの認証は HTTPS のみです。署名なしでダウンロードしますか？"
+  },
+  "ct.auto": {
+    "en": "Keep the list up to date",
+    "ja": "リストを最新の状態に保つ"
+  },
+  "ct.download": {
+    "en": "Download",
+    "ja": "ダウンロード"
+  },
+  "ct.refresh": {
+    "en": "Refresh",
+    "ja": "更新"
+  },
+  "ct.busy": {
+    "en": "Downloading… Check status",
+    "ja": "ダウンロード中… 状態を確認"
+  },
+  "ct.stale": {
+    "en": "Certificate Transparency list is out of date",
+    "ja": "証明書の透明性ログリストが古くなっています"
+  },
+  "ct.error": {
+    "en": "Could not load or verify the list. Check the URLs, key and connection.",
+    "ja": "リストを読み込めないか、検証できません。URL、鍵、接続を確認してください。"
+  },
+  "ct.reason": {
+    "en": "Certificate Transparency failed. The certificate lacks enough valid log signatures.",
+    "ja": "証明書の透明性の確認に失敗しました。証明書の有効なログ署名が不足しています。"
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "ct.title": {
+    "en": "Certificate Transparency",
+    "fr": "Transparence des certificats"
+  },
+  "ct.desc": {
+    "en": "Check public certificates against a log list you choose. Checks pause after ten weeks without a fresh list.",
+    "fr": "Vérifier les certificats publics avec une liste de journaux de votre choix. Les vérifications sont suspendues après dix semaines sans liste récente."
+  },
+  "ct.list": {
+    "en": "Log list (v3 JSON, HTTPS)",
+    "fr": "Liste de journaux (JSON v3, HTTPS)"
+  },
+  "ct.sig": {
+    "en": "Detached signature (optional, HTTPS)",
+    "fr": "Signature détachée (facultative, HTTPS)"
+  },
+  "ct.key": {
+    "en": "Public key for the signature (PEM)",
+    "fr": "Clé publique de la signature (PEM)"
+  },
+  "ct.warning": {
+    "en": "This list is authenticated only by HTTPS. Download without a signature?",
+    "fr": "Seul HTTPS authentifie cette liste. Télécharger sans signature ?"
+  },
+  "ct.auto": {
+    "en": "Keep the list up to date",
+    "fr": "Tenir la liste à jour"
+  },
+  "ct.download": {
+    "en": "Download",
+    "fr": "Télécharger"
+  },
+  "ct.refresh": {
+    "en": "Refresh",
+    "fr": "Actualiser"
+  },
+  "ct.busy": {
+    "en": "Downloading… Check status",
+    "fr": "Téléchargement… Vérifier l’état"
+  },
+  "ct.stale": {
+    "en": "Certificate Transparency list is out of date",
+    "fr": "La liste de transparence des certificats est obsolète"
+  },
+  "ct.error": {
+    "en": "Could not load or verify the list. Check the URLs, key and connection.",
+    "fr": "Impossible de charger ou de vérifier la liste. Vérifiez les URL, la clé et la connexion."
+  },
+  "ct.reason": {
+    "en": "Certificate Transparency failed. The certificate lacks enough valid log signatures.",
+    "fr": "Échec du contrôle de transparence des certificats. Le certificat ne possède pas assez de signatures de journaux valides."
+  }
+}

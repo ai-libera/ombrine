@@ -1,0 +1,54 @@
+{
+  "ct.title": {
+    "en": "Certificate Transparency",
+    "zh-CN": "证书透明度"
+  },
+  "ct.desc": {
+    "en": "Check public certificates against a log list you choose. Checks pause after ten weeks without a fresh list.",
+    "zh-CN": "使用您选择的日志列表检查公共证书。如果十周内没有新列表，将暂停检查。"
+  },
+  "ct.list": {
+    "en": "Log list (v3 JSON, HTTPS)",
+    "zh-CN": "日志列表（JSON v3，HTTPS）"
+  },
+  "ct.sig": {
+    "en": "Detached signature (optional, HTTPS)",
+    "zh-CN": "分离式签名（可选，HTTPS）"
+  },
+  "ct.key": {
+    "en": "Public key for the signature (PEM)",
+    "zh-CN": "签名验证公钥（PEM）"
+  },
+  "ct.warning": {
+    "en": "This list is authenticated only by HTTPS. Download without a signature?",
+    "zh-CN": "此列表仅通过 HTTPS 认证。要在没有签名的情况下下载吗？"
+  },
+  "ct.auto": {
+    "en": "Keep the list up to date",
+    "zh-CN": "保持列表为最新状态"
+  },
+  "ct.download": {
+    "en": "Download",
+    "zh-CN": "下载"
+  },
+  "ct.refresh": {
+    "en": "Refresh",
+    "zh-CN": "刷新"
+  },
+  "ct.busy": {
+    "en": "Downloading… Check status",
+    "zh-CN": "正在下载… 查看状态"
+  },
+  "ct.stale": {
+    "en": "Certificate Transparency list is out of date",
+    "zh-CN": "证书透明度列表已过期"
+  },
+  "ct.error": {
+    "en": "Could not load or verify the list. Check the URLs, key and connection.",
+    "zh-CN": "无法加载或验证列表。请检查网址、密钥和连接。"
+  },
+  "ct.reason": {
+    "en": "Certificate Transparency failed. The certificate lacks enough valid log signatures.",
+    "zh-CN": "证书透明度检查失败。证书的有效日志签名数量不足。"
+  }
+}

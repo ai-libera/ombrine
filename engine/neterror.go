@@ -232,6 +232,8 @@ func netErrorPageHTMLWith(u string, err error, textMode bool, best int, withGame
 	var rle *netload.RevocationListError
 	if errors.Is(err, ErrOutOfMemory) {
 		msg = i18n.T("neterror.memory_text", "The browser stopped this page because it used too much memory, to keep your other tabs working. Reload to try again.")
+	} else if netload.IsCTError(err) {
+		msg = i18n.T("ct.reason", "Certificate Transparency failed. The certificate lacks enough valid log signatures.")
 	} else if errors.As(err, &rle) {
 		msg = i18n.T("neterror.cert_revoked", "The site's certificate (or its issuer) has been revoked")
 	}

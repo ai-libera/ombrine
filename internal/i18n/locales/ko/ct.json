@@ -1,0 +1,54 @@
+{
+  "ct.title": {
+    "en": "Certificate Transparency",
+    "ko": "인증서 투명성"
+  },
+  "ct.desc": {
+    "en": "Check public certificates against a log list you choose. Checks pause after ten weeks without a fresh list.",
+    "ko": "선택한 로그 목록으로 공개 인증서를 확인합니다. 새 목록 없이 10주가 지나면 확인을 일시 중지합니다."
+  },
+  "ct.list": {
+    "en": "Log list (v3 JSON, HTTPS)",
+    "ko": "로그 목록(JSON v3, HTTPS)"
+  },
+  "ct.sig": {
+    "en": "Detached signature (optional, HTTPS)",
+    "ko": "분리된 서명(선택 사항, HTTPS)"
+  },
+  "ct.key": {
+    "en": "Public key for the signature (PEM)",
+    "ko": "서명 검증용 공개 키(PEM)"
+  },
+  "ct.warning": {
+    "en": "This list is authenticated only by HTTPS. Download without a signature?",
+    "ko": "이 목록은 HTTPS로만 인증됩니다. 서명 없이 다운로드하시겠습니까?"
+  },
+  "ct.auto": {
+    "en": "Keep the list up to date",
+    "ko": "목록을 최신 상태로 유지"
+  },
+  "ct.download": {
+    "en": "Download",
+    "ko": "다운로드"
+  },
+  "ct.refresh": {
+    "en": "Refresh",
+    "ko": "새로고침"
+  },
+  "ct.busy": {
+    "en": "Downloading… Check status",
+    "ko": "다운로드 중… 상태 확인"
+  },
+  "ct.stale": {
+    "en": "Certificate Transparency list is out of date",
+    "ko": "인증서 투명성 목록이 오래되었습니다"
+  },
+  "ct.error": {
+    "en": "Could not load or verify the list. Check the URLs, key and connection.",
+    "ko": "목록을 불러오거나 검증할 수 없습니다. URL, 키 및 연결을 확인하세요."
+  },
+  "ct.reason": {
+    "en": "Certificate Transparency failed. The certificate lacks enough valid log signatures.",
+    "ko": "인증서 투명성 확인에 실패했습니다. 인증서에 유효한 로그 서명이 부족합니다."
+  }
+}

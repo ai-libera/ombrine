@@ -1,0 +1,54 @@
+{
+  "ct.title": {
+    "en": "Certificate Transparency",
+    "ru": "Прозрачность сертификатов"
+  },
+  "ct.desc": {
+    "en": "Check public certificates against a log list you choose. Checks pause after ten weeks without a fresh list.",
+    "ru": "Проверять общедоступные сертификаты по выбранному списку журналов. Через десять недель без свежего списка проверки приостанавливаются."
+  },
+  "ct.list": {
+    "en": "Log list (v3 JSON, HTTPS)",
+    "ru": "Список журналов (JSON v3, HTTPS)"
+  },
+  "ct.sig": {
+    "en": "Detached signature (optional, HTTPS)",
+    "ru": "Отдельная подпись (необязательно, HTTPS)"
+  },
+  "ct.key": {
+    "en": "Public key for the signature (PEM)",
+    "ru": "Открытый ключ для проверки подписи (PEM)"
+  },
+  "ct.warning": {
+    "en": "This list is authenticated only by HTTPS. Download without a signature?",
+    "ru": "Подлинность списка подтверждена только по HTTPS. Скачать без подписи?"
+  },
+  "ct.auto": {
+    "en": "Keep the list up to date",
+    "ru": "Обновлять список автоматически"
+  },
+  "ct.download": {
+    "en": "Download",
+    "ru": "Скачать"
+  },
+  "ct.refresh": {
+    "en": "Refresh",
+    "ru": "Обновить"
+  },
+  "ct.busy": {
+    "en": "Downloading… Check status",
+    "ru": "Загрузка… Проверить состояние"
+  },
+  "ct.stale": {
+    "en": "Certificate Transparency list is out of date",
+    "ru": "Список журналов прозрачности сертификатов устарел"
+  },
+  "ct.error": {
+    "en": "Could not load or verify the list. Check the URLs, key and connection.",
+    "ru": "Не удалось загрузить или проверить список. Проверьте адреса, ключ и подключение."
+  },
+  "ct.reason": {
+    "en": "Certificate Transparency failed. The certificate lacks enough valid log signatures.",
+    "ru": "Проверка прозрачности сертификатов не пройдена. У сертификата недостаточно действительных подписей журналов."
+  }
+}

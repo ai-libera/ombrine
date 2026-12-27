@@ -544,6 +544,37 @@ purpose: these errors are what you would see if someone intercepted the
 connection. HTTPS-Only mode's **Continue to HTTP site** never applies to
 them either.
 
+### Certificate Transparency
+
+Public logs let people detect certificates issued without their knowledge.
+Ombrine can require signed promises from independent log operators on new
+connections to public sites. This check is off in every starting point.
+
+1. Open **Settings › Privacy and security › Certificate Transparency** and
+   turn on the switch. Enter the direct HTTPS address of a v3 JSON log
+   list from a source you trust. Check its terms before downloading.
+2. For a signed list, enter the HTTPS address of the detached signature
+   and paste the public key in PEM format (PUBLIC KEY). Obtain the key
+   independently. Ombrine supports binary SHA-256 signatures using RSA
+   PKCS#1 v1.5 or P-256 ECDSA (DER). Without both fields, HTTPS is the
+   only authentication.
+3. Choose **Continue**, check the addresses, and confirm **Download**.
+   Redirects are refused. Select **Keep the list up to date** for daily
+   background refreshes. Otherwise use **Refresh** yourself. Choose
+   **Edit** to change the source and confirm again.
+
+Use **Check status** while a download is in progress. A failed download
+or signature check leaves the previous verified list in place. If you see
+**Certificate Transparency list is out of date**, checks have paused.
+Choose **Refresh**. The ten weeks start at publication, even if you
+downloaded the list today. Check your device clock if the date looks wrong.
+
+A certificate error about missing log signatures means the site did
+not present enough valid evidence for your list. Check the list and
+contact the site operator. Localhost, direct private network connections
+and private trust anchors are exempt. Existing certificate checks still
+apply when this option is off or paused.
+
 ### Trust your own certificate authority
 
 ![Trusted certificates settings](images/privacy-settings-trusted-certs.png)

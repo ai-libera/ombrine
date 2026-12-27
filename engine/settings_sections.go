@@ -76,8 +76,10 @@ type SettingsSection struct {
 // SettingsContext is passed to section callbacks. They run on the page's
 // event loop goroutine.
 type SettingsContext struct {
-	Profile *profile.Profile
-	Prefs   *profile.PrefStore
+	ctForm   *profile.CTProvider
+	ctReview bool
+	Profile  *profile.Profile
+	Prefs    *profile.PrefStore
 	// Query holds the page's query values (e.g. ?site= from the site
 	// information popup).
 	Query url.Values
