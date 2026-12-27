@@ -18,6 +18,7 @@
   "js/memacct.go",
   "js/object.go",
   "js/string_search.go",
+  "js/value.go",
   "js/vm_ops.go",
   "media/codec/video/hw/isolate.go",
   "media/codec/video/hw/mf/com_windows.go",

@@ -40,7 +40,7 @@ func TestExecutionFrontierArchitecture(t *testing.T) {
 		"js/atomics.go": true, "js/builtins_json.go": true,
 		"js/builtins_regexp.go": true, "js/codecache.go": true,
 		"js/jsstring.go": true, "js/memacct.go": true,
-		"js/object.go": true, "js/vm_ops.go": true,
+		"js/object.go": true, "js/value.go": true, "js/vm_ops.go": true,
 		"js/string_search.go": true,
 	}
 	importsByPackage := map[string][]string{}
