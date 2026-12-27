@@ -117,7 +117,7 @@ parsing directories of the css rows below it, and "dom (all)" includes the dom r
 | wasm/jsapi | 174 | 2 | 150 | 21 | 1 | 2349 | 2020 | 86.0% | 0 | 0 | - |
 | wasm/webapi | 87 | 27 | 48 | 8 | 4 | 600 | 574 | 95.7% | 0 | 0 | - |
 | wasm/serialization | 30 | 3 | 24 | 2 | 1 | 64 | 37 | 57.8% | 0 | 0 | - |
-| acid (Acid2, Acid3) | 3 | 0 | 1 | 0 | 0 | 100 | 79 | 79.0% | 2 | 0 | 0.0% |
+| acid (Acid2, Acid3) | 3 | 0 | 1 | 0 | 0 | 100 | 100 | 100.0% | 2 | 0 | 0.0% |
 
 Totals:
 
@@ -127,7 +127,7 @@ Totals:
   (The re-measured rows above replace their part of the full run; WebCryptoAPI was
   re-measured after the Web Crypto fixes, 44139 to 61430; url after the URL parser
   work, 10766 to 13180, and urlpattern joined apis with 1635 of 1639.)
-- **layout + acid:** 42205 of 57794 subtests pass, and 8936 of 12678 reftests pass.
+- **layout + acid:** 42226 of 57794 subtests pass, and 8936 of 12678 reftests pass.
   The combined rate is 72.6%. (css/css-flexbox re-measured on 2026-12-25 after the
   flexbox conformance fixes: subtests 3277 to 4708, reftests 554 to 910; css/css-grid
   re-measured on 2026-12-23 after the grid fixes: subtests 7886 to 11805, reftests 513 to
@@ -144,4 +144,4 @@ Totals:
   and 164 of 203 reftests (was 158). About 8,900 of the failing subtests only fail
   because `CSS.supports` rejects a property that is not implemented yet (offset-*,
   shape-outside, backdrop-filter, scrollbar-color, anchor positioning, ...).
-- **Acid3:** 79 of 100 numbered tests pass. The Acid2 and Acid3 reftests fail.
+- **Acid3:** All 100 numbered tests pass after the embedded SVG changes. The Acid2 and Acid3 reftests fail.

@@ -31,6 +31,12 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   device language and serif preferences for CJK fallback.
 - Reopen the keyboard on Android and iOS when tapping anywhere in a
   focused text field (reported by drewwells).
+## [Unreleased]
+
+### Fixed
+
+- Same-origin SVG documents loaded in iframes and objects are now
+  accessible through `contentDocument` and `getSVGDocument()`.
 
 ## [0.3.0] - 2026-12-27
 
