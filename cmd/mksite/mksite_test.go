@@ -328,8 +328,8 @@ func TestSiteUSEnglishAndReleaseContent(t *testing.T) {
 
 	home := strings.Join(strings.Fields(pages["index.html"]), " ")
 	for _, want := range []string{
-		"early public release (0.3.0)",
-		"EPUB", "Permissive", "Remember for",
+		"early public release (0.4.0)",
+		"emoji", "Permissive", "Remember for",
 		`"Verify you are human" check doesn't`,
 	} {
 		if !strings.Contains(home, want) {
@@ -364,7 +364,7 @@ func TestSiteUSEnglishAndReleaseContent(t *testing.T) {
 func TestReleaseDownloads(t *testing.T) {
 	page := sitePages(t, buildTestSite(t))["download.html"]
 	for _, want := range []string{
-		"Ombrine 0.3.0", "December 27, 2026", "Sign the <code>.ipa</code> yourself",
+		"Ombrine 0.4.0", "December 27, 2026", "Sign the <code>.ipa</code> yourself",
 		"ombrine-VERSION-windows-amd64-setup.exe", "ombrine-VERSION-windows-amd64.zip",
 		"ombrine-VERSION-windows-arm64.zip",
 		"ombrine-VERSION-android.apk", "ombrine-VERSION-ios-unsigned.ipa", "get-task-allow",

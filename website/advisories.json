@@ -1,6 +1,7 @@
 {
   "minimumSafe": "0.2.0",
   "releases": [
+    {"version": "0.4.0", "advisories": []},
     {"version": "0.3.0", "advisories": []},
     {"version": "0.2.0", "advisories": [
       {"id":"OM-2026-002","severity":"high","affectedFrom":"0.1.0","text":"Earlier versions lack the built-in list of revoked certificates, so they may trust a compromised certificate."},

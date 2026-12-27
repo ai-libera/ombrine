@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "issued": 1798383971,
+  "latest": "0.4.0",
+  "date": "2026-12-27",
+  "minimumSafe": "0.2.0",
+  "download": "https://ombrine.org/download.html",
+  "expires": "2027-01-26",
+  "releases": [
+    {
+      "version": "0.4.0",
+      "advisories": []
+    },
+    {
+      "version": "0.3.0",
+      "advisories": []
+    },
+    {
+      "version": "0.2.0",
+      "advisories": [
+        {
+          "id": "OM-2026-002",
+          "severity": "high",
+          "affectedFrom": "0.1.0",
+          "text": "Earlier versions lack the built-in list of revoked certificates, so they may trust a compromised certificate."
+        },
+        {
+          "id": "OM-2026-003",
+          "severity": "high",
+          "affectedFrom": "0.1.0",
+          "text": "A page running JavaScript could freeze the browser or exhaust memory."
+        },
+        {
+          "id": "OM-2026-004",
+          "severity": "moderate",
+          "affectedFrom": "0.1.0",
+          "text": "Crafted markup or styles could cause excessive memory use or slow the browser down."
+        },
+        {
+          "id": "OM-2026-005",
+          "severity": "high",
+          "affectedFrom": "0.1.0",
+          "text": "A site could bypass restrictions on scripts and access across origins."
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "advisories": [
+        {
+          "id": "OM-2026-001",
+          "severity": "high",
+          "affectedFrom": "0.1.0",
+          "text": "Filter lists could pass code-like text to page scripts."
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "name": "BUILDINFO.txt",
+      "size": 8369,
+      "sha256": "debd14ef3a6c70e57522a3daabefb86ddb427452b4cb6776097c6a9a3861ec1b"
+    },
+    {
+      "name": "ombrine-0.4.0-android.apk",
+      "size": 67703593,
+      "sha256": "185b78c692a6c72d49117e9f5ac095bdbaf5b5d66f14bf8d5b5989523816d758"
+    },
+    {
+      "name": "ombrine-0.4.0-ios-unsigned.ipa",
+      "size": 44183157,
+      "sha256": "e7c4e2a67763652c7a36069730794dd508c2339ca8a4c91068f6093eb271d062"
+    },
+    {
+      "name": "ombrine-0.4.0-linux-amd64-static.tar.gz",
+      "size": 36033464,
+      "sha256": "35bd0cc5011594e6395b1f861f974febe1a6e36623c400376ec440d128399a80"
+    },
+    {
+      "name": "ombrine-0.4.0-linux-amd64.deb",
+      "size": 27461968,
+      "sha256": "0316732ea1c5668fb37a0407a50615746db9f0c6dee11be8ac1d90f223009ed6"
+    },
+    {
+      "name": "ombrine-0.4.0-linux-amd64.tar.gz",
+      "size": 36418098,
+      "sha256": "1e5eb0d1e867b4bc7f32cc6ea68e4d2cb2bac92321974e84a8c10f3694f1e546"
+    },
+    {
+      "name": "ombrine-0.4.0-linux-arm64-static.tar.gz",
+      "size": 33031547,
+      "sha256": "9be8a5c1df33ce6bb1e0bc2a90205ffc281bae17f796d2b9f9363a31542b83e2"
+    },
+    {
+      "name": "ombrine-0.4.0-linux-arm64.tar.gz",
+      "size": 33390972,
+      "sha256": "371f8d4179923f5a32bd46f2727f46ea8eb6b41b162259f371e4b5b2fc3c5eec"
+    },
+    {
+      "name": "ombrine-0.4.0-macos.zip",
+      "size": 70338125,
+      "sha256": "5d05dbea9e3bb07571734752068f76533fd1de938cc516778b2d9223251d3494"
+    },
+    {
+      "name": "ombrine-0.4.0-windows-amd64-setup.exe",
+      "size": 26951652,
+      "sha256": "0dc5659353a5f13cd80cbe90d76a4f2689eee7e3c7dda5ed9cbc5b40be60a4df"
+    },
+    {
+      "name": "ombrine-0.4.0-windows-amd64.zip",
+      "size": 37835392,
+      "sha256": "508ed8f2652e0c1547c483402485cedc446ae0dc99afee63cc57cd61be9bfe8d"
+    },
+    {
+      "name": "ombrine-0.4.0-windows-arm64.zip",
+      "size": 34574141,
+      "sha256": "4170f10d0fdf24d01758a96ba8adc6c37f3c2543f22ed832b72be0a5b0214317"
+    }
+  ]
+}
