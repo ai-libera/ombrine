@@ -42,6 +42,7 @@ type vm struct {
 	reentry  int
 	kics     *[keyedICs]keyedIC             // getelem with string keys (see keyedGet)
 	pcache   *[propCacheSize]propCacheEntry // direct-mapped megamorphic property cache
+	appends  *[128]*jsString                // short, flat ASCII concatenations for this entry
 }
 
 func newVM(rt *Runtime) *vm {
@@ -55,6 +56,7 @@ func newVM(rt *Runtime) *vm {
 
 func (vm *vm) resetIfIdle() {
 	if len(vm.frames) == 0 {
+		vm.appends = nil
 		vm.sp = 0
 		vm.handlers = vm.handlers[:0]
 		vm.reentry = 0
@@ -661,6 +663,12 @@ outer:
 							continue
 						}
 					}
+				} else if ov.kind == KindString {
+					if k := f.code.names[insns[pc+1]]; k.sym == nil && k.name == "length" {
+						stack[sp-1] = Number(float64(ov.str().n))
+						pc += 3
+						continue
+					}
 				}
 				vm.sp = sp
 				f.pc = int32(pc)
@@ -771,6 +779,17 @@ outer:
 								}
 							}
 						}
+					}
+				} else if ov.kind == KindString && kv.kind == KindNumber {
+					// Only in-range numeric keys are own string indices. Out-of-range
+					// keys can still find a property on String.prototype.
+					s := ov.str()
+					if i := int(kv.num); s.ascii && s.left == nil && uint(i) < uint(s.n) && float64(i) == kv.num {
+						sp--
+						stack[sp-1] = strVal(strCache[s.s[i]])
+						stack[sp] = Value{}
+						pc++
+						continue
 					}
 				}
 				vm.sp = sp
@@ -1238,6 +1257,13 @@ outer:
 					f.pc = int32(pc)
 					err = vm.slowFGetProp(o, 3)
 					goto called
+				} else if a.kind == KindString {
+					if k := f.code.names[insns[pc+3]]; k.sym == nil && k.name == "length" {
+						stack[sp] = Number(float64(a.str().n))
+						sp++
+						pc += 5
+						continue
+					}
 				}
 			case opFLocalLocal:
 				stack[sp] = stack[f.lb+insns[pc+1]]
@@ -2683,7 +2709,7 @@ redispatch:
 			} else {
 				rt.alloc(allocRope)
 			}
-			vm.stack[vm.sp-2] = Value{kind: KindString, ref: concatStrings(as, bs)}
+			vm.stack[vm.sp-2] = Value{kind: KindString, ref: vm.appendString(as, bs)}
 		} else {
 			v, err = rt.addSlow(a, b)
 			if err != nil {
@@ -3905,6 +3931,28 @@ func (vm *vm) slowNew(fo *Object) error {
 	return nil
 }
 
+// Reuse short immutable strings built one character at a time. Store
+// only the result. Both inputs are compared on every hit, and a collision
+// simply replaces the entry. The caller still charges the ordinary add.
+func (vm *vm) appendString(a, b *jsString) *jsString {
+	n := a.n
+	if b.n != 1 || n == 0 || n >= 32 || !a.ascii || !b.ascii || a.left != nil || b.left != nil {
+		return concatStrings(a, b)
+	}
+	if vm.appends == nil {
+		vm.appends = new([128]*jsString)
+	}
+	// Multiplicative hash of the endpoints, appended byte and length.
+	key := uint32(a.s[0])<<24 | uint32(a.s[n-1])<<16 | uint32(b.s[0])<<8 | uint32(n)
+	slot := &vm.appends[key*0x9e3779b9>>25]
+	if s := *slot; s != nil && s.n == n+1 && s.s[n] == b.s[0] && s.s[:n] == a.s {
+		return s
+	}
+	s := newFlatStringKnown(a.s+b.s, n+1, true)
+	*slot = s
+	return s
+}
+
 // slowAdd completes opAdd for operands that are not both numbers.
 //
 //go:noinline
@@ -3921,7 +3969,7 @@ func (vm *vm) slowAdd() error {
 		} else {
 			rt.alloc(allocRope)
 		}
-		vm.stack[vm.sp-2] = Value{kind: KindString, ref: concatStrings(as, bs)}
+		vm.stack[vm.sp-2] = Value{kind: KindString, ref: vm.appendString(as, bs)}
 	} else {
 		v, err := rt.addSlow(a, b)
 		if err != nil {

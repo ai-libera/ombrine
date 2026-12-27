@@ -480,6 +480,7 @@ func (rt *Runtime) memCheck(extra int64) bool {
 		// pressure so cached prototypes/shapes do not pin dead objects.
 		if rt.vm != nil {
 			rt.vm.pcache = nil
+			rt.vm.appends = nil
 		}
 		m.pw = newMemWalker(rt)
 		m.pw.stopAbove = max(limit-ext, 1)

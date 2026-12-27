@@ -934,9 +934,9 @@ func (rt *Runtime) initString() {
 				if err != nil {
 					return Undefined, err
 				}
-				rt.defaultCollator = c
+				rt.defaultCollator = rt.goCollator(c)
 			}
-			return Int(rt.collatorCompare(rt.defaultCollator, s.GoString(), t.GoString())), nil
+			return Int(rt.compareWith(rt.defaultCollator, s.GoString(), t.GoString())), nil
 		}
 		c, err := rt.newCollator(arg(args, 1), arg(args, 2))
 		if err != nil {

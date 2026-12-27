@@ -52,6 +52,7 @@ const (
 	fastArrayPush
 	fastArrayPop
 	fastHasOwn
+	fastStrLocaleCompare
 	// Date fast natives are dispatched out-of-line in fastDateExec so
 	// fastNativeExec's hot switch stays small for L1i locality.
 	fastDateGetTime
@@ -106,6 +107,7 @@ func (rt *Runtime) markFastNatives() {
 	mark(rt.stringProto, "charAt", fastStrCharAt)
 	mark(rt.stringProto, "indexOf", fastStrIndexOf)
 	mark(rt.stringProto, "slice", fastStrSlice)
+	mark(rt.stringProto, "localeCompare", fastStrLocaleCompare)
 	mark(rt.stringCtor, "fromCharCode", fastStrFromCharCode)
 	mark(rt.mapProto, "get", fastMapGet)
 	mark(rt.mapProto, "has", fastMapHas)
@@ -262,6 +264,21 @@ func (vm *vm) fastNativeExec(id uint8, this Value, args []Value) (Value, bool) {
 			return Value{}, false
 		}
 		return Number(jsmath.Cos(args[0].num)), true
+	case fastStrLocaleCompare:
+		// Leave initialization, coercion and explicit options to the builtin.
+		// Flat ASCII is already valid UTF-8. Keep the exact runtime collator.
+		// fastNativeExec also serves a bound Function.prototype.call.
+		// Reserve the bound call, call itself and the target native.
+		rt := vm.rt
+		if argc != 1 || this.kind != KindString || args[0].kind != KindString || rt.defaultCollator == nil ||
+			rt.callDepth+3 > rt.maxCallDepth || rt.interruptFlag.Load() != 0 {
+			return Value{}, false
+		}
+		a, b := this.str(), args[0].str()
+		if !a.ascii || !b.ascii || a.left != nil || b.left != nil || a.n > 64 || b.n > 64 {
+			return Value{}, false
+		}
+		return Int(rt.compareWith(rt.defaultCollator, a.s, b.s)), true
 	case fastStrCharAt:
 		if this.kind != KindString {
 			return Value{}, false

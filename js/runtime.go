@@ -141,7 +141,7 @@ type Runtime struct {
 	defaultNFLocale       string
 	collators             map[string]*collate.Collator
 	dtfCache              map[string]*dateTimeFormat
-	defaultCollator       *collatorObj
+	defaultCollator       *collate.Collator
 
 	// weak references
 	weakQ      *weakQueue
