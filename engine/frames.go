@@ -500,6 +500,11 @@ func (ds *docState) commitFrame(el *dom.Node, nav *frameNav, sb sandboxFlags, re
 	child.adoptResponseAddrSpace(resp, err)
 	child.blockingParent = nav.blocking
 	ds.frames[el] = child
+	// Source selection runs during parsing, before the next paint sizes
+	// the frame. Use its content box even for a fast srcdoc navigation.
+	if r, ok := ds.frameViewportRect(el); ok {
+		child.setFrameSize(r.W(), r.H())
+	}
 	if focused {
 		ds.p.focusDoc = child
 	}
