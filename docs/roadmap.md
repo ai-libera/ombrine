@@ -97,6 +97,18 @@ separate JavaScript, pin and content-blocking buttons:
   site's data when you leave.
 - The same panel on phones, held upright or sideways.
 
+### Certificates
+
+A certificate manager in Settings, kept per profile:
+
+- List the root certificates the system trusts, with a search field.
+- Show the details of any certificate: who it belongs to, who issued
+  it, its validity dates, fingerprints and what it may be used for.
+- Turn off a selection of root certificates, or all of them, and turn
+  them back on. Sites that depend on a turned-off root then show a
+  certificate error.
+- Open the same details from a site's information panel.
+
 ## Later
 
 - Remaining items in the packages' TODO files.
