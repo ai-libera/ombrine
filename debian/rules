@@ -1,0 +1,174 @@
+#!/usr/bin/make -f
+# debian/rules for Ombrine: reproducible pure-Go build using dpkg-dev.
+
+include /usr/share/dpkg/pkg-info.mk
+include /usr/share/dpkg/architecture.mk
+include /usr/share/dpkg/buildopts.mk
+
+export LC_ALL = C
+export TZ = UTC
+export PATH := $(PATH):/usr/local/go/bin
+
+PACKAGE := ombrine
+BUILDDIR := $(CURDIR)/debian/.build
+PKGDIR := $(CURDIR)/debian/$(PACKAGE)
+GO ?= go
+
+# Map Debian architecture names to Go GOOS/GOARCH(/GOARM).
+GO_ARCH_MAP_amd64    := amd64
+GO_ARCH_MAP_arm64    := arm64
+GO_ARCH_MAP_i386     := 386
+GO_ARCH_MAP_armhf    := arm
+GO_ARCH_MAP_armel    := arm
+GO_ARCH_MAP_riscv64  := riscv64
+GO_ARCH_MAP_ppc64el  := ppc64le
+GO_ARCH_MAP_s390x    := s390x
+GO_ARCH_MAP_mips64el := mips64le
+GO_ARCH_MAP_loong64  := loong64
+
+HOST_GOARCH := $(or $(GO_ARCH_MAP_$(DEB_HOST_ARCH)),$(DEB_HOST_ARCH_CPU))
+ifeq ($(DEB_HOST_ARCH),armhf)
+HOST_GOARM := 7
+else ifeq ($(DEB_HOST_ARCH),armel)
+HOST_GOARM := 5
+endif
+
+# Pin GOTOOLCHAIN to go.mod by default (matches scripts/release.sh); callers
+# building offline with a preinstalled compatible toolchain may set
+# GOTOOLCHAIN=local.
+GOMODVER := $(shell sed -n 's/^toolchain go\([0-9][0-9.]*\)$$/\1/p' go.mod)
+ifeq ($(GOMODVER),)
+GOMODVER := $(shell sed -n 's/^go \([0-9][0-9.]*\)$$/\1/p' go.mod)
+endif
+GOTOOLCHAIN ?= go$(GOMODVER)
+export GOTOOLCHAIN
+
+# Convert Debian upstream version (e.g. 0.3.0~rc.1) to SemVer (0.3.0-rc.1).
+UPSTREAM_VERSION := $(subst ~,-,$(DEB_VERSION_UPSTREAM))
+BUILDDATE := $(shell date -u -d "@$(SOURCE_DATE_EPOCH)" +%Y-%m-%dT%H:%M:%SZ)
+COMMIT := $(shell git rev-parse HEAD 2>/dev/null || true)
+
+LDFLAGS := -buildid= \
+	-X browser/internal/buildinfo.Version=$(UPSTREAM_VERSION) \
+	-X browser/internal/buildinfo.BuildDate=$(BUILDDATE)
+ifneq ($(COMMIT),)
+LDFLAGS += -X browser/internal/buildinfo.Commit=$(COMMIT)
+endif
+ifeq (,$(filter nostrip,$(DEB_BUILD_OPTIONS)))
+LDFLAGS := -s -w $(LDFLAGS)
+endif
+
+GO_BUILD_FLAGS := -trimpath
+ifneq ($(DEB_BUILD_OPTION_PARALLEL),)
+GO_BUILD_FLAGS += -p $(DEB_BUILD_OPTION_PARALLEL)
+endif
+ifneq (,$(filter noopt,$(DEB_BUILD_OPTIONS)))
+GO_BUILD_FLAGS += -pgo=off
+else ifeq ($(PGO),off)
+GO_BUILD_FLAGS += -pgo=off
+endif
+ifeq ($(wildcard .git),)
+GO_BUILD_FLAGS += -buildvcs=false
+endif
+
+# Optional static build without purego VA-API / EGL helpers:
+#   OMBRINE_STATIC=1 dpkg-buildpackage -b -uc -us
+# or DEB_BUILD_PROFILES=pkg.ombrine.static.
+ifneq (,$(or $(filter 1 true yes,$(OMBRINE_STATIC)),$(filter pkg.ombrine.static,$(DEB_BUILD_PROFILES))))
+GO_BUILD_TAGS := -tags "novaapi nogpu"
+LDFLAGS += -X browser/internal/buildinfo.Variant=novaapi
+endif
+
+# Use Go's existing cache when HOME is writable (fast offline/cached builds);
+# fall back to debian/.build under sbuild/chroot where HOME=/nonexistent.
+GO_ENV = \
+	CGO_ENABLED=0 \
+	GOAMD64=v1 \
+	GOARM64=v8.0 \
+	GOEXPERIMENT= \
+	GOFLAGS= \
+	GOWORK=off \
+	GOFIPS140=off \
+	GOWASM= \
+	$$(if [ -z "$${GOCACHE:-}" ] && { [ ! -d "$${HOME:-/nonexistent}" ] || [ ! -w "$${HOME:-/nonexistent}" ]; }; then \
+		printf 'GOCACHE=%s ' "$(BUILDDIR)/gocache"; \
+	fi) \
+	$$(if [ -z "$${GOMODCACHE:-}" ] && [ -z "$${GOPATH:-}" ] && { [ ! -d "$${HOME:-/nonexistent}" ] || [ ! -w "$${HOME:-/nonexistent}" ]; }; then \
+		printf 'GOPATH=%s ' "$(BUILDDIR)/gopath"; \
+	fi)
+
+.PHONY: clean build build-arch build-indep binary binary-arch binary-indep
+
+clean:
+	rm -rf "$(BUILDDIR)" "$(PKGDIR)" debian/files debian/*.substvars
+
+build: build-arch build-indep
+
+build-indep:
+
+build-arch: $(BUILDDIR)/stamp-build
+
+$(BUILDDIR)/stamp-build:
+	@command -v "$(GO)" >/dev/null 2>&1 || { \
+		printf 'debian/rules: %s not found in PATH (Go >= %s from go.mod is required)\n' "$(GO)" "$(GOMODVER)" >&2; \
+		exit 1; \
+	}
+	mkdir -p "$(BUILDDIR)/host" "$(BUILDDIR)/target"
+	env $(GO_ENV) GOOS=linux GOARCH="$(HOST_GOARCH)" $(if $(HOST_GOARM),GOARM="$(HOST_GOARM)") \
+		"$(GO)" build $(GO_BUILD_FLAGS) $(GO_BUILD_TAGS) -ldflags "$(LDFLAGS)" \
+		-o "$(BUILDDIR)/target/ombrine" ./cmd/browser
+	env $(GO_ENV) \
+		"$(GO)" build -trimpath -ldflags "-s -w -buildid=" \
+		-o "$(BUILDDIR)/host/mkicons" ./cmd/mkicons
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+ifeq ($(DEB_BUILD_ARCH),$(DEB_HOST_ARCH))
+	"$(BUILDDIR)/target/ombrine" -dump about:version >/dev/null
+endif
+endif
+	touch "$@"
+
+binary: binary-arch binary-indep
+
+binary-indep:
+
+binary-arch: build-arch
+	rm -rf "$(PKGDIR)"
+	install -d -m 0755 \
+		"$(PKGDIR)/DEBIAN" \
+		"$(PKGDIR)/usr/bin" \
+		"$(PKGDIR)/usr/share/doc/$(PACKAGE)" \
+		"$(PKGDIR)/usr/share/man/man1" \
+		"$(PKGDIR)/usr/share/metainfo"
+	install -m 0755 "$(BUILDDIR)/target/ombrine" "$(PKGDIR)/usr/bin/ombrine"
+	"$(BUILDDIR)/host/mkicons" -xdg "$(PKGDIR)/usr/share" -exec /usr/bin/ombrine >/dev/null
+	install -m 0644 debian/org.ombrine.Ombrine.metainfo.xml \
+		"$(PKGDIR)/usr/share/metainfo/org.ombrine.Ombrine.metainfo.xml"
+	install -m 0644 debian/copyright "$(PKGDIR)/usr/share/doc/$(PACKAGE)/copyright"
+	gzip -9nc debian/changelog > "$(PKGDIR)/usr/share/doc/$(PACKAGE)/changelog.Debian.gz"
+	gzip -9nc CHANGELOG.md > "$(PKGDIR)/usr/share/doc/$(PACKAGE)/changelog.gz"
+	gzip -9nc README.md > "$(PKGDIR)/usr/share/doc/$(PACKAGE)/README.md.gz"
+	gzip -9nc THIRD_PARTY_NOTICES.md > "$(PKGDIR)/usr/share/doc/$(PACKAGE)/THIRD_PARTY_NOTICES.md.gz"
+	gzip -9nc debian/ombrine.1 > "$(PKGDIR)/usr/share/man/man1/ombrine.1.gz"
+	install -m 0755 debian/postinst "$(PKGDIR)/DEBIAN/postinst"
+	install -m 0755 debian/prerm "$(PKGDIR)/DEBIAN/prerm"
+	: > debian/$(PACKAGE).substvars
+	printf 'misc:Depends=\n' >> debian/$(PACKAGE).substvars
+	@if readelf -l "$(PKGDIR)/usr/bin/ombrine" 2>/dev/null | grep -q 'INTERP'; then \
+		if [ "$(DEB_BUILD_ARCH)" = "$(DEB_HOST_ARCH)" ] || \
+		   [ -e "/lib/$(DEB_HOST_MULTIARCH)/libc.so.6" ] || \
+		   [ -e "/usr/lib/$(DEB_HOST_MULTIARCH)/libc.so.6" ]; then \
+			dpkg-shlibdeps -Tdebian/$(PACKAGE).substvars "$(PKGDIR)/usr/bin/ombrine"; \
+		else \
+			printf 'debian/rules: foreign libc6 for %s not installed; recording shlibs:Depends=libc6 (>= 2.17)\n' "$(DEB_HOST_ARCH)" >&2; \
+			printf 'shlibs:Depends=libc6 (>= 2.17)\n' >> debian/$(PACKAGE).substvars; \
+		fi; \
+	fi
+	dpkg-gencontrol -p$(PACKAGE) -P"$(PKGDIR)" -Tdebian/$(PACKAGE).substvars
+	find "$(PKGDIR)" -path "$(PKGDIR)/DEBIAN" -prune -o -type d -exec chmod 0755 {} +
+	find "$(PKGDIR)" -path "$(PKGDIR)/DEBIAN" -prune -o -type f ! -path "$(PKGDIR)/usr/bin/*" -exec chmod 0644 {} +
+	chmod 0755 "$(PKGDIR)/usr/bin/ombrine" "$(PKGDIR)/DEBIAN/postinst" "$(PKGDIR)/DEBIAN/prerm"
+	chmod 0644 "$(PKGDIR)/DEBIAN/control"
+	(cd "$(PKGDIR)" && find usr -type f | LC_ALL=C sort | xargs md5sum) > "$(PKGDIR)/DEBIAN/md5sums"
+	chmod 0644 "$(PKGDIR)/DEBIAN/md5sums"
+	find "$(PKGDIR)" -exec touch -h -d "@$(SOURCE_DATE_EPOCH)" {} +
+	dpkg-deb --root-owner-group -Zxz --build "$(PKGDIR)" ..

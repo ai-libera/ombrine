@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.ombrine.Ombrine</id>
+  <name>Ombrine</name>
+  <summary>Web browser written from scratch in Go</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="org.ombrine">
+    <name>Ombrine Contributors</name>
+  </developer>
+  <launchable type="desktop-id">org.ombrine.Ombrine.desktop</launchable>
+  <description>
+    <p>
+      Ombrine is a desktop and terminal web browser with its own HTML, CSS,
+      JavaScript, SVG, font, image, PDF, media, WebRTC, and WebAssembly
+      engines written in memory-safe Go, using Go's own TLS stack.
+    </p>
+    <p>
+      It blocks ads and trackers out of the box, gives one-click per-site
+      JavaScript control, isolates third-party cookies, supports DNS over
+      HTTPS and HTTPS-Only mode, includes a password manager with passkeys,
+      reader view, private windows, containers, and a built-in PDF, EPUB,
+      FictionBook, and CBZ reader, and sends no telemetry.
+    </p>
+  </description>
+  <url type="homepage">https://ombrine.org</url>
+  <url type="bugtracker">https://github.com/ombrine/ombrine/issues</url>
+  <url type="vcs-browser">https://github.com/ombrine/ombrine</url>
+  <categories>
+    <category>Network</category>
+    <category>WebBrowser</category>
+  </categories>
+  <provides>
+    <binary>ombrine</binary>
+    <mediatype>text/html</mediatype>
+    <mediatype>application/xhtml+xml</mediatype>
+    <mediatype>x-scheme-handler/http</mediatype>
+    <mediatype>x-scheme-handler/https</mediatype>
+  </provides>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.3.0" date="2026-12-27" />
+  </releases>
+</component>

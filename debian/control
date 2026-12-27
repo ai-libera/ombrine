@@ -1,0 +1,47 @@
+# Building requires the Go toolchain version in go.mod (Go >= 1.27.5) in PATH
+# or via GO=/path/to/go. It is omitted from Build-Depends so dpkg-buildpackage
+# runs cleanly on Debian and Ubuntu releases whose packaged golang-go is older.
+Source: ombrine
+Section: web
+Priority: optional
+Maintainer: Ombrine Maintainers <ombrine@users.noreply.github.com>
+Build-Depends: dpkg-dev (>= 1.19.0)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://ombrine.org
+Vcs-Browser: https://github.com/ombrine/ombrine
+Vcs-Git: https://github.com/ombrine/ombrine.git
+
+Package: ombrine
+Architecture: any
+Depends: ca-certificates, ${shlibs:Depends}, ${misc:Depends}
+Recommends:
+ fonts-noto-core | fonts-dejavu-core | fonts-liberation2,
+ hicolor-icon-theme,
+ libegl1,
+ libgles2,
+ libva-drm2,
+ libva2,
+ xdg-desktop-portal
+Suggests:
+ cups-client | cups,
+ fonts-noto-color-emoji,
+ va-driver-all | va-driver
+Provides: gnome-www-browser, www-browser, x-www-browser
+Description: pure-Go desktop and terminal web browser
+ Ombrine is a web browser written from scratch in memory-safe Go, with its
+ own HTML, CSS, JavaScript, SVG, font, image, PDF, media, WebRTC, and
+ WebAssembly engines and Go's own TLS stack.
+ .
+ Features include:
+  - Built-in ad and tracker blocking, per-site JavaScript control,
+    third-party cookie isolation, DNS over HTTPS, HTTPS-Only mode, Global
+    Privacy Control, local phishing/malware list checks, and no telemetry.
+  - Pinned tabs, tab groups, vertical tabs, private windows, containers,
+    session restore, password manager with passkeys, reader view, and
+    built-in PDF, EPUB, FictionBook, and CBZ viewers.
+  - VP8, VP9, and AV1 software decoding in Go, with optional hardware video
+    acceleration via VA-API and sandboxed GPU WebGL on X11 and Wayland.
+  - Full interactive terminal browsing (-text), headless screenshots, PDF
+    export, page saving, lynx-style text/Markdown dumps (-dump), and an
+    optional Model Context Protocol server (-mcp).

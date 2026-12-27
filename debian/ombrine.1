@@ -1,0 +1,252 @@
+.TH OMBRINE 1 "2026-12-27" "Ombrine 0.3.0" "User Commands"
+.SH NAME
+ombrine \- pure-Go desktop and terminal web browser
+.SH SYNOPSIS
+.B ombrine
+.RI [ options ]
+.RI [ URL | file ]
+.SH DESCRIPTION
+.B Ombrine
+is a web browser written from scratch in Go, with its own HTML, CSS,
+JavaScript, SVG, font, image, PDF, media, WebRTC, and WebAssembly engines
+and Go's TLS stack.
+.PP
+On Linux, Ombrine runs natively on Wayland (when
+.B WAYLAND_DISPLAY
+is set) and X11 (when
+.B DISPLAY
+is set). When started from a terminal without a graphical display, or with
+.BR \-text ,
+it runs as an interactive terminal browser. It also supports headless PNG
+screenshots, PDF export, MHTML/HTML/text page saving, lynx-style dumps, and
+an optional Model Context Protocol (MCP) server on standard input/output.
+.SH OPTIONS
+Options accept a single dash
+.RB ( \-private )
+or two dashes
+.RB ( \-\-private ).
+Boolean flags that default to true can be disabled with
+.BR =false
+(for example,
+.BR \-js=false ).
+Run
+.B ombrine \-help
+for the complete flag list.
+.SS Everyday options
+.TP
+.BI \-profile " DIR"
+Use the profile directory
+.I DIR
+(cookies, history, bookmarks, cache, site storage, settings). Defaults to
+.IR ~/.local/share/ombrine/profile
+with disk cache in
+.IR ~/.cache/ombrine/cache .
+.TP
+.B \-private
+Start a private browsing session with an in-memory profile; nothing is
+written to disk.
+.TP
+.B \-js\fR[\fB=false\fR]
+Enable or disable JavaScript for this run (enabled by default).
+.TP
+.B \-dark
+Force dark colors on web pages for this run.
+.TP
+.BI \-lang " LIST"
+Preferred content languages sent via
+.B Accept-Language
+and
+.B navigator.languages
+(comma-separated, for example
+.BR fr-FR,fr ,
+or
+.B os
+for the system locale).
+.TP
+.BI \-ui-lang " LANG"
+Interface language for this run:
+.BR en ,
+.BR fr ,
+.BR es ,
+.BR de ,
+.BR it ,
+.BR pt-BR ,
+.BR ru ,
+.BR ja ,
+.BR ko ,
+.BR zh-CN ,
+or
+.BR auto .
+.TP
+.BI \-search " ENGINE"
+Address-bar search engine for this run:
+.BR internal ,
+.BR ddg ,
+or a search URL prefix.
+.TP
+.BI \-w " N" "\fR, \fP\-h " N
+Initial window or headless viewport width and height in CSS pixels
+(default 1280\(mu800).
+.TP
+.BI \-dpr " FACTOR"
+Device pixel ratio / zoom factor (default 1).
+.TP
+.BI \-extra-ca " FILE"
+Trust additional PEM certificate authorities from
+.I FILE
+for this run.
+.TP
+.B \-webrtc\fR, \fB\-no-webrtc
+Force WebRTC on or off for this run.
+.TP
+.B \-no-first-run
+Skip the first-run welcome page on a new profile.
+.TP
+.B \-q
+Suppress page console messages on the terminal.
+.SS Terminal and text dump options
+.TP
+.B \-text
+Run the interactive terminal browser.
+.TP
+.B \-dump
+Render the page as text with numbered links (similar to
+.BR "lynx \-dump" )
+and exit.
+.TP
+.B \-reader
+With
+.BR \-dump ,
+extract and print the article in reader view.
+.TP
+.B \-markdown
+With
+.BR "\-dump \-reader" ,
+output the extracted article as Markdown.
+.TP
+.B \-nonumbers
+With
+.BR \-dump ,
+omit numbered link markers and the link reference list.
+.TP
+.BI \-cols " N"
+Cell width for
+.B \-dump
+output (default: terminal width, or 80).
+.TP
+.B \-images
+In
+.B \-text
+mode, load and render inline images where supported by the terminal
+(kitty, iTerm2, or sixel protocols).
+.TP
+.B \-block\fR[\fB=false\fR]
+Enable or disable the content blocker in
+.B \-text
+and
+.B \-dump
+modes (enabled by default).
+.SS Headless screenshots, PDF, saving, and MCP
+.TP
+.BI \-o " FILE.png"
+Render headlessly and write a PNG screenshot to
+.IR FILE.png .
+.TP
+.B \-full
+Capture the full document height instead of only the viewport.
+.TP
+.BI \-print-to-pdf " FILE.pdf"
+Render headlessly and export the page to
+.IR FILE.pdf .
+.TP
+.B \-pdf-background
+Include background colors and images with
+.BR \-print-to-pdf .
+.TP
+.B \-no-pdf-header-footer
+Omit page headers and footers with
+.BR \-print-to-pdf .
+.TP
+.BI \-save-page " FILE"
+Save the page headlessly to
+.I FILE
+.RB ( .mhtml ,
+.BR .html ,
+or
+.BR .txt )
+and exit.
+.TP
+.BI \-format " NAME"
+Output format for
+.B \-dump
+.RB ( text ,
+.BR json ,
+.BR mhtml ,
+.BR pdf ,
+or
+.BR html )
+or
+.B \-save-page
+.RB ( mhtml ,
+.BR complete ,
+.BR html ,
+or
+.BR text ).
+.TP
+.B \-dump-dom
+Print the live serialized HTML DOM after load and exit.
+.TP
+.BI \-wait " DURATION"
+Wait an additional duration (such as
+.BR 2s )
+after load and network idle in headless mode.
+.TP
+.BI \-timeout " DURATION"
+Maximum page load wait in headless mode (default
+.BR 30s ).
+.TP
+.B \-strict-egress
+Block connections to loopback, private, link-local, and cloud-metadata
+addresses, disable WebRTC, and refuse
+.B file:
+URLs.
+.TP
+.B \-mcp
+Run as a Model Context Protocol server over standard input and output.
+.SH ENVIRONMENT
+.TP
+.B BROWSER_PLATFORM
+Set to
+.B wayland
+or
+.B x11
+to force a specific display backend instead of automatic detection.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+Runtime or page load failure.
+.TP
+.B 2
+Invalid command-line flags.
+.SH FILES
+.TP
+.I ~/.local/share/ombrine/profile
+Default user profile directory.
+.TP
+.I ~/.cache/ombrine/cache
+Default HTTP and media disk cache.
+.TP
+.I /usr/share/doc/ombrine/THIRD_PARTY_NOTICES.md.gz
+Third-party copyright notices and licenses (also viewable at
+.BR about:credits ).
+.SH SEE ALSO
+Project home page:
+.UR https://ombrine.org
+.UE
+.br
+Source and releases:
+.UR https://github.com/ombrine/ombrine
+.UE

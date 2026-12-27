@@ -1,0 +1,7 @@
+/.build/
+/files
+/ombrine/
+/*.debhelper*
+/*.log
+/*.substvars
+/tmp/
