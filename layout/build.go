@@ -1114,6 +1114,13 @@ func transformText(s string, tt css.TextTransform) string {
 			}
 		}
 		return sb.String()
+	case css.TextTransformFullSizeKana:
+		return strings.Map(func(r rune) rune {
+			if full, ok := fullSizeKana[r]; ok {
+				return full
+			}
+			return r
+		}, s)
 	case css.TextTransformFullWidth:
 		var sb strings.Builder
 		for _, r := range s {
@@ -1140,4 +1147,19 @@ func isSpaceRune(r rune) bool {
 		return true
 	}
 	return false
+}
+
+// CSS Text preserves character width when enlarging small kana.
+var fullSizeKana = map[rune]rune{
+	'ぁ': 'あ', 'ぃ': 'い', 'ぅ': 'う', 'ぇ': 'え', 'ぉ': 'お', 'っ': 'つ',
+	'ゃ': 'や', 'ゅ': 'ゆ', 'ょ': 'よ', 'ゎ': 'わ', 'ゕ': 'か', 'ゖ': 'け',
+	'ァ': 'ア', 'ィ': 'イ', 'ゥ': 'ウ', 'ェ': 'エ', 'ォ': 'オ', 'ッ': 'ツ',
+	'ャ': 'ヤ', 'ュ': 'ユ', 'ョ': 'ヨ', 'ヮ': 'ワ', 'ヵ': 'カ', 'ヶ': 'ケ',
+	'ㇰ': 'ク', 'ㇱ': 'シ', 'ㇲ': 'ス', 'ㇳ': 'ト', 'ㇴ': 'ヌ',
+	'ㇵ': 'ハ', 'ㇶ': 'ヒ', 'ㇷ': 'フ', 'ㇸ': 'ヘ', 'ㇹ': 'ホ',
+	'ㇺ': 'ム', 'ㇻ': 'ラ', 'ㇼ': 'リ', 'ㇽ': 'ル', 'ㇾ': 'レ', 'ㇿ': 'ロ',
+	'ｧ': 'ｱ', 'ｨ': 'ｲ', 'ｩ': 'ｳ', 'ｪ': 'ｴ', 'ｫ': 'ｵ',
+	'ｬ': 'ﾔ', 'ｭ': 'ﾕ', 'ｮ': 'ﾖ', 'ｯ': 'ﾂ',
+	0x1B132: 'こ', 0x1B150: 'ゐ', 0x1B151: 'ゑ', 0x1B152: 'を',
+	0x1B155: 'コ', 0x1B164: 'ヰ', 0x1B165: 'ヱ', 0x1B166: 'ヲ', 0x1B167: 'ン',
 }
