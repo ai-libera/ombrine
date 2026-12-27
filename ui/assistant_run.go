@@ -224,10 +224,6 @@ func (b *Browser) startAssistRun(x *assistApp, s assistant.Settings, pc assistan
 	go func() {
 		err := b.assistRun(ctx, runParams{as: as, x: x, s: s, pc: pc, model: model, req: req, conv: conv, session: session, host: host, label: label, cancel: cancel, aa: aa, yolo: yolo, ask: ask})
 		as.mu.Lock()
-		if as.runID == runID {
-			as.running = false
-			as.cancel = nil
-		}
 		for i := len(as.chat) - 1; i >= 0; i-- {
 			if it := as.chat[i]; it.kind == chatTool && it.running {
 				it.running, it.isErr, it.summary = false, true, i18n.T("assistant_run.tool_stopped", "stopped")
@@ -255,6 +251,14 @@ func (b *Browser) startAssistRun(x *assistApp, s assistant.Settings, pc assistan
 		if save {
 			b.assistSaveChat(x, as)
 		}
+		// Keep the turn busy until its snapshot is saved. Otherwise a
+		// follow-up can overtake this write and lose its own changes.
+		as.mu.Lock()
+		if as.runID == runID {
+			as.running = false
+			as.cancel = nil
+		}
+		as.mu.Unlock()
 		b.postUser(func() {
 			if c := as.confirm; c != nil {
 				b.answerConfirmIn(as, false)
