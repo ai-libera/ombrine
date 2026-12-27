@@ -606,59 +606,43 @@ func (p *jsonParser) array() (Value, error) {
 	}
 }
 
+var jsonScale = [...]float64{1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14}
+
 func (p *jsonParser) num() (Value, error) {
 	start := p.i
-	// fast path: an integer of at most 15 digits (exact in a float64)
 	neg := p.s[p.i] == '-'
-	j := p.i
 	if neg {
-		j++
-	}
-	if d0 := j; j < len(p.s) && p.s[j] >= '1' && p.s[j] <= '9' {
-		var n int64
-		for j < len(p.s) && p.s[j] >= '0' && p.s[j] <= '9' && j-d0 < 15 {
-			n = n*10 + int64(p.s[j]-'0')
-			j++
-		}
-		if j == len(p.s) || p.s[j] != '.' && p.s[j] != 'e' && p.s[j] != 'E' && (p.s[j] < '0' || p.s[j] > '9') {
-			p.i = j
-			if neg {
-				n = -n
-			}
-			return Value{kind: KindNumber, num: float64(n)}, nil
-		}
-	} else if j < len(p.s) && p.s[j] == '0' && (j+1 == len(p.s) || p.s[j+1] != '.' && p.s[j+1] != 'e' && p.s[j+1] != 'E' && (p.s[j+1] < '0' || p.s[j+1] > '9')) {
-		p.i = j + 1
-		if neg {
-			return Value{kind: KindNumber, num: math.Copysign(0, -1)}, nil
-		}
-		return Value{kind: KindNumber}, nil
-	}
-	if p.s[p.i] == '-' {
 		p.i++
 	}
-	if p.i >= len(p.s) {
+	if p.i >= len(p.s) || p.s[p.i] < '0' || p.s[p.i] > '9' {
 		return Undefined, p.fail("No number after minus sign")
 	}
-	if p.s[p.i] == '0' {
-		p.i++
+	// The first 15 digits and their decimal scale are exact in binary64.
+	// One division rounds once. Leave exponents and longer inputs to strconv.
+	first := p.i
+	n := uint64(p.s[p.i] - '0')
+	p.i++
+	if n == 0 {
 		if p.i < len(p.s) && p.s[p.i] >= '0' && p.s[p.i] <= '9' {
-			return Undefined, p.unexpected() // a leading zero
-		}
-	} else if p.s[p.i] >= '1' && p.s[p.i] <= '9' {
-		for p.i < len(p.s) && p.s[p.i] >= '0' && p.s[p.i] <= '9' {
-			p.i++
+			return Undefined, p.unexpected()
 		}
 	} else {
-		return Undefined, p.fail("No number after minus sign")
+		for p.i < len(p.s) && p.s[p.i] >= '0' && p.s[p.i] <= '9' {
+			n = n*10 + uint64(p.s[p.i]-'0')
+			p.i++
+		}
 	}
+	digits := p.i - first
+	frac := 0
 	if p.i < len(p.s) && p.s[p.i] == '.' {
 		p.i++
 		d := p.i
 		for p.i < len(p.s) && p.s[p.i] >= '0' && p.s[p.i] <= '9' {
+			n = n*10 + uint64(p.s[p.i]-'0')
 			p.i++
 		}
-		if d == p.i {
+		frac = p.i - d
+		if frac == 0 {
 			return Undefined, p.fail("Unterminated fractional number")
 		}
 	}
@@ -674,6 +658,15 @@ func (p *jsonParser) num() (Value, error) {
 		if d == p.i {
 			return Undefined, p.fail("Exponent part is missing a number")
 		}
+	} else if digits+frac <= 15 {
+		f := float64(int64(n))
+		if frac != 0 {
+			f /= jsonScale[frac]
+		}
+		if neg {
+			f = -f
+		}
+		return Number(f), nil
 	}
 	f, err := strconv.ParseFloat(p.s[start:p.i], 64)
 	if err != nil {
