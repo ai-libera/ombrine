@@ -168,6 +168,10 @@ func (l *Loader) DialWebSocket(ctx context.Context, wr WebSocketRequest) (*WebSo
 	hostname := u.Hostname()
 	addr := net.JoinHostPort(hostname, port)
 	class := l.netClassFor(freq, u, "GET", false)
+	var cookieGen uint64
+	if j, ok := l.Jar.(*CookieJar); ok && j != nil {
+		cookieGen = j.ClearGen()
+	}
 
 	conn, tlsDone, stale, err := l.wsConnectTLSStale(ctx, class, netPartition(freq, &httpURL), &httpURL, addr, secure)
 	if err != nil {
@@ -340,7 +344,7 @@ func (l *Loader) DialWebSocket(ctx context.Context, wr WebSocketRequest) (*WebSo
 	if l.Jar != nil {
 		if cks := responseCookies(resp.Header); len(cks) > 0 {
 			if j, ok := l.Jar.(*CookieJar); ok {
-				j.SetCookiesFromResponse(&httpURL, cks, cctx)
+				j.setCookiesGen(&httpURL, cks, cctx, cookieGen, true)
 			} else if SameSite(&httpURL, cctx.SiteForCookies) {
 				l.Jar.SetCookies(&httpURL, cks)
 			}
