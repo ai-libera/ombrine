@@ -318,6 +318,21 @@ fires). webapi reads used widths from `Host.Layout()`, so the engine must
 invalidate the cached tree before dispatching the sheet's `load`.
 Fixed: see the status of "Race/flake findings (lab)" below.
 
+## Test suite speed (2026-12-27)
+
+- `go test ./engine` takes about 13 minutes while using 10-40% of one
+  core: of 1,609 tests only a handful call `t.Parallel()`, and the tests
+  call `time.Sleep` about 450 times and wait on timers or deadlines about
+  900 times. Two steps, in order:
+  - Mark tests `t.Parallel()` where they build their own `Page` and
+    `Runtime` and touch no process-wide state (`SetDefault...` hooks,
+    environment variables, shared test servers or fake clocks); keep the
+    others serial and say why.
+  - Replace fixed sleeps with waits on the condition the test checks
+    (event loop idle, a channel, a callback) or with the injected clocks
+    some files already use. Besides speed, this removes most of the
+    timing flakes listed below.
+
 ## Race/flake findings (lab)
 
 Status: all engine items below are fixed.
