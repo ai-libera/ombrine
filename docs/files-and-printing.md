@@ -33,6 +33,31 @@ Previews stop at 128 KiB or 2,000 lines. Control characters such as
 direction overrides appear as bracketed Unicode values. Use the original
 file or download the link for a complete, unchanged copy.
 
+## Read EPUB and FictionBook files
+
+Open an unencrypted .epub or .fb2 file in Ombrine, follow a book link,
+or open a finished book from Downloads. Links marked for download and
+server attachments still save the file first.
+
+- Select **☰** for the contents. Select a chapter to jump to it.
+- Scroll normally, or use **‹** and **›**, Left and Right, Page Up and
+  Page Down, or a horizontal swipe to move by a screen with some overlap.
+  Home and End go to the start and end. The percentage tracks scrolling.
+- **A−** and **A+** change size. **Aa** switches serif and sans serif,
+  **↕** changes line spacing, **↔** changes line width, and **◐** cycles
+  through light, sepia and dark. Size, font, width and theme are shared
+  with reader view.
+- Use Find in Page to search across chapters and Print to print the book.
+  Ombrine remembers the last scroll offset when you leave a book, except
+  in private windows. Changing the window size can shift that position.
+  Clearing browsing history also clears positions saved in that period.
+
+Books use a simplified layout. Ombrine keeps basic emphasis and alignment
+and can display embedded PNG and JPEG illustrations. Scripts, forms,
+remote images and embedded fonts are disabled. Web links leave the book.
+Large files, encrypted books, fixed layouts and some older text encodings
+may fail to open or display incorrectly.
+
 ## Download files
 
 Click a download link as usual. Ombrine saves the file in your Downloads

@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Read EPUB and FictionBook files with a table of contents and saved
+  reading position.
 - Zoom and rotate images, browse local folders as galleries, and read
   CBZ comics.
 - Inspect JSON and XML in a searchable tree and preview CSV and TSV
