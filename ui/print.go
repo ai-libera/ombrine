@@ -840,7 +840,13 @@ func (b *Browser) printSave(t *tab) {
 	name := pdfFileName(title, rawURL)
 	dir := b.downloadDir()
 	page := printBackendFor(t)
-	job := PrintJob{Title: title, Copies: 1, TwoSided: pp.twoSided && dest.Duplex, Color: dest.Color && !pp.mono, Settings: s}
+	motwSrc := b.savedMOTWSrc(t, rawURL)
+	jobTitle := title
+	if b.isTabPrivate(t) || (b.prof != nil && b.prof.Private()) {
+		// Never leak a private tab's title to the OS/CUPS print spooler (PS-7).
+		jobTitle = "Document"
+	}
+	job := PrintJob{Title: jobTitle, Copies: 1, TwoSided: pp.twoSided && dest.Duplex, Color: dest.Color && !pp.mono, Settings: s}
 	if v, e := strconv.Atoi(pp.copies.String()); e == nil && v > 0 {
 		job.Copies = v
 	}
@@ -864,6 +870,9 @@ func (b *Browser) printSave(t *tab) {
 					err = dest.Send(ctx, data, job)
 				} else if !printAskWhere {
 					path, err = writeUniqueFile(dir, name, data)
+					if err == nil {
+						markSavedFromWeb(path, motwSrc)
+					}
 				}
 			}
 		}

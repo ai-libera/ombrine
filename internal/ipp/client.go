@@ -9,12 +9,14 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/user"
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -37,6 +39,10 @@ var ErrAuthRequired = errors.New("ipp: the print server requires authentication"
 
 // ErrNoServer is returned when no print server answers.
 var ErrNoServer = errors.New("ipp: no print server (CUPS) is running")
+
+// ErrInsecureServer is returned when $CUPS_SERVER or Config.Server names
+// a non-loopback host, which would send print jobs over plain HTTP.
+var ErrInsecureServer = errors.New("ipp: refusing plain HTTP to a remote CUPS server")
 
 // StatusError is a non-successful IPP status.
 type StatusError struct {
@@ -73,11 +79,40 @@ type Config struct {
 
 // Client talks IPP to one server. It is safe for concurrent use.
 type Client struct {
-	base   string // http://host:port, no trailing slash
-	host   string // host[:port] used in ipp:// URIs
-	hc     *http.Client
-	user   string
-	nextID atomic.Uint32
+	base        string // http://host:port, no trailing slash
+	host        string // host[:port] used in ipp:// URIs
+	hc          *http.Client
+	user        string
+	insecureErr error
+	nextID      atomic.Uint32
+}
+
+// isLocalCUPSHost reports whether host (with optional :port) names the
+// local loopback interface. Plain HTTP CUPS is limited to unix sockets
+// and loopback so print jobs and credentials never cross the network in
+// the clear.
+func isLocalCUPSHost(host string) bool {
+	h := host
+	if hh, _, err := net.SplitHostPort(host); err == nil {
+		h = hh
+	}
+	h = strings.ToLower(strings.TrimSuffix(strings.Trim(h, "[]"), "."))
+	if h == "" || h == "localhost" {
+		return true
+	}
+	addr, err := netip.ParseAddr(h)
+	return err == nil && addr.Unmap().IsLoopback()
+}
+
+// loopbackOnlyControl refuses plain-HTTP CUPS connections to non-loopback
+// addresses (defense in depth against /etc/hosts or DNS redirecting
+// "localhost" off-host).
+func loopbackOnlyControl(_, address string, _ syscall.RawConn) error {
+	ap, err := netip.ParseAddrPort(address)
+	if err != nil || !ap.Addr().Unmap().IsLoopback() {
+		return ErrInsecureServer
+	}
+	return nil
 }
 
 // NewClient returns a client for the local CUPS server.
@@ -117,6 +152,9 @@ func NewClientConfig(cfg Config) *Client {
 			host = net.JoinHostPort(strings.Trim(host, "[]"), cupsPort)
 		}
 		c.base, c.host = "http://"+host, host
+		if !isLocalCUPSHost(host) {
+			c.insecureErr = fmt.Errorf("%w (%s)", ErrInsecureServer, host)
+		}
 	}
 	if cfg.HTTPClient != nil {
 		c.hc = cfg.HTTPClient
@@ -131,18 +169,19 @@ func NewClientConfig(cfg Config) *Client {
 	}
 	if socket != "" {
 		dialer := &net.Dialer{Timeout: 5 * time.Second}
+		localDialer := &net.Dialer{Timeout: 5 * time.Second, Control: loopbackOnlyControl}
 		tr.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
 			conn, err := dialer.DialContext(ctx, "unix", socket)
 			if err != nil && cfg.Server == "" {
 				// stale socket file: fall back to the TCP port
-				if conn2, err2 := dialer.DialContext(ctx, "tcp", "localhost:"+cupsPort); err2 == nil {
+				if conn2, err2 := localDialer.DialContext(ctx, "tcp", "localhost:"+cupsPort); err2 == nil {
 					return conn2, nil
 				}
 			}
 			return conn, err
 		}
 	} else {
-		tr.DialContext = (&net.Dialer{Timeout: 5 * time.Second}).DialContext
+		tr.DialContext = (&net.Dialer{Timeout: 5 * time.Second, Control: loopbackOnlyControl}).DialContext
 	}
 	c.hc = &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
@@ -212,6 +251,9 @@ func (c *Client) newRequest(op uint16) *Message {
 // (may be nil), and returns the decoded response. Non-successful IPP
 // statuses are returned as *StatusError along with the response.
 func (c *Client) Do(ctx context.Context, resource string, req *Message, doc io.Reader) (*Message, error) {
+	if c.insecureErr != nil {
+		return nil, c.insecureErr
+	}
 	head, err := req.Encode()
 	if err != nil {
 		return nil, err

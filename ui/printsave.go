@@ -44,7 +44,11 @@ func (b *Browser) askPrintPath(t *tab, pp *printPreview, dir, name string, data 
 		_ = os.MkdirAll(dir, 0o755)
 		name = uniquePrintName(dir, name)
 	}
-	src := b.savedMOTWSrc(t, t.url) // the printed page: the PDF gets the mark of the web ("" in private windows/tabs)
+	srcURL := t.url
+	if pp != nil && pp.info.PreviewJob != 0 && pp.info.URL != "" {
+		srcURL = pp.info.URL
+	}
+	src := b.savedMOTWSrc(t, srcURL) // the printed page: the PDF gets the mark of the web ("" in private windows/tabs)
 	b.queueSaveDialog(download.SaveRequest{Dir: dir, Name: name, Reply: func(path string, ok bool) {
 		if !ok {
 			b.postUser(func() {

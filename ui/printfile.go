@@ -151,7 +151,7 @@ func writeUniqueFile(dir, name string, data []byte) (string, error) {
 			n = fmt.Sprintf("%s (%d)%s", stem, i, ext)
 		}
 		path := filepath.Join(dir, n)
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|oNoFollow, 0o644)
 		if errors.Is(err, os.ErrExist) {
 			continue
 		}
