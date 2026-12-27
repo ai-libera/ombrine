@@ -269,8 +269,13 @@ if [ "${1:-}" = sign-manifest ]; then
 	keystore=$(cd "$(dirname "$keystore")" && pwd)/$(basename "$keystore")
 	set --
 	if [ -n "$passfile" ]; then
-		[ -f "$passfile" ] || die "missing password file"
-		set -- -passin "file:$(cd "$(dirname "$passfile")" && pwd)/$(basename "$passfile")"
+		# -r, not -f: accept a pipe such as <(...) or /dev/fd/N.
+		[ -r "$passfile" ] || die "cannot read the password file $passfile"
+		case $passfile in
+		/*) ;;
+		*) passfile=$(cd "$(dirname "$passfile")" && pwd)/$(basename "$passfile") ;;
+		esac
+		set -- -passin "file:$passfile"
 	fi
 	cd "$(dirname "$0")/.."
 	need openssl
