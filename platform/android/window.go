@@ -196,6 +196,9 @@ func OpenFD(fd int, opts OpenOptions) (*Window, error) {
 		c.c.Close()
 		return nil, errors.New("android: no CONFIG from the shell")
 	}
+	if runtime.GOOS == "ios" {
+		androidenv.SetMediaStarter(mediaStarter{c})
+	}
 	hostsvc.Set(w.inProcessHost())
 	w.logf("ios: connected (protocol %d)", ProtocolVersion)
 	return w, nil

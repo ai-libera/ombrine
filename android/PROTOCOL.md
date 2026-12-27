@@ -433,6 +433,44 @@ big-endian):
   `LOCALES`, `TEXT_INPUT`, `CLIP_SET`, `SECURE`, `HAPTIC`, etc.) keep
   the exact wire format defined above. `OOM_ADJ` is ignored on iOS.
 
+### iOS video service
+
+Owner decision 2026-12-27. REQUEST 9 takes the decimal string
+`16777216` and an empty string. Swift returns a Unix stream socket
+and a temporary file descriptor via SCM_RIGHTS. Both sides map the
+file shared, with two 8 MiB channels and no arena. REQUEST 10 stops
+the service without a reply. Audio is unchanged.
+
+The socket carries media helper v1 messages (little-endian u32 length,
+at most 64 KiB, then the message). The decode-only backend `iosvt`
+accepts Hello, Probe, OpenDecoder, Decode, Flush, Close and Ping.
+Each `iosvt` probe capability ends with an extra little-endian i64
+maximum pixel count, in addition to the side limits.
+Go parses the bitstream. For H.264 and HEVC the Decode sample starts
+with a little-endian u32 count of parameter sets (at most 257), each
+a little-endian u32 length and that many bytes (1–65535). The remaining
+bytes are a CoreMedia sample with four-byte big-endian NAL lengths.
+VP9 and AV1 samples use their original framing. VP9 and AV1 require
+hardware support and a hardware-only VT session (iOS 17+), with Go
+fallback. H.264 and HEVC may use OS software decoding.
+
+Swift accepts two sessions per service, decodes synchronously and
+holds at most one output pixel buffer at a time outside VT's internal
+pools. Pictures are progressive 8-bit 4:2:0, at most 1920 per side
+and 1920 × 1088 pixels. The reply contains zero or one tightly packed
+I420 frame at channel offset zero. Go validates sizes and derives
+strides, copies the frame and handles presentation order. Flush, backgrounding
+and memory warnings invalidate sessions. Go resends parameter sets
+on key frames so Swift can release those too. Decoder IDs remain valid
+and the next foreground key frame recreates the session.
+
+The Swift service runs inside the app, outside Go. On EOF or deadline,
+`remote.Client` closes the transport and requests teardown. A restart
+creates a fresh service, mapping and sessions after backoff. Three
+failures within two minutes disable it. A stuck native call cannot be
+forcibly stopped, so at most two service workers may coexist. A native
+crash in the app process terminates the browser.
+
 ## Accessibility
 
 Optional extension of protocol 1. No file descriptors. Each payload starts

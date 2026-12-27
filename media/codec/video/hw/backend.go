@@ -71,6 +71,8 @@ type Capability struct {
 	// MaxWidth, MaxHeight bound the coded size (0 = unknown; the media
 	// limits then apply).
 	MaxWidth, MaxHeight int
+	// MaxPixels bounds the frame area independently of orientation (0 = no extra limit).
+	MaxPixels int
 	// MinWidth, MinHeight: smallest size the codec accepts (0 = no
 	// minimum; some hardware encoders refuse small frames).
 	MinWidth, MinHeight int
@@ -124,9 +126,11 @@ func (c Capability) hasBitDepth(d int) bool {
 	return false
 }
 
-func (c Capability) fits(w, h int) bool {
-	return (c.MaxWidth == 0 || w <= c.MaxWidth) && (c.MaxHeight == 0 || h <= c.MaxHeight) &&
-		w >= c.MinWidth && h >= c.MinHeight
+// FitsSize applies the decoder's side and area limits. Zero means unknown.
+func (c Capability) FitsSize(w, h int) bool {
+	return w >= 0 && h >= 0 && (w == 0 || w >= c.MinWidth) && (h == 0 || h >= c.MinHeight) &&
+		(c.MaxWidth == 0 || w <= c.MaxWidth) && (c.MaxHeight == 0 || h <= c.MaxHeight) &&
+		(c.MaxPixels == 0 || h == 0 || w <= c.MaxPixels/h)
 }
 
 // Default encoder size rule for capabilities without AnySize.
@@ -138,7 +142,7 @@ const (
 // encodeFits reports whether an encoder capability takes w x h.
 func (c Capability) encodeFits(w, h int) bool {
 	if c.AnySize {
-		return w >= 1 && h >= 1 && c.fits(w, h)
+		return w >= 1 && h >= 1 && c.FitsSize(w, h)
 	}
 	maxW, maxH := c.MaxWidth, c.MaxHeight
 	if maxW == 0 {
@@ -189,6 +193,8 @@ type AccessUnit struct {
 	// H264 is the validated unit with parsed headers (valid during the
 	// Decode call only).
 	H264 *h264.AccessUnit
+	// HEVC holds the validated base-layer NAL units before Annex B framing.
+	HEVC [][]byte
 	// VP9 holds the frames of a VP9 sample (superframe split) with their
 	// parsed, validated headers. Valid during the Decode call only. Data
 	// is the whole sample.
@@ -365,6 +371,25 @@ func Capabilities() []Capability {
 	return out
 }
 
+// PlatformSizeExcluded checks completed or frozen probes without making a
+// page wait. An unknown platform decoder size does not veto playback.
+func PlatformSizeExcluded(codec string, width, height int) bool {
+	if codec == "" {
+		return false
+	}
+	found := false
+	for _, c := range candidatesFor(codec, false, false, true) {
+		if c.cap.Accel == AccelGo {
+			continue
+		}
+		found = true
+		if c.cap.FitsSize(width, height) {
+			return false
+		}
+	}
+	return found
+}
+
 // candidates lists matching capabilities, hardware first. codec "" = all.
 func candidates(codec string, encode bool, wait bool) []candidate {
 	return candidatesFor(codec, encode, wait, false)
@@ -460,6 +485,9 @@ func Describe() string {
 				dir = "encode"
 			}
 			fmt.Fprintf(&sb, "  %s %s %s profiles=%v max=%dx%d", c.Codec, dir, c.Accel, c.Profiles, c.MaxWidth, c.MaxHeight)
+			if c.MaxPixels > 0 {
+				fmt.Fprintf(&sb, " maxPixels=%d", c.MaxPixels)
+			}
 			if c.MinWidth > 0 || c.MinHeight > 0 {
 				fmt.Fprintf(&sb, " min=%dx%d", c.MinWidth, c.MinHeight)
 			}

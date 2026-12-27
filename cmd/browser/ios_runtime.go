@@ -11,6 +11,7 @@ import (
 	"browser/internal/iosenv"
 	"browser/netload"
 	"browser/platform/android"
+	"browser/platform/mediahelper"
 	"browser/profile"
 	"browser/rtc/pc"
 	"browser/ui"
@@ -52,6 +53,7 @@ func startIOS(fd int, dataDir, cacheDir, lang string, memLimitBytes int64, scale
 	}
 	iosenv.Configure(dataDir, cacheDir, lang, memLimitBytes, scale)
 	iosenv.SetStartFD(fd)
+	engine.SetIOSHardwareVideo(mediahelper.IOSVideoInstalled())
 	gctune.Start(gctune.Config{})
 	engine.ScaleProcessBudgets(gctune.PhysicalMemory())
 	engine.ApplyMobileBudgets(gctune.BudgetScale())

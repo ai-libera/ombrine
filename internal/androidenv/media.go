@@ -3,11 +3,12 @@ package androidenv
 import (
 	"errors"
 	"os"
+	"runtime"
 	"sync"
 	"time"
 )
 
-// The media service hook. On Android the hardware video decoders
+// The mobile media service hook, shared with the iOS shell. On Android the hardware video decoders
 // (MediaCodec) run in the shell's media service process, which the
 // shell starts on the browser's request (REQUEST MEDIA_HELPER,
 // android/PROTOCOL.md). platform/android holds the shell connection and
@@ -81,7 +82,7 @@ func OnMediaStarter(f func()) {
 // StartMedia waits at most wait for the shell connection, then asks the
 // shell to start the media service. It fails at once outside the shell.
 func StartMedia(size int, test bool, wait time.Duration) (sock, shm *os.File, err error) {
-	if !Active() {
+	if !Active() && runtime.GOOS != "ios" {
 		return nil, nil, ErrNoShell
 	}
 	t := time.NewTimer(max(wait, 0))

@@ -858,7 +858,7 @@ func (p *proxy) Probe() ([]hw.Capability, error) {
 				default:
 					c.Framing = hw.FramingAnnexB
 				}
-				c.DecodeOrder = false
+				c.DecodeOrder = p.name == "iosvt" && c.DecodeOrder
 			}
 			out = append(out, c)
 		}
@@ -893,7 +893,18 @@ func (p *proxy) NewDecoder(cap hw.Capability, cfg hw.DecoderConfig) (hw.Decoder,
 	d := &remoteDecoder{c: p.c, open: openDecoder{Backend: p.name, Accel: cap.Accel, Codec: cfg.Codec,
 		Profile: max(cfg.Profile, -1), Level: max(cfg.Level, -1), Depth: min(max(cfg.BitDepth, 0), 16),
 		Width: cfg.Width, Height: cfg.Height, Low: cfg.LowLatency, Opts: cfg.Options, SurfaceID: cfg.Options.SurfaceLayer}}
-	if cfg.Codec != media.CodecH264 && cfg.Codec != media.CodecHEVC && len(cfg.Config) <= maxConfig {
+	if p.name == "iosvt" {
+		// Never pass through unparsed container data. VP9 uses a fixed
+		// profile-0 vpcC. AV1 needs only the validated av1C header.
+		if cfg.Codec == media.CodecAV1 {
+			if len(cfg.Config) >= 4 {
+				d.open.Config = append([]byte(nil), cfg.Config[:4]...)
+			} else {
+				// Main, level 4.1, 8-bit 4:2:0 with in-band sequence header.
+				d.open.Config = []byte{0x81, 9, 0x0c, 0}
+			}
+		}
+	} else if cfg.Codec != media.CodecH264 && cfg.Codec != media.CodecHEVC && len(cfg.Config) <= maxConfig {
 		d.open.Config = append([]byte(nil), cfg.Config...)
 	}
 	d.setParams(cfg.ParamSets)
@@ -1002,7 +1013,16 @@ func (d *remoteDecoder) Decode(au *hw.AccessUnit) ([]*video.Frame, error) {
 			return nil, err
 		}
 	}
-	data := d.sample(au)
+	var data []byte
+	if d.open.Backend == "iosvt" && (d.open.Codec == media.CodecH264 || d.open.Codec == media.CodecHEVC) {
+		var err error
+		data, err = d.appleSample(au)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		data = d.sample(au)
+	}
 	if len(data) == 0 {
 		return nil, nil
 	}
@@ -1067,6 +1087,16 @@ func (d *remoteDecoder) frames(l *link, h Header, w *writer, ch []byte) ([]*vide
 			more = sfr.More
 		} else {
 			fr := readFrames(r, len(ch), len(l.arena))
+			if d.open.Backend == "iosvt" {
+				if fr.More || len(fr.Frames) > 1 {
+					r.fail()
+				}
+				for _, f := range fr.Frames {
+					if f.Depth != 8 || f.Width > 1920 || f.Height > 1920 || f.Width*f.Height > 1920*1088 || f.Offset != 0 || f.Shared {
+						r.fail()
+					}
+				}
+			}
 			for _, f := range fr.Frames {
 				if !dimsOK(f.Width, f.Height, f.DispW, f.DispH) {
 					r.fail()

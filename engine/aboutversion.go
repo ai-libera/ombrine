@@ -35,9 +35,7 @@ func init() {
 // versionNow is the clock of the old-build note (tests replace it).
 var versionNow = time.Now
 
-// iosHWVideo records whether this iOS build has a hardware video decoder
-// (such as VideoToolbox). False in 0.3; the iOS VideoToolbox work can
-// enable it via SetIOSHardwareVideo.
+// iosHWVideo records whether the shell registered its decoder at startup.
 var iosHWVideo atomic.Bool
 
 // SetIOSHardwareVideo records whether hardware video decoding (such as
@@ -65,7 +63,7 @@ func hardwareVideoStatus(b buildinfo.Info) string {
 		return i18n.T("aboutversion.hw_os", "operating system codecs")
 	case "ios":
 		if iosHWVideo.Load() {
-			return i18n.T("aboutversion.hw_os", "operating system codecs")
+			return "VideoToolbox"
 		}
 		return i18n.T("aboutversion.hw_unavailable", "not available")
 	default:

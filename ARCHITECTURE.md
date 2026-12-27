@@ -194,11 +194,18 @@ their own `js.Runtime`.
   (zero third-party libraries, minimal `ios/Ombrine.xcodeproj`, built by
   `ios/build.sh` with Xcode `CODE_SIGNING_ALLOWED=NO` into an unsigned `.ipa`
   that users self-sign). `GOOS=ios` excludes `platform/darwin`, `purego`,
-  VideoToolbox, Seatbelt and all helper processes (`os.StartProcess`),
+  Go bindings to VideoToolbox, Seatbelt and all helper processes (`os.StartProcess`),
   reusing `platform/android` over an in-process `socketpair` with anonymous
   `mmap` frame buffers (`android/PROTOCOL.md`). Enforced on every platform by
   `TestNoCgoOutsideIOS` and `TestIOSDepsClean` in `cmd/browser/ios_policy_test.go`.
   All other platforms remain `CGO_ENABLED=0`.
+* iOS video exception (owner decision 2026-12-27). Only the Swift shell
+  calls VideoToolbox, in the app process. The Go backend `iosvt` uses
+  `remote.Client` over the mobile media service transport. Go validates
+  access units, frames them for CoreMedia, checks and copies packed I420
+  replies and reorders by PTS. Swift owns the VT sessions and releases
+  them on backgrounding. A restart replaces the service and its sessions.
+  An in-process native crash is fatal. See `android/PROTOCOL.md`.
 * The project is licensed Apache-2.0 (LICENSE).
 * Untrusted input must never panic the process: parsers return errors or
   recover; recursion depth is bounded; allocations sized from input are capped.

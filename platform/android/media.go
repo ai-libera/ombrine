@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux || ios
 
 package android
 
@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"strconv"
 	"syscall"
 	"time"
@@ -101,8 +102,16 @@ func streamSocketFD(fd int, name string) (*os.File, error) {
 		return nil, err
 	}
 	typ, err := syscall.GetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_TYPE)
-	dom, err2 := syscall.GetsockoptInt(fd, syscall.SOL_SOCKET, soDomain)
-	if st.Mode&syscall.S_IFMT != syscall.S_IFSOCK || err != nil || err2 != nil || typ != syscall.SOCK_STREAM || dom != syscall.AF_UNIX {
+	var unixSocket bool
+	if runtime.GOOS == "ios" {
+		addr, e := syscall.Getpeername(fd)
+		_, unixSocket = addr.(*syscall.SockaddrUnix)
+		unixSocket = unixSocket && e == nil
+	} else {
+		dom, e := syscall.GetsockoptInt(fd, syscall.SOL_SOCKET, soDomain)
+		unixSocket = e == nil && dom == syscall.AF_UNIX
+	}
+	if st.Mode&syscall.S_IFMT != syscall.S_IFSOCK || err != nil || !unixSocket || typ != syscall.SOCK_STREAM {
 		syscall.Close(fd)
 		return nil, errors.New("android: the shell sent a media socket that is not a Unix stream socket")
 	}
@@ -126,6 +135,10 @@ func shmFD(fd int, name string, size int) (*os.File, error) {
 	case syscall.S_IFREG:
 		got = st.Size
 	case syscall.S_IFCHR:
+		if runtime.GOOS == "ios" {
+			syscall.Close(fd)
+			return nil, errProto
+		}
 		r, _, e := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), ashmemGetSize, 0)
 		if e != 0 {
 			syscall.Close(fd)

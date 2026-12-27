@@ -96,6 +96,7 @@ func validCap(c *Capability) bool {
 		inRange(int(c.Accel), int(AccelUnknown), int(AccelSoftware)) &&
 		allIn(c.Profiles, 0, 255) && allIn(c.BitDepths, 8, 16) &&
 		inRange(c.MaxWidth, 0, media.MaxVideoWidth) && inRange(c.MaxHeight, 0, media.MaxVideoHeight) &&
+		inRange(c.MaxPixels, 0, media.MaxVideoPixels) &&
 		inRange(c.MinWidth, 0, media.MaxVideoWidth) && inRange(c.MinHeight, 0, media.MaxVideoHeight) &&
 		inRange(c.MaxLevel, 0, 255) &&
 		inRange(int(c.Framing), int(FramingAnnexB), int(FramingParsed)) &&

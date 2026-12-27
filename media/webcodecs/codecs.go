@@ -356,7 +356,7 @@ func VideoDecoderSupportedFor(vc VideoCodec, w, h int, accel Accel, noPlatform b
 		if !capHasProfile(c, vc) || !capHasDepth(c, vc.BitDepth) {
 			continue
 		}
-		if (c.MaxWidth > 0 && w > c.MaxWidth) || (c.MaxHeight > 0 && h > c.MaxHeight) {
+		if !c.FitsSize(w, h) {
 			continue
 		}
 		if c.MaxLevel > 0 && vc.Level > c.MaxLevel {

@@ -173,8 +173,8 @@ func TestAboutVersionHardwareVideo(t *testing.T) {
 	}
 	SetIOSHardwareVideo(true)
 	t.Cleanup(func() { SetIOSHardwareVideo(false) })
-	if got := rowOf(buildinfo.Info{GOOS: "ios", GOARCH: "arm64"}); got != "operating system codecs" {
-		t.Errorf("ios-videotoolbox: Hardware video = %q, want %q", got, "operating system codecs")
+	if got := rowOf(buildinfo.Info{GOOS: "ios", GOARCH: "arm64"}); got != "VideoToolbox" {
+		t.Errorf("ios-videotoolbox: Hardware video = %q, want %q", got, "VideoToolbox")
 	}
 	SetIOSHardwareVideo(false)
 	if got := rowOf(buildinfo.Info{GOOS: "ios", GOARCH: "arm64"}); got != "not available" {

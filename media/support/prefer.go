@@ -1,6 +1,7 @@
 package support
 
 import (
+	"math"
 	"os"
 	"runtime"
 	"slices"
@@ -151,4 +152,16 @@ func mseHiddenEntry(canon, entry string) bool {
 		return false
 	}
 	return true
+}
+
+// PlatformSizeExcluded reports whether every known platform decoder for
+// codec excludes the requested size. Unknown sizes and probes do not veto.
+func PlatformSizeExcluded(codec string, width, height float64) bool {
+	if !(width > 0 && height > 0) {
+		return false
+	}
+	if width > media.MaxVideoWidth || height > media.MaxVideoHeight {
+		return true
+	}
+	return hw.PlatformSizeExcluded(codec, int(math.Ceil(width)), int(math.Ceil(height)))
 }

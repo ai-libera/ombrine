@@ -16,6 +16,7 @@
 		AA0E01050000000000000001 /* Locations.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0E01050000000000000001 /* Locations.swift */; };
 		AA0000060000000000000001 /* Presenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000060000000000000001 /* Presenter.swift */; };
 		AA0000070000000000000001 /* Wire.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000070000000000000001 /* Wire.swift */; };
+		AA0000570000000000000001 /* MediaService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000570000000000000001 /* MediaService.swift */; };
 		AA0000080000000000000001 /* TextState.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000080000000000000001 /* TextState.swift */; };
 		AA0000F80000000000000001 /* DownloadFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000F80000000000000001 /* DownloadFile.swift */; };
 		AAD0771F0000000000000001 /* LocalNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBD0771F0000000000000001 /* LocalNotifications.swift */; };
@@ -34,6 +35,7 @@
 		BB0E01050000000000000001 /* Locations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Locations.swift; sourceTree = "<group>"; };
 		BB0000060000000000000001 /* Presenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Presenter.swift; sourceTree = "<group>"; };
 		BB0000070000000000000001 /* Wire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wire.swift; sourceTree = "<group>"; };
+		BB0000570000000000000001 /* MediaService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaService.swift; sourceTree = "<group>"; };
 		BB0000080000000000000001 /* TextState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextState.swift; sourceTree = "<group>"; };
 		BB0000F80000000000000001 /* DownloadFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadFile.swift; sourceTree = "<group>"; };
 		BBD0771F0000000000000001 /* LocalNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalNotifications.swift; sourceTree = "<group>"; };
@@ -100,6 +102,7 @@
 				BB0E01050000000000000001 /* Locations.swift */,
 				BB0000060000000000000001 /* Presenter.swift */,
 				BB0000070000000000000001 /* Wire.swift */,
+				BB0000570000000000000001 /* MediaService.swift */,
 				BB0000080000000000000001 /* TextState.swift */,
 				BB0000F80000000000000001 /* DownloadFile.swift */,
 				BBD0771F0000000000000001 /* LocalNotifications.swift */,
@@ -230,6 +233,7 @@
 				AA0E01050000000000000001 /* Locations.swift in Sources */,
 				AA0000060000000000000001 /* Presenter.swift in Sources */,
 				AA0000070000000000000001 /* Wire.swift in Sources */,
+				AA0000570000000000000001 /* MediaService.swift in Sources */,
 				AA0000080000000000000001 /* TextState.swift in Sources */,
 				AA0000F80000000000000001 /* DownloadFile.swift in Sources */,
 				AAD0771F0000000000000001 /* LocalNotifications.swift in Sources */,

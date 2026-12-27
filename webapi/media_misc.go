@@ -272,14 +272,20 @@ func (w *Window) installMediaCapabilities(nav *Class) {
 				width := w.toNum(get(o, "width"))
 				height := w.toNum(get(o, "height"))
 				fps := w.toNum(get(o, "framerate"))
-				// above what our software decoders sustain, YouTube and
-				// others pick a lower rendition or another codec
-				if !support.SmoothFor(canon, width, height, fps, noPlat) {
+				// Outside the platform decoder's limits only Go can play it.
+				softwareOnly := noPlat
+				if decoding && !noPlat && support.PlatformSizeExcluded(canon, width, height) {
+					if support.NeedsPlatform(ct) {
+						supported = false
+					}
+					softwareOnly = true
+				}
+				if !support.SmoothFor(canon, width, height, fps, softwareOnly) {
 					smooth = false
 				}
 				// a hardware/OS decoder (VA-API, Media Foundation,
 				// VideoToolbox), not one of our Go decoders
-				powerEfficient = support.HardwareDecodesFor(canon, noPlat)
+				powerEfficient = support.HardwareDecodesFor(canon, softwareOnly)
 			}
 			_ = essence
 		}

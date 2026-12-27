@@ -287,7 +287,7 @@ func (d *decoder) Decode(s media.Sample) (out []*video.Frame, err error) {
 		newSeq = info.newSeq
 		param = info.params
 		d.depth = info.reorder
-		au = AccessUnit{PTS: s.PTS, Dur: s.Duration, Key: info.irap, NewSequence: newSeq, Data: info.annexB}
+		au = AccessUnit{PTS: s.PTS, Dur: s.Duration, Key: info.irap, NewSequence: newSeq, Data: info.annexB, HEVC: info.nals, ParamSets: param}
 	case media.CodecVP9:
 		a, info, err := d.vp9Sample(s)
 		if err != nil {
@@ -329,7 +329,7 @@ func (d *decoder) Decode(s media.Sample) (out []*video.Frame, err error) {
 	if w <= 0 || h <= 0 || w > maxW || h > maxH || w*h > maxPix {
 		return nil, fmt.Errorf("%w: %dx%d", video.ErrTooLarge, w, h)
 	}
-	if d.be != nil && newSeq && !d.cand.cap.fits(w, h) {
+	if d.be != nil && newSeq && !d.cand.cap.FitsSize(w, h) {
 		out = append(out, d.drain()...)
 		d.dropBackend(false)
 	}
@@ -359,6 +359,10 @@ func (d *decoder) Decode(s media.Sample) (out []*video.Frame, err error) {
 	out = append(out, frames...)
 	if err != nil {
 		d.needKey = true
+		// An idle session reclaimed under pressure can reopen on the next key.
+		if errors.Is(err, video.ErrNeedKeyFrame) {
+			return d.finish(out), err
+		}
 		if d.only == "" && goDecoded(d.codec) {
 			// A codec the Go decoder also handles: give up on the backend
 			// for this stream (a driver or validation failure mid-stream)
@@ -413,7 +417,7 @@ func (d *decoder) open(cfg DecoderConfig, au *AccessUnit, param [][]byte) ([]*vi
 		if d.opts.NoPlatform && c.cap.Accel != AccelGo {
 			continue // the per-site policy forbids hardware/OS codecs
 		}
-		if d.failed[key] || !c.cap.hasProfile(cfg.Profile) || !c.cap.hasBitDepth(cfg.BitDepth) || !c.cap.fits(cfg.Width, cfg.Height) {
+		if d.failed[key] || !c.cap.hasProfile(cfg.Profile) || !c.cap.hasBitDepth(cfg.BitDepth) || !c.cap.FitsSize(cfg.Width, cfg.Height) {
 			continue
 		}
 		if c.cap.MaxLevel > 0 && cfg.Level > c.cap.MaxLevel {
@@ -433,6 +437,11 @@ func (d *decoder) open(cfg DecoderConfig, au *AccessUnit, param [][]byte) ([]*vi
 			}
 			for _, f := range frames {
 				f.Release()
+			}
+			if errors.Is(err, video.ErrNeedKeyFrame) {
+				// A backgrounded service may defer even the first key frame.
+				d.needKey = true
+				return nil, err
 			}
 			d.dropBackend(false)
 		}

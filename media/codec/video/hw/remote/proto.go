@@ -470,6 +470,9 @@ func writeProbe(w *writer, list []BackendCaps) {
 		w.u32(uint32(len(caps)))
 		for _, c := range caps {
 			writeCap(w, c)
+			if b.Name == "iosvt" {
+				w.int(c.MaxPixels)
+			}
 		}
 	}
 }
@@ -492,7 +495,12 @@ func readProbe(r *reader) []BackendCaps {
 			break
 		}
 		for j := uint32(0); j < nc && r.err == nil; j++ {
-			b.Caps = append(b.Caps, readCap(r))
+			c := readCap(r)
+			// Only the in-app iOS service extends v1 with an area limit.
+			if b.Name == "iosvt" {
+				c.MaxPixels = r.int(1, 1920*1088)
+			}
+			b.Caps = append(b.Caps, c)
 		}
 		out = append(out, b)
 	}

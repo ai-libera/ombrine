@@ -17,6 +17,78 @@ import (
 	"browser/platform/internal/ptypes"
 )
 
+// fakeShell plays the mobile shell's side of the protocol.
+type fakeShell struct {
+	t  *testing.T
+	c  *net.UnixConn
+	fr framer
+}
+
+func (s *fakeShell) send(typ uint32, p []byte) {
+	if _, err := s.c.Write(encode(typ, 0, p)); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// recv returns the next message of type typ, skipping LOG and others.
+func (s *fakeShell) recv(typ uint32) msg {
+	s.t.Helper()
+	s.c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	buf := make([]byte, 64<<10)
+	oob := make([]byte, syscall.CmsgSpace(4*MaxFDs))
+	for {
+		for {
+			m, ok, err := s.fr.next()
+			if err != nil {
+				s.t.Fatal(err)
+			}
+			if !ok {
+				break
+			}
+			if m.typ == typ {
+				return m
+			}
+			closeFDs(m.fds)
+		}
+		n, oobn, _, _, err := s.c.ReadMsgUnix(buf, oob)
+		if err != nil {
+			s.t.Fatalf("waiting for message %d: %v", typ, err)
+		}
+		var fds []int
+		if oobn > 0 {
+			cms, _ := syscall.ParseSocketControlMessage(oob[:oobn])
+			for i := range cms {
+				f, _ := syscall.ParseUnixRights(&cms[i])
+				fds = append(fds, f...)
+			}
+		}
+		s.fr.feed(buf[:n], fds)
+	}
+}
+
+func configMsg(w, h int) []byte {
+	return new(enc).i32(w).i32(h).i32(320000).i32(1000).u32(0).i32(w).i32(h + 100).
+		i32(0).i32(50).i32(0).i32(50).i32(0).i32(1).b
+}
+
+func nextEvent(t *testing.T, w *Window, match func(ptypes.Event) bool) ptypes.Event {
+	t.Helper()
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case e, ok := <-w.Events():
+			if !ok {
+				t.Fatal("event channel closed")
+			}
+			if match(e) {
+				return e
+			}
+		case <-timeout:
+			t.Fatal("event not delivered")
+		}
+	}
+}
+
 type iosBufDesc struct {
 	addr uint64
 	size uint64

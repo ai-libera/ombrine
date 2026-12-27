@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux || ios
 
 package mediahelper
 
@@ -16,13 +16,15 @@ package mediahelper
 //
 // This file builds for every Linux target because the x86_64 APK carries
 // a GOOS=linux binary (android/amd64 needs cgo); it does something only
-// under the Android shell (androidenv.Active).
+// under the Android shell (androidenv.Active). iOS shares its socket and
+// mapping lifecycle, with VideoToolbox in the Swift shell.
 
 import (
 	"errors"
 	"fmt"
 	"net"
 	"os"
+	"runtime"
 	"sync"
 	"syscall"
 	"time"
@@ -47,6 +49,12 @@ var androidOptions = remote.Options{Channels: 3, ChannelSize: 16 << 20, ArenaSiz
 const androidStartWait = 40 * time.Second
 
 func init() {
+	if runtime.GOOS == "ios" {
+		if !optOut() {
+			installWith([]string{"iosvt"}, remote.Options{Channels: 2, ChannelSize: 8 << 20, ArenaSize: -1, Launch: launchAndroid}, "iOS VideoToolbox (Swift shell)")
+		}
+		return
+	}
 	if !androidenv.Active() {
 		return
 	}
@@ -113,7 +121,10 @@ func mapShm(f *os.File, size int) ([]byte, error) {
 	switch st.Mode & syscall.S_IFMT {
 	case syscall.S_IFREG: // memfd
 		have = st.Size
-	case syscall.S_IFCHR: // ashmem
+	case syscall.S_IFCHR:
+		if runtime.GOOS == "ios" {
+			return nil, errors.New("mediahelper: expected regular file")
+		} // ashmem
 		r, _, e := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), ashmemGetSize, 0)
 		if e != 0 {
 			return nil, fmt.Errorf("mediahelper: media shared memory: %w", e)

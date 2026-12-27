@@ -12,6 +12,9 @@ final class Shell {
 
     private let log = OSLog(subsystem: "org.ombrine.browser", category: "shell")
     private let stateLock = NSLock()
+    private let mediaQueue = DispatchQueue(label: "org.ombrine.browser.media")
+    private var mediaService: MediaService?
+    private var mediaBackground = false
     private let bgQueue = DispatchQueue(label: "org.ombrine.browser.bg", qos: .userInitiated)
     private let netQueue = DispatchQueue(label: "org.ombrine.browser.net", qos: .utility)
 
@@ -190,6 +193,7 @@ final class Shell {
 
     func handleMemoryWarning() {
         os_log("received memory warning", log: log, type: .info)
+        mediaQueue.async { self.mediaService?.memoryWarning() }
         ombrine_memory_warning_bridge()
         updateMemoryLimit()
     }
@@ -255,6 +259,10 @@ final class Shell {
     // MARK: - Lifecycle
 
     func willEnterForeground() {
+        mediaQueue.async {
+            self.mediaBackground = false
+            self.mediaService?.setBackground(false)
+        }
         presenter.resumeFromBackground()
         updateMemoryLimit()
         sendLifecycle(Wire.lifecycleStarted)
@@ -285,6 +293,10 @@ final class Shell {
 
     func didEnterBackground() {
         DownloadBackground.shared.begin()
+        mediaQueue.async {
+            self.mediaBackground = true
+            self.mediaService?.setBackground(true)
+        }
         var bgTask: UIBackgroundTaskIdentifier = .invalid
         let endTask: () -> Void = {
             if bgTask != .invalid {
@@ -562,6 +574,21 @@ final class Shell {
         for fd in fds { Wire.closeQuietly(fd) }
 
         switch kind {
+        case Wire.reqMedia, Wire.reqMediaStop:
+            mediaQueue.async {
+                self.mediaService?.stop()
+                self.mediaService = nil
+                if kind == Wire.reqMediaStop { return }
+                if rawItems == [Data(String(MediaService.size).utf8), Data()] {
+                    self.mediaService = MediaService.start(background: self.mediaBackground) { descriptors in
+                        self.reply(req: req, status: Wire.replyOK, fds: descriptors)
+                    }
+                }
+                if self.mediaService == nil {
+                    self.replyError(req: req, status: Wire.replyError)
+                }
+            }
+
         case Wire.reqClipboard:
             DispatchQueue.main.async { [weak self] in
                 let text = UIPasteboard.general.string ?? ""

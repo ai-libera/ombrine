@@ -57,7 +57,7 @@ func UseCapsCache(file string, save bool) {
 // page, so waiting here would freeze empty answers for the session. That
 // happens on the first start and after an OS update (see capsKey).
 // hw.Install's automatic freeze stays as the safety net.
-var deferFreeze = androidenv.Active
+var deferFreeze = func() bool { return runtime.GOOS == "ios" || androidenv.Active() }
 
 // onMediaReady runs f once the Android media service can be started
 // (synchronously in platform/android's Open, before the window is

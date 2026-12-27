@@ -32,6 +32,7 @@ type hevcInfo struct {
 	reorder               int
 	params                [][]byte
 	annexB                []byte
+	nals                  [][]byte
 }
 
 func newHEVCState(maxW, maxH, maxPix int) *hevcState {
@@ -178,6 +179,7 @@ func (st *hevcState) parse(data []byte) (*hevcInfo, error) {
 	for _, d := range slices {
 		st.out = h264.AppendAnnexB(st.out, d)
 	}
+	info.nals = slices
 	info.annexB = st.out
 	return info, nil
 }
