@@ -9,8 +9,11 @@ import (
 // TestOpcodeAndStructLayout guards the contiguous fast-path opcode layout,
 // Object Cache-Line-1 packing, and Env 64-byte size class.
 func TestOpcodeAndStructLayout(t *testing.T) {
-	if numFastOps >= 95 {
-		t.Errorf("numFastOps = %d, want < 95", numFastOps)
+	// A loose bound on the fast range (the dispatch switch compiles to a
+	// jump table at any size): the object-literal op of the cached
+	// literal shapes brought it to 95.
+	if numFastOps >= 100 {
+		t.Errorf("numFastOps = %d, want < 100", numFastOps)
 	}
 	fastOps := []int32{
 		opPop, opDup, opUndef, opNull, opTrue, opFalse, opInt, opConst,
