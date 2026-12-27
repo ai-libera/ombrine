@@ -48,6 +48,7 @@ import (
 // not hold back the others.
 
 const (
+	throttleLongHidden    = 30 * time.Minute // batch even unchained delayed script timers
 	throttleWakeUp        = time.Second      // basic wake-up alignment
 	throttleIntensiveWake = time.Minute      // intensive wake-up interval
 	throttleGraceLoading  = 5 * time.Minute  // intensive grace, page loading when hidden
@@ -94,10 +95,11 @@ type throttleState struct {
 
 // throttleMode is the throttling in force at one instant.
 type throttleMode struct {
-	on        bool // basic: 1 s wake-ups
-	intensive bool // chained timers: 1 min wake-ups
-	budget    bool // the CPU budget applies
-	top       *Window
+	on         bool // basic: 1 s wake-ups
+	longHidden bool
+	intensive  bool // chained timers: 1 min wake-ups
+	budget     bool // the CPU budget applies
+	top        *Window
 }
 
 // initThrottle applies the embedder's initial visibility (a document
@@ -191,6 +193,7 @@ func (w *Window) throttleModeAt(now time.Time) throttleMode {
 		}
 	}
 	m.intensive = !now.Before(intensiveAt)
+	m.longHidden = !now.Before(hid.Add(throttleLongHidden))
 	begin := hid.Add(throttleBudgetDelay)
 	if !audible.IsZero() {
 		if a := audible.Add(throttleRecentAudio); a.After(begin) {
@@ -261,6 +264,9 @@ func (w *Window) timerWake(t *timer, m throttleMode) time.Time {
 		if ready.After(d) {
 			d = ready
 		}
+	}
+	if m.longHidden {
+		return alignUp(d, throttleIntensiveWake)
 	}
 	a1 := alignUp(d, throttleWakeUp)
 	if !m.intensive || t.nesting <= throttleHighNesting {
