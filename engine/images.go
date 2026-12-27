@@ -1019,7 +1019,11 @@ func (pr provider) Image(n *dom.Node, u string) (image.Image, bool) {
 	}
 	e := ds.startStyleImage(abs, false)
 	e.bgUse = true
-	if n != nil && !e.bgMany && !e.bgNodes[n] {
+	if n == nil {
+		// Nested SVG images have no embedding node here. The cached
+		// SVG raster must be discarded even if CSS also uses this URL.
+		e.bgMany, e.bgNodes = true, nil
+	} else if !e.bgMany && !e.bgNodes[n] {
 		if len(e.bgNodes) >= maxBgNodes {
 			e.bgMany, e.bgNodes = true, nil
 		} else {
