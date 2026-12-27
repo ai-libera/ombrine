@@ -243,6 +243,19 @@ type delay struct {
 	split   bool // in a cycle: read before inputs, write after (min delay one quantum)
 }
 
+// DelayCapacityBytes includes every channel the render thread can add.
+func (ctx *Context) DelayCapacityBytes(maxTime float64) int64 {
+	if !(maxTime > 0 && maxTime < MaxDelayTime) {
+		return 0
+	}
+	size := ctx.delaySize(maxTime)
+	return int64(size*min(MaxChannels, MaxBufferSamples/size)) * 4
+}
+
+func (ctx *Context) delaySize(maxTime float64) int {
+	return int(math.Ceil(maxTime*ctx.rate)) + 2*Quantum + 1
+}
+
 // NewDelay creates a DelayNode with the given maximum delay (seconds).
 func (ctx *Context) NewDelay(maxTime float64) (*Node, error) {
 	if !(maxTime > 0 && maxTime < MaxDelayTime) {
@@ -250,7 +263,7 @@ func (ctx *Context) NewDelay(maxTime float64) (*Node, error) {
 	}
 	ctx.mu.Lock()
 	defer ctx.mu.Unlock()
-	size := int(math.Ceil(maxTime*ctx.rate)) + 2*Quantum + 1
+	size := ctx.delaySize(maxTime)
 	if int64(size)*2 > MaxBufferSamples {
 		return nil, ErrBufferTooLarge
 	}
@@ -268,7 +281,7 @@ func (ctx *Context) NewDelay(maxTime float64) (*Node, error) {
 // otherwise allocate channels x maxDelayTime x rate samples); channels
 // beyond that are dropped.
 func (d *delay) ensure(nch int) {
-	for len(d.ring) < nch && int64(len(d.ring)+1)*int64(len(d.ring[0])) <= MaxBufferSamples {
+	for len(d.ring) < min(nch, MaxChannels) && int64(len(d.ring)+1)*int64(len(d.ring[0])) <= MaxBufferSamples {
 		d.ring = append(d.ring, make([]float32, len(d.ring[0])))
 	}
 }

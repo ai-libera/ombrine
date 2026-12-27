@@ -281,3 +281,35 @@ func (w *Window) waChargeBuffer(b *webaudio.Buffer) {
 	wp := weak.Make(b)
 	w.waCharge(waBufferBytes(b.Channels(), b.Length), func() bool { return wp.Value() != nil })
 }
+
+// Reserve all possible rings before construction. Rendering can add
+// channels while holding the graph lock and must never wait for GC.
+func (w *Window) waNewDelay(ctx *webaudio.Context, seconds float64) (*webaudio.Node, error, bool) {
+	size := ctx.DelayCapacityBytes(seconds)
+	if !w.waFitsAll(size) {
+		return nil, nil, false
+	}
+	waBudgetMu.Lock()
+	a := w.waAccount()
+	if a.live+size > waWindowBudget || waBudgetLive+size > waProcessBudget {
+		waBudgetMu.Unlock()
+		return nil, nil, false
+	}
+	a.live += size
+	waBudgetLive += size
+	waBudgetMu.Unlock()
+
+	n, err := ctx.NewDelay(seconds)
+	waBudgetMu.Lock()
+	defer waBudgetMu.Unlock()
+	if err != nil {
+		a.live -= size
+		waBudgetLive -= size
+	} else {
+		wp := weak.Make(n)
+		waBudgetList = append(waBudgetList, waBudgetEntry{
+			alive: func() bool { return wp.Value() != nil }, n: size, w: a,
+		})
+	}
+	return n, err, true
+}

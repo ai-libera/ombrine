@@ -1395,7 +1395,11 @@ func (w *Window) waBuildNode(c *Call, ch *audioCtxHost, kind string, o *js.Objec
 	case "BiquadFilterNode":
 		n, err = ctx.NewBiquadFilter()
 	case "DelayNode":
-		n, err = ctx.NewDelay(arg)
+		var ok bool
+		n, err, ok = w.waNewDelay(ctx, arg)
+		if !ok {
+			c.Throw(DOMErr("QuotaExceededError", "Not enough memory for DelayNode."))
+		}
 	case "StereoPannerNode":
 		n, err = ctx.NewStereoPanner()
 	case "ChannelSplitterNode":
