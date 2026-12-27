@@ -20,29 +20,29 @@ latest. A recent commit shows development activity even between releases.
 “Not stated” means the sources we checked did not give an answer.
 It says nothing about whether work has stopped.
 
-| Project | Main languages | Page JavaScript | Last commit | Release and date |
-|---|---|---|---|---|
-| Aura | C | QuickJS-ng | 2026-11-23 | 0.10.0 · 2026-11-23 |
-| Blitz | Rust | Not stated | 2026-12-22 | Not stated |
-| Dillo | C, C++ | No | 2026-12-21 | 3.3.0 · 2026-04-26 |
-| ELinks | C, C++ | Optional | 2026-12-23 | 0.20.1.1 · 2026-12-13 |
-| Flow | Not stated | SpiderMonkey | Not stated | Not stated |
-| Freedom | C11 | QuickJS-ng | 2026-12-27 | 0.0.86 · 2026-12-24 |
-| Gosub | Rust | No | 2026-12-26 | Not stated |
-| Ladybird | C++, Rust | LibJS | 2026-12-27 | 2026.52.0 · 2026-12-22 |
-| Links | C | No | Not stated | 2.30 · 2024-07-28 (archive) |
-| Lynx | C | Not stated | Not stated | 2.9.3 · 2026-05-26 |
-| MicroWeb | C++ | No | 2026-06-30 | 2.1 · 2026-03-12 |
-| NetSurf | C | Duktape | Not stated | 3.11 · 2023-12-28 |
-| Nordstjernen | C, Rust | QuickJS | 2026-12-26 | 1.0.60 · 2026-12-22 |
-| Servo | Rust | SpiderMonkey | 2026-12-27 | 0.9.0 · 2026-12-11 |
-| Snowlark | Rust | V8 | 2026-12-13 | Preview · 2026-12-12 |
-| Soie | C99 | QuickJS | 2026-12-24 | 0.2.2 · 2026-12-24 |
-| tinybrowser | Rust | QuickJS-ng | 2026-12-26 | 0.0.28 · 2026-12-25 |
-| Toile (Soie) | C99 | QuickJS | 2026-12-24 | 1.6 · 2026-12-20 |
-| Wisp | C, C++ | Stub | 2026-11-12 | 0.1 · 2026-02-05 |
-| w3m (Debian fork) | C | Not stated | 2023-07-18 | Not stated |
-| Ombrine | Go | Own interpreter | Not stated | 0.3.0 · 2026-12-27 |
+| Project | Website | Main languages | Page JavaScript | Last commit | Release and date |
+|---|---|---|---|---|---|
+| Aura | [github.com/matjam/aura](https://github.com/matjam/aura) | C | QuickJS-ng | 2026-11-23 | 0.10.0 · 2026-11-23 |
+| Blitz | [github.com/DioxusLabs/blitz](https://github.com/DioxusLabs/blitz) | Rust | Not stated | 2026-12-22 | Not stated |
+| Dillo | [dillo-browser.org](https://dillo-browser.org/) | C, C++ | No | 2026-12-21 | 3.3.0 · 2026-04-26 |
+| ELinks | [github.com/rkd77/elinks](https://github.com/rkd77/elinks) | C, C++ | Optional | 2026-12-23 | 0.20.1.1 · 2026-12-13 |
+| Flow | [www.ekioh.com/flow-browser](https://www.ekioh.com/flow-browser/) | Not stated | SpiderMonkey | Not stated | Not stated |
+| Freedom | [github.com/grisuno/FreeDom](https://github.com/grisuno/FreeDom) | C11 | QuickJS-ng | 2026-12-27 | 0.0.86 · 2026-12-24 |
+| Gosub | [github.com/gosub-io/gosub-engine](https://github.com/gosub-io/gosub-engine) | Rust | No | 2026-12-26 | Not stated |
+| Ladybird | [ladybird.org](https://ladybird.org/) | C++, Rust | LibJS | 2026-12-27 | 2026.52.0 · 2026-12-22 |
+| Links | [links.twibright.com](https://links.twibright.com/) | C | No | Not stated | 2.30 · 2024-07-28 (archive) |
+| Lynx | [lynx.invisible-island.net](https://lynx.invisible-island.net/) | C | Not stated | Not stated | 2.9.3 · 2026-05-26 |
+| MicroWeb | [github.com/jhhoward/MicroWeb](https://github.com/jhhoward/MicroWeb) | C++ | No | 2026-06-30 | 2.1 · 2026-03-12 |
+| NetSurf | [www.netsurf-browser.org](https://www.netsurf-browser.org/) | C | Duktape | Not stated | 3.11 · 2023-12-28 |
+| Nordstjernen | [nordstjernen.org](https://nordstjernen.org/) | C, Rust | QuickJS | 2026-12-26 | 1.0.60 · 2026-12-22 |
+| Servo | [servo.org](https://servo.org/) | Rust | SpiderMonkey | 2026-12-27 | 0.9.0 · 2026-12-11 |
+| Snowlark | [snowlark.org](https://snowlark.org/) | Rust | V8 | 2026-12-13 | Preview · 2026-12-12 |
+| Soie | [soie.slitaz.org](https://soie.slitaz.org/) | C99 | QuickJS | 2026-12-24 | 0.2.2 · 2026-12-24 |
+| tinybrowser | [tinybrowser.ericc.ch](https://tinybrowser.ericc.ch/) | Rust | QuickJS-ng | 2026-12-26 | 0.0.28 · 2026-12-25 |
+| Toile (Soie) | [lab.slitaz.org/toile](https://lab.slitaz.org/toile/) | C99 | QuickJS | 2026-12-24 | 1.6 · 2026-12-20 |
+| Wisp | [github.com/mcirsta/wisp](https://github.com/mcirsta/wisp) | C, C++ | Stub | 2026-11-12 | 0.1 · 2026-02-05 |
+| w3m (Debian fork) | [github.com/tats/w3m](https://github.com/tats/w3m) | C | Not stated | 2023-07-18 | Not stated |
+| Ombrine | [ombrine.org](https://ombrine.org/) | Go | Own interpreter | 2026-12-27 | 0.3.0 · 2026-12-27 |
 
 Web Platform Tests (WPT) numbers below come from the projects.
 One file can contain many subtests. A reference test compares rendered
@@ -230,7 +230,7 @@ with the copyright notice, and the dates above cover only this fork.
 Ombrine uses its own Go engines for HTML5 parsing, CSS layout
 (including flexbox and grid) and interpreted JavaScript.
 It runs on Linux, Windows and macOS, with Android and iOS previews.
-The December [WPT measurements](../testdata/wpt/README.md) record
-98.3% of subtests passing across DOM, HTML, APIs, Fetch, miscellaneous
-tests and CSSOM, and 79 of 100 numbered Acid3 tests in a separate run.
+A full WPT run on the 0.3.0 release candidate passed 97.6% of about
+1.5 million subtests ([WPT measurements](../testdata/wpt/README.md)),
+and 0.3.0 passes 97 of the 100 numbered Acid3 tests.
 The Apache-2.0 project released [0.3.0](../CHANGELOG.md) on December 27.
