@@ -399,3 +399,25 @@ func TestReleaseDownloads(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestManifestPair(t *testing.T) {
+	s := site{web: t.TempDir(), out: t.TempDir()}
+	src := filepath.Join(s.web, "release")
+	if err := os.Mkdir(src, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for i, name := range []string{"release.json", "release.json.sig"} {
+		if err := os.WriteFile(filepath.Join(src, name), []byte(name+"\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.publishManifest(); (err == nil) != (i == 1) {
+			t.Fatalf("pair %d: %v", i, err)
+		}
+	}
+	for _, name := range []string{"release.json", "release.json.sig"} {
+		data, err := os.ReadFile(filepath.Join(s.out, name))
+		if err != nil || string(data) != name+"\n" {
+			t.Fatal(name, err)
+		}
+	}
+}

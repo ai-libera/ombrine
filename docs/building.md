@@ -522,7 +522,7 @@ To check the result, print the about:version page as text:
 ```
 
 It lists the version, commit, build date, Go version, build tags and
-variant. There is no updater, so there are no update settings: key
+variant. See About for update checks. Key
 handling, checksum signing and the complete release recipe are in
 [releasing.md](releasing.md).
 

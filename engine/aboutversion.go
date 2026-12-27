@@ -20,12 +20,7 @@ import (
 
 // about:version: what this build is (version, commit, toolchain, build
 // tags, platform), the profile in use and the main features and their
-// state. Ombrine has no updater (owner decision, 2026-12-24): the page
-// links to the GitHub Releases page (brand.ReleasesURL) and, for a build
-// older than buildinfo.StaleAfter, quietly says a newer version may be
-// available. That note is computed from the build date alone: the page
-// never fetches anything. Like the other internal pages it is a fixed
-// html/template page without scripts.
+// state. The old-build note is computed offline.
 
 func init() {
 	channelPages["version"] = (*Page).versionPage
@@ -129,9 +124,9 @@ func (r versionRow) Mono() bool {
 
 type versionPageData struct {
 	internalData
-	Build       []versionRow
-	Features    []versionRow
-	ReleasesURL htmltemplate.URL
+	Build    []versionRow
+	Features []versionRow
+	Controls htmltemplate.HTML
 	// Stale is the build date of a build older than
 	// buildinfo.StaleAfter, "" otherwise.
 	Stale string
@@ -156,6 +151,9 @@ func onOff(b bool) string {
 
 func (p *Page) versionPage(q url.Values, ic *ipCtx) string {
 	b := buildinfo.Build()
+	if ic != nil && ic.Action {
+		p.releaseAction(q, false)
+	}
 	if ic == nil || !ic.Action || q.Get("op") != "copy" {
 		return p.versionPageFor(b)
 	}
@@ -191,7 +189,7 @@ func (p *Page) versionPageFor(b buildinfo.Info) string {
 // versionRender renders about:version for build b and, with text, the
 // rows as plain text for the Copy button.
 func (p *Page) versionRender(b buildinfo.Info, text bool) (string, string) {
-	d := versionPageData{internalData: internalData{Title: i18n.T("aboutversion.title", "About {brand}", "brand", brand.Name)}, ReleasesURL: safeLink(brand.ReleasesURL)}
+	d := versionPageData{internalData: internalData{Title: i18n.T("aboutversion.title", "About {brand}", "brand", brand.Name)}, Controls: releaseControls(p.cfg.Profile, "", p.cfg.Profile != nil && p.cfg.Profile.Private())}
 	commit := b.Commit
 	if commit == "" {
 		commit = i18n.T("aboutversion.unknown", "unknown")
@@ -337,7 +335,7 @@ var versionTemplates = htmltemplate.Must(htmltemplate.Must(internalTemplates.Clo
 <h2 class="sec">{{T "aboutversion.features" "Features"}}</h2>
 <dl class="kv">{{range .Features}}<dt>{{.Label}}</dt><dd>{{.V}}</dd>{{end}}</dl>
 <h2 class="sec" id="new-versions">{{T "aboutversion.new_versions" "New versions"}}</h2>
-<p>{{T "aboutversion.no_updates" "{brand} does not update itself or check for updates." "brand" "` + brand.Name + `"}} <a id="releases" href="{{.ReleasesURL}}">{{T "aboutversion.releases" "Get new versions from GitHub Releases"}}</a></p>
+{{.Controls}}
 {{if .Stale}}<p class="note" id="stale">{{T "aboutversion.stale" "This build is from {date}; a newer version may be available." "date" .Stale}}</p>{{end}}
 <h2 class="sec" id="credits">{{T "aboutversion.credits" "Credits"}}</h2>
 <p>{{T "aboutversion.license" "{brand} is open source software under the Apache License 2.0." "brand" "` + brand.Name + `"}} <a href="about:credits">{{T "aboutversion.credits_link" "Open source credits"}}</a></p>

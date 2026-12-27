@@ -354,8 +354,6 @@
   "aboutversion.copy_hint": {"en": "Copies the version, build and feature details as text.", "ko": "버전, 빌드 및 기능 세부정보를 텍스트로 복사합니다."},
   "aboutversion.features": {"en": "Features", "ko": "기능"},
   "aboutversion.new_versions": {"en": "New versions", "ko": "새 버전"},
-  "aboutversion.no_updates": {"en": "{brand} does not update itself or check for updates.", "ko": "{brand}은(는) 자체 업데이트나 업데이트 확인을 수행하지 않습니다."},
-  "aboutversion.releases": {"en": "Get new versions from GitHub Releases", "ko": "GitHub Releases에서 새 버전 받기"},
   "aboutversion.stale": {"en": "This build is from {date}; a newer version may be available.", "ko": "이 빌드는 {date}에 만들어졌습니다. 더 최신 버전이 있을 수 있습니다."},
   "aboutversion.credits": {"en": "Credits", "ko": "크레딧"},
   "aboutversion.license": {"en": "{brand} is open source software under the Apache License 2.0.", "ko": "{brand}은(는) Apache License 2.0에 따른 오픈소스 소프트웨어입니다."},

@@ -129,9 +129,9 @@ everyday sites work well. Please know its limits before you rely on it:
 - **Some sites break.** The engines are new; if a page doesn't work, see
   [Troubleshooting](docs/troubleshooting.md) and please report it.
 - **Unsigned desktop builds**, and **no automatic updates, by design**:
-  Ombrine never checks for new versions. You're responsible for keeping
-  track of releases: download them from GitHub Releases and check them
-  yourself ([Updating Ombrine](docs/updates.md)).
+  Ombrine checks for security updates weekly by default. You can turn
+  checks off in Settings › About. You [verify and install releases
+  yourself](docs/updates.md).
 
 ## Documentation
 

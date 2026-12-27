@@ -1,0 +1,23 @@
+{
+  "updates.auto": {"en": "Check for security updates automatically", "it": "Cerca automaticamente aggiornamenti di sicurezza"},
+  "updates.weekly": {"en": "Weekly", "it": "Ogni settimana"},
+  "updates.check": {"en": "Check for updates now", "it": "Cerca aggiornamenti ora"},
+  "updates.welcome": {"en": "Ombrine checks ombrine.org weekly for security updates.", "it": "Ombrine cerca aggiornamenti di sicurezza ogni settimana su ombrine.org."},
+  "updates.disable": {"en": "Turn off weekly checks", "it": "Disattiva i controlli settimanali"},
+  "updates.error": {"en": "Update check failed.", "it": "Ricerca aggiornamenti non riuscita."},
+  "updates.busy": {"en": "Checking…", "it": "Verifica in corso…"},
+  "updates.current": {"en": "Ombrine is up to date", "it": "Ombrine è aggiornato"},
+  "updates.new": {"en": "A newer version is available: {v}", "it": "È disponibile una versione più recente: {v}"},
+  "updates.security": {"en": "A security update is available: {v}", "it": "Aggiornamento di sicurezza disponibile: {v}"},
+  "updates.minimum": {"en": "Versions before {v} are unsafe.", "it": "Le versioni precedenti alla {v} non sono sicure."},
+  "updates.dev": {"en": "Development build. Latest release: {v}", "it": "Versione di sviluppo. Ultima versione: {v}"},
+  "updates.download": {"en": "Open download page", "it": "Apri pagina di download"},
+  "updates.verify": {"en": "Verify a downloaded file", "it": "Verifica un file scaricato"},
+  "updates.show": {"en": "Show checksums", "it": "Mostra somme di controllo"},
+  "updates.read": {"en": "Could not read the file.", "it": "Impossibile leggere il file."},
+  "updates.match": {"en": "Matches {name} (version {v}).", "it": "Corrisponde a {name} (versione {v})."},
+  "updates.mismatch": {"en": "No match for version {v}. Do not use this file.", "it": "Nessuna corrispondenza per la versione {v}. Non usare questo file."},
+  "updates.details": {"en": "Details", "it": "Dettagli"},
+  "updates.private": {"en": "Update checks are disabled in private windows.", "it": "La ricerca di aggiornamenti è disattivata nelle finestre private."},
+  "updates.severity": {"en": "{s, select, critical {Critical} high {High} moderate {Moderate} other {Low}}", "it": "{s, select, critical {Critica} high {Alta} moderate {Moderata} other {Bassa}}"}
+}

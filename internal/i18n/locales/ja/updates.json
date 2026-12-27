@@ -1,0 +1,23 @@
+{
+  "updates.auto": {"en": "Check for security updates automatically", "ja": "セキュリティ更新を自動確認"},
+  "updates.weekly": {"en": "Weekly", "ja": "毎週"},
+  "updates.check": {"en": "Check for updates now", "ja": "今すぐ更新を確認"},
+  "updates.welcome": {"en": "Ombrine checks ombrine.org weekly for security updates.", "ja": "Ombrine は毎週 ombrine.org でセキュリティ更新を確認します。"},
+  "updates.disable": {"en": "Turn off weekly checks", "ja": "毎週の確認をオフにする"},
+  "updates.error": {"en": "Update check failed.", "ja": "更新を確認できませんでした。"},
+  "updates.busy": {"en": "Checking…", "ja": "確認中…"},
+  "updates.current": {"en": "Ombrine is up to date", "ja": "Ombrine は最新です"},
+  "updates.new": {"en": "A newer version is available: {v}", "ja": "新しいバージョンがあります：{v}"},
+  "updates.security": {"en": "A security update is available: {v}", "ja": "セキュリティ更新があります：{v}"},
+  "updates.minimum": {"en": "Versions before {v} are unsafe.", "ja": "{v} より前のバージョンは安全ではありません。"},
+  "updates.dev": {"en": "Development build. Latest release: {v}", "ja": "開発版です。最新リリース：{v}"},
+  "updates.download": {"en": "Open download page", "ja": "ダウンロードページを開く"},
+  "updates.verify": {"en": "Verify a downloaded file", "ja": "ダウンロードしたファイルを検証"},
+  "updates.show": {"en": "Show checksums", "ja": "チェックサムを表示"},
+  "updates.read": {"en": "Could not read the file.", "ja": "ファイルを読み込めませんでした。"},
+  "updates.match": {"en": "Matches {name} (version {v}).", "ja": "{name}（バージョン {v}）と一致します。"},
+  "updates.mismatch": {"en": "No match for version {v}. Do not use this file.", "ja": "バージョン {v} と一致しません。このファイルは使用しないでください。"},
+  "updates.details": {"en": "Details", "ja": "詳細"},
+  "updates.private": {"en": "Update checks are disabled in private windows.", "ja": "プライベートウィンドウでは更新の確認は無効です。"},
+  "updates.severity": {"en": "{s, select, critical {Critical} high {High} moderate {Moderate} other {Low}}", "ja": "{s, select, critical {緊急} high {高} moderate {中} other {低}}"}
+}

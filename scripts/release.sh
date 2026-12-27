@@ -17,6 +17,8 @@ usage() {
 Usage: scripts/release.sh [options] TARGET...
        scripts/release.sh sign-apk -keystore FILE [-alias NAME]
                           [-pass-file FILE] [-o OUTDIR] [-f] APK
+       scripts/release.sh update-manifest OUTDIR
+       scripts/release.sh sign-manifest -keystore FILE [-alias NAME] [-pass-file FILE]
        scripts/release.sh verify OUTDIR [OUTDIR2]
 
 Builds the Ombrine release files for the selected targets into OUTDIR,
@@ -241,6 +243,54 @@ passfile=${OMBRINE_APK_PASS_FILE:-}
 outdir=
 force=0
 cert=
+
+if [ "${1:-}" = update-manifest ]; then
+	[ "$#" = 2 ] || die "update-manifest needs OUTDIR"
+	dir=$(cd "$2" && pwd)
+	sums=$(release_sums "$dir") || die "cannot hash release"
+	printf '%s\n' "$sums" | cmp -s - "$dir/SHA256SUMS" || die "SHA256SUMS mismatch"
+	cd "$(dirname "$0")/.."
+	exec "$GO" run ./cmd/mkmanifest generate "$dir"
+fi
+
+if [ "${1:-}" = sign-manifest ]; then
+	shift
+	while [ "$#" -gt 0 ]; do
+		[ "$#" -ge 2 ] || die "missing option value"
+		case $1 in
+		-keystore) keystore=$2 ;;
+		-alias) keyalias=$2 ;;
+		-pass-file) passfile=$2 ;;
+		*) die "unknown option $1" ;;
+		esac
+		shift 2
+	done
+	[ -f "$keystore" ] || die "need -keystore FILE"
+	keystore=$(cd "$(dirname "$keystore")" && pwd)/$(basename "$keystore")
+	set --
+	if [ -n "$passfile" ]; then
+		[ -f "$passfile" ] || die "missing password file"
+		set -- -passin "file:$(cd "$(dirname "$passfile")" && pwd)/$(basename "$passfile")"
+	fi
+	cd "$(dirname "$0")/.."
+	need openssl
+	ulimit -c 0
+	# Command substitution strips the single final LF. Restore it on fd 3.
+	message=$("$GO" run ./cmd/mkmanifest message) || die "invalid manifest"
+	printf '%s\n' "$message" | (
+		exec 3<&0
+		openssl pkcs12 -in "$keystore" -nocerts -nodes "$@" </dev/null |
+			awk -v alias="$keyalias" '
+				/^[[:space:]]*friendlyName: / { sub(/^[[:space:]]*friendlyName: /,""); use=($0==alias) }
+				/^-----BEGIN PRIVATE KEY-----$/ { emit=use }
+				emit { print }
+				/^-----END PRIVATE KEY-----$/ { emit=use=0 }
+			' |
+			openssl dgst -sha384 -sign /dev/stdin -sigopt rsa_padding_mode:pss \
+				-sigopt rsa_pss_saltlen:48 /dev/fd/3
+	) | "$GO" run ./cmd/mkmanifest verify || die "manifest signing failed"
+	exit 0
+fi
 
 # ---- verify -----------------------------------------------------------
 

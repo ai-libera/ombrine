@@ -354,8 +354,6 @@
   "aboutversion.copy_hint": {"en": "Copies the version, build and feature details as text.", "ru": "Копирует сведения о версии, сборке и функциях в виде текста."},
   "aboutversion.features": {"en": "Features", "ru": "Функции"},
   "aboutversion.new_versions": {"en": "New versions", "ru": "Новые версии"},
-  "aboutversion.no_updates": {"en": "{brand} does not update itself or check for updates.", "ru": "{brand} не обновляется самостоятельно и не проверяет наличие обновлений."},
-  "aboutversion.releases": {"en": "Get new versions from GitHub Releases", "ru": "Получить новые версии на GitHub Releases"},
   "aboutversion.stale": {"en": "This build is from {date}; a newer version may be available.", "ru": "Эта сборка от {date}; возможно, доступна более новая версия."},
   "aboutversion.credits": {"en": "Credits", "ru": "Благодарности"},
   "aboutversion.license": {"en": "{brand} is open source software under the Apache License 2.0.", "ru": "{brand} — программное обеспечение с открытым исходным кодом под лицензией Apache License 2.0."},

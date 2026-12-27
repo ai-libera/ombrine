@@ -1,0 +1,23 @@
+{
+  "updates.auto": {"en": "Check for security updates automatically", "ko": "보안 업데이트 자동 확인"},
+  "updates.weekly": {"en": "Weekly", "ko": "매주"},
+  "updates.check": {"en": "Check for updates now", "ko": "지금 업데이트 확인"},
+  "updates.welcome": {"en": "Ombrine checks ombrine.org weekly for security updates.", "ko": "Ombrine은 매주 ombrine.org에서 보안 업데이트를 확인합니다."},
+  "updates.disable": {"en": "Turn off weekly checks", "ko": "매주 확인 끄기"},
+  "updates.error": {"en": "Update check failed.", "ko": "업데이트를 확인하지 못했습니다."},
+  "updates.busy": {"en": "Checking…", "ko": "확인 중…"},
+  "updates.current": {"en": "Ombrine is up to date", "ko": "Ombrine이 최신 버전입니다"},
+  "updates.new": {"en": "A newer version is available: {v}", "ko": "새 버전이 있습니다: {v}"},
+  "updates.security": {"en": "A security update is available: {v}", "ko": "보안 업데이트가 있습니다: {v}"},
+  "updates.minimum": {"en": "Versions before {v} are unsafe.", "ko": "{v} 이전 버전은 안전하지 않습니다."},
+  "updates.dev": {"en": "Development build. Latest release: {v}", "ko": "개발 빌드입니다. 최신 버전: {v}"},
+  "updates.download": {"en": "Open download page", "ko": "다운로드 페이지 열기"},
+  "updates.verify": {"en": "Verify a downloaded file", "ko": "다운로드한 파일 검증"},
+  "updates.show": {"en": "Show checksums", "ko": "체크섬 표시"},
+  "updates.read": {"en": "Could not read the file.", "ko": "파일을 읽지 못했습니다."},
+  "updates.match": {"en": "Matches {name} (version {v}).", "ko": "{name}(버전 {v})과 일치합니다."},
+  "updates.mismatch": {"en": "No match for version {v}. Do not use this file.", "ko": "버전 {v}과 일치하지 않습니다. 이 파일을 사용하지 마세요."},
+  "updates.details": {"en": "Details", "ko": "세부 정보"},
+  "updates.private": {"en": "Update checks are disabled in private windows.", "ko": "사생활 보호 창에서는 업데이트 확인이 비활성화되어 있습니다."},
+  "updates.severity": {"en": "{s, select, critical {Critical} high {High} moderate {Moderate} other {Low}}", "ko": "{s, select, critical {심각} high {높음} moderate {보통} other {낮음}}"}
+}

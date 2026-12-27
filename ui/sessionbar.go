@@ -22,6 +22,7 @@ type sessionBarKind int
 const (
 	sessionBarCrash sessionBarKind = iota // tabs restored without loading
 	sessionBarCT
+	sessionBarUpdate
 	sessionBarOffer        // offer to restore the session
 	sessionBarProfileInUse // the profile is held by another instance (profilelocked.go)
 	sessionBarWebProfile   // remote encrypted profile sync alert (webprofile.go)
@@ -34,6 +35,7 @@ const (
 
 // sessionBar is the infobar's state (Browser.sbar; nil: hidden).
 type sessionBar struct {
+	version string
 	kind    sessionBarKind
 	st      profile.SessionState // sessionBarOffer: the session to restore
 	target  *tab                 // sessionBarCrash: the tab that was active
@@ -113,6 +115,9 @@ func (b *Browser) sessionBarRect() geom.Rect {
 func (sb *sessionBar) text() (msg, button string) {
 	if sb.kind == sessionBarCT {
 		return ctPauseText(), i18n.T("common.settings", "Settings")
+	}
+	if sb.kind == sessionBarUpdate {
+		return i18n.T("updates.security", "A security update is available: {v}", "v", sb.version), i18n.T("updates.details", "Details")
 	}
 	if sb.kind == sessionBarProfileInUse {
 		return profileInUseText(sb)
@@ -225,6 +230,10 @@ func (b *Browser) sessionBarAction(name string) {
 		b.hideSessionBar()
 		if sb.kind == sessionBarCT {
 			b.openSettings("about:settings#ct")
+			return
+		}
+		if sb.kind == sessionBarUpdate {
+			b.newTab("about:version#new-versions")
 			return
 		}
 		if sb.kind == sessionBarOffer {

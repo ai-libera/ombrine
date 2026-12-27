@@ -45,6 +45,7 @@ func (b *Browser) nativeFileDialogs() bool {
 
 // openMode is the state of an open-file request.
 type openMode struct {
+	verify              bool
 	multiple, directory bool
 	accept              []string
 	origin              string               // requesting document's serialized origin
@@ -54,6 +55,8 @@ type openMode struct {
 
 func (o *openMode) baseTitle() string {
 	switch {
+	case o.verify:
+		return i18n.T("updates.verify", "Verify a downloaded file")
 	case o.directory:
 		return i18n.T("filedialogs.choose_folder", "Choose a folder to upload")
 	case o.multiple:
@@ -382,6 +385,22 @@ func acceptFilters(accept []string) []platform.FileFilter {
 
 // fileChooserConfigure adds the file chooser to a tab's engine config.
 func (b *Browser) fileChooserConfigure(t *tab, cfg *engine.Config) {
+	cfg.PickRelease = func(reply func(string)) {
+		t.postUser(func(b *Browser) {
+			if t != b.cur() || b.dl.native || b.dl.save != nil {
+				return
+			}
+			if b.fullscreen {
+				b.escapeFullscreen()
+			}
+			o := &openMode{verify: true, reply: func(paths []string) {
+				if len(paths) == 1 {
+					reply(paths[0])
+				}
+			}}
+			b.queueDialog(saveQueued{req: download.SaveRequest{Dir: chooserDir()}, open: o})
+		})
+	}
 	cfg.OnChooseFiles = func(r engine.FileChooserRequest) {
 		t.postUser(func(b *Browser) { b.chooseFiles(t, r) })
 	}

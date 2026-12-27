@@ -78,6 +78,7 @@ type SettingsSection struct {
 type SettingsContext struct {
 	ctForm   *profile.CTProvider
 	ctReview bool
+	page     *Page
 	Profile  *profile.Profile
 	Prefs    *profile.PrefStore
 	// Query holds the page's query values (e.g. ?site= from the site
@@ -920,7 +921,7 @@ func (p *Page) settingsPage(q url.Values, ic *ipCtx) string {
 		return renderSettings(d)
 	}
 	sections := settingsSections()
-	c := &SettingsContext{Profile: prof, Prefs: prof.Prefs(), Query: url.Values{}, ContentBlocker: p.contentBlocker(), Vault: p.cfg.Vault, PhoneUI: p.cfg.PhoneUI, ic: ic, dm: p.cfg.Downloads}
+	c := &SettingsContext{page: p, Profile: prof, Prefs: prof.Prefs(), Query: url.Values{}, ContentBlocker: p.contentBlocker(), Vault: p.cfg.Vault, PhoneUI: p.cfg.PhoneUI, ic: ic, dm: p.cfg.Downloads}
 	if reg := settingsProfile(prof); reg != prof {
 		// a private window shows and edits the regular profile's settings,
 		// as Firefox's private windows do (settings_private.go)

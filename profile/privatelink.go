@@ -32,6 +32,8 @@ var privateLocalSections = map[string]bool{
 	"mutedSites":              true, // ui/tabaudio.go
 	"firstRun":                true, // engine/firstrun.go
 	"uiHints":                 true, // ui/jsbutton.go
+	"releaseRecord":           true, // profile/releases.go
+	"releaseNotice":           true, // profile/releases.go
 }
 
 // LinkRegular links private profile p to from, the regular profile of

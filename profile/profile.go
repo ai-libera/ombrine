@@ -138,6 +138,7 @@ func DefaultCacheDir() (string, error) { return appdirs.CacheDir() }
 
 // Profile is an open user profile. All methods are goroutine-safe.
 type Profile struct {
+	releases     ReleaseChecks
 	contextMu    sync.Mutex
 	contexts     map[*ClearContext]struct{}
 	clearing     map[string]int
@@ -350,6 +351,7 @@ func Open(opts Options) (*Profile, error) {
 	}
 	p.bookmarks = openBookmarks(filepath.Join(dir, "bookmarks.json"))
 	p.prefs = openPrefs(filepath.Join(dir, prefsFileName))
+	p.releases.Cancel()
 	p.clearOnExit() // privacy.go: a crash skipped the clearing at Close
 	return p, nil
 }
@@ -505,6 +507,7 @@ func (p *Profile) Close() error {
 			p.closeErr = p.closeContainer() // containers.go: its own stores only
 			return
 		}
+		p.releases.Cancel()
 		p.clearOnExit() // privacy.go: before the containers close, it clears them too
 		p.sessionMu.Lock()
 		faviconsMu.Lock()

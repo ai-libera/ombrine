@@ -1,0 +1,15 @@
+{
+  "minimumSafe": "0.2.0",
+  "releases": [
+    {"version": "0.3.0", "advisories": []},
+    {"version": "0.2.0", "advisories": [
+      {"id":"OM-2026-002","severity":"high","affectedFrom":"0.1.0","text":"Earlier versions lack the built-in list of revoked certificates, so they may trust a compromised certificate."},
+      {"id":"OM-2026-003","severity":"high","affectedFrom":"0.1.0","text":"A page running JavaScript could freeze the browser or exhaust memory."},
+      {"id":"OM-2026-004","severity":"moderate","affectedFrom":"0.1.0","text":"Crafted markup or styles could cause excessive memory use or slow the browser down."},
+      {"id":"OM-2026-005","severity":"high","affectedFrom":"0.1.0","text":"A site could bypass restrictions on scripts and access across origins."}
+    ]},
+    {"version": "0.1.1", "advisories": [
+      {"id":"OM-2026-001","severity":"high","affectedFrom":"0.1.0","text":"Filter lists could pass code-like text to page scripts."}
+    ]}
+  ]
+}

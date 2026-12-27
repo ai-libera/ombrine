@@ -21,6 +21,9 @@ func selfContacts(ps *profile.PrefStore) []string {
 	var out []string
 	if ps != nil {
 		p := ps.Get()
+		if profile.Weekly(ps) {
+			out = append(out, "ombrine.org")
+		}
 		dp := doh.ParsePrefs(ps.Extra(doh.PrefsKey))
 		if dp.Mode != doh.ModeOff {
 			if srv, err := dp.Server(); err == nil && srv.Name != "" {

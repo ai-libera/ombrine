@@ -3,9 +3,8 @@
 This guide is for the project owner. It covers building the release
 archives reproducibly, the checksum file, the Android APK and the icons.
 
-Ombrine has **no updater** (owner decision, 2026-12-24). The browser never
-contacts a release server, so there is no update manifest to publish and
-nothing to keep fresh between releases. A release is:
+Ombrine checks signed release information and leaves installation to
+the user. Each release needs a signed website manifest in addition to
 
 - the archives, published as a GitHub Release of the repository
   (https://github.com/ombrine/ombrine/releases), the Android APK
@@ -15,14 +14,8 @@ nothing to keep fresh between releases. A release is:
   compare;
 - `SHA256SUMS`, the SHA-256 of every file above, in `sha256sum` format.
 
-There is no release signing key and no signature of `SHA256SUMS` (owner
-decision, 2026-12-24: the checksum file is enough). Users download the
-file for their system, check it against `SHA256SUMS` with `sha256sum`,
-`shasum` or PowerShell, and replace the program ([updates.md](updates.md)
-is their guide). about:version links to the releases page and, offline,
-notes a build more than 180 days old. Nothing tells users about a new
-version, so say clearly in the release notes when a release fixes a
-security problem.
+The Android release key signs the manifest containing the same hashes
+and file sizes. See [Updating Ombrine](updates.md).
 
 ## What the checksum file protects
 
@@ -272,9 +265,7 @@ backups of the keystore file and its password, in different places.
   release notes and on the website's download page, and list the APK in
   `SHA256SUMS` like the other files.
 
-This APK signing key has nothing to do with `SHA256SUMS`: it is what
-Android itself checks, and it is required whatever the checksum file
-says.
+The same key also signs the website manifest in a separate domain.
 
 ## The iOS IPA
 
@@ -370,11 +361,51 @@ For a release without an APK, build `desktop` instead of `all` and skip
 step 3; without an iOS IPA, skip step 2. Upload only the files at the top
 of the directory, never `unsigned/` or `debug/`.
 
+### Sign and publish the update information
+
+On the owner's machine, after all packages and checksums are final, edit
+`website/advisories.json`. Set `minimumSafe` to the oldest safe release.
+Keep earlier affected ranges. Add a release with its exact stable
+`X.Y.Z` from `BUILDINFO.txt`, using an empty `advisories` array for a
+routine release. Under `## [X.Y.Z] - YYYY-MM-DD` in CHANGELOG.md, put
+each security fix in a separate bullet under `### Security`. For each
+bullet in order give a unique `id`, a `severity` of low, moderate, high
+or critical, and `affectedFrom` (inclusive up to the fixing release,
+exclusive). Supply short plain-language `text` explaining the risk or
+leave it empty to use the bullet. Review historical ratings too.
+
+```sh
+scripts/release.sh update-manifest ~/ombrine-release/$V
+# Inspect website/release/release.json, including every hash and advisory.
+scripts/release.sh sign-manifest -keystore ombrine-release.p12 -alias ombrine
+```
+
+Use OpenSSL 3 and the release PKCS#12 keystore. Omit the alias for
+`ombrine`. Enter the password at the prompt or use `-pass-file FILE`
+with a protected file outside the checkout. The private key passes only
+through pipes. The command signs the bytes of
+`Ombrine release manifest v1\n` (one LF) followed by the exact JSON,
+using RSA-4096 PSS with SHA-384 and 48 bytes of salt. It verifies with
+the embedded public key before writing the JSON signature envelope
+`website/release/release.json.sig`. The browser requires RSA today.
+
+Commit the pair together and publish both at the site root with
+`go run ./cmd/mksite` after the packages are available. Keep the two
+responses byte-exact and avoid stale CDN entries. Each generation uses
+UTC Unix seconds for the increasing issued counter and expires at
+00:00 UTC on the stated date, 30 days out (clients also reject manifests
+valid more than 31 days ahead, bounding freeze/withholding attacks while
+allowing repeat checks of unchanged metadata). **Regenerate, sign and
+republish before expiry**, even without a new release, from the same
+verified output directory and latest published manifest. Never reuse
+a counter for different content (clients pin the manifest SHA-256 digest
+for equal counters).
+
 ### Publishing
 
 Upload to the GitHub Release: the archives, the APK, the unsigned iOS IPA
 and `BUILDINFO.txt`, then `SHA256SUMS`. In the release notes, say plainly whether the release
-fixes security problems (users have no other way of hearing about it),
+fixes security problems,
 give the APK's certificate fingerprint, and, if you like, paste the
 contents of `SHA256SUMS`. Users who want to hear about releases use
 GitHub's **Watch › Custom › Releases** or the releases feed
@@ -425,9 +456,6 @@ from it; nothing needs other tools.
 
 ## What is not covered yet
 
-- Signatures of the desktop releases. `SHA256SUMS` is not signed (owner
-  decision, 2026-12-24), so the GitHub account is the root of trust for
-  the files a release publishes.
 - Platform code signing (OPS-03 in
   [security-guidelines.md](security-guidelines.md)). The desktop builds
   aren't code-signed: no Authenticode on Windows, and no Apple Developer
@@ -441,5 +469,5 @@ from it; nothing needs other tools.
 - Code-signed macOS and Windows binaries embed timestamps and so are not
   reproducible. Publish the unsigned hashes as well, so a verifier can
   strip the signature and compare.
-- No update notification by design: users must watch the releases
+- Users still install releases
   themselves (see [updates.md](updates.md)).

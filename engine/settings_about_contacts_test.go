@@ -20,6 +20,10 @@ func TestAboutSelfContacts(t *testing.T) {
 		p.ContentBlocking = false
 		p.BlockLists = []string{contentblock.BuiltinID}
 	})
+	if !strings.Contains(selfContactsText(ps), "ombrine.org") {
+		t.Error("missing weekly check")
+	}
+	_ = prof.SetWeekly(false)
 	if txt := selfContactsText(ps); !strings.Contains(txt, "connects only to the sites you open") || strings.Contains(txt, "itself contacts") {
 		t.Fatalf("nothing enabled: %q", txt)
 	}
@@ -33,7 +37,7 @@ func TestAboutSelfContacts(t *testing.T) {
 	})
 	txt := selfContactsText(ps)
 	if strings.Contains(txt, "update") || strings.Contains(txt, "release") {
-		t.Errorf("there is no updater, yet the row names one: %q", txt)
+		t.Errorf("weekly checks are off, yet the row mentions updates: %q", txt)
 	}
 	for _, want := range []string{"secure DNS provider (Quad9)", "content blocker filter lists", "phishing and malware lists", "No telemetry"} {
 		if !strings.Contains(txt, want) {

@@ -47,8 +47,8 @@ func releaseHost(h string) bool {
 	return false
 }
 
-// Ombrine has no updater: neither starting a window, nor sitting idle,
-// nor showing about:version (which links to the releases page) sends a
+// In a temporary profile neither starting a window, nor sitting idle,
+// nor showing about:version without pressing the check button sends a
 // request to a release host. Every connection the loaders dial and every
 // name the browser's own clients resolve is recorded and refused.
 func TestNoReleaseServerContact(t *testing.T) {

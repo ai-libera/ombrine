@@ -161,12 +161,13 @@ type tab struct {
 
 // Browser is the running GUI.
 type Browser struct {
-	cfg   Config
-	win   platform.Window
-	clip  platform.Clipboard
-	prof  *profile.Profile
-	scale float64 // UI scale: device px per chrome px (platform.Scaler)
-	ch    int     // chrome height in device px (0 while fullscreen)
+	releaseNext, releasePoll time.Time
+	cfg                      Config
+	win                      platform.Window
+	clip                     platform.Clipboard
+	prof                     *profile.Profile
+	scale                    float64 // UI scale: device px per chrome px (platform.Scaler)
+	ch                       int     // chrome height in device px (0 while fullscreen)
 
 	screen atomic.Pointer[platform.ScreenInfo] // monitor geometry for the pages (screen.go)
 
@@ -948,6 +949,7 @@ func (b *Browser) loop() {
 			b.tickSettings()
 			b.tickCT(time.Now())
 			b.i18nTick()
+			b.releaseTick()
 			b.tickTabs() // tabs_overlay.go: hover cards, memory saver, audio
 			b.tickFullscreenNotice()
 			b.downloadsTick() // downloads.go

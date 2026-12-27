@@ -566,8 +566,32 @@ func build(root, out string) (*site, error) {
 			return nil, err
 		}
 	}
+	if err := s.publishManifest(); err != nil {
+		return nil, err
+	}
 	if err := s.writeFile(".well-known/security.txt", securityTxt(time.Now())); err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// A checkout before initial publication has neither file.
+func (s *site) publishManifest() error {
+	const name = "release.json"
+	src := filepath.Join(s.web, "release", name)
+	_, a := os.Stat(src)
+	_, b := os.Stat(src + ".sig")
+	if os.IsNotExist(a) && os.IsNotExist(b) {
+		return nil
+	}
+	if a != nil {
+		return a
+	}
+	if b != nil {
+		return b
+	}
+	if err := s.copyFile(src, name); err != nil {
+		return err
+	}
+	return s.copyFile(src+".sig", name+".sig")
 }

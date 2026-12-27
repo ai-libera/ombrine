@@ -2,11 +2,13 @@ package engine
 
 import (
 	htmltemplate "html/template"
+	"net/url"
 	"runtime"
 	"runtime/debug"
 	"strings"
 
 	"browser/internal/brand"
+	"browser/internal/buildinfo"
 	"browser/internal/i18n"
 )
 
@@ -31,9 +33,11 @@ func init() {
 			return execAbout("s-profile", map[string]any{"Remote": c.Profile.Remote(), "Private": c.Profile.InMemory(), "Dir": c.Profile.Dir()})
 		}})
 	RegisterSettingsSection(SettingsSection{ID: "about", Title: "About " + brand.Name, TitleMsg: i18n.M("settings.section.about", "About {name}"), Group: SettingsGroupAbout, Order: 100,
-		Keywords: "version",
+		Keywords: "version update checksum",
+		Live:     releaseRevision,
+		Action:   func(c *SettingsContext, q url.Values) string { return c.page.releaseAction(q, true) },
 		Render: func(c *SettingsContext) htmltemplate.HTML {
-			return execAbout("s-about", map[string]any{"Name": brand.Name, "Website": brand.Website, "Version": buildVersion(), "Go": runtime.Version(),
+			return releaseControls(c.Profile, c.Hidden(), c.PrivateWindow || c.Profile.Private()) + execAbout("s-about", map[string]any{"Name": brand.Name, "Website": brand.Website, "Version": buildVersion(), "Go": runtime.Version(),
 				"Platform": runtime.GOOS + "/" + runtime.GOARCH, "UA": defaultIdentityUA(c.Prefs), "Contacts": selfContactsText(c.Prefs)})
 		}})
 }
@@ -49,6 +53,9 @@ func execAbout(name string, data any) htmltemplate.HTML {
 // buildVersion describes the build from the binary's build information:
 // the module version, else the VCS revision and date.
 func buildVersion() string {
+	if v := buildinfo.Build().Version; v != "" {
+		return v
+	}
 	bi, ok := debug.ReadBuildInfo()
 	if !ok {
 		return i18n.T("settings.about.dev_build", "development build")

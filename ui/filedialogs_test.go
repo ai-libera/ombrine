@@ -313,3 +313,29 @@ func TestExternalDragRouting(t *testing.T) {
 		t.Error("drop did not end the drag")
 	}
 }
+
+func TestLocalReleasePicker(t *testing.T) {
+	win := &dialogWin{Window: headless.New(390, 840)}
+	h := startPrintHarness(t, win, nil)
+	defer h.quit()
+	path := filepath.Join(t.TempDir(), "renamed.apk")
+	win.mu.Lock()
+	win.openPaths = []string{path}
+	win.mu.Unlock()
+	var cfg engine.Config
+	printOnUI(h.b, func() { h.b.fileChooserConfigure(h.b.cur(), &cfg) })
+	got := make(chan string, 1)
+	cfg.PickRelease(func(s string) { got <- s })
+	select {
+	case s := <-got:
+		if s != path {
+			t.Fatal(s)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no reply")
+	}
+	o, _ := win.lastOpen()
+	if o.Multiple || o.Directory || o.Title != "Verify a downloaded file" {
+		t.Fatal(o)
+	}
+}

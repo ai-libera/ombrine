@@ -354,8 +354,6 @@
   "aboutversion.copy_hint": {"en": "Copies the version, build and feature details as text.", "ja": "バージョン、ビルド、機能の詳細をテキストとしてコピーします。"},
   "aboutversion.features": {"en": "Features", "ja": "機能"},
   "aboutversion.new_versions": {"en": "New versions", "ja": "新しいバージョン"},
-  "aboutversion.no_updates": {"en": "{brand} does not update itself or check for updates.", "ja": "{brand} は自動アップデートやアップデート確認を行いません。"},
-  "aboutversion.releases": {"en": "Get new versions from GitHub Releases", "ja": "GitHub Releases から新しいバージョンを入手"},
   "aboutversion.stale": {"en": "This build is from {date}; a newer version may be available.", "ja": "このビルドの日付は {date} です。新しいバージョンが公開されている可能性があります。"},
   "aboutversion.credits": {"en": "Credits", "ja": "クレジット"},
   "aboutversion.license": {"en": "{brand} is open source software under the Apache License 2.0.", "ja": "{brand} は Apache License 2.0 の下で公開されているオープンソースソフトウェアです。"},

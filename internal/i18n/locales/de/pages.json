@@ -354,8 +354,6 @@
   "aboutversion.copy_hint": {"en": "Copies the version, build and feature details as text.", "de": "Kopiert Version, Build- und Funktionsdetails als Text."},
   "aboutversion.features": {"en": "Features", "de": "Funktionen"},
   "aboutversion.new_versions": {"en": "New versions", "de": "Neue Versionen"},
-  "aboutversion.no_updates": {"en": "{brand} does not update itself or check for updates.", "de": "{brand} aktualisiert sich nicht selbst und sucht nicht nach Updates."},
-  "aboutversion.releases": {"en": "Get new versions from GitHub Releases", "de": "Neue Versionen über GitHub Releases herunterladen"},
   "aboutversion.stale": {"en": "This build is from {date}; a newer version may be available.", "de": "Dieser Build ist vom {date}; möglicherweise ist eine neuere Version verfügbar."},
   "aboutversion.credits": {"en": "Credits", "de": "Danksagungen"},
   "aboutversion.license": {"en": "{brand} is open source software under the Apache License 2.0.", "de": "{brand} ist Open-Source-Software unter der Apache-Lizenz 2.0."},

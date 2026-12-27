@@ -112,7 +112,7 @@ type internalDoc struct {
 	ticking  bool   // live refresh armed (about:downloads, about:settings)
 	filterAt bool   // a live filter update is queued (settings_filter.go)
 	liveSig  uint64 // settingsLiveSignature at the last refresh
-	dlSig    uint64 // downloadsSignature at the last refresh
+	dlSig    uint64 // downloads or version signature at last refresh
 	// about:inspect state (inspectpage.go)
 	insp *inspectDoc
 }
@@ -846,14 +846,20 @@ func downloadsSignature(dm *download.Manager) uint64 {
 // download list and updates itself when it changed.
 const downloadsRefreshEvery = time.Second
 
-// ipageStartTicker arms the live refresh of about:downloads (in place,
+// ipageStartTicker arms live refresh for downloads and version (in place,
 // no navigation: the page keeps its scroll position and focus).
 func (ds *docState) ipageStartTicker() {
-	if ds.ipage == nil || ds.ipage.name != "downloads" || ds.ipage.ticking || ds.p.cfg.Downloads == nil {
+	if ds.ipage == nil || ds.ipage.ticking {
+		return
+	}
+	signature := func() uint64 { return downloadsSignature(ds.p.cfg.Downloads) }
+	if ds.ipage.name == "version" {
+		signature = func() uint64 { return releaseRevision(ds.p.cfg.Profile) }
+	} else if ds.ipage.name != "downloads" || ds.p.cfg.Downloads == nil {
 		return
 	}
 	ds.ipage.ticking = true
-	ds.ipage.dlSig = downloadsSignature(ds.p.cfg.Downloads) // the page was just built
+	ds.ipage.dlSig = signature() // the page was just built
 	var tick func()
 	tick = func() {
 		ds.post("internal-page", func() {
@@ -861,7 +867,7 @@ func (ds *docState) ipageStartTicker() {
 				return
 			}
 			if ds.channelOK() {
-				if sig := downloadsSignature(ds.p.cfg.Downloads); sig != ds.ipage.dlSig {
+				if sig := signature(); sig != ds.ipage.dlSig {
 					ds.ipage.dlSig = sig
 					ds.ipageRender(&ipCtx{Tick: true}, nil)
 				}

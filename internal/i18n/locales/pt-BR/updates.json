@@ -1,0 +1,23 @@
+{
+  "updates.auto": {"en": "Check for security updates automatically", "pt-BR": "Procurar atualizações de segurança automaticamente"},
+  "updates.weekly": {"en": "Weekly", "pt-BR": "Semanalmente"},
+  "updates.check": {"en": "Check for updates now", "pt-BR": "Verificar atualizações agora"},
+  "updates.welcome": {"en": "Ombrine checks ombrine.org weekly for security updates.", "pt-BR": "O Ombrine procura atualizações de segurança semanalmente em ombrine.org."},
+  "updates.disable": {"en": "Turn off weekly checks", "pt-BR": "Desativar verificação semanal"},
+  "updates.error": {"en": "Update check failed.", "pt-BR": "Falha ao verificar atualizações."},
+  "updates.busy": {"en": "Checking…", "pt-BR": "Verificando…"},
+  "updates.current": {"en": "Ombrine is up to date", "pt-BR": "O Ombrine está atualizado"},
+  "updates.new": {"en": "A newer version is available: {v}", "pt-BR": "Há uma versão mais recente: {v}"},
+  "updates.security": {"en": "A security update is available: {v}", "pt-BR": "Atualização de segurança disponível: {v}"},
+  "updates.minimum": {"en": "Versions before {v} are unsafe.", "pt-BR": "Versões anteriores à {v} não são seguras."},
+  "updates.dev": {"en": "Development build. Latest release: {v}", "pt-BR": "Versão de desenvolvimento. Última versão: {v}"},
+  "updates.download": {"en": "Open download page", "pt-BR": "Abrir página de download"},
+  "updates.verify": {"en": "Verify a downloaded file", "pt-BR": "Verificar um arquivo baixado"},
+  "updates.show": {"en": "Show checksums", "pt-BR": "Mostrar somas de verificação"},
+  "updates.read": {"en": "Could not read the file.", "pt-BR": "Não foi possível ler o arquivo."},
+  "updates.match": {"en": "Matches {name} (version {v}).", "pt-BR": "Corresponde a {name} (versão {v})."},
+  "updates.mismatch": {"en": "No match for version {v}. Do not use this file.", "pt-BR": "Nenhuma correspondência para a versão {v}. Não use este arquivo."},
+  "updates.details": {"en": "Details", "pt-BR": "Detalhes"},
+  "updates.private": {"en": "Update checks are disabled in private windows.", "pt-BR": "A verificação de atualizações fica desativada em janelas privativas."},
+  "updates.severity": {"en": "{s, select, critical {Critical} high {High} moderate {Moderate} other {Low}}", "pt-BR": "{s, select, critical {Crítica} high {Alta} moderate {Moderada} other {Baixa}}"}
+}

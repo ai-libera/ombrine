@@ -14,17 +14,16 @@ a difference, please report it as a bug.
   computer.
 - **Nothing is downloaded until you act.** On a new profile the browser
   window makes no connection at all until you choose a starting point on the welcome page,
-  press **Start browsing**, or open a site yourself. The welcome page says
+  press **Start browsing**, check for updates, or open a site yourself. The welcome page says
   what each starting point downloads, and from where.
-- Ombrine contacts a few public servers to download **filter lists** and,
-  the first time you use a text field, a **spelling dictionary**, and,
-  depending on your settings, a **secure DNS** provider. Everything else
-  happens only after you turn a feature on or ask for it.
+- Ombrine checks for **security updates** weekly by default. It also
+  downloads filter lists and spelling dictionaries and may use secure DNS.
 
 ## Connections at a glance
 
 | What | Server | When | What is sent |
 |---|---|---|---|
+| Security update check | `ombrine.org` | Weekly by default, or on request | Two [metadata requests](#security-update-checks) |
 | Ad and tracker lists (EasyList, EasyPrivacy) | `easylist.to` | At start (on a new profile: once you choose a starting point, press Start browsing or open a site), then when each list asks to be refreshed (every 6 hours to 14 days) | A plain download request |
 | uBlock filters and uBlock filters – Quick fixes | `ublockorigin.github.io` | While the lists are on. The Strict and Balanced starting points turn them on, so a new profile has them; then when each list asks to be refreshed (Quick fixes every few hours) | A plain download request |
 | Phishing and malware lists | `ublockorigin.github.io`, `malware-filter.gitlab.io` (and `phish.co.za` if you turn on Phishing.Database) | Only while a list is on. Every starting point turns on the three recommended lists, so a new profile has them; they're downloaded like the ad lists | A plain download request |
@@ -39,12 +38,9 @@ a difference, please report it as a bug.
 The server sees your IP address, the time, the file asked for, and a
 User-Agent.
 
-Not on this list, because Ombrine doesn't do them: update checks or any
-other contact with a release server (you download new versions yourself:
-[Updating Ombrine](updates.md)), certificate revocation
-checks (OCSP or CRL), captive portal or connectivity checks, search
-suggestions while you type, a location service, push messaging, preloading
-of pages you might open, or fetching favicons from a third-party service.
+Ombrine skips online certificate revocation checks (OCSP or CRL), captive
+portal and connectivity checks, search suggestions while you type, push
+messaging, speculative page loads and third-party favicon services.
 
 Certificate Transparency checks run locally. The list server receives no
 site names or certificates from your browsing. The profile stores the URLs,
@@ -64,8 +60,9 @@ counts as acting:
   link, or an address given on the command line. That opens the site and
   starts the list downloads for your current settings.
 
-Each starting point says on the welcome page what it downloads, and from
-where. If you close the browser without doing any of these, nothing was
+A manual update check in About contacts only the update service and leaves
+background downloads paused. Each starting point says what it downloads, and from
+where. If you close the browser without acting or asking for a check, nothing was
 downloaded, and the welcome page opens again at the next start. Profiles
 that were already past the welcome page work as before.
 
@@ -196,16 +193,45 @@ assistant's requests and the STUN/TURN server names of calls all use
 your secure DNS provider when it is on, never your network's DNS in "secure
 DNS only" mode (apart from the local names above).
 
-### No update checks
+### Security update checks
 
-Ombrine has no updater. It never asks a release server whether a newer
-version exists, never downloads updates and never refreshes the HSTS
-preload list (the list of sites that must use HTTPS) from the network: the
-list is built into each release. `about:version` links to the GitHub
-Releases page, and only opens it when you click the link. When your build
-is more than 180 days old, `about:version` says a newer version may be
-available; it works that out from the build date, offline. See
-[Updating Ombrine](updates.md).
+In the graphical browser, every privacy preset defaults to **Weekly**.
+Use **Turn off weekly checks** on the welcome page or select **Off** in
+**Settings › About** or `about:version`. Changing presets preserves your choice.
+In a numbered release with a local, persistent profile the first automatic attempt waits for the
+first-run network gate to open. Ombrine checks while running, defers on
+known metered networks, and waits at least seven days after an attempt,
+including a failed or manual one. A temporary session without a regular
+profile doesn't schedule checks. **Private windows never check for updates**
+(neither automatically nor manually, including standalone `-private` and
+always-private runs) and never write update-check state to the regular
+profile. **Check for updates now** in a regular window works even with
+automatic checks off and on metered networks. It does not start other
+background downloads.
+
+One check sends an HTTPS GET to `https://ombrine.org/release.json` and,
+if retrieved, another to `https://ombrine.org/release.json.sig`. Each
+response is limited to 64 KiB and redirects are rejected. Each request uses
+a fresh, unpooled connection with keep-alives disabled and **no TLS session
+resumption** (no session tickets, PSK modes or session cache), so no TLS
+identifier links checks to each other or to browsing connections. The
+requests carry the host, method and path, normal HTTP transport fields,
+`User-Agent: ReleaseCheck` and `Accept-Encoding: identity`. There is no
+query, request body, cookie, referrer, language, client hint, installed
+version, platform or profile ID. The server sees the connecting IP address
+and time. Normal DNS (including secure DNS), proxy and TLS root/revocation
+settings apply. A proxy may see the destination and authenticate the
+connection. Opening the download page is a separate, normal site visit.
+
+Ombrine compares versions locally and stores the last attempt time, highest
+accepted manifest counter, SHA-256 digest of that accepted manifest and
+last announced version in the regular profile. Lower counters are rejected;
+an equal counter is accepted only if the manifest bytes match the stored
+digest, and manifests are accepted only within a bounded 30-day validity
+window (at most 31 days ahead of the local clock). The signed checksums
+stay in memory. Selecting a file hashes it locally. No file, name or hash
+is uploaded by the check. Ombrine never installs updates or refreshes the
+built-in HSTS preload list online. See [Updating Ombrine](updates.md).
 
 ### Search
 

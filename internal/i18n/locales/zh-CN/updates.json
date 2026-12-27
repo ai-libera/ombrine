@@ -1,0 +1,23 @@
+{
+  "updates.auto": {"en": "Check for security updates automatically", "zh-CN": "自动检查安全更新"},
+  "updates.weekly": {"en": "Weekly", "zh-CN": "每周"},
+  "updates.check": {"en": "Check for updates now", "zh-CN": "立即检查更新"},
+  "updates.welcome": {"en": "Ombrine checks ombrine.org weekly for security updates.", "zh-CN": "Ombrine 每周在 ombrine.org 检查安全更新。"},
+  "updates.disable": {"en": "Turn off weekly checks", "zh-CN": "关闭每周检查"},
+  "updates.error": {"en": "Update check failed.", "zh-CN": "检查更新失败。"},
+  "updates.busy": {"en": "Checking…", "zh-CN": "正在检查…"},
+  "updates.current": {"en": "Ombrine is up to date", "zh-CN": "Ombrine 已是最新版本"},
+  "updates.new": {"en": "A newer version is available: {v}", "zh-CN": "有新版本可用：{v}"},
+  "updates.security": {"en": "A security update is available: {v}", "zh-CN": "有安全更新可用：{v}"},
+  "updates.minimum": {"en": "Versions before {v} are unsafe.", "zh-CN": "{v} 之前的版本不安全。"},
+  "updates.dev": {"en": "Development build. Latest release: {v}", "zh-CN": "开发版。最新发行版：{v}"},
+  "updates.download": {"en": "Open download page", "zh-CN": "打开下载页面"},
+  "updates.verify": {"en": "Verify a downloaded file", "zh-CN": "验证已下载的文件"},
+  "updates.show": {"en": "Show checksums", "zh-CN": "显示校验和"},
+  "updates.read": {"en": "Could not read the file.", "zh-CN": "无法读取文件。"},
+  "updates.match": {"en": "Matches {name} (version {v}).", "zh-CN": "与 {name}（版本 {v}）匹配。"},
+  "updates.mismatch": {"en": "No match for version {v}. Do not use this file.", "zh-CN": "与版本 {v} 不匹配。请勿使用此文件。"},
+  "updates.details": {"en": "Details", "zh-CN": "详情"},
+  "updates.private": {"en": "Update checks are disabled in private windows.", "zh-CN": "隐私窗口中已禁用更新检查。"},
+  "updates.severity": {"en": "{s, select, critical {Critical} high {High} moderate {Moderate} other {Low}}", "zh-CN": "{s, select, critical {严重} high {高} moderate {中} other {低}}"}
+}

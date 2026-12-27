@@ -1,23 +1,26 @@
 # Updating Ombrine
 
-Ombrine doesn't update itself and never checks for updates: nothing in the
-browser contacts a release server. You update it by hand, by downloading
-the new release from
-[GitHub Releases](https://github.com/ombrine/ombrine/releases) and
-replacing the program. This page shows how, step by step.
+Ombrine checks for security updates weekly by default in every privacy
+preset. **Turn off weekly checks** on the welcome page or choose **Off**
+in **Settings › About** or `about:version`. You can always press
+**Check for updates now** there. See [what is sent](privacy.md#security-update-checks).
 
-This is by design, as is the absence of extensions: you're responsible for
-keeping track of releases, and you have the source if you want to add
-features or customize the browser (see
-[the FAQ](faq.md#no-updater-and-no-extensions-by-design) and
-[Building Ombrine](building.md)).
+The check retrieves signed release information from ombrine.org in regular
+windows (private windows never check for updates). Ombrine compares your
+version locally. It rejects lower manifest counters, requires an equal
+counter to match the SHA-256 digest of the previously accepted manifest,
+and rejects manifests that are expired or valid more than 31 days ahead
+(newly signed manifests expire after 30 days, which bounds how long an
+unchanged manifest can be replayed if a newer release is withheld). A
+security update found automatically shows a bar once per release. Choose
+**Details** to read the severity, what could happen and how the update
+helps. A routine new release appears in About without a bar. If a check
+fails, try again. A failure says nothing about whether your version is
+safe.
 
-Because nothing tells you about new versions, it's up to you to watch for
-them, security fixes included. The easiest way is GitHub's
-**Watch › Custom › Releases** button on the
-[repository page](https://github.com/ombrine/ombrine) (with a GitHub
-account). You can also follow the releases feed in a feed reader:
-`https://github.com/ombrine/ombrine/releases.atom`.
+**Open download page** takes you to the [project download page](https://ombrine.org/download.html).
+You choose the package and install it yourself. The check never downloads
+or runs a program.
 
 ## See which version you have
 
@@ -28,10 +31,9 @@ system and architecture, the User-Agent and the profile folder. Under
 third-party cookies, Global Privacy Control, WebRTC, hardware video and the
 HSTS preload list.
 
-The **New versions** part links to the releases page. When your build is
-more than 180 days old, it also says "This build is from <date>; a newer
-version may be available". Ombrine works that out from the build date
-alone, without going online, and it never shows a popup or a bar about it.
+The old-build reminder after 180 days uses the build date alone.
+Development builds without a comparable version can display the latest
+release and verify its files.
 
 ## Download the new release
 
@@ -59,13 +61,23 @@ problem.
 
 ## Verify the download
 
-`SHA256SUMS` lists the SHA-256 checksum of every file of the release.
-Checking your download against it shows that the file wasn't corrupted or
-changed on the way, for example by a broken mirror, a proxy or a cache.
-It doesn't protect against a compromised GitHub account or release page,
-because whoever can replace the archive there can replace `SHA256SUMS`
-too. `SHA256SUMS` itself is not signed: there is no release key to
-check.
+In an installed copy with update checks, open **Settings › About**, press
+**Check for updates now** and wait for a successful result. Choose
+**Verify a downloaded file** and pick the original archive, installer,
+APK or IPA before extracting, signing or running it. Ombrine streams up
+to 1 GiB locally and checks for cancellation between 64 KiB reads (a
+stalled filesystem open or read can delay cancellation, and mobile
+system pickers may stage a copy before hashing begins). Nothing is
+uploaded. Check the reported filename and version against the package
+you intended to install, even if you renamed it. A match means the size and SHA-256 agree with
+the latest manifest signed by the project, wherever the file came from.
+If they don't match or verification fails, don't install the file.
+Older releases aren't included. Try a fresh download of the latest release.
+
+**Show checksums** lists the signed sizes and hashes for manual comparison.
+You can also use `SHA256SUMS` for the commands below. That text file
+alone detects corruption but someone who replaces it and the archives
+could fool the check. Compare with the signed values when possible.
 
 Run the commands in the folder you downloaded to.
 

@@ -1,14 +1,12 @@
 package engine
 
 import (
-	"net/url"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"browser/dom"
-	"browser/internal/brand"
 	"browser/internal/buildinfo"
 	"browser/netload"
 	"browser/profile"
@@ -25,8 +23,7 @@ func withButton(name, value string) func(*dom.Node) bool {
 	}
 }
 
-// about:version describes the build and links to the releases page;
-// there is no updater: no Updates part, no buttons, no settings section.
+// Only trusted form actions can check a release.
 func TestAboutVersion(t *testing.T) {
 	prof := profile.OpenInMemory()
 	tp := newTestPage(t, false, withProfile(prof))
@@ -34,47 +31,21 @@ func TestAboutVersion(t *testing.T) {
 	txt := docText(tp)
 	rev := netload.RevocationListInfo()
 	for _, want := range []string{"Version", "Commit", "Built", runtime.Version(), runtime.GOOS + "/" + runtime.GOARCH, "Build tags",
-		"Profile", "in memory", "JavaScript", "Content blocking", "HSTS preload", "built-in hosts", "Certificate revocation list", rev.BuildDate, "Get new versions from GitHub Releases"} {
+		"Profile", "in memory", "JavaScript", "Content blocking", "HSTS preload", "built-in hosts", "Certificate revocation list", rev.BuildDate, "Check for updates now"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("about:version lacks %q:\n%s", want, txt)
 		}
 	}
-	for _, gone := range []string{"Updates", "Check now", "Automatic checks", "not configured", "signed refresh"} {
-		if strings.Contains(txt, gone) {
-			t.Errorf("about:version still has %q:\n%s", gone, txt)
-		}
-	}
-	if hasElement(tp, named("button", "op", "check")) || hasElement(tp, named("button", "op", "download")) {
-		t.Error("about:version offers updater buttons")
-	}
-	// the link goes to the releases page, which a click may open
-	href := ""
-	tp.do(func(d *Doc) {
-		d.Document().Walk(func(n *dom.Node) bool {
-			if n.LocalName == "a" && n.GetAttr("id") == "releases" {
-				href = n.GetAttr("href")
-			}
-			return href == ""
-		})
-	})
-	if href != brand.ReleasesURL || !strings.HasPrefix(href, "https://github.com/ombrine/") {
-		t.Fatalf("releases link %q, want %q", href, brand.ReleasesURL)
-	}
-	from, _ := url.Parse("about:version")
-	to, _ := url.Parse(href)
-	if err := navigationAllowed(from, to, true); err != nil {
-		t.Fatalf("about:version -> releases page: %v", err)
+	if prof.Releases().View().Revision != 0 {
+		t.Error("typed URL started check")
 	}
 	if u := tp.url(); u != "about:version?op=check" && u != "about:version" {
 		t.Fatalf("URL = %q", u)
 	}
 
 	tp.load("about:settings")
-	if s := docText(tp); strings.Contains(s, "Check for updates") || strings.Contains(s, "Updates: not configured") || strings.Contains(s, "update server") {
-		t.Fatal("about:settings still has an Updates section")
-	}
-	if hasElement(tp, section("updates")) {
-		t.Fatal("about:settings has an updates form")
+	if !strings.Contains(docText(tp), "Check for updates now") {
+		t.Error("missing update check")
 	}
 }
 

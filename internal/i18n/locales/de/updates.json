@@ -1,0 +1,23 @@
+{
+  "updates.auto": {"en": "Check for security updates automatically", "de": "Automatisch nach Sicherheitsupdates suchen"},
+  "updates.weekly": {"en": "Weekly", "de": "Wöchentlich"},
+  "updates.check": {"en": "Check for updates now", "de": "Jetzt nach Updates suchen"},
+  "updates.welcome": {"en": "Ombrine checks ombrine.org weekly for security updates.", "de": "Ombrine sucht wöchentlich auf ombrine.org nach Sicherheitsupdates."},
+  "updates.disable": {"en": "Turn off weekly checks", "de": "Wöchentliche Prüfung ausschalten"},
+  "updates.error": {"en": "Update check failed.", "de": "Updateprüfung fehlgeschlagen."},
+  "updates.busy": {"en": "Checking…", "de": "Prüfung läuft…"},
+  "updates.current": {"en": "Ombrine is up to date", "de": "Ombrine ist aktuell"},
+  "updates.new": {"en": "A newer version is available: {v}", "de": "Eine neuere Version ist verfügbar: {v}"},
+  "updates.security": {"en": "A security update is available: {v}", "de": "Sicherheitsupdate verfügbar: {v}"},
+  "updates.minimum": {"en": "Versions before {v} are unsafe.", "de": "Versionen vor {v} sind unsicher."},
+  "updates.dev": {"en": "Development build. Latest release: {v}", "de": "Entwicklungsversion. Letzte Veröffentlichung: {v}"},
+  "updates.download": {"en": "Open download page", "de": "Downloadseite öffnen"},
+  "updates.verify": {"en": "Verify a downloaded file", "de": "Heruntergeladene Datei prüfen"},
+  "updates.show": {"en": "Show checksums", "de": "Prüfsummen anzeigen"},
+  "updates.read": {"en": "Could not read the file.", "de": "Datei konnte nicht gelesen werden."},
+  "updates.match": {"en": "Matches {name} (version {v}).", "de": "Stimmt mit {name} (Version {v}) überein."},
+  "updates.mismatch": {"en": "No match for version {v}. Do not use this file.", "de": "Kein Treffer für Version {v}. Diese Datei nicht verwenden."},
+  "updates.details": {"en": "Details", "de": "Details"},
+  "updates.private": {"en": "Update checks are disabled in private windows.", "de": "Updateprüfungen sind in privaten Fenstern deaktiviert."},
+  "updates.severity": {"en": "{s, select, critical {Critical} high {High} moderate {Moderate} other {Low}}", "de": "{s, select, critical {Kritisch} high {Hoch} moderate {Mittel} other {Niedrig}}"}
+}

@@ -354,8 +354,6 @@
   "aboutversion.copy_hint": {"en": "Copies the version, build and feature details as text.", "zh-CN": "以文本形式复制版本、构建和功能详情。"},
   "aboutversion.features": {"en": "Features", "zh-CN": "功能"},
   "aboutversion.new_versions": {"en": "New versions", "zh-CN": "新版本"},
-  "aboutversion.no_updates": {"en": "{brand} does not update itself or check for updates.", "zh-CN": "{brand} 不会自动更新或检查更新。"},
-  "aboutversion.releases": {"en": "Get new versions from GitHub Releases", "zh-CN": "从 GitHub Releases 获取新版本"},
   "aboutversion.stale": {"en": "This build is from {date}; a newer version may be available.", "zh-CN": "此版本构建于 {date}；可能已有更新的版本。"},
   "aboutversion.credits": {"en": "Credits", "zh-CN": "致谢"},
   "aboutversion.license": {"en": "{brand} is open source software under the Apache License 2.0.", "zh-CN": "{brand} 是基于 Apache License 2.0 协议的开源软件。"},

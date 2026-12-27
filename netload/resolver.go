@@ -254,7 +254,11 @@ func (g *guardDialer) handshakeECH(ctx context.Context, network, addr string, ra
 		}
 		if _, port, perr := net.SplitHostPort(addr); perr == nil {
 			cfg = cfg.Clone()
-			cfg.ClientSessionCache = g.sessionCacheFor(raw, port)
+			if cfg.SessionTicketsDisabled {
+				cfg.ClientSessionCache = nil
+			} else {
+				cfg.ClientSessionCache = g.sessionCacheFor(raw, port)
+			}
 		}
 	}
 }

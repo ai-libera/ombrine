@@ -770,8 +770,14 @@ func (g *guardDialer) dialTLSProtos(ctx context.Context, network, addr string, p
 	}
 	cfg.NextProtos = ans.nextProtos(cfg.NextProtos)
 	// no resumption unless the partition has a session cache, but the
-	// same ClientHello either way (tlsconfig.go)
-	cfg.ClientSessionCache = g.sessionCacheFor(raw, port)
+	// same ClientHello either way (tlsconfig.go); callers that disable
+	// tickets explicitly keep ClientSessionCache nil so no ticket or PSK
+	// extensions are advertised.
+	if cfg.SessionTicketsDisabled {
+		cfg.ClientSessionCache = nil
+	} else {
+		cfg.ClientSessionCache = g.sessionCacheFor(raw, port)
+	}
 	if cfg.RootCAs == nil {
 		// A pool using system roots already installed the CT callback.
 		if ta := g.state.anchors(); ta != nil && (ta.pool != nil || g.tr == nil || g.tr.TLSClientConfig == nil) {

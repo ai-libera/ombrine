@@ -15,8 +15,12 @@ The desktop builds aren't code-signed, so Windows and macOS warn you the
 first time you open them: Windows SmartScreen says the publisher is
 unknown, and macOS Gatekeeper blocks the app as coming from an
 unidentified developer. The steps below show how to get past the warning.
-Before you do, you can check that the file you downloaded is the one the
-release published, with the `SHA256SUMS` file next to it: see
+Before you run a download, open **Settings › About** in an installed
+Ombrine, choose **Check for updates now**, then **Verify a downloaded file**.
+Pick the original file. Ombrine checks it locally against the signed
+release list without uploading it. Confirm the reported filename and
+version. If verification fails, don't install it. For **Show checksums**
+and manual `sha256sum` instructions, see
 [Verify the download](updates.md#verify-the-download). The Android APK is
 signed with the project's release key. The download page lists the
 signing certificate's SHA-256 fingerprint.

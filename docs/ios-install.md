@@ -426,9 +426,8 @@ removes the 3-app limit.
 
 ## Updating Ombrine
 
-Ombrine has **no auto-updater** and never checks for new versions (see
-[Updating Ombrine](updates.md) for how to watch GitHub Releases and
-check `about:version`).
+Ombrine checks for security updates weekly by default. You install
+[updates](updates.md) yourself.
 
 To update Ombrine on iPhone or iPad:
 

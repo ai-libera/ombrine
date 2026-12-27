@@ -1,0 +1,23 @@
+{
+  "updates.auto": {"en": "Check for security updates automatically", "ru": "Автоматически проверять обновления безопасности"},
+  "updates.weekly": {"en": "Weekly", "ru": "Еженедельно"},
+  "updates.check": {"en": "Check for updates now", "ru": "Проверить обновления сейчас"},
+  "updates.welcome": {"en": "Ombrine checks ombrine.org weekly for security updates.", "ru": "Ombrine еженедельно проверяет обновления безопасности на ombrine.org."},
+  "updates.disable": {"en": "Turn off weekly checks", "ru": "Отключить еженедельные проверки"},
+  "updates.error": {"en": "Update check failed.", "ru": "Не удалось проверить обновления."},
+  "updates.busy": {"en": "Checking…", "ru": "Проверка…"},
+  "updates.current": {"en": "Ombrine is up to date", "ru": "Установлена актуальная версия Ombrine"},
+  "updates.new": {"en": "A newer version is available: {v}", "ru": "Доступна более новая версия: {v}"},
+  "updates.security": {"en": "A security update is available: {v}", "ru": "Доступно обновление безопасности: {v}"},
+  "updates.minimum": {"en": "Versions before {v} are unsafe.", "ru": "Версии до {v} небезопасны."},
+  "updates.dev": {"en": "Development build. Latest release: {v}", "ru": "Сборка для разработки. Последний выпуск: {v}"},
+  "updates.download": {"en": "Open download page", "ru": "Открыть страницу загрузки"},
+  "updates.verify": {"en": "Verify a downloaded file", "ru": "Проверить скачанный файл"},
+  "updates.show": {"en": "Show checksums", "ru": "Показать контрольные суммы"},
+  "updates.read": {"en": "Could not read the file.", "ru": "Не удалось прочитать файл."},
+  "updates.match": {"en": "Matches {name} (version {v}).", "ru": "Совпадает с {name} (версия {v})."},
+  "updates.mismatch": {"en": "No match for version {v}. Do not use this file.", "ru": "Нет совпадения для версии {v}. Не используйте этот файл."},
+  "updates.details": {"en": "Details", "ru": "Подробнее"},
+  "updates.private": {"en": "Update checks are disabled in private windows.", "ru": "Проверка обновлений отключена в приватных окнах."},
+  "updates.severity": {"en": "{s, select, critical {Critical} high {High} moderate {Moderate} other {Low}}", "ru": "{s, select, critical {Критическая} high {Высокая} moderate {Средняя} other {Низкая}}"}
+}

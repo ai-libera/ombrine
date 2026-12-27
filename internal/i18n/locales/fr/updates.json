@@ -1,0 +1,23 @@
+{
+  "updates.auto": {"en": "Check for security updates automatically", "fr": "Rechercher automatiquement les mises à jour de sécurité"},
+  "updates.weekly": {"en": "Weekly", "fr": "Chaque semaine"},
+  "updates.check": {"en": "Check for updates now", "fr": "Rechercher des mises à jour"},
+  "updates.welcome": {"en": "Ombrine checks ombrine.org weekly for security updates.", "fr": "Ombrine recherche chaque semaine les mises à jour de sécurité sur ombrine.org."},
+  "updates.disable": {"en": "Turn off weekly checks", "fr": "Désactiver la recherche hebdomadaire"},
+  "updates.error": {"en": "Update check failed.", "fr": "Échec de la recherche de mises à jour."},
+  "updates.busy": {"en": "Checking…", "fr": "Vérification…"},
+  "updates.current": {"en": "Ombrine is up to date", "fr": "Ombrine est à jour"},
+  "updates.new": {"en": "A newer version is available: {v}", "fr": "Une version plus récente est disponible : {v}"},
+  "updates.security": {"en": "A security update is available: {v}", "fr": "Une mise à jour de sécurité est disponible : {v}"},
+  "updates.minimum": {"en": "Versions before {v} are unsafe.", "fr": "Les versions antérieures à {v} ne sont pas sûres."},
+  "updates.dev": {"en": "Development build. Latest release: {v}", "fr": "Version de développement. Dernière version publiée : {v}"},
+  "updates.download": {"en": "Open download page", "fr": "Ouvrir la page de téléchargement"},
+  "updates.verify": {"en": "Verify a downloaded file", "fr": "Vérifier un fichier téléchargé"},
+  "updates.show": {"en": "Show checksums", "fr": "Afficher les sommes de contrôle"},
+  "updates.read": {"en": "Could not read the file.", "fr": "Impossible de lire le fichier."},
+  "updates.match": {"en": "Matches {name} (version {v}).", "fr": "Correspond à {name} (version {v})."},
+  "updates.mismatch": {"en": "No match for version {v}. Do not use this file.", "fr": "Aucune correspondance pour la version {v}. N’utilisez pas ce fichier."},
+  "updates.details": {"en": "Details", "fr": "Détails"},
+  "updates.private": {"en": "Update checks are disabled in private windows.", "fr": "La recherche de mises à jour est désactivée dans les fenêtres privées."},
+  "updates.severity": {"en": "{s, select, critical {Critical} high {High} moderate {Moderate} other {Low}}", "fr": "{s, select, critical {Critique} high {Élevée} moderate {Modérée} other {Faible}}"}
+}

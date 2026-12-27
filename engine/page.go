@@ -292,6 +292,7 @@ type Config struct {
 	// the UI calls decide later, once, from any goroutine. nil fails every
 	// ceremony with NotAllowedError. Passkeys also need Vault.
 	OnPasskeyRequest func(r PasskeyRequest, decide func(PasskeyDecision))
+	PickRelease      func(reply func(string)) // local verification only
 	// OnChooseFiles asks the UI to show a file chooser for an
 	// <input type=file> (filechooser.go); it runs on the page's goroutine
 	// and must not block: the UI calls r.Reply later, from any goroutine.

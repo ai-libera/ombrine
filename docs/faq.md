@@ -108,10 +108,9 @@ are built in. See
 Ombrine has no automatic updates and no extensions, and won't get them.
 Both are deliberate choices, not missing features:
 
-- **No updater.** Nothing in the browser contacts a release server or
-  installs new code by itself. You're responsible for keeping track of
-  new releases, security fixes included, and installing them. See
-  [Updating Ombrine](updates.md) for how to watch for releases.
+- **No updater.** Ombrine checks signed release information weekly by
+  default. You can turn checks off in Settings › About. You download
+  and install [updates](updates.md) yourself.
 - **No extensions.** Extensions run third-party code inside the browser
   with access to the pages you visit. Ombrine keeps the commonly wanted
   features built in instead.
@@ -206,12 +205,8 @@ you set up a model provider.
 
 ### How do I update Ombrine?
 
-By hand: Ombrine doesn't update itself or check for updates. Download the
-new release from [GitHub Releases](https://github.com/ombrine/ombrine/releases),
-check it against `SHA256SUMS`, and replace the program.
-Your profile carries over. To hear about new versions, use GitHub's
-**Watch › Custom › Releases** on the repository. See
-[Updating Ombrine](updates.md).
+Use **Settings › About** to check for updates and verify a downloaded
+file. Install it by hand. See [Updating Ombrine](updates.md).
 
 ### Where are my bookmarks, history and passwords stored?
 
