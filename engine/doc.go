@@ -28,6 +28,9 @@ import (
 
 // docState is everything the engine keeps for one loaded document.
 type docState struct {
+	certificateChain netload.CertificateChain
+	disabledRoot     bool
+
 	siteCleared  atomic.Bool
 	stoppingSite atomic.Bool
 	unwatchSite  func()

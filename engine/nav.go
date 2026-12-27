@@ -346,6 +346,12 @@ func (p *Page) navigate(req navRequest) {
 		p.httpsOnlyProceed(req, u) // "Continue to HTTP site" (httpsonly.go)
 		return
 	}
+	if aboutName(u) == "certificates" && req.source != nil && req.source == p.cur && req.source.disabledRoot && req.source.activationAfterShown() {
+		req.source.consumeActivation()
+		p.navigate(navRequest{url: "about:certificates"})
+		p.notifyURL(false)
+		return
+	}
 	if aboutName(u) == "securednsaction" {
 		p.secureDNSAction(req, u) // the secure DNS error page's links (securedns_errpage.go)
 		return
@@ -669,6 +675,10 @@ func (p *Page) commit(nav *pendingNav, resp *netload.Response, err error) {
 	}
 	textPrev := err == nil && !req.viewSource && bookType(resp) == "" && preview == "" && isTextPreview(finalURL, resp)
 	ds := p.newDocument(finalURL, nil, nil, sb, req.source, err != nil || preview != "", textPrev)
+	if resp != nil && err == nil {
+		ds.certificateChain = resp.CertificateChain
+	}
+	ds.disabledRoot = errors.Is(err, netload.ErrRootDisabled)
 	if textPrev {
 		ds.textView = &textPreview{}
 	}
@@ -743,6 +753,10 @@ func (p *Page) commit(nav *pendingNav, resp *netload.Response, err error) {
 	if isBlockedByClient(err) {
 		// a $document rule (contentblock.go)
 		ds.loadString(p.cbBlockPageHTML(ds, finalURL, req.initiator, err), finalURL)
+		return
+	}
+	if ds.disabledRoot {
+		ds.loadString(netErrorPageHTML(finalURL.String(), err), finalURL)
 		return
 	}
 	if errors.Is(err, netload.ErrHTTPSOnly) {

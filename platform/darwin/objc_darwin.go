@@ -510,3 +510,8 @@ func selName(s uintptr) string {
 	}
 	return sel_getName(s)
 }
+
+// anchorBytes borrows the bounded DER buffer while its CFData is retained.
+func anchorBytes(p *byte, n int) []byte {
+	return unsafe.Slice(p, n)
+}

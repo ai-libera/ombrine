@@ -435,7 +435,7 @@ func (l *Loader) wsTLSConfig(host string) *tls.Config {
 		}
 	}
 	if c == nil {
-		c = NewTLSConfig() // tlsconfig.go
+		c = l.Net.NewTLSConfig() // tlsconfig.go
 	}
 	c.ServerName = host
 	c.NextProtos = []string{"http/1.1"}
@@ -553,7 +553,7 @@ func (l *Loader) wsConnectTLSStale(ctx context.Context, class netClass, part str
 		c.SetDeadline(dl)
 	}
 	if strings.EqualFold(pu.Scheme, "https") {
-		pcfg := NewTLSConfig() // tlsconfig.go
+		pcfg := l.Net.NewTLSConfig() // tlsconfig.go
 		pcfg.ServerName = pu.Hostname()
 		if ta := l.Net.anchors(); ta != nil && l.client == nil {
 			l.Net.useAnchors(pcfg, ta) // added roots (trust.go)

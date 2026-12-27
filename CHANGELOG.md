@@ -15,6 +15,11 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   [#16](https://github.com/ombrine/ombrine/pull/16).
 ## Unreleased
 
+### Added
+
+- Manage root certificates per profile and inspect the certificate chain
+  from site information.
+
 ### Changed
 
 - Show Chinese, Japanese and Korean text upright in vertical writing,

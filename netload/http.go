@@ -63,6 +63,7 @@ func isRedirectStatus(s int) bool {
 
 // hop is the result of one HTTP exchange (possibly from cache).
 type hop struct {
+	chain      CertificateChain
 	status     int
 	statusText string
 	header     http.Header
@@ -433,7 +434,7 @@ func (l *Loader) fetchHTTP(ctx context.Context, req *Request, limit int64) (*Res
 		}
 		final := *cur
 		final.Fragment, final.RawFragment = fragment, rawFragment
-		resp := &Response{URL: &final, URLList: urlList, Status: h.status, StatusText: h.statusText,
+		resp := &Response{CertificateChain: h.chain, URL: &final, URLList: urlList, Status: h.status, StatusText: h.statusText,
 			Header: h.header, Body: h.body, Redirected: redirects > 0, FromCache: h.fromCache, Proto: h.proto, Method: method,
 			AddressSpace: h.space, stream: h.stream, Referrer: ref}
 		resp.finishType()
@@ -528,6 +529,10 @@ func (l *Loader) httpHop(ctx context.Context, req *Request, u *url.URL, earlier 
 
 	// Cache lookup.
 	cache := l.Cache
+	// Cached responses do not retain their verified chain.
+	if method == "GET" && u.Scheme == "https" && l.Net.rootPolicy() != nil {
+		cache = nil
+	}
 	mode := req.Cache
 	if req.Download {
 		cache = nil // downloads never touch the HTTP cache (download.go)
@@ -721,7 +726,7 @@ func (l *Loader) httpHop(ctx context.Context, req *Request, u *url.URL, earlier 
 			if cache != nil && !safeMethod(method) {
 				cache.invalidateUnsafe(basePartition, u, hresp.StatusCode, hresp.Header)
 			}
-			h := &hop{status: hresp.StatusCode, statusText: http.StatusText(hresp.StatusCode), header: hresp.Header, body: pre, proto: hresp.Proto,
+			h := &hop{chain: l.Net.responseChain(req, hresp.TLS), status: hresp.StatusCode, statusText: http.StatusText(hresp.StatusCode), header: hresp.Header, body: pre, proto: hresp.Proto,
 				space: di.space(), stream: st}
 			handedOff = st != nil
 			return h, nil
@@ -748,7 +753,7 @@ func (l *Loader) httpHop(ctx context.Context, req *Request, u *url.URL, earlier 
 			hresp.Header.Del("Content-Length")
 		}
 	}
-	h := &hop{status: hresp.StatusCode, statusText: http.StatusText(hresp.StatusCode), header: hresp.Header, body: data, proto: hresp.Proto,
+	h := &hop{chain: l.Net.responseChain(req, hresp.TLS), status: hresp.StatusCode, statusText: http.StatusText(hresp.StatusCode), header: hresp.Header, body: data, proto: hresp.Proto,
 		space: di.space()}
 	if cache != nil {
 		switch {

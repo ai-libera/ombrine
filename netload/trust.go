@@ -222,7 +222,11 @@ func (s *NetworkState) noteVerified(host string, ta *trustAnchors, cs tls.Connec
 		return
 	}
 	user := true
+	f := s.rootPolicy()
 	for _, ch := range cs.VerifiedChains {
+		if f != nil && !f.allowed(ch) {
+			continue
+		}
 		if len(ch) == 0 || !ta.added[sha256Of(ch[len(ch)-1])] {
 			user = false
 			break

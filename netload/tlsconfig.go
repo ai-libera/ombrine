@@ -85,7 +85,9 @@ func (noopSessionCache) Put(string, *tls.ClientSessionState)        {}
 // as needed, and may replace ClientSessionCache with a real cache to
 // resume sessions; they must not set it to nil, which drops two
 // extensions from the ClientHello.
-func NewTLSConfig() *tls.Config {
+func NewTLSConfig() *tls.Config { return (*NetworkState)(nil).NewTLSConfig() }
+
+func (s *NetworkState) NewTLSConfig() *tls.Config {
 	return &tls.Config{
 		MinVersion:         tls.VersionTLS12,
 		CipherSuites:       slices.Clone(ombrineCipherSuites),
@@ -95,7 +97,10 @@ func NewTLSConfig() *tls.Config {
 			if err := VerifyStapledOCSP(cs); err != nil {
 				return err
 			}
-			return VerifyRevocationList(cs)
+			if err := VerifyRevocationList(cs); err != nil {
+				return err
+			}
+			return s.CheckRoots(cs)
 		},
 	}
 }

@@ -237,6 +237,10 @@ func (b *Browser) siteInfoItems() []popItem {
 		// (netload/trust.go): the icon of the address bar (tabSecurityKind)
 		items = append(items, popItem{kind: itemSecurity, id: "userca", icon: siteSecureUserCA, label: i18n.T("siteinfo.user_ca", "Verified by a certificate you added")})
 	}
+	if kind == siteSecure && b.pop.tab != nil && b.pop.tab.page != nil {
+		page := b.pop.tab.page
+		items = append(items, popItem{kind: itemLink, id: "certificates", label: i18n.T("cert.chain", "Certificate chain"), act: func() { b.closePopup(); page.Navigate("about:certificates?site=1") }})
+	}
 	key := profile.SiteKey(u)
 	prof := b.tabProfile(b.pop.tab)
 	if key == "" || prof == nil {

@@ -67,7 +67,7 @@ func (p *Profile) applySecureDNS(first bool) {
 	if prefs.Mode != doh.ModeOff {
 		srv, err := prefs.Server()
 		if err == nil {
-			res, err = doh.New(doh.Config{Mode: prefs.Mode, Server: srv, ECH: !prefs.NoECH, SystemDomains: prefs.SystemDomains})
+			res, err = doh.New(doh.Config{Network: p.net, Mode: prefs.Mode, Server: srv, ECH: !prefs.NoECH, SystemDomains: prefs.SystemDomains})
 		}
 		cfgErr = err
 		switch {
@@ -147,7 +147,7 @@ func ReadExtra(dir, key string) json.RawMessage {
 // in-memory profile takes from the regular profile: its network trust
 // settings, which must not quietly fall back to less (a private window
 // going back to the system resolver) or break (an intranet CA missing).
-var inheritedSections = []string{doh.PrefsKey, TrustedCertsKey}
+var inheritedSections = []string{doh.PrefsKey, TrustedCertsKey, rootFilterKey}
 
 // InheritSecureDNS copies the secure DNS settings and the trusted
 // certificates of from (the regular profile) into p (a private or

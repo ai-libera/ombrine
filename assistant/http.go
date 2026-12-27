@@ -3,6 +3,7 @@ package assistant
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -99,6 +100,7 @@ var defaultHTTPClient = sync.OnceValue(NewHTTPClient)
 func NewHTTPClient() *http.Client {
 	tr := &http.Transport{
 		Proxy:                  http.ProxyFromEnvironment,
+		TLSClientConfig:        &tls.Config{VerifyConnection: (*netload.NetworkState)(nil).CheckRoots},
 		DialContext:            netload.DialContext, // the browser's secure DNS policy, as for pages
 		TLSHandshakeTimeout:    20 * time.Second,
 		ResponseHeaderTimeout:  5 * time.Minute, // local servers load the model first

@@ -35,6 +35,8 @@ type NetworkState struct {
 	// followDefault: made by a Loader without a NetworkState; without a
 	// resolver of its own it uses the default state's (browsernet.go)
 	followDefault bool
+	observed      rootCatalog
+	filter        atomic.Pointer[rootFilter]
 	trust         trustState // added root certificates (trust.go)
 
 	preflights PreflightCache // CORS preflights (Loader.Preflights, isolation.go)
@@ -52,7 +54,10 @@ type NetworkState struct {
 // NewNetworkState returns an empty state; resumption enables the TLS
 // session cache.
 func NewNetworkState(resumption bool) *NetworkState {
-	s := &NetworkState{DNS: NewDNSCache()}
+	return newNetworkState(resumption, false)
+}
+func newNetworkState(resumption, follow bool) *NetworkState {
+	s := &NetworkState{DNS: NewDNSCache(), followDefault: follow}
 	if resumption {
 		s.TLS = NewTLSSessionCache(0)
 	}

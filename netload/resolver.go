@@ -226,11 +226,20 @@ func (g *guardDialer) handshakeECH(ctx context.Context, network, addr string, ra
 		}
 		raw.Close()
 		var rej *tls.ECHRejectionError
-		if len(ech) == 0 || attempt > 0 || !errors.As(err, &rej) {
+		if len(ech) == 0 || !errors.As(err, &rej) {
 			return nil, tlsHandshakeError(err)
 		}
+		// On rejection crypto/tls verifies the public name but skips
+		// VerifyConnection. Check its verified outer chains before a
+		// retry can expose the site name or use replacement keys.
+		if err := g.state.CheckRoots(tc.ConnectionState()); err != nil {
+			return nil, err
+		}
+		if g.stale != nil && g.stale() {
+			return nil, ErrNetworkChanged
+		}
 		n := len(rej.RetryConfigList)
-		if n > maxECHConfig {
+		if attempt > 0 || n > maxECHConfig {
 			return nil, &TLSError{Err: err} // fail closed: no plaintext retry
 		}
 		ech = nil

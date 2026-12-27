@@ -220,6 +220,8 @@ type RedirectHop struct {
 // Response is a loaded resource. Non-2xx HTTP statuses are returned as
 // responses, not errors.
 type Response struct {
+	CertificateChain CertificateChain
+
 	gallery    *LocalGallery
 	URL        *url.URL   // final URL (after redirects)
 	URLList    []*url.URL // every URL fetched, in order
@@ -511,8 +513,7 @@ func (l *Loader) init() {
 			return
 		}
 		if l.Net == nil {
-			l.Net = NewNetworkState(true)
-			l.Net.followDefault = true // the main profile's resolver (browsernet.go)
+			l.Net = newNetworkState(true, true)
 		}
 		l.Net.register(l)
 		l.pools.newPool = l.newPool

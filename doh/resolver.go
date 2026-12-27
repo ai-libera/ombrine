@@ -46,8 +46,9 @@ type Resolver struct {
 
 // Config configures a Resolver.
 type Config struct {
-	Mode   string // ModeFallback or ModeStrict
-	Server Server
+	Network *netload.NetworkState
+	Mode    string // ModeFallback or ModeStrict
+	Server  Server
 	// ECH asks for HTTPS records and passes their ECH configuration on.
 	ECH bool
 	// SystemDomains are resolved by the system resolver, with their
@@ -98,6 +99,11 @@ func New(cfg Config) (*Resolver, error) {
 	c, err := NewClient(cfg.Server)
 	if err != nil {
 		return nil, err
+	}
+	if cfg.Network != nil {
+		tc := cfg.Network.NewTLSConfig()
+		tc.ClientSessionCache = c.tr.TLSClientConfig.ClientSessionCache
+		c.tr.TLSClientConfig = tc
 	}
 	if cfg.RootCAs != nil {
 		c.tr.TLSClientConfig.RootCAs = cfg.RootCAs

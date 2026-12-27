@@ -239,6 +239,10 @@ func netErrorPageHTMLWith(u string, err error, textMode bool, best int, withGame
 	if h := netErrorHint(err); h != "" {
 		hint = `<p>` + html.EscapeString(h) + `</p>`
 	}
+	if errors.Is(err, netload.ErrRootDisabled) {
+		msg = i18n.T("cert.disabled", "A root certificate required for this connection is turned off.")
+		hint = `<p><a id="root-manager" href="about:certificates">` + html.EscapeString(i18n.T("cert.title", "Certificates")) + `</a></p>`
+	}
 	retry := ""
 	if pu, perr := netload.ParseURL(u); perr == nil && pu != nil && pu.User == nil && (strings.EqualFold(pu.Scheme, "http") || strings.EqualFold(pu.Scheme, "https")) {
 		retry = `<p class="retry"><a class="btn" id="neterr-retry" href="` + html.EscapeString(pu.String()) + `">` +

@@ -754,7 +754,7 @@ func (g *guardDialer) dialTLSProtos(ctx context.Context, network, addr string, p
 	if g.tr != nil && g.tr.TLSClientConfig != nil {
 		cfg = g.tr.TLSClientConfig.Clone()
 	} else {
-		cfg = NewTLSConfig()
+		cfg = g.state.NewTLSConfig()
 	}
 	if cfg.MinVersion < tls.VersionTLS12 {
 		cfg.MinVersion = tls.VersionTLS12
@@ -952,6 +952,7 @@ func (g *guardDialer) proxyFunc(base func(*http.Request) (*url.URL, error)) func
 // connections, partitioned session resumption).
 func newClassTransport(g *guardDialer) *http.Transport {
 	t := NewTransport()
+	t.TLSClientConfig = g.state.NewTLSConfig()
 	t.DialContext = g.DialContext
 	t.DialTLSContext = g.DialTLSContext
 	t.Proxy = g.proxyFunc(http.ProxyFromEnvironment)

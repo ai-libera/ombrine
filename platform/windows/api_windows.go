@@ -500,3 +500,24 @@ func utf16Ptr(s string, maxRunes int) *uint16 {
 	}
 	return p
 }
+
+// VisitAnchors lends each system root's DER bytes until visit returns.
+func VisitAnchors(visit func([]byte)) {
+	name, _ := syscall.UTF16PtrFromString("ROOT")
+	store, err := syscall.CertOpenSystemStore(0, name)
+	if err != nil {
+		return
+	}
+	defer syscall.CertCloseStore(store, 0)
+	var ctx *syscall.CertContext
+	for range 4096 {
+		ctx, _ = syscall.CertEnumCertificatesInStore(store, ctx) // releases previous context
+		if ctx == nil {
+			return
+		}
+		if ctx.EncodedCert != nil && ctx.Length <= 64<<10 {
+			visit(unsafe.Slice(ctx.EncodedCert, ctx.Length))
+		}
+	}
+	syscall.CertFreeCertificateContext(ctx)
+}

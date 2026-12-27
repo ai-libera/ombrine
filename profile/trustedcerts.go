@@ -28,6 +28,7 @@ type trustedCertsJSON struct {
 }
 
 type trustedCertsState struct {
+	edit   sync.Mutex
 	once   sync.Once
 	mu     sync.Mutex
 	closed bool
@@ -135,10 +136,15 @@ func (p *Profile) attachTrustedCerts() {
 		if closed {
 			return
 		}
+		p.applyRootFilter()
 		if cs := p.TrustedCertificates(); len(cs) > 0 {
 			p.net.SetExtraRoots(cs)
 		}
 		cancel := p.prefs.Subscribe(func(c PrefsChange) {
+			if c.Extra == rootFilterKey {
+				p.applyRootFilter()
+				p.applySecureDNS(true)
+			}
 			if c.Extra == TrustedCertsKey {
 				p.net.SetExtraRoots(p.TrustedCertificates())
 			}
