@@ -73,7 +73,7 @@ type FontDB struct {
 	coverIdx bool // coverage of all system fonts loaded
 	fallback map[fallbackKey]*faceEntry
 	plat     *platformFonts        // generic/alias/fallback family tables of the OS
-	byFile   map[string]*faceEntry // "base name#index" -> first face (plat.fileRefs only)
+	byFile   map[string]*faceEntry // "base name#index" -> first face (file references)
 	seq      int
 	gen      uint64 // bumped whenever faces are added (see Generation)
 	// parent is set for document databases (NewDocumentDB): system and
@@ -177,7 +177,9 @@ var fallbackFamilies = []string{
 // on macOS. iOS scans the app bundle, /System/Library/Fonts and private and system
 // MobileAsset font directories under AssetsV2. IPHONE_SIMULATOR_ROOT
 // or SIMULATOR_ROOT selects the simulator's copy when present.
-// A '*' in the last element is a glob expanded at scan time.
+// A '*' in the last element is a glob expanded at scan time. The fonts
+// bundled with Ombrine (bundledFontDir) come first, or last after
+// SetSystemEmoji(true).
 func DefaultFontDirs() []string {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -186,18 +188,24 @@ func DefaultFontDirs() []string {
 	goos := hostFontOS()
 	dirs := fontDirsFor(goos, os.Getenv, home)
 	if goos == "ios" {
+		// the app's own fonts (also Noto Sans SC) always come first
 		if bundle := iosenv.BundleDir(); bundle != "" {
-			dirs = append([]string{filepath.Join(bundle, "Fonts")}, dirs...)
+			return append([]string{filepath.Join(bundle, "Fonts")}, dirs...)
 		}
+		return dirs
 	}
-	return dirs
+	return orderBundledFontDir(dirs, bundledFontDir(goos), systemEmoji.Load())
 }
 
 // NewFontDB returns a database containing the embedded Go fonts. System
 // fonts from DefaultFontDirs are indexed lazily on the first lookup that
 // needs them.
 func NewFontDB() *FontDB {
-	return newFontDB(hostFontOS(), DefaultFontDirs())
+	db := newFontDB(hostFontOS(), DefaultFontDirs())
+	if systemEmoji.Load() {
+		db.plat = db.plat.withSystemEmoji()
+	}
+	return db
 }
 
 // newFontDB builds a database that uses the family tables of goos and
@@ -342,14 +350,13 @@ func (db *FontDB) indexFile(path string) {
 		if nameRaw, err := d.table("name", maxNameTable); err == nil && len(nameRaw) > 0 {
 			db.indexLocalizedNames(e, nameRaw)
 		}
-		if db.plat.fileRefs {
-			if db.byFile == nil {
-				db.byFile = map[string]*faceEntry{}
-			}
-			k := strings.ToLower(filepath.Base(path)) + "#" + strconv.Itoa(loc.index)
-			if _, ok := db.byFile[k]; !ok {
-				db.byFile[k] = e
-			}
+		// file references: Android's fonts.xml, the bundled emoji font
+		if db.byFile == nil {
+			db.byFile = map[string]*faceEntry{}
+		}
+		k := strings.ToLower(filepath.Base(path)) + "#" + strconv.Itoa(loc.index)
+		if _, ok := db.byFile[k]; !ok {
+			db.byFile[k] = e
 		}
 	}
 }

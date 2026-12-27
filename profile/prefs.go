@@ -71,6 +71,14 @@ const (
 	ThemeDark   = "dark"
 )
 
+// EmojiStyle values: the color emoji font bundled with Ombrine (the same
+// on every platform, newer than many systems' own) or the system's. The
+// other one stays a fallback for emoji the first lacks.
+const (
+	EmojiOmbrine = ""
+	EmojiSystem  = "system"
+)
+
 // ThirdPartyCookies values (privacy.go: netload cookie partitioning).
 const (
 	CookiesAllow     = "allow"
@@ -102,6 +110,7 @@ type Prefs struct {
 	ShowBookmarksBar bool    `json:"showBookmarksBar"`
 	NoPullRefresh    bool    `json:"noPullRefresh,omitempty"`
 	SmoothScroll     bool    `json:"smoothScroll"` // animate mouse-wheel scrolling (off by default)
+	EmojiStyle       string  `json:"emojiStyle,omitempty"` // EmojiOmbrine (default) or EmojiSystem; read at startup
 
 	// Privacy and security
 	//

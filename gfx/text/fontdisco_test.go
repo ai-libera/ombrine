@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -217,7 +218,7 @@ func TestFontDirsFor(t *testing.T) {
 func TestPlatformFamilyTables(t *testing.T) {
 	lin := platformFontsFor("linux")
 	if !reflect.DeepEqual(lin.generic["serif"], genericFamilies["serif"]) ||
-		!reflect.DeepEqual(lin.fallback, fallbackFamilies) || !reflect.DeepEqual(lin.aliases["arial"], familyAliases["arial"]) {
+		!reflect.DeepEqual(lin.fallback, append(slices.Clone(fallbackFamilies), bundledEmojiRef)) || !reflect.DeepEqual(lin.aliases["arial"], familyAliases["arial"]) {
 		t.Error("linux tables changed")
 	}
 	if platformFontsFor("freebsd") != lin {
@@ -226,7 +227,7 @@ func TestPlatformFamilyTables(t *testing.T) {
 	win := platformFontsFor("windows")
 	for k, first := range map[string]string{"sans-serif": "Arial", "serif": "Times New Roman", "monospace": "Consolas",
 		"system-ui": "Segoe UI", "emoji": "Segoe UI Emoji"} {
-		if win.generic[k][0] != first {
+		if l := win.generic[k]; l[0] != first && (k != "emoji" || l[0] != bundledEmojiRef || l[1] != first) {
 			t.Errorf("windows %s: %q", k, win.generic[k])
 		}
 	}
@@ -236,13 +237,13 @@ func TestPlatformFamilyTables(t *testing.T) {
 	mac := platformFontsFor("darwin")
 	for k, first := range map[string]string{"sans-serif": "Helvetica", "serif": "Times", "monospace": "Menlo",
 		"emoji": "Apple Color Emoji"} {
-		if mac.generic[k][0] != first {
+		if l := mac.generic[k]; l[0] != first && (k != "emoji" || l[0] != bundledEmojiRef || l[1] != first) {
 			t.Errorf("darwin %s: %q", k, mac.generic[k])
 		}
 	}
 	ios := platformFontsFor("ios")
 	if !reflect.DeepEqual(ios.generic["system-ui"], mac.generic["system-ui"]) ||
-		ios.generic["emoji"][0] != "Noto Color Emoji" || ios.cjkFallback['s'][0] != "Noto Sans SC" {
+		ios.generic["emoji"][0] != bundledEmojiRef || ios.cjkFallback['s'][0] != "Noto Sans SC" {
 		t.Error("ios should retain Mac UI fonts and prefer bundled emoji and Simplified Chinese")
 	}
 	idx := func(l []string, s string) int {
@@ -921,7 +922,11 @@ func TestIOSBundleFallback(t *testing.T) {
 	png := []byte{137, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R',
 		0, 0, 0, 16, 0, 0, 0, 16, 8, 6, 0, 0, 0, 0, 0, 0, 0}
 	for _, name := range []string{"Apple Color Emoji", "Noto Color Emoji"} {
-		writeFile(t, filepath.Join(dir, name+".ttc"), buildTTC(sbixFontWithGraphic(t, goregular.TTF, name, "png ", png,
+		file := name + ".ttc"
+		if name == "Noto Color Emoji" {
+			file = BundledEmojiFile // a collection here: found by content
+		}
+		writeFile(t, filepath.Join(dir, file), buildTTC(sbixFontWithGraphic(t, goregular.TTF, name, "png ", png,
 			[2]rune{'❄', '❄'}, [2]rune{'❤', '❤'}, [2]rune{'😀', '😀'})))
 	}
 	db := newFontDB("ios", []string{dir})

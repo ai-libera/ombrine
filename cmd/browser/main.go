@@ -34,6 +34,7 @@ import (
 	"time"
 
 	"browser/engine"
+	"browser/gfx/text"
 	"browser/html"
 	"browser/internal/brand"
 	"browser/internal/gctune"
@@ -404,10 +405,17 @@ func init() {
 // keep scripts on as well.
 func openProfile(dir string, private bool) *profile.Profile {
 	p := openProfileDir(dir, private)
+	applyEmojiStyle(p)
 	// the browser's own connections (lists, dictionaries, updates, the
 	// assistant, the address bar check) follow its secure DNS policy
 	netload.SetDefaultNetworkState(p.NetworkState())
 	return p
+}
+
+// applyEmojiStyle selects the emoji font of the profile's settings before
+// the first font database exists (a change applies after a restart).
+func applyEmojiStyle(p *profile.Profile) {
+	text.SetSystemEmoji(p.Prefs().Get().EmojiStyle == profile.EmojiSystem)
 }
 
 func openProfileDir(dir string, private bool) *profile.Profile {

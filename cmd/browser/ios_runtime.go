@@ -107,6 +107,7 @@ func runIOSBrowser() {
 	if prof == nil {
 		prof = profile.OpenPrivate(profile.ReadPrefs(profDir))
 	}
+	applyEmojiStyle(prof)
 	netload.SetDefaultNetworkState(prof.NetworkState())
 	iosenv.OnNetworkChange(func() {
 		prof.NetworkState().CloseConnections()

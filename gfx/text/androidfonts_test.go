@@ -207,7 +207,7 @@ func TestAndroidFontDiscovery(t *testing.T) {
 	}
 }
 
-// Desktop tables never contain file references.
+// Desktop tables contain no file references but the bundled emoji font's.
 func TestDesktopTablesHaveNoFileRefs(t *testing.T) {
 	for _, g := range []string{"linux", "windows", "darwin"} {
 		p := platformFontsFor(g)
@@ -216,7 +216,7 @@ func TestDesktopTablesHaveNoFileRefs(t *testing.T) {
 		}
 		for _, l := range append(append([][]string{p.fallback}, mapValues(p.generic)...), mapValues(p.aliases)...) {
 			for _, f := range l {
-				if strings.HasPrefix(f, fileRefPrefix) {
+				if strings.HasPrefix(f, fileRefPrefix) && f != bundledEmojiRef {
 					t.Fatalf("%s: file ref %q", g, f)
 				}
 			}

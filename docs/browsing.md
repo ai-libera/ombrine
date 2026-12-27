@@ -327,6 +327,14 @@ To animate mouse-wheel scrolling instead, turn on Settings › Appearance ›
 stays off while your system's reduced-motion accessibility setting is on,
 and never turns off smooth scrolling requested by a page itself.
 
+### Emoji
+
+Ombrine draws emoji with its own color emoji font (Noto Color Emoji), so
+they look the same on every device and include emoji newer than your
+system. To use your system's emoji instead, choose Settings › Appearance
+› **Emoji style** › System, then restart Ombrine. Either way, the other
+font fills in emoji the first one lacks.
+
 ## Play Deep run
 
 Enter `about:ombrine` in the address bar. You can also play when a

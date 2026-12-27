@@ -76,10 +76,12 @@ Ombrine uses the fonts installed on your computer, plus the web fonts that
 sites provide. If text shows as empty boxes, the system has no font for
 those characters.
 
-- **Emoji:** install a color emoji font. On Linux, that's usually the
-  Noto Color Emoji package (`fonts-noto-color-emoji` on Debian and Ubuntu,
-  `google-noto-emoji-color-fonts` on Fedora). Windows and macOS have one
-  already.
+- **Emoji:** Ombrine's release files include a color emoji font, used
+  unless Settings, Appearance, Emoji style is System. A build from
+  source has none: install a color emoji font. On Linux, that's usually
+  the Noto Color Emoji package (`fonts-noto-color-emoji` on Debian and
+  Ubuntu, `google-noto-emoji-color-fonts` on Fedora). Windows and macOS
+  have one already.
 - **Other scripts** (Chinese, Japanese, Korean, Arabic and so on): install
   a font for them, such as the Noto fonts for that script.
 - On Linux, Ombrine reads fonts from `/usr/share/fonts`,

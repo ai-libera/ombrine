@@ -170,6 +170,7 @@ var settingsTemplates = htmltemplate.Must(htmltemplate.Must(internalTemplates.Cl
 <div class="opt"><span class="lab">{{T "settings.appearance.theme" "Theme"}}</span><select name="theme">{{range .Themes}}<option value="{{.V}}"{{if .Sel}} selected{{end}}>{{.L}}</option>{{end}}</select></div>
 <div class="opt"><span class="lab">{{T "settings.appearance.forced_dark" "Force dark on pages"}}<div class="desc">{{T "settings.appearance.forced_dark_desc" "Forces a dark color scheme on web pages. Also in the toolbar's theme menu and on Ctrl+Shift+D; the choice is kept after a restart."}}</div></span><input type="checkbox" name="forceddark"{{if .P.ForcedDark}} checked{{end}}></div>
 <div class="opt"><span class="lab">{{T "settings.appearance.zoom" "Page zoom"}}</span><select name="zoom">{{range .Zooms}}<option value="{{.V}}"{{if .Sel}} selected{{end}}>{{.L}}</option>{{end}}</select></div>
+<div class="opt" data-keywords="emoji font"><span class="lab">{{T "settings.appearance.emoji" "Emoji style"}}<div class="desc">{{T "settings.appearance.emoji_desc" "Ombrine's emoji look the same on every device and include the newest ones. The other style fills in emoji the first lacks. Applies after a restart."}}</div></span><select name="emoji"><option value=""{{if ne .P.EmojiStyle "system"}} selected{{end}}>{{T "settings.appearance.emoji_ombrine" "Ombrine (default)"}}</option><option value="system"{{if eq .P.EmojiStyle "system"}} selected{{end}}>{{T "settings.appearance.emoji_system" "System"}}</option></select></div>
 <div class="opt"><span class="lab">{{T "settings.appearance.bookmarks_bar" "Show bookmarks bar"}}</span><input type="checkbox" name="bookmarksbar"{{if .P.ShowBookmarksBar}} checked{{end}}></div>
 <div class="opt" data-keywords="wheel motion animation scroll"><span class="lab">{{T "settings.appearance.smooth_scroll" "Smooth scrolling"}}<div class="desc">{{T "settings.appearance.smooth_scroll_desc" "Animate mouse-wheel scrolling. Off by default for instant scrolling; also turned off when your system prefers reduced motion."}}</div></span><input type="checkbox" name="smoothscroll"{{if .P.SmoothScroll}} checked{{end}}></div>
 {{if .C.PhoneUI}}<div class="opt" data-keywords="scroll refresh"><span class="lab">{{T "settings.appearance.pull_refresh" "Pull down to reload"}}</span><input type="checkbox" name="pullrefresh"{{if not .P.NoPullRefresh}} checked{{end}}></div>{{end}}
@@ -352,6 +353,12 @@ func init() {
 				p.ForcedDark = f.Get("forceddark") == "on"
 				p.ShowBookmarksBar = f.Get("bookmarksbar") == "on"
 				p.SmoothScroll = f.Get("smoothscroll") == "on"
+				if f.Has("emoji") {
+					p.EmojiStyle = profile.EmojiOmbrine
+					if f.Get("emoji") == profile.EmojiSystem {
+						p.EmojiStyle = profile.EmojiSystem
+					}
+				}
 				if c.PhoneUI {
 					p.NoPullRefresh = f.Get("pullrefresh") != "on"
 				}

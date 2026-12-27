@@ -274,7 +274,6 @@ func buildPlatformFonts(goos string) *platformFonts {
 		// Keep the Mac lists independent. Text symbols still try Apple
 		// outlines before color fonts in ordinary fallback.
 		p := buildPlatformFonts("darwin")
-		p.generic["emoji"] = mergeFamilies([]string{"Noto Color Emoji"}, p.generic["emoji"])
 		p.cjkFallback['s'] = mergeFamilies([]string{"Noto Sans SC"}, p.cjkFallback['s'])
 		// Menlo has text outlines for symbols such as ❤ and ❄ that
 		// would otherwise be found only in the final all-family scan.
@@ -460,11 +459,11 @@ func assemblePlatformFonts(goos string, gen, ali map[string][]string, fb []strin
 	for k, v := range genericFamilies {
 		p.generic[k] = mergeFamilies(gen[k], v)
 	}
-	if goos == "android" {
-		// A vendor emoji face may come first in fonts.xml. Leave ordinary
-		// fallback in system order.
-		p.generic["emoji"] = mergeFamilies([]string{androidFont{file: "Noto-COLRv1.ttf"}.ref()}, p.generic["emoji"])
-	}
+	// The emoji font shipped with Ombrine before the system's (a vendor
+	// face may come first in Android's fonts.xml). It is absent from a
+	// plain go build, where the entry finds no face. Ordinary fallback
+	// keeps the system order.
+	p.generic["emoji"] = mergeFamilies([]string{bundledEmojiRef}, p.generic["emoji"])
 	for k, v := range familyAliases {
 		p.aliases[k] = mergeFamilies(ali[k], v)
 	}
@@ -475,8 +474,10 @@ func assemblePlatformFonts(goos string, gen, ali map[string][]string, fb []strin
 	}
 	// Native fonts first; the base list keeps its color emoji font last.
 	p.fallback = mergeFamilies(fb, fallbackFamilies)
+	// pictographs no outline font covers: the bundled color font, then
+	// the native one
+	p.fallback = mergeFamilies(p.fallback, []string{bundledEmojiRef})
 	if goos != "linux" && len(gen["emoji"]) > 0 {
-		// pictographs no outline font covers: the native color font
 		p.fallback = mergeFamilies(p.fallback, gen["emoji"][:1])
 	}
 	return p
