@@ -223,14 +223,16 @@ func TestPopupClampsAndScrollsInShortWindow(t *testing.T) {
 
 	// Pressing End must scroll the last item (Exit) into the visible popup area.
 	pressKey(win, "End", 0)
-	onUI(t, b, func() {
-		items := b.popupItems()
-		r, rows := b.popupRect(items)
-		last := rows[len(rows)-1]
-		if last.Max.Y > r.Max.Y-popPad+0.1 || last.Min.Y < r.Min.Y+popPad-0.1 {
-			t.Errorf("last item not scrolled into view: row=[%.1f,%.1f] popup=[%.1f,%.1f]",
-				last.Min.Y, last.Max.Y, r.Min.Y, r.Max.Y)
-		}
+	// Window events and posted tasks use separate queues.
+	waitUntil(t, "End scrolled the last item into view", func() bool {
+		var visible bool
+		onUI(t, b, func() {
+			items := b.popupItems()
+			r, rows := b.popupRect(items)
+			last := rows[len(rows)-1]
+			visible = last.Max.Y <= r.Max.Y-popPad+0.1 && last.Min.Y >= r.Min.Y+popPad-0.1
+		})
+		return visible
 	})
 	// Mouse wheel scrolling upward moves the last row back down.
 	onUI(t, b, func() {

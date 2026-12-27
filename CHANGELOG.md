@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Choose approximate or precise location access for sites while browsing
+  in the foreground.
 - Keep information bars and permission prompts readable on narrow
   screens (reported by drewwells).
 - Allow debugging the iOS app when the installation signature permits

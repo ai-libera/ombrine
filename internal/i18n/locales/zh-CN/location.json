@@ -1,0 +1,22 @@
+{
+  "geo.label": {
+    "en": "Location",
+    "zh-CN": "位置"
+  },
+  "geo.approx": {
+    "en": "Approximate",
+    "zh-CN": "大致"
+  },
+  "geo.precise": {
+    "en": "Precise",
+    "zh-CN": "精确"
+  },
+  "geo.live": {
+    "en": "Using your location",
+    "zh-CN": "正在使用你的位置"
+  },
+  "geo.block": {
+    "en": "Block all location requests",
+    "zh-CN": "阻止所有位置请求"
+  }
+}

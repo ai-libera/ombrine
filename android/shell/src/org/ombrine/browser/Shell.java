@@ -81,6 +81,7 @@ final class Shell {
     final Capture capture;
 
     volatile MainActivity act;
+    final Locations locations = new Locations(this);
 
     // child process and connection
     private Process child;
@@ -544,6 +545,7 @@ final class Shell {
         }
         audio.lifecycle(state);
         capture.lifecycle(state);
+        locations.foreground(state == 0);
         main.removeCallbacks(oomPoll);
         main.postDelayed(oomPoll, 500);
     }
@@ -600,6 +602,7 @@ final class Shell {
             presenter.reset();
             videoLayers.clearAll();
             capture.closeAll();
+            main.post(new Runnable() { public void run() { locations.clear(); } });
             if (secure) {
                 secure = false;
                 ui(new ActRunnable() { void run(MainActivity a) { a.setSecure(false); } });
@@ -618,6 +621,18 @@ final class Shell {
         }
         Wire.Dec d = new Wire.Dec(m.payload);
         switch (m.type) {
+            case 120:
+                if ((m.payload.length != 16 && m.payload.length != 8) || d.u32() != 1) return;
+                final int stream = d.u32();
+                final int precise = m.payload.length == 16 ? d.u32() : 0;
+                final int high = m.payload.length == 16 ? d.u32() : 0;
+                if (stream != 0 && (precise & ~1) == 0 && (high & ~1) == 0) {
+                    final boolean start = m.payload.length == 16;
+                    main.post(new Runnable() {
+                        public void run() { locations.update(stream, start, precise == 1, high == 1); }
+                    });
+                }
+                return;
             case Wire.G_HELLO:
                 main.post(new Runnable() { public void run() { if (openDownloadsPending) openDownloads(); } });
                 Log.i(TAG, "browser protocol " + d.u32() + ", pid " + d.u32());

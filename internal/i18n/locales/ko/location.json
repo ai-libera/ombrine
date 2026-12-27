@@ -1,0 +1,22 @@
+{
+  "geo.label": {
+    "en": "Location",
+    "ko": "위치"
+  },
+  "geo.approx": {
+    "en": "Approximate",
+    "ko": "대략적"
+  },
+  "geo.precise": {
+    "en": "Precise",
+    "ko": "정확함"
+  },
+  "geo.live": {
+    "en": "Using your location",
+    "ko": "위치 사용 중"
+  },
+  "geo.block": {
+    "en": "Block all location requests",
+    "ko": "모든 위치 요청 차단"
+  }
+}

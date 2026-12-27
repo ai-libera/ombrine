@@ -49,7 +49,7 @@ const (
 	sNotifyEv       = 19 // id u32, event u32 (hostsvc.Notify*)
 	sLocales        = 20 // str (comma-separated BCP 47)
 	sOOMAdj         = 21 // adj i32: the shell's oom_score_adj
-	sDownloadAction = 25 // private u32, action u32, id str
+	sDownloadAction = 28 // private u32, action u32, id str
 	sDebug          = 22 // kind u32; 1 fd (a pipe the browser writes the dump into)
 )
 
@@ -72,7 +72,7 @@ const (
 	gHaptic      = 115 // kind u32 (1 long press)
 	gOpenFile    = 116 // mime str; 1 fd (superseded by reqOpenFile, which answers; the shell still accepts it)
 	gVideoLayers = 117 // count u32 (0..4), then count × {id, dst(4), clip(4), flags, z}
-	gDownloads   = 120 // status JSON str
+	gDownloads   = 121 // status JSON str
 	gSecure      = 118 // on u32 (1 sets FLAG_SECURE, 0 clears it)
 )
 

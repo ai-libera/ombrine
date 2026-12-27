@@ -58,7 +58,7 @@ func (b *Browser) handleLifecycle(e platform.LifecycleEvent) {
 		// Release camera and microphone when the app goes to background.
 		for _, tb := range b.tabs {
 			if tb.page != nil {
-				tb.page.StopCapture()
+				tb.page.StopMediaCapture()
 			}
 		}
 		if t != nil {

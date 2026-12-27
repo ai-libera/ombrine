@@ -233,6 +233,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         // finishing late (singleTask relaunch, package update) must not
         // stop the browser a newer one started
         boolean current = shell.act == this;
+        if (current) shell.locations.activityDestroyed();
         shell.videoLayers.detach(videoContainer);
         cancelPendingPerms();
         if (current) shell.act = null;
@@ -494,6 +495,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode == Locations.REQUEST) { shell.locations.permissionResult(); return; }
         if (requestCode == 1) {
             requestingNotifications = false;
             DownloadService.permissionResult(shell, grantResults != null && grantResults.length > 0

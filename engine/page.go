@@ -31,6 +31,7 @@ import (
 	"browser/internal/csp"
 	"browser/netload"
 	"browser/platform"
+	"browser/platform/location"
 	"browser/profile"
 	"browser/profile/vault"
 )
@@ -252,7 +253,8 @@ type Config struct {
 	// built-in PDF viewer, or when the viewer's zoom changes (pdfzoom.go).
 	OnPDFZoom func(zoom float64, active bool)
 	// OnFind receives find-in-page results (Page.Find, find.go).
-	OnFind func(FindResult)
+	OnFind   func(FindResult)
+	Location location.Provider
 	// OnPermissionRequest asks the UI to prompt for camera, microphone or
 	// display capture (permissions.go); it runs on the page's goroutine
 	// and must not block: the UI calls decide later, from any goroutine.

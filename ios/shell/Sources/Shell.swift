@@ -40,6 +40,7 @@ final class Shell {
     private var lastNetworkKey = ""
     private var pathMonitor: NWPathMonitor?
     private var localeObserver: NSObjectProtocol?
+    private let locations = Locations()
 
     private var _secure = false
     var secure: Bool {
@@ -264,6 +265,7 @@ final class Shell {
     }
 
     func didBecomeActive() {
+        locations.foreground(true)
         presenter.resumeFromBackground()
         sendLifecycle(Wire.lifecycleResumed)
         DispatchQueue.main.async { [weak self] in
@@ -272,6 +274,7 @@ final class Shell {
     }
 
     func willResignActive() {
+        locations.foreground(false)
         sendLifecycle(Wire.lifecyclePaused)
         if secure {
             DispatchQueue.main.async { [weak self] in
@@ -349,6 +352,7 @@ final class Shell {
     private func readLoop(_ sock: WireSocket) {
         defer {
             presenter.reset()
+            DispatchQueue.main.async { self.locations.clear() }
             stateLock.lock()
             if self.socket === sock {
                 self.socket = nil
@@ -377,6 +381,17 @@ final class Shell {
     private func dispatch(_ msg: WireMsg, fds: inout [Int32]) throws {
         var d = WireDec(msg.payload)
         switch msg.type {
+        case 120:
+            let start = msg.payload.count == 16
+            guard msg.payload.count == (start ? 16 : 8), try d.u32() == 1 else { return }
+            let id = try d.u32()
+            let precise = start ? try d.u32() : 0
+            let high = start ? try d.u32() : 0
+            guard id != 0, precise <= 1, high <= 1 else { return }
+            DispatchQueue.main.async {
+                self.locations.update(id, start: start, precise: precise == 1, high: high == 1)
+            }
+
         case Wire.gHello:
             let proto = try d.u32()
             let pid = try d.u32()

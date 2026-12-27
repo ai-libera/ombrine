@@ -29,13 +29,13 @@ final class Wire {
     static final int S_HELLO = 1, S_CONFIG = 2, S_TOUCH = 3, S_KEY = 4, S_COMMIT = 5, S_COMPOSE = 6,
             S_FINISH = 7, S_DELETE = 8, S_ACTION = 9, S_SELECT = 10, S_REGION = 11, S_ACK = 12,
             S_BACK = 13, S_LIFECYCLE = 14, S_TRIM = 15, S_INTENT = 16, S_REPLY = 17, S_NETWORK = 18,
-            S_NOTIFY_EVENT = 19, S_LOCALES = 20, S_OOM_ADJ = 21, S_DEBUG = 22, S_DOWNLOAD_ACTION = 25;
+            S_NOTIFY_EVENT = 19, S_LOCALES = 20, S_OOM_ADJ = 21, S_DEBUG = 22, S_DOWNLOAD_ACTION = 28;
 
     // browser -> shell
     static final int G_HELLO = 101, G_BUFFERS = 102, G_FRAME = 103, G_TITLE = 104, G_TEXT_INPUT = 105,
             G_CLIP_SET = 106, G_REQUEST = 107, G_OPEN_URI = 108, G_SHARE = 109, G_NOTIFY = 110,
             G_NOTIFY_DONE = 111, G_FULLSCREEN = 112, G_LOG = 113, G_MOVE_TO_BACK = 114, G_HAPTIC = 115,
-            G_OPEN_FILE = 116, G_VIDEO_LAYERS = 117, G_SECURE = 118, G_DOWNLOADS = 120;
+            G_OPEN_FILE = 116, G_VIDEO_LAYERS = 117, G_SECURE = 118, G_DOWNLOADS = 121;
 
     // REQUEST kinds
     static final int REQ_CLIPBOARD = 1, REQ_OPEN_FILES = 2, REQ_CREATE = 3, REQ_PROTECT = 4,

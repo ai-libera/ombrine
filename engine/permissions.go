@@ -48,6 +48,7 @@ import (
 
 // Permission names (PermissionName of the Permissions API).
 const (
+	PermissionLocation       = "geolocation"
 	PermissionCamera         = "camera"
 	PermissionMicrophone     = "microphone"
 	PermissionDisplayCapture = "display-capture"
@@ -74,7 +75,8 @@ type DisplayChoice struct {
 // PermissionRequest asks the UI for a capture decision. It is shown for
 // the page's tab only while that tab is selected.
 type PermissionRequest struct {
-	ID uint64
+	Location bool
+	ID       uint64
 	// Origin is the requesting document's origin, TopOrigin the top-level
 	// document's (serialized; the prompt names TopOrigin and, when they
 	// differ, says that Origin asks).
@@ -120,6 +122,7 @@ const SystemPickerToken = "system-picker"
 // a refusal with Remember stores "block". Camera, Microphone and
 // DisplaySource are tokens of the request ("" = the default device).
 type PermissionDecision struct {
+	Precise                    bool
 	Allow, Remember, Dismissed bool
 	Camera, Microphone         string
 	DisplaySource              string
@@ -129,6 +132,7 @@ type PermissionDecision struct {
 // CaptureState is what the indicators show for a page: which devices are
 // open (a device counts until it is really closed).
 type CaptureState struct {
+	Location                   bool
 	Camera, Microphone, Screen bool
 	// Surface is "browser", "monitor" or "window" while Screen.
 	Surface string
@@ -153,7 +157,7 @@ type CaptureNotice struct {
 }
 
 // Any reports whether anything is captured.
-func (s CaptureState) Any() bool { return s.Camera || s.Microphone || s.Screen }
+func (s CaptureState) Any() bool { return s.Location || s.Camera || s.Microphone || s.Screen }
 
 // Abuse limits (design b' 4, Chromium's PermissionDecisionAutoBlocker).
 const (
@@ -173,6 +177,8 @@ var permNow = time.Now
 // Stored decisions
 
 type permRecord struct {
+	Location   profile.Toggle `json:"location,omitempty"`
+	Precise    bool           `json:"precise,omitempty"`
 	Camera     profile.Toggle `json:"camera,omitempty"`
 	Microphone profile.Toggle `json:"microphone,omitempty"`
 	At         int64          `json:"at,omitempty"` // last change (Unix seconds), for eviction
@@ -241,7 +247,8 @@ func loadPermDataLocked(ps *profile.PrefStore) permData {
 			continue
 		}
 		v.Camera, v.Microphone = validToggle(v.Camera), validToggle(v.Microphone)
-		if v.Camera == "" && v.Microphone == "" {
+		v.Location = validToggle(v.Location)
+		if v.Location == "" && v.Camera == "" && v.Microphone == "" {
 			continue
 		}
 		if out.Origins == nil {
@@ -251,7 +258,7 @@ func loadPermDataLocked(ps *profile.PrefStore) permData {
 	}
 	for k, v := range d.Embargo {
 		o, kind, ok := strings.Cut(k, " ")
-		if !ok || canonPermOrigin(o) != o || (kind != PermissionCamera && kind != PermissionMicrophone) ||
+		if !ok || canonPermOrigin(o) != o || (kind != PermissionLocation && kind != PermissionCamera && kind != PermissionMicrophone) ||
 			len(out.Embargo) >= maxEmbargoEntries || v.Dismissals < 0 {
 			continue
 		}
@@ -325,6 +332,8 @@ func MediaPermission(ps *profile.PrefStore, topOrigin, kind string) profile.Togg
 	}
 	r := readPermData(ps).Origins[o]
 	switch kind {
+	case PermissionLocation:
+		return r.Location
 	case PermissionCamera:
 		return r.Camera
 	case PermissionMicrophone:
@@ -336,11 +345,14 @@ func MediaPermission(ps *profile.PrefStore, topOrigin, kind string) profile.Togg
 // SetMediaPermission stores a decision ("" = ask again). Setting a value
 // lifts an embargo of the origin and kind.
 func SetMediaPermission(ps *profile.PrefStore, topOrigin, kind string, v profile.Toggle) error {
+	return setMediaPermission(ps, topOrigin, kind, v, false)
+}
+func setMediaPermission(ps *profile.PrefStore, topOrigin, kind string, v profile.Toggle, precise bool) error {
 	o := canonPermOrigin(topOrigin)
 	if o == "" {
 		return errors.New("engine: invalid origin")
 	}
-	if kind != PermissionCamera && kind != PermissionMicrophone {
+	if kind != PermissionLocation && kind != PermissionCamera && kind != PermissionMicrophone {
 		return errors.New("engine: invalid permission")
 	}
 	v = validToggle(v)
@@ -355,7 +367,11 @@ func SetMediaPermission(ps *profile.PrefStore, topOrigin, kind string, v profile
 	}()
 	return updatePermData(ps, func(d *permData) {
 		r := d.Origins[o]
-		if kind == PermissionCamera {
+		if kind == PermissionLocation {
+			changed = r.Location != v || r.Precise != precise || v == profile.ToggleDefault
+			r.Location = v
+			r.Precise = precise && v == profile.ToggleAllow
+		} else if kind == PermissionCamera {
 			changed = r.Camera != v
 			r.Camera = v
 		} else {
@@ -366,7 +382,7 @@ func SetMediaPermission(ps *profile.PrefStore, topOrigin, kind string, v profile
 			changed = true
 		}
 		r.At = permNow().Unix()
-		if r.Camera == "" && r.Microphone == "" {
+		if r.Location == "" && r.Camera == "" && r.Microphone == "" {
 			delete(d.Origins, o)
 		} else {
 			if d.Origins == nil {
@@ -380,6 +396,8 @@ func SetMediaPermission(ps *profile.PrefStore, topOrigin, kind string, v profile
 
 // MediaSiteSetting is one origin's stored media permissions.
 type MediaSiteSetting struct {
+	Location           profile.Toggle
+	Precise            bool
 	Origin             string
 	Camera, Microphone profile.Toggle
 	// Embargoed lists the kinds denied without asking until EmbargoUntil
@@ -403,6 +421,7 @@ func MediaPermissionSites(ps *profile.PrefStore) []MediaSiteSetting {
 	}
 	for o, r := range d.Origins {
 		s := get(o)
+		s.Location, s.Precise = r.Location, r.Precise
 		s.Camera, s.Microphone = r.Camera, r.Microphone
 	}
 	now := permNow().Unix()
@@ -443,6 +462,7 @@ func ClearMediaPermissions(ps *profile.PrefStore, topOrigin string) error {
 		revoke = map[string][numPermFeatures]bool{}
 		note := func(top string, r permRecord) {
 			k := revoke[top]
+			k[featLocation] = k[featLocation] || r.Location != ""
 			k[featCamera] = k[featCamera] || r.Camera != ""
 			k[featMicrophone] = k[featMicrophone] || r.Microphone != ""
 			revoke[top] = k
@@ -455,7 +475,9 @@ func ClearMediaPermissions(ps *profile.PrefStore, topOrigin string) error {
 		for k := range d.Embargo {
 			if top, kind, _ := strings.Cut(k, " "); o == "" || top == o {
 				r := permRecord{}
-				if kind == PermissionCamera {
+				if kind == PermissionLocation {
+					r.Location = profile.ToggleBlock
+				} else if kind == PermissionCamera {
 					r.Camera = profile.ToggleBlock
 				} else {
 					r.Microphone = profile.ToggleBlock
@@ -468,6 +490,7 @@ func ClearMediaPermissions(ps *profile.PrefStore, topOrigin string) error {
 			return
 		}
 		delete(d.Origins, o)
+		delete(d.Embargo, o+" "+PermissionLocation)
 		delete(d.Embargo, o+" "+PermissionCamera)
 		delete(d.Embargo, o+" "+PermissionMicrophone)
 	})
@@ -543,10 +566,12 @@ func clearDismissals(ps *profile.PrefStore, topOrigin, kind string) {
 
 // docPerm is a document's permission state (loop goroutine).
 type docPerm struct {
-	header      *permPolicy           // Permissions-Policy header (permpolicy.go)
-	granted     [numPermFeatures]bool // "Allow this time" grants of this document
-	needGesture bool                  // denied or dismissed: prompting needs a user gesture
-	prompts     []time.Time           // prompt times within the last minute
+	geo             geoDocument
+	locationPrecise bool                  // document grant only
+	header          *permPolicy           // Permissions-Policy header (permpolicy.go)
+	granted         [numPermFeatures]bool // "Allow this time" grants of this document
+	needGesture     bool                  // denied or dismissed: prompting needs a user gesture
+	prompts         []time.Time           // prompt times within the last minute
 }
 
 // docPerm returns ds's state, creating it.
@@ -608,6 +633,9 @@ func (ds *docState) captureGate(f permFeature) (string, bool) {
 		return "Permission denied", false
 	case ds.viewSource || ds.ipage != nil || ds.pdf != nil:
 		return "Permission denied", false
+	case f == featLocation && !ds.org.SameOrigin(ds.top().org):
+		// Delegation is not user consent to disclose location to another origin.
+		return "Permission denied", false
 	case !ds.featureEnabled(f):
 		return "Permission denied", false
 	}
@@ -618,6 +646,9 @@ func (ds *docState) captureGate(f permFeature) (string, bool) {
 // prompt.
 func (ds *docState) permState(f permFeature) string {
 	if _, ok := ds.captureGate(f); !ok {
+		return "denied"
+	}
+	if f == featLocation && (ds.p.cfg.OnPermissionRequest == nil || ds.p.locationBlocked()) {
 		return "denied"
 	}
 	if f == featDisplayCapture {
@@ -634,7 +665,11 @@ func (ds *docState) permState(f permFeature) string {
 	case profile.ToggleBlock:
 		return "denied"
 	}
-	if ds.p.capt.sessionGranted(ds, f) {
+	if f == featLocation {
+		if dp := ds.p.capt.docs[ds.top()]; dp != nil && dp.granted[f] {
+			return "granted"
+		}
+	} else if ds.p.capt.sessionGranted(ds, f) {
 		return "granted"
 	}
 	if embargoed(ps, top, f.String()) {

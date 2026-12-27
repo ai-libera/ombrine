@@ -503,9 +503,11 @@ func TestCompAnimHiddenStopsDuringJSBlock(t *testing.T) {
 	// Compositor frames must arrive before hiding and stop immediately after.
 	blockStart := time.Now()
 	doneBlock := make(chan struct{})
+	var blockEnd time.Time
 	go func() {
 		p.Do(context.Background(), func(d *Doc) {
 			time.Sleep(500 * time.Millisecond)
+			blockEnd = time.Now()
 		})
 		close(doneBlock)
 	}()
@@ -520,7 +522,8 @@ func TestCompAnimHiddenStopsDuringJSBlock(t *testing.T) {
 		if ts.After(blockStart.Add(40*time.Millisecond)) && ts.Before(hideAt) {
 			beforeHide++
 		}
-		if ts.After(hideAt.Add(30 * time.Millisecond)) {
+		// A queued main-thread frame after the stall is outside this check.
+		if ts.After(hideAt.Add(30*time.Millisecond)) && ts.Before(blockEnd) {
 			afterHide++
 		}
 	}

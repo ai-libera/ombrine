@@ -104,7 +104,7 @@ Every message is a 12-byte header of three big-endian `uint32`:
 | 20 | LOCALES | str |
 | 21 | OOM_ADJ | adj i32: the shell's `/proc/self/oom_score_adj` |
 | 22 | DEBUG | kind u32 (1 heap profile, pprof binary; 2 memory counters, text); 1 fd: a pipe the browser writes the dump into and closes. Sent only for `adb shell dumpsys activity org.ombrine.browser/.MainActivity ombrine-heap` or `ombrine-mem` (DUMP permission) |
-| 25 | DOWNLOAD_ACTION | private u32 (0 regular, 1 private), action u32 (1 pause, 2 cancel, 3 retry, 4 open downloads, 5 suspend, 6 wake), decimal item ID str (empty for 4–6 except an iOS checkpoint token for 5) |
+| 28 | DOWNLOAD_ACTION | private u32 (0 regular, 1 private), action u32 (1 pause, 2 cancel, 3 retry, 4 open downloads, 5 suspend, 6 wake), decimal item ID str (empty for 4–6 except an iOS checkpoint token for 5) |
 
 Validation on the Go side (`messages.go`):
 
@@ -139,7 +139,7 @@ Validation on the Go side (`messages.go`):
 | 116 | OPEN_FILE | mime str, name str; 1 fd (a regular file to open with ACTION_VIEW); superseded by REQUEST 8, which answers |
 | 117 | VIDEO_LAYERS | count u32 (0..4), then count × { id u32 (non-zero, unique), dstX0 i32, dstY0 i32, dstX1 i32, dstY1 i32, clipX0 i32, clipY0 i32, clipX1 i32, clipY1 i32, flags u32 (bit 0: visible), z i32 }; the shell rejects the whole message on a bad count, length, zero or duplicate id, clamps coordinates, confines the clip to dst and the surface, and hides a layer whose dst or clip is empty. Sent only when the active tab's hardware video layers or their device-pixel geometry change. Each layer maps to a `SurfaceView` stacked behind `GoView` (`RGBA_8888`, `ZOrderMediaOverlay`) whose `Surface` is sent over Binder to `MediaService` so `MediaCodec` decodes directly to it while the page punches a transparent hole |
 | 118 | SECURE | on u32 (1 sets `WindowManager.LayoutParams.FLAG_SECURE`, 0 clears it): set while a private tab is active or visible in the tab switcher, hiding private content from screenshots and Android Recents |
-| 120 | DOWNLOADS | str (JSON, at most 16 KiB). Private bool and Count int for each manager. An iOS Checkpoint string acknowledges the matching suspend token after saving and does not change progress. Android also reads Failed bool, ID, Name, Progress, Title, Pause, Cancel, Stopped, Result, ResultName, Retry and RetryID strings and Percent int (-1 unknown). Empty actions are unavailable. Count zero removes ongoing progress. |
+| 121 | DOWNLOADS | str (JSON, at most 16 KiB). Private bool and Count int for each manager. An iOS Checkpoint string acknowledges the matching suspend token after saving and does not change progress. Android also reads Failed bool, ID, Name, Progress, Title, Pause, Cancel, Stopped, Result, ResultName, Retry and RetryID strings and Percent int (-1 unknown). Empty actions are unavailable. Count zero removes ongoing progress. |
 
 REQUEST kinds (the reply items):
 
@@ -461,3 +461,27 @@ element identity by the pair (tree, node). Actions target a published
 pair. Surface scrolling uses tree and node zero. Operations 1–7 respectively activate, increment, decrement, scroll
 up, down, left and right. Editing continues over TEXT_INPUT and the
 existing input messages. Older shells need no changes.
+
+
+### Foreground location (extension version 1)
+
+All location messages carry zero descriptors and start with two u32 values,
+version 1 and a nonzero subscription ID unique to the connection. Ignore
+unknown versions and stale replies. At most eight subscriptions may be
+active. Only start after browser permission. Suspend sensors in the
+background and release all subscriptions on disconnect.
+
+| Direction | Type | Remaining payload |
+| --- | --- | --- |
+| Browser to shell | 120 START | precise and high accuracy, each a u32 boolean |
+| Browser to shell | 120 STOP | empty |
+| Shell to browser | 26 POSITION | Unix milliseconds (u64), then seven big-endian IEEE 754 doubles for latitude, longitude, accuracy, altitude, vertical accuracy, heading and speed |
+| Shell to browser | 27 ERROR | terminal u32 code, 1 for denial or 2 for unavailable |
+
+Coordinates are WGS84 degrees, distances metres, heading degrees clockwise
+from north and speed metres per second. NaN marks missing optional fields
+(the last four doubles only). POSITION is exactly 72 bytes including the
+extension header. No site names or URLs cross this interface.
+
+START and STOP share type 120: payload length 16 starts a subscription,
+length 8 stops it. Reject every other length. Type 121 is reserved.

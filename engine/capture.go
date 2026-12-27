@@ -78,6 +78,8 @@ func currentCaptureSources() CaptureSources {
 
 // pageCapture is a page's capture and permission state.
 type pageCapture struct {
+	locationTop string // under mu
+	geoCount    int    // loop only
 	// loop goroutine
 	docs   map[*docState]*docPerm
 	prompt *permPrompt   // the prompt being decided
@@ -587,6 +589,10 @@ func (c *pageCapture) pump(p *Page) {
 func (c *pageCapture) show(p *Page, pp *permPrompt) {
 	ds := pp.ds
 	dp := c.docPerm(ds)
+	if pp.kinds[featLocation] {
+		c.showLocation(p, pp)
+		return
+	}
 	if dp.rateLimited(permNow()) {
 		for _, w := range pp.waiters {
 			w.deny("Permission denied")
@@ -642,7 +648,7 @@ func (c *pageCapture) present(p *Page, pp *permPrompt, req PermissionRequest) {
 		})
 	}
 	h := p.cfg.OnPermissionRequest
-	if p.fakeMediaUI() {
+	if !req.Location && p.fakeMediaUI() {
 		h = AutoAcceptPermissions
 	}
 	if h == nil {
@@ -677,6 +683,12 @@ func (c *pageCapture) decided(p *Page, pp *permPrompt, d PermissionDecision) {
 		c.prompt = nil
 	}
 	ds := pp.ds
+	if pp.kinds[featLocation] {
+		c.locationDecision(p, pp, d)
+		close(pp.cancel)
+		c.pump(p)
+		return
+	}
 	ps, top := p.prefStore(), ds.topOrigin()
 	dp := c.docPerm(ds)
 	switch {
@@ -1017,7 +1029,7 @@ func (c *pageCapture) stopSessions(p *Page, match func(s *captureSession) bool) 
 
 // computeState derives the indicator state (c.mu held).
 func (c *pageCapture) computeStateLocked() CaptureState {
-	var st CaptureState
+	st := CaptureState{Location: c.locationTop != "", Origin: c.locationTop}
 	for _, s := range c.sessions {
 		for i, e := range s.ended {
 			if e {
@@ -1105,6 +1117,12 @@ func (p *Page) CaptureState() CaptureState {
 // control): the devices are closed and the page's tracks fire "ended".
 // Goroutine-safe.
 func (p *Page) StopCapture() {
+	p.post("permission", func() { p.stopLocation("") })
+	p.StopMediaCapture()
+}
+
+// StopMediaCapture releases media devices when the application backgrounds.
+func (p *Page) StopMediaCapture() {
 	p.capt.stopSessions(p, func(*captureSession) bool { return true })
 }
 
@@ -1138,7 +1156,8 @@ func (p *Page) captureDocGone(ds *docState) {
 	c.queue = q
 	granted := false
 	if dp := c.docs[ds]; dp != nil {
-		granted = dp.granted[featCamera] || dp.granted[featMicrophone]
+		dp.geo.drop(ds)
+		granted = dp.granted[featLocation] || dp.granted[featCamera] || dp.granted[featMicrophone]
 	}
 	delete(c.docs, ds)
 	if granted || ds.parent == nil {
@@ -1167,6 +1186,9 @@ func (p *Page) captureDocGone(ds *docState) {
 // captureVisible is called when the page is shown or hidden
 // (page.go SetVisible): queued prompts and device changes wait for it.
 func (p *Page) captureVisible(visible bool) {
+	for ds, dp := range p.capt.docs {
+		dp.geo.visibility(ds, visible)
+	}
 	if !visible {
 		return
 	}
@@ -1184,6 +1206,9 @@ func (p *Page) captureClose() {
 	c.closed = true
 	c.grantDocs = nil
 	c.mu.Unlock()
+	for ds, dp := range c.docs {
+		dp.geo.drop(ds)
+	}
 	untrackPermPage(p)
 	p.StopCapture()
 	if w := c.watch; w != nil { // (the loop has exited)
@@ -1196,6 +1221,9 @@ func (p *Page) captureClose() {
 // (bfcache.go bfBlockers).
 func (p *Page) captureBFBlockers(ds *docState) []string {
 	c := &p.capt
+	if dp := c.docs[ds]; dp != nil && len(dp.geo.requests) > 0 {
+		return []string{"geolocation"}
+	}
 	if c.docLive(ds) {
 		return []string{"media-device-access"}
 	}

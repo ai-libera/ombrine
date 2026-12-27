@@ -73,6 +73,7 @@ type OpenOptions struct {
 // Window is the app's single window: the shell's SurfaceView (Android)
 // or Metal/UIKit view (iOS).
 type Window struct {
+	locations  locationStreams
 	ax         axBridge
 	c          *conn
 	sdk        int
@@ -203,6 +204,7 @@ func OpenFD(fd int, opts OpenOptions) (*Window, error) {
 func (w *Window) run() {
 	defer close(w.runDone)
 	err := w.c.readLoop(w.handle)
+	w.locations.close()
 	activeWindow.CompareAndSwap(w, nil)
 	hostsvc.Set(nil)
 	w.gest.stop()
@@ -270,6 +272,10 @@ func (w *Window) handle(m msg) {
 		closeFDs(m.fds)
 	}
 	switch m.typ {
+	case sPosition, sLocationError:
+		if len(m.fds) == 0 {
+			w.locations.receive(m.typ, m.p)
+		}
 	case sAccessibility, sAXAction:
 		w.ax.receive(m)
 	case sHello:

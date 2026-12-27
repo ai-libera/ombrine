@@ -337,8 +337,25 @@ Common rules:
   and forget every decision when they close.
 - [Containers](profiles-containers.md) keep their own permission decisions.
 
-**Location:** Ombrine doesn't support the Geolocation API, so sites can't
-ask for your location.
+**Location** starts at Ask, including in Strict mode. A secure site can
+ask for your position while its tab is visible. The prompt names the site
+in the address bar. Your decision applies to the top-level origin.
+Embedded sites from other origins are refused location access, even
+when the page delegates it.
+
+Choose **Approximate** (the default) to share a position rounded to a
+grid about two kilometres across. The grid stays fixed for that site so
+repeating the request at the same spot gives the same rounded fix.
+This can still reveal your neighbourhood. **Precise** lets the site
+receive the accuracy your operating system allows, including altitude,
+heading and speed when available. Choose **Allow this time**, **Allow
+always** or **Block**. Private windows do not save a location grant.
+
+The address bar indicates active use. Open site information to block the
+site or reset its permission. In Settings, **Block all location requests**
+overrides saved grants. Text mode denies requests. The operating system
+may also ask for access after you allow a site. Location is unavailable
+when there is no supported system service.
 
 For the camera, microphone and screen sharing in calls, see [Video
 calls](calls.md). To stop a camera, microphone or screen share in use,

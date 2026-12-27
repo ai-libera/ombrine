@@ -12,6 +12,7 @@ import (
 	"browser/internal/geom"
 	"browser/internal/i18n"
 	"browser/platform"
+	"browser/platform/location"
 	"browser/profile"
 )
 
@@ -93,8 +94,9 @@ func (pp *permPending) cancelled() bool {
 	}
 }
 
-// permBubble is the shown camera/microphone prompt.
+// permBubble is the visible permission prompt.
 type permBubble struct {
+	precision    int     // 0 approximate, 1 precise
 	deviceOffset float64 // room for the label above a wide device field
 	buttons      [3]geom.Rect
 	lines        []string
@@ -114,6 +116,10 @@ func (bb *permBubble) early() bool { return time.Since(bb.shown) < permInputDela
 
 // permConfigure wires the permission and capture callbacks of t's page.
 func (b *Browser) permConfigure(t *tab, cfg *engine.Config) {
+	cfg.Location, _ = b.win.(location.Provider)
+	if cfg.Location == nil {
+		cfg.Location = location.System()
+	}
 	cfg.OnPermissionRequest = func(r engine.PermissionRequest, decide func(engine.PermissionDecision)) {
 		// never dropped: a lost request would leave the page's prompt
 		// pending until the document goes away
@@ -273,7 +279,10 @@ func (b *Browser) permLayout() {
 			bb.deviceOffset = permRowH
 		}
 	}
-	if r.Camera {
+	if r.Location && (p.measure(i18n.T("geo.label", "Location")) > 90 || max(p.measure(i18n.T("geo.approx", "Approximate")), p.measure(i18n.T("geo.precise", "Precise"))) > w-162) {
+		bb.deviceOffset = permRowH
+	}
+	if r.Camera || r.Location {
 		h += permRowH + 6 + bb.deviceOffset
 	}
 	if r.Microphone {
@@ -354,6 +363,9 @@ func (bb *permBubble) paintDescription(p *painter, rr geom.Rect) {
 
 func (bb *permBubble) controls() []string {
 	var c []string
+	if bb.pp.req.Location {
+		c = append(c, "precision")
+	}
 	if bb.pp.req.Camera && len(bb.pp.req.Cameras) > 1 {
 		c = append(c, "cam")
 	}
@@ -378,6 +390,8 @@ func (bb *permBubble) hit(pt geom.Point) string {
 		return "once"
 	case bb.pp.req.CanRemember && alw.Contains(pt):
 		return "always"
+	case bb.pp.req.Location && bb.camRect().Contains(pt):
+		return "precision"
 	case bb.pp.req.Camera && bb.camRect().Contains(pt):
 		return "cam"
 	case bb.pp.req.Microphone && bb.micRect().Contains(pt):
@@ -390,6 +404,7 @@ func (bb *permBubble) hit(pt geom.Point) string {
 func (b *Browser) permDecide(bb *permBubble, d engine.PermissionDecision) {
 	r := bb.pp.req
 	if d.Allow {
+		d.Precise = r.Location && bb.precision == 1
 		if r.Camera && bb.cam < len(r.Cameras) {
 			d.Camera = r.Cameras[bb.cam].Token
 		}
@@ -422,6 +437,9 @@ func (b *Browser) permActivate(bb *permBubble, c string) {
 		b.permDecide(bb, engine.PermissionDecision{Allow: true, Remember: true})
 	case "close":
 		b.permDecide(bb, engine.PermissionDecision{Dismissed: true})
+	case "precision":
+		bb.precision = 1 - bb.precision
+		b.fxDirty()
 	case "cam":
 		if n := len(r.Cameras); n > 0 {
 			bb.cam = (bb.cam + 1) % n
@@ -588,7 +606,9 @@ func (b *Browser) paintPermBubble(p *painter, bb *permBubble) {
 	}
 	row := func(label string, rr geom.Rect, choices []engine.DeviceChoice, sel int, name string, cam bool) {
 		cy := rr.Min.Y + rr.H()/2
-		if cam {
+		if req.Location {
+			paintLocation(p, x+8, cy-bb.deviceOffset, colIcon)
+		} else if cam {
 			paintCameraGlyph(p, x+8, cy-bb.deviceOffset, colIcon)
 		} else {
 			paintMicGlyph(p, x+8, cy-bb.deviceOffset, colIcon)
@@ -624,6 +644,10 @@ func (b *Browser) paintPermBubble(p *painter, bb *permBubble) {
 			p.line(ax-4, cy-2, ax, cy+2, 1.4, colTextDim)
 			p.line(ax, cy+2, ax+4, cy-2, 1.4, colTextDim)
 		}
+	}
+	if req.Location {
+		choices := []engine.DeviceChoice{{Label: i18n.T("geo.approx", "Approximate")}, {Label: i18n.T("geo.precise", "Precise")}}
+		row(i18n.T("geo.label", "Location"), bb.camRect(), choices, bb.precision, "precision", false)
 	}
 	if req.Camera {
 		row(i18n.T("permission.camera", "Camera"), bb.camRect(), req.Cameras, bb.cam, "cam", true)
@@ -770,8 +794,8 @@ func paintScreenGlyph(p *painter, cx, cy float64, col gfx.Paint) {
 
 // SitePermissionRow is one camera/microphone row of the site-info popup.
 type SitePermissionRow struct {
-	Kind  string         // engine.PermissionCamera or engine.PermissionMicrophone
-	Label string         // "Camera", "Microphone"
+	Kind  string // engine permission name
+	Label string
 	Value profile.Toggle // ask (""), allow, block
 	Live  bool           // the current tab uses the device now
 }
@@ -795,6 +819,7 @@ func (b *Browser) sitePermissionRows() []SitePermissionRow {
 	return []SitePermissionRow{
 		{engine.PermissionCamera, i18n.T("permission.camera", "Camera"), engine.MediaPermission(ps, o, engine.PermissionCamera), st.Camera},
 		{engine.PermissionMicrophone, i18n.T("permission.microphone", "Microphone"), engine.MediaPermission(ps, o, engine.PermissionMicrophone), st.Microphone},
+		{engine.PermissionLocation, i18n.T("geo.label", "Location"), engine.MediaPermission(ps, o, engine.PermissionLocation), st.Location},
 	}
 }
 
@@ -831,7 +856,7 @@ func (b *Browser) sitePermItems() []popItem {
 	}
 	if stored {
 		items = append(items, popItem{kind: itemLink, id: "perm-reset", label: i18n.T("permission.reset", "Reset permissions"), act: func() {
-			for _, k := range []string{engine.PermissionCamera, engine.PermissionMicrophone} {
+			for _, k := range []string{engine.PermissionCamera, engine.PermissionMicrophone, engine.PermissionLocation} {
 				_ = b.setSitePermission(k, profile.ToggleDefault)
 			}
 			b.pop.dirty, b.dirtyCh = true, true
@@ -879,4 +904,12 @@ func originForPerm(raw string) string {
 		return ""
 	}
 	return u.Scheme + "://" + strings.ToLower(u.Host)
+}
+
+func paintLocation(p *painter, x, y float64, col gfx.Paint) {
+	var ring gfx.Path
+	ring.Circle(x, y, 5)
+	p.c.Fill(&ring, gfx.NonZero, col)
+	p.line(x-8, y, x+8, y, 1.5, col)
+	p.line(x, y-8, x, y+8, 1.5, col)
 }

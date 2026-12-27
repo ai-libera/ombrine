@@ -1,0 +1,22 @@
+{
+  "geo.label": {
+    "en": "Location",
+    "es": "Ubicación"
+  },
+  "geo.approx": {
+    "en": "Approximate",
+    "es": "Aproximada"
+  },
+  "geo.precise": {
+    "en": "Precise",
+    "es": "Precisa"
+  },
+  "geo.live": {
+    "en": "Using your location",
+    "es": "Usando tu ubicación"
+  },
+  "geo.block": {
+    "en": "Block all location requests",
+    "es": "Bloquear todas las solicitudes de ubicación"
+  }
+}

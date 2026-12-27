@@ -18,20 +18,21 @@ func (w *Window) installExtAPIs() {
 	w.installStorageManager(w.classes["Navigator"])         // idb.go: navigator.storage
 	w.installCacheStorage()                                 // cachestorage.go: caches, CacheStorage, Cache (secure contexts)
 	w.installServiceWorkerContainer(w.classes["Navigator"]) // sw_container.go: navigator.serviceWorker (secure contexts)
-	w.installClipboard()                                    // clipboard.go: navigator.clipboard, ClipboardItem, DataTransfer
-	w.installPermissions(w.classes["Navigator"])            // clipboard.go: navigator.permissions
-	w.installNetworkInformation(w.classes["Navigator"])     // clipboard.go: navigator.connection
-	w.installWebAudio()                                     // webaudio.go: AudioContext, OfflineAudioContext, AudioNode, ...
-	w.installMediaCapture()                                 // mediastream.go, mediadevices.go: MediaStream, navigator.mediaDevices (CaptureAvailable gates it)
-	w.installWebCodecs()                                    // webcodecs*.go: VideoFrame, AudioData, chunks; codecs, ImageDecoder (secure contexts)
-	w.installMediaRecorder()                                // mediarecorder.go: MediaRecorder, BlobEvent (where MediaStream exists)
-	w.installRTC()                                          // rtc_install.go: RTCPeerConnection, ... (only when RTCHost.RTCEnv() is non-nil)
-	w.installCredentials()                                  // credentials.go: navigator.credentials, PublicKeyCredential (secure contexts)
-	w.installNotifications()                                // notification.go: Notification (permission and prompt: engine/notifications.go)
-	w.installWasm()                                         // wasm.go: the WebAssembly namespace
-	w.installTrustedTypes()                                 // trustedtypes.go: trustedTypes, TrustedHTML, ..., sink setters
-	w.installTouch()                                        // touch.go: Touch, TouchList, TouchEvent; ontouch* on touch screens
-	w.installChromiumAPIs()                                 // chromeapis.go: WebGPU, Keyboard Map, built-in AI, speech, WebHID/USB/Serial, Typed OM
-	w.installFeaturePolicy()                                // featurepolicy.go: document.featurePolicy, HTMLIFrameElement.featurePolicy
-	w.installBattery()                                      // battery.go: navigator.getBattery, BatteryManager (secure contexts)
+	w.installGeolocation()
+	w.installClipboard()                                // clipboard.go: navigator.clipboard, ClipboardItem, DataTransfer
+	w.installPermissions(w.classes["Navigator"])        // clipboard.go: navigator.permissions
+	w.installNetworkInformation(w.classes["Navigator"]) // clipboard.go: navigator.connection
+	w.installWebAudio()                                 // webaudio.go: AudioContext, OfflineAudioContext, AudioNode, ...
+	w.installMediaCapture()                             // mediastream.go, mediadevices.go: MediaStream, navigator.mediaDevices (CaptureAvailable gates it)
+	w.installWebCodecs()                                // webcodecs*.go: VideoFrame, AudioData, chunks; codecs, ImageDecoder (secure contexts)
+	w.installMediaRecorder()                            // mediarecorder.go: MediaRecorder, BlobEvent (where MediaStream exists)
+	w.installRTC()                                      // rtc_install.go: RTCPeerConnection, ... (only when RTCHost.RTCEnv() is non-nil)
+	w.installCredentials()                              // credentials.go: navigator.credentials, PublicKeyCredential (secure contexts)
+	w.installNotifications()                            // notification.go: Notification (permission and prompt: engine/notifications.go)
+	w.installWasm()                                     // wasm.go: the WebAssembly namespace
+	w.installTrustedTypes()                             // trustedtypes.go: trustedTypes, TrustedHTML, ..., sink setters
+	w.installTouch()                                    // touch.go: Touch, TouchList, TouchEvent; ontouch* on touch screens
+	w.installChromiumAPIs()                             // chromeapis.go: WebGPU, Keyboard Map, built-in AI, speech, WebHID/USB/Serial, Typed OM
+	w.installFeaturePolicy()                            // featurepolicy.go: document.featurePolicy, HTMLIFrameElement.featurePolicy
+	w.installBattery()                                  // battery.go: navigator.getBattery, BatteryManager (secure contexts)
 }

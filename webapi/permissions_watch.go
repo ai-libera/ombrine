@@ -28,7 +28,7 @@ type permWatchState struct {
 // events.
 func watchedPermission(name string) bool {
 	switch name {
-	case "camera", "microphone", "display-capture":
+	case "camera", "microphone", "display-capture", "geolocation":
 		return true
 	}
 	return false

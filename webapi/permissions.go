@@ -19,7 +19,7 @@ import (
 //     (clipboard-write, background-sync);
 //   - a feature that is not implemented is "denied": a page can never
 //     use it here, and no prompt will ever be shown for it
-//     (geolocation, midi, the sensors, wake locks, local fonts, idle
+//     (midi, the sensors, wake locks, local fonts, idle
 //     detection, window management, keyboard and pointer lock, payment
 //     handlers, background fetch, push, captured-surface-control);
 //     requests to a more private address space are refused without a
@@ -69,7 +69,7 @@ var permissionNames = map[string]string{
 	"window-management":        "window-management",
 }
 
-// Stub: for features that are not implemented (geolocation, MIDI, the
+// Stub: for features that are not implemented (MIDI, the
 // sensors, wake locks, local fonts, idle detection, window management,
 // keyboard and pointer lock, payment handlers, background fetch, push,
 // captured-surface-control, local network access) query() reports a
@@ -138,6 +138,10 @@ func (w *Window) permissionState(name string) string {
 		return w.storageAccessPermission() // storageaccess.go
 	case "notifications":
 		return w.notificationQueryState() // notification.go
+	case "geolocation":
+		if h, ok := w.host.(LocationHost); ok && w.secureContext() {
+			return h.PermissionState(name)
+		}
 	case "camera", "microphone", "display-capture":
 		// the engine's capture permission store: "prompt" until the user
 		// decides, whether or not a device is present (Chromium)

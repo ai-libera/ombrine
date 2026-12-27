@@ -67,9 +67,16 @@ func mediaPermChanged(ps *profile.PrefStore, topOrigin string, kinds [numPermFea
 
 // permChangedFor applies a stored decision change on p's loop.
 func (c *pageCapture) permChangedFor(p *Page, top string, kinds [numPermFeatures]bool, revoke bool) {
+	if kinds[featLocation] && !revoke {
+		for ds, dp := range c.docs {
+			if ds.topOrigin() == top && dp.geo.precise && !ds.locationPrecise() {
+				dp.geo.fail(ds, 1)
+			}
+		}
+	}
 	if revoke {
 		for d, dp := range c.docs {
-			if d.topOrigin() != top {
+			if top != "" && d.topOrigin() != top {
 				continue
 			}
 			for f := range kinds {
@@ -77,6 +84,9 @@ func (c *pageCapture) permChangedFor(p *Page, top string, kinds [numPermFeatures
 					dp.granted[f] = false
 				}
 			}
+		}
+		if kinds[featLocation] {
+			p.stopLocation(top)
 		}
 		c.syncGrantDocs()
 		c.stopKinds(p, func(s *captureSession) bool { return s.top == top }, kinds)

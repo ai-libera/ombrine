@@ -44,12 +44,22 @@ ti.action_sequence=function(actions,ctx){
     return b;})};});
   return send({a:'actions',actions:out});
 };
-ti.set_permission=function(){return Promise.resolve();};
+ti.set_permission=function(p){
+ if(p.descriptor.name==='geolocation')return send({a:'permission',state:p.state});
+ return Promise.resolve();
+};
+if(ti.bidi){
+ if(ti.bidi.permissions)ti.bidi.permissions.set_permission=ti.set_permission;
+ if(ti.bidi.emulation)ti.bidi.emulation.set_geolocation_override=function(p){
+  return send({a:'position',fix:p.coordinates,error:!!p.error});
+ };
+}
 })();
 `
 }
 
 type tdCommand struct {
+	geoCommand
 	ID      int        `json:"id"`
 	A       string     `json:"a"`
 	X       float64    `json:"x"`
@@ -176,6 +186,10 @@ func (s *session) handleTD(payload string) {
 	}
 	errMsg := ""
 	switch c.A {
+	case "position", "permission":
+		if s.geo != nil {
+			errMsg = s.geo.command(s, c.geoCommand)
+		}
 	case "click":
 		x, y := int(c.X), int(c.Y)
 		s.p.SendInput(platform.MouseEvent{X: x, Y: y, Kind: platform.MouseMove, Mods: s.td.mods})

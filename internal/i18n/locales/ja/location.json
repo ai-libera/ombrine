@@ -1,0 +1,22 @@
+{
+  "geo.label": {
+    "en": "Location",
+    "ja": "位置情報"
+  },
+  "geo.approx": {
+    "en": "Approximate",
+    "ja": "おおよそ"
+  },
+  "geo.precise": {
+    "en": "Precise",
+    "ja": "正確"
+  },
+  "geo.live": {
+    "en": "Using your location",
+    "ja": "位置情報を使用中"
+  },
+  "geo.block": {
+    "en": "Block all location requests",
+    "ja": "位置情報のリクエストをすべてブロック"
+  }
+}

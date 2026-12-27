@@ -162,6 +162,8 @@ func (b *Browser) paintCaptureIcon(p *painter) {
 	}
 	cx, cy := r.Min.X+r.W()/2, r.Min.Y+r.H()/2
 	switch {
+	case st.Location:
+		paintLocation(p, cx, cy, colOnAccent)
 	case st.Camera:
 		paintCameraGlyph(p, cx, cy, colOnAccent)
 	case st.Microphone:
@@ -192,6 +194,9 @@ func capMenuLines(st engine.CaptureState) []string {
 		l = append(l, i18n.T("capturebar.using_cam", "Using your camera"))
 	case st.Microphone:
 		l = append(l, i18n.T("capturebar.using_mic", "Using your microphone"))
+	}
+	if st.Location {
+		l = append(l, i18n.T("geo.live", "Using your location"))
 	}
 	if st.Screen {
 		l = append(l, sharingWhat(st.Surface))

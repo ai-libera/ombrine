@@ -17,7 +17,7 @@ import (
 )
 
 // WebRTC wiring for pages (webapi.RTCHost) and the about:settings section
-// "Camera, microphone and WebRTC". Owner: PERM-UI (videoconferencing
+// "Location, camera, microphone and WebRTC". Owner: PERM-UI (videoconferencing
 // design, seat 14).
 //
 // Exposure (design b' "Exposure", decisions D3 and D5): RTCPeerConnection
@@ -252,7 +252,7 @@ func (c *pageCapture) syncGrantDocs() {
 }
 
 // ---------------------------------------------------------------------------
-// about:settings: "Camera, microphone and WebRTC"
+// about:settings: "Location, camera, microphone and WebRTC"
 
 const permSettingsTmpl = `
 {{define "s-media"}}
@@ -262,13 +262,16 @@ const permSettingsTmpl = `
 <div class="opt"><span class="lab">{{T "settings.media.insecure" "Allow calls on insecure (HTTP) pages"}}<div class="desc">{{T "settings.media.insecure_desc" "As in Chrome. Off: only HTTPS pages and localhost can make calls."}}</div></span><input type="checkbox" name="insecure"{{if .R.AllowInsecureContexts}} checked{{end}}></div>
 <div class="opt"><span class="lab">{{T "settings.media.directudp" "Send calls directly when a proxy is set"}}<div class="desc">{{T "settings.media.directudp_desc" "Off: with a proxy, calls go only through relay servers reached via the proxy, so your address is not revealed."}}</div></span><input type="checkbox" name="directudp"{{if .R.DirectUDPWithProxy}} checked{{end}}></div>
 </form>
-<h3 class="sub">{{T "settings.media.cam_mic" "Camera and microphone"}}</h3>
-{{if not .Sites}}<p class="note">{{T "settings.media.none" "No site has a saved camera or microphone permission. Sites ask when they want to use them."}}</p>{{else}}
+<form action="about:settings" method="get" data-apply="change" id="location">{{.C.Hidden}}<input type="hidden" name="op" value="location">
+<div class="opt"><span class="lab">{{T "geo.block" "Block all location requests"}}</span><input type="checkbox" name="blocked"{{if .Blocked}} checked{{end}}></div></form>
+<h3 class="sub">{{T "geo.label" "Location"}} · {{T "settings.media.cam_mic" "Camera and microphone"}}</h3>
+{{if not .Sites}}<p class="note">{{T "settings.media.none" "No site has saved location, camera or microphone permissions. Sites ask when they want to use them."}}</p>{{else}}
 {{range .Sites}}<form action="about:settings" method="get" data-apply="change" class="sgrid" id="media-{{.ID}}">{{$.C.Hidden}}<input type="hidden" name="op" value="site"><input type="hidden" name="origin" value="{{.Origin}}">
 <span class="sname">{{.Origin}}{{if .Embargo}}<div class="desc">{{T "settings.perm.embargo" "Blocked from asking until {date} (prompts were dismissed)" "date" .Embargo}}</div>{{end}}</span>
 <label>{{T "settings.media.camera" "Camera"}} <select name="camera"><option value=""{{if eq .Camera ""}} selected{{end}}>{{T "common.ask" "Ask"}}</option><option value="allow"{{if eq .Camera "allow"}} selected{{end}}>{{T "common.allow" "Allow"}}</option><option value="block"{{if eq .Camera "block"}} selected{{end}}>{{T "common.block" "Block"}}</option></select></label>
 <label>{{T "settings.media.microphone" "Microphone"}} <select name="microphone"><option value=""{{if eq .Microphone ""}} selected{{end}}>{{T "common.ask" "Ask"}}</option><option value="allow"{{if eq .Microphone "allow"}} selected{{end}}>{{T "common.allow" "Allow"}}</option><option value="block"{{if eq .Microphone "block"}} selected{{end}}>{{T "common.block" "Block"}}</option></select></label>
-<button name="do2" value="reset" type="submit" aria-label="{{T "settings.media.reset_label" "Reset the camera and microphone permissions of {site}" "site" .Origin}}">{{T "common.reset" "Reset"}}</button></form>
+<label>{{T "geo.label" "Location"}} <select name="location"><option value=""{{if eq .Location ""}} selected{{end}}>{{T "common.ask" "Ask"}}</option><option value="allow"{{if eq .Location "allow"}} selected{{end}}>{{T "geo.approx" "Approximate"}}</option><option value="precise"{{if eq .Location "precise"}} selected{{end}}>{{T "geo.precise" "Precise"}}</option><option value="block"{{if eq .Location "block"}} selected{{end}}>{{T "common.block" "Block"}}</option></select></label>
+<button name="do2" value="reset" type="submit" aria-label="{{T "settings.media.reset_label" "Reset the location, camera and microphone permissions of {site}" "site" .Origin}}">{{T "common.reset" "Reset"}}</button></form>
 {{end}}{{end}}
 <form action="about:settings" method="get" style="margin-top:12px" id="media-ids">{{.C.Hidden}}<input type="hidden" name="op" value="ids">
 <div class="opt"><span class="lab">{{T "settings.media.ids" "Reset device identifiers"}}<div class="desc">{{T "settings.media.ids_desc" "Sites see new IDs for your cameras and microphones (also done when you clear cookies and site data)."}}</div></span><button type="submit">{{T "common.reset" "Reset"}}</button></div></form>
@@ -277,7 +280,7 @@ const permSettingsTmpl = `
 var permSettingsT = htmltemplate.Must(htmltemplate.New("media").Funcs(i18n.Funcs()).Parse(permSettingsTmpl))
 
 type mediaSiteRow struct {
-	ID, Origin, Camera, Microphone, Embargo string
+	ID, Origin, Camera, Microphone, Location, Embargo string
 }
 
 type optLV struct {
@@ -305,6 +308,10 @@ func renderMediaSettings(c *SettingsContext) htmltemplate.HTML {
 	var rows []mediaSiteRow
 	for i, s := range MediaPermissionSites(ps) {
 		row := mediaSiteRow{ID: itoa(i), Origin: s.Origin, Camera: string(s.Camera), Microphone: string(s.Microphone)}
+		row.Location = string(s.Location)
+		if s.Precise && s.Location == profile.ToggleAllow {
+			row.Location = "precise"
+		}
 		if len(s.Embargoed) > 0 {
 			row.Embargo = i18n.Format(i18n.DateTime(s.EmbargoUntil.Local()))
 		}
@@ -314,7 +321,7 @@ func renderMediaSettings(c *SettingsContext) htmltemplate.HTML {
 		}
 	}
 	var b strings.Builder
-	if err := permSettingsT.ExecuteTemplate(&b, "s-media", map[string]any{"C": c, "R": r, "IPH": iph, "Sites": rows}); err != nil {
+	if err := permSettingsT.ExecuteTemplate(&b, "s-media", map[string]any{"C": c, "R": r, "IPH": iph, "Sites": rows, "Blocked": ps != nil && string(ps.Extra(locationBlockKey)) == "true"}); err != nil {
 		return ""
 	}
 	return htmltemplate.HTML(b.String())
@@ -326,6 +333,8 @@ func mediaSettingsAction(c *SettingsContext, f url.Values) string {
 		return ""
 	}
 	switch f.Get("op") {
+	case "location":
+		return savedMsg(setLocationBlock(ps, f.Get("blocked") == "on"))
 	case "rtc":
 		r := rtc.ParsePrefs(ps.Extra(rtc.PrefsKey))
 		if on := f.Get("enabled") == "on"; on != r.Enabled || r.EnabledChosen {
@@ -346,7 +355,17 @@ func mediaSettingsAction(c *SettingsContext, f url.Values) string {
 			if err := ClearMediaPermissions(ps, o); err != nil {
 				return savedMsg(err)
 			}
-			return i18n.T("settings.media.reset_done", "Reset the camera and microphone permissions of {site}.", "site", o)
+			return i18n.T("settings.media.reset_done", "Reset the location, camera and microphone permissions of {site}.", "site", o)
+		}
+		if f.Has("location") {
+			v := f.Get("location")
+			precise := v == "precise"
+			if precise {
+				v = "allow"
+			}
+			if err := SetLocationPermission(ps, o, profile.Toggle(v), precise); err != nil {
+				return savedMsg(err)
+			}
 		}
 		if err := SetMediaPermission(ps, o, PermissionCamera, profile.Toggle(f.Get("camera"))); err != nil {
 			return savedMsg(err)
@@ -362,6 +381,6 @@ func mediaSettingsAction(c *SettingsContext, f url.Values) string {
 }
 
 func init() {
-	RegisterSettingsSection(SettingsSection{ID: "media", Title: "Camera, microphone and WebRTC", TitleMsg: i18n.M("settings.section.media", "Camera, microphone and WebRTC"), Group: "Privacy and security", Order: 610,
+	RegisterSettingsSection(SettingsSection{ID: "media", Title: "Location, camera, microphone and WebRTC", TitleMsg: i18n.M("settings.section.media", "Location, camera, microphone and WebRTC"), Group: "Privacy and security", Order: 610,
 		Render: renderMediaSettings, Action: mediaSettingsAction})
 }

@@ -64,10 +64,11 @@ const (
 	// cross-origin isolated page (coi.go). Never requested through
 	// capture.
 	featCrossOriginIsolated
+	featLocation
 	numPermFeatures
 )
 
-var permFeatureNames = [numPermFeatures]string{"camera", "microphone", "display-capture", "autoplay", "publickey-credentials-create", "publickey-credentials-get", "cross-origin-isolated"}
+var permFeatureNames = [numPermFeatures]string{"camera", "microphone", "display-capture", "autoplay", "publickey-credentials-create", "publickey-credentials-get", "cross-origin-isolated", PermissionLocation}
 
 func (f permFeature) String() string {
 	if f < numPermFeatures {

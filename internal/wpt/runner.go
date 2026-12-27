@@ -229,6 +229,7 @@ func (r *Runner) RunOne(ctx context.Context, t *Test) (res *Result) {
 
 // session is one engine page plus its result channel.
 type session struct {
+	geo   *geoDriver
 	r     *Runner
 	tc    *testCtx
 	tr    *http.Transport
@@ -258,7 +259,7 @@ func (r *Runner) newSession(id string) *session {
 	l.AllowPrivateNetwork = true
 	l.LookupIP = LookupIP
 	l.Timeout = 2 * time.Minute
-	s.p = engine.NewPage(engine.Config{
+	cfg := engine.Config{
 		Width: r.opts.Width, Height: r.opts.Height, DPR: 1,
 		Loader:           l,
 		Fonts:            r.fonts,
@@ -268,10 +269,14 @@ func (r *Runner) newSession(id string) *session {
 		// as Chromium's wptrunner (--autoplay-policy=no-user-gesture-required):
 		// real-time AudioContexts and autoplaying media start without a gesture
 		AutoplayWithoutGesture: true,
-		OnConsole:        s.console,
-		OnDialog:         func(kind, msg, def string) (string, bool) { return def, true },
-		OnOpenTab:        func(string) {},
-	})
+		OnConsole:              s.console,
+		OnDialog:               func(kind, msg, def string) (string, bool) { return def, true },
+		OnOpenTab:              func(string) {},
+	}
+	if path := strings.TrimPrefix(id, "/"); strings.HasPrefix(path, "geolocation/") || strings.HasPrefix(path, "permissions/") {
+		s.installLocation(&cfg)
+	}
+	s.p = engine.NewPage(cfg)
 	return s
 }
 

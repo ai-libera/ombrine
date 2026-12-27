@@ -252,6 +252,14 @@ button or choose **Translate selection**, or on pages in a language you
 chose to **Always translate** (never in private windows). The page itself
 is not told.
 
+### Location
+
+When you allow a site to use your location, Ombrine asks the operating
+system for a position. The system service may use GPS, Wi-Fi or network
+services according to your device settings. Ombrine has no location
+server of its own. Hidden tabs stop requesting fixes. See
+[location permissions](privacy-security.md) for precision and revocation.
+
 ### Video calls (WebRTC)
 
 WebRTC is on by default; sites ask before they use your camera, microphone

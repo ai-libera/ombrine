@@ -1,0 +1,22 @@
+{
+  "geo.label": {
+    "en": "Location",
+    "ru": "Местоположение"
+  },
+  "geo.approx": {
+    "en": "Approximate",
+    "ru": "Примерное"
+  },
+  "geo.precise": {
+    "en": "Precise",
+    "ru": "Точное"
+  },
+  "geo.live": {
+    "en": "Using your location",
+    "ru": "Использует ваше местоположение"
+  },
+  "geo.block": {
+    "en": "Block all location requests",
+    "ru": "Блокировать все запросы местоположения"
+  }
+}
