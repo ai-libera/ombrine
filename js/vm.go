@@ -34,16 +34,17 @@ type handler struct {
 }
 
 type vm struct {
-	rt       *Runtime
-	stack    []Value
-	sp       int
-	frames   []frame
-	handlers []handler
-	reentry  int
-	kics     *[keyedICs]keyedIC             // getelem with string keys (see keyedGet)
-	pcache   *[propCacheSize]propCacheEntry // direct-mapped megamorphic property cache
-	appends  *[128]*jsString                // short, flat ASCII concatenations for this entry
-	trapKeys *[64]*jsString                 // short proxy trap keys for this entry
+	rt         *Runtime
+	stack      []Value
+	sp         int
+	frames     []frame
+	handlers   []handler
+	reentry    int
+	kics       *[keyedICs]keyedIC             // getelem with string keys (see keyedGet)
+	pcache     *[propCacheSize]propCacheEntry // direct-mapped megamorphic property cache
+	appends    *[128]*jsString                // short, flat ASCII concatenations for this entry
+	evalBodies map[evalKey]*funcBody          // short direct eval bodies for this VM entry
+	trapKeys   *[64]*jsString                 // short proxy trap keys for this entry
 }
 
 func newVM(rt *Runtime) *vm {
@@ -59,6 +60,7 @@ func (vm *vm) resetIfIdle() {
 	if len(vm.frames) == 0 {
 		vm.appends = nil
 		vm.trapKeys = nil
+		vm.evalBodies = nil
 		vm.sp = 0
 		vm.handlers = vm.handlers[:0]
 		vm.reentry = 0

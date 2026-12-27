@@ -481,6 +481,7 @@ func (rt *Runtime) memCheck(extra int64) bool {
 		if rt.vm != nil {
 			rt.vm.pcache = nil
 			rt.vm.appends = nil
+			rt.vm.evalBodies = nil
 			rt.vm.trapKeys = nil
 		}
 		m.pw = newMemWalker(rt)

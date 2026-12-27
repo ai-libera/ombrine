@@ -173,11 +173,51 @@ func (s *Script) Run() (Value, error) {
 
 // compileEval compiles eval code. Errors are thrown as SyntaxError.
 func (rt *Runtime) compileEval(src string, arg Value, ctx *evalContext) (*FuncCode, error) {
-	if err := rt.ensureCanCompileStrings(evalRequest(ctx.direct, src, arg)); err != nil {
-		return nil, err
+	// As for Function constructors, build a request only when policy
+	// callbacks are installed. Recheck both before every lookup.
+	if rt.compileStringsHook != nil || rt.compileStringsCheck != nil {
+		if err := rt.ensureCanCompileStrings(evalRequest(ctx.direct, src, arg)); err != nil {
+			return nil, err
+		}
 	}
 	defer rt.beginCompile()()
 	source := rt.newSource("eval", src)
+	code, err := rt.evalBody(source, ctx)
+	if err != nil {
+		return nil, err
+	}
+	code.unit.tag = rt.activeScriptTag()
+	code.unit.referrer = rt.activeReferrer()
+	code.unit.eval = rt.newEvalOrigin(false)
+	return code, nil
+}
+
+const maxEvalBodies = 128
+
+type evalKey struct {
+	text                                                     string
+	strict, inFunction, inMethod, inDerivedCtor, inFieldInit bool
+}
+
+// Short direct evals can repeat in one script. The caller still checks
+// host policy and supplies a fresh source, tag, referrer and eval origin
+// on every invocation. Use the script cache's cloning machinery to keep
+// inline caches and literal sites private to each execution.
+func (rt *Runtime) evalBody(source *syntax.Source, ctx *evalContext) (*FuncCode, error) {
+	cache := ctx.direct && len(source.Text) <= 128 && ctx.paramNames == nil && ctx.privateNames == nil && rt.interruptFlag.Load() == 0
+	var key evalKey
+	if cache {
+		key = evalKey{source.Text, ctx.strict, ctx.inFunction, ctx.inMethod, ctx.inDerivedCtor, ctx.inFieldInit}
+		if body := rt.vm.evalBodies[key]; body != nil {
+			return newInstance(body, source, &codeUnit{}), nil
+		}
+		cache = len(rt.vm.evalBodies) < maxEvalBodies
+		if cache {
+			// A short eval argument can be a substring of a large input.
+			source.Text = strings.Clone(source.Text)
+			key.text = source.Text
+		}
+	}
 	opts := syntax.ParseOptions{
 		Strict:             ctx.strict,
 		IsEval:             true,
@@ -195,9 +235,15 @@ func (rt *Runtime) compileEval(src string, arg Value, ctx *evalContext) (*FuncCo
 	if err != nil {
 		return nil, rt.syntaxErrorException(err)
 	}
-	code.unit.tag = rt.activeScriptTag()
-	code.unit.referrer = rt.activeReferrer()
-	code.unit.eval = rt.newEvalOrigin(false)
+	// Keep lazy nested compilations out of the per-entry cache.
+	if cache && len(code.funcs) == 0 && len(code.code) <= 128 {
+		if rt.vm.evalBodies == nil {
+			rt.alloc(8192)
+			rt.vm.evalBodies = make(map[evalKey]*funcBody)
+		}
+		shareCode(code, nil, false)
+		rt.vm.evalBodies[key] = code.funcBody
+	}
 	return code, nil
 }
 
