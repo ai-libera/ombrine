@@ -391,6 +391,18 @@ func (p *Page) downloadAction(dm *download.Manager, do string, q url.Values) (ms
 		if !ok {
 			return "", "", false
 		}
+		if IsBookPath(it.Path) && p.cfg.OnNewTab != nil {
+			err := dm.OpenWith(id, do == "openconfirmed", func(name string) error {
+				p.cfg.OnNewTab(NewTabRequest{URL: netload.FilePathToURL(name), Initiator: "about:downloads"})
+				return nil
+			})
+			if err == nil {
+				return "", "", false
+			}
+			if !errors.Is(err, download.ErrNeedsConfirm) {
+				return "", it.Name + ": " + err.Error(), false
+			}
+		}
 		switch err := dm.Open(id, false); {
 		case errors.Is(err, download.ErrNeedsConfirm) && do == "open":
 			return "", i18n.T("downloadspage.confirm_open", "{name}: this type of file can harm your computer. Open it with its default application?", "name", it.Name), true

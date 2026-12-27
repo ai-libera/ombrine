@@ -33,7 +33,7 @@ import (
 // listing: there is no native file dialog) and Ctrl+J. The manager
 // (package download) is shared by the windows of a profile.
 //
-// Opening a file goes through the OS default handler only
+// Books open in a tab. Other files use the OS default handler
 // (platform/shell), never for executable types, and with a confirmation
 // for other dangerous types; nothing is ever opened automatically.
 
@@ -1350,10 +1350,10 @@ func (b *Browser) downloadsAction(hit string) {
 			b.dl.confirm = id // "Open anyway?"
 			return
 		}
-		b.downloadShell(func() error { return m.Open(id, false) })
+		b.openDownloadedFile(m, id, false)
 	case "openyes":
 		b.dl.confirm = 0
-		b.downloadShell(func() error { return m.Open(id, true) })
+		b.openDownloadedFile(m, id, true)
 	case "openno":
 		b.dl.confirm = 0
 	}
@@ -1361,6 +1361,27 @@ func (b *Browser) downloadsAction(hit string) {
 		b.dl.msg = shortDownloadErr(err)
 	}
 	b.refreshDownloads()
+}
+
+func (b *Browser) openDownloadedFile(m *download.Manager, id int64, confirmed bool) {
+	priv := m == b.privTabs.dl
+	b.downloadShell(func() error {
+		if it, ok := m.Get(id); !ok || !engine.IsBookPath(it.Path) {
+			return m.Open(id, confirmed)
+		}
+		return m.OpenWith(id, confirmed, func(name string) error {
+			b.postUser(func() {
+				b.closeDownloadsBubble()
+				open := func() { b.newTab(netload.FilePathToURL(name)) }
+				if priv {
+					b.withPrivateTab(open)
+				} else {
+					open()
+				}
+			})
+			return nil
+		})
+	})
 }
 
 // downloadShell runs an OS file-manager call off the UI goroutine.

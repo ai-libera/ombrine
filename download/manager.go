@@ -866,6 +866,11 @@ func (m *Manager) ShowInFolder(id int64) error {
 // declared type or content (DangerOfContent). Other dangerous
 // types need confirmed (ErrNeedsConfirm). It may block for a few seconds.
 func (m *Manager) Open(id int64, confirmed bool) error {
+	return m.OpenWith(id, confirmed, openFile)
+}
+
+// OpenWith applies the same checks as Open before invoking a viewer.
+func (m *Manager) OpenWith(id int64, confirmed bool, open func(string) error) error {
 	p, j, err := m.completedPath(id)
 	if err != nil {
 		return err
@@ -893,7 +898,7 @@ func (m *Manager) Open(id int64, confirmed bool) error {
 	if executableMagic(name, fileHead(p)) {
 		return ErrExecutable
 	}
-	return openFile(p)
+	return open(p)
 }
 
 // AddFile records a file the browser itself saved (a printed PDF) as a
