@@ -219,6 +219,7 @@ type RedirectHop struct {
 // Response is a loaded resource. Non-2xx HTTP statuses are returned as
 // responses, not errors.
 type Response struct {
+	gallery    *LocalGallery
 	URL        *url.URL   // final URL (after redirects)
 	URLList    []*url.URL // every URL fetched, in order
 	Status     int

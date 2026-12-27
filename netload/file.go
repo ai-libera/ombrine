@@ -30,6 +30,7 @@ var extTypes = map[string]string{
 	".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
 	".bmp": "image/bmp", ".ico": "image/x-icon", ".txt": "text/plain", ".xml": "text/xml",
 	".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf",
+	".cbz": "application/vnd.comicbook+zip", ".avif": "image/avif", ".apng": "image/apng",
 	".pdf": "application/pdf", ".wasm": "application/wasm", ".md": "text/plain",
 }
 
@@ -128,6 +129,13 @@ func (l *Loader) fetchFile(ctx context.Context, req *Request, limit int64) (*Res
 	default:
 		// Devices, FIFOs, sockets: never read (could block or be infinite).
 		return nil, ErrNotRegularFile
+	}
+	if req.Dest == DestDocument && l.FilePolicy == nil && filepath.IsAbs(p) && filepath.Clean(p) == strings.TrimSuffix(p, string(filepath.Separator)) && !strings.HasPrefix(p, `\\`) {
+		g := &LocalGallery{loader: l, dir: filepath.Clean(p)}
+		if !st.IsDir() {
+			g.dir, g.current = filepath.Dir(p), filepath.Base(p)
+		}
+		resp.gallery = g
 	}
 	resp.finishType()
 	return resp, nil
