@@ -33,9 +33,14 @@ func FuzzThreatParse(f *testing.F) {
 			ix.matchURLValue(u, false, nil)
 		}
 		ix.Match(raw, raw, raw, true)
-		// every kept host entry matches itself
+		// every kept plain-host line (same length limit and whitespace
+		// normalization as AddList) matches itself
 		for _, line := range strings.Split(list, "\n") {
-			h := strings.TrimSpace(line)
+			trimmed, ok := trimThreatLine([]byte(line))
+			if !ok {
+				continue
+			}
+			h := string(trimmed)
 			if n, ip, ok := normThreatHost(h); ok && !ip && !tooBroad(n) {
 				if _, ok := ix.Match(n, "", "/", true); !ok {
 					t.Fatalf("plain host %q (%q) not matched", h, n)

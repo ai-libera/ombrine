@@ -133,7 +133,11 @@ type ThreatBuilder struct {
 func NewThreatBuilder() *ThreatBuilder { return &ThreatBuilder{} }
 
 // AddList parses a threat list of category cat. It never fails: invalid
-// and unsupported lines are counted and skipped.
+// and unsupported lines are counted and skipped. Lines are split on
+// '\n'; any raw line longer than maxThreatLine bytes (before trimming)
+// is skipped, and only leading/trailing ASCII ' ', '\t' and '\r' are
+// trimmed (other control characters and non-ASCII spaces are left
+// intact and rejected as invalid).
 func (b *ThreatBuilder) AddList(id string, cat ThreatCategory, text []byte) ThreatListStats {
 	var st ThreatListStats
 	if len(b.lists) >= maxThreatLists {
@@ -153,11 +157,11 @@ func (b *ThreatBuilder) AddList(id string, cat ThreatCategory, text []byte) Thre
 		} else {
 			line, text = text, nil
 		}
-		if len(line) > maxThreatLine {
+		line, ok := trimThreatLine(line)
+		if !ok {
 			st.Ignored++
 			continue
 		}
-		line = bytes.TrimSpace(line)
 		if len(line) == 0 {
 			continue
 		}
@@ -188,6 +192,30 @@ func (b *ThreatBuilder) AddList(id string, cat ThreatCategory, text []byte) Thre
 	return st
 }
 
+// trimThreatLine enforces the per-line byte limit and strips leading
+// and trailing ASCII horizontal whitespace and carriage returns
+// (' ', '\t', '\r'). Raw '\n'-delimited lines longer than maxThreatLine
+// bytes are rejected (ok == false) before trimming so untrusted lists
+// cannot spend work scanning padded lines. Control characters such as
+// '\v' and '\f' and non-ASCII spaces are left intact and rejected by
+// the entry parsers.
+func trimThreatLine(line []byte) ([]byte, bool) {
+	if len(line) > maxThreatLine {
+		return nil, false
+	}
+	for len(line) > 0 && isThreatSpace(line[0]) {
+		line = line[1:]
+	}
+	for len(line) > 0 && isThreatSpace(line[len(line)-1]) {
+		line = line[:len(line)-1]
+	}
+	return line, true
+}
+
+func isThreatSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\r'
+}
+
 // addLine parses one non-comment line.
 func (b *ThreatBuilder) addLine(line []byte, li uint16, st *ThreatListStats) {
 	s := string(line)
@@ -205,13 +233,13 @@ func (b *ThreatBuilder) addLine(line []byte, li uint16, st *ThreatListStats) {
 	// hosts-file lines: "0.0.0.0 a.example b.example  # comment"
 	sp := strings.IndexAny(s, " \t")
 	if c := s[0]; (c >= '0' && c <= '9' || c == ':') && sp > 0 {
-		if f := strings.Fields(s); len(f) >= 2 && isSinkAddress(f[0]) {
+		if f := strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == '\t' }); len(f) >= 2 && isSinkAddress(f[0]) {
 			b.addHostsLine(f[1:], li, st)
 			return
 		}
 	}
 	if i := sp; i >= 0 {
-		if c := strings.TrimSpace(s[i:]); c != "" && c[0] == '#' {
+		if c := strings.TrimLeft(s[i:], " \t"); c != "" && c[0] == '#' {
 			s = s[:i] // "host # comment"
 		} else {
 			st.Ignored++
@@ -398,7 +426,7 @@ func threatOptions(opts string) (uint16, bool) {
 	var val uint16
 	doc, all := false, false
 	for _, o := range strings.Split(opts, ",") {
-		switch strings.ToLower(strings.TrimSpace(o)) {
+		switch strings.ToLower(strings.Trim(o, " \t")) {
 		case "doc", "document":
 			doc = true
 		case "all":

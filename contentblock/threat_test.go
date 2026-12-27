@@ -184,6 +184,49 @@ func TestThreatLimits(t *testing.T) {
 	}
 }
 
+func TestThreatLineNormalization(t *testing.T) {
+	atLimit := strings.Repeat(" ", maxThreatLine-len("atlimit.example")) + "atlimit.example"
+	overSpace := strings.Repeat(" ", maxThreatLine-len("overspace.example")+1) + "overspace.example"
+	overVTab := strings.Repeat("\v", 4000) + "0.X"
+
+	list := strings.Join([]string{
+		atLimit,
+		overSpace,
+		overVTab,
+		" \t crlf.example \t\r",
+		"\vvt.example",
+		"ff.example\f",
+		"\u00a0nbsp.example",
+		"0.0.0.0 a.example\vb.example",
+		"c.example \v# comment",
+		"ok.example",
+	}, "\n") + "\n"
+
+	ix, st := threatIndexOf(t, ThreatDeceptive, list)
+	if st.Hosts != 3 || st.Ignored != 7 {
+		t.Fatalf("stats = %+v, want Hosts=3 Ignored=7", st)
+	}
+	for _, u := range []string{"https://atlimit.example/", "https://crlf.example/", "https://ok.example/"} {
+		if !threatMatches(ix, u, true) {
+			t.Errorf("%s not matched", u)
+		}
+	}
+	for _, u := range []string{
+		"https://overspace.example/",
+		"https://0.x/",
+		"https://vt.example/",
+		"https://ff.example/",
+		"https://nbsp.example/",
+		"https://a.example/",
+		"https://b.example/",
+		"https://c.example/",
+	} {
+		if threatMatches(ix, u, true) {
+			t.Errorf("%s matched, want skipped", u)
+		}
+	}
+}
+
 // threat lists are opt-in and do not displace the default ad lists
 func TestThreatPolicyLists(t *testing.T) {
 	def := DefaultLists()
