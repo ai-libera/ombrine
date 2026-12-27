@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"browser/js"
 	"browser/netload"
 )
 
@@ -80,6 +81,43 @@ func netTimerFrom(ctx context.Context) *NetTimer {
 	}
 	t, _ := ctx.Value(netTimerKey{}).(*NetTimer)
 	return t
+}
+
+// InspectFetchTiming snapshots the transport measurements already collected
+// for this fetch. Browser tools call this on the fetching goroutine, before
+// the response metadata is committed. Never publish this unfiltered timing
+// to scripts (Window.AddResourceTiming applies the page's timing policy).
+func InspectFetchTiming(ctx context.Context) ResourceTiming {
+	var r ResourceTiming
+	if t := netTimerFrom(ctx); t != nil {
+		t.mu.Lock()
+		if n := len(t.hops); n > 0 {
+			t.hops[n-1].transportTiming(&r)
+		}
+		t.mu.Unlock()
+	}
+	return r
+}
+
+type fetchCallerKey struct{}
+
+// Capture the host call before handing fetch/XHR to the scheduler. Only
+// the numeric source identity and position cross the goroutine boundary.
+func (w *Window) fetchCallerContext() context.Context {
+	if caller := w.rt.DebugCaller(); caller.Line > 0 {
+		return context.WithValue(w.ctx, fetchCallerKey{}, caller)
+	}
+	return w.ctx
+}
+
+// InspectFetchCaller returns the registered synchronous script call
+// site, if any, for the browser's network recorder.
+func InspectFetchCaller(ctx context.Context) js.DebugLocation {
+	if ctx == nil {
+		return js.DebugLocation{}
+	}
+	caller, _ := ctx.Value(fetchCallerKey{}).(js.DebugLocation)
+	return caller
 }
 
 func (t *NetTimer) hop() *netHop {
@@ -279,18 +317,23 @@ func (t *NetTimer) Timing() ResourceTiming {
 		if len(t.urls) > 1 && len(t.hops) > 1 {
 			r.RedirectStart, r.RedirectEnd, r.FetchStart = t.start, h.start, h.start
 		}
-		r.DomainLookupStart, r.DomainLookupEnd = h.dnsStart, h.dnsEnd
-		r.ConnectStart, r.ConnectEnd = h.connStart, h.connEnd
-		r.SecureConnectionStart = h.tlsStart
-		r.RequestStart, r.ResponseStart = h.req, h.firstByte
-		if r.DomainLookupStart.IsZero() != r.DomainLookupEnd.IsZero() {
-			r.DomainLookupStart, r.DomainLookupEnd = time.Time{}, time.Time{}
-		}
-		if r.ConnectStart.IsZero() || r.ConnectEnd.IsZero() {
-			r.ConnectStart, r.ConnectEnd, r.SecureConnectionStart = time.Time{}, time.Time{}, time.Time{}
-		}
+		h.transportTiming(&r)
 	}
 	return r
+}
+
+// Keep URL lists and response headers out of the transport-only snapshot.
+func (h netHop) transportTiming(r *ResourceTiming) {
+	r.DomainLookupStart, r.DomainLookupEnd = h.dnsStart, h.dnsEnd
+	r.ConnectStart, r.ConnectEnd = h.connStart, h.connEnd
+	r.SecureConnectionStart = h.tlsStart
+	r.RequestStart, r.ResponseStart = h.req, h.firstByte
+	if r.DomainLookupStart.IsZero() != r.DomainLookupEnd.IsZero() {
+		r.DomainLookupStart, r.DomainLookupEnd = time.Time{}, time.Time{}
+	}
+	if r.ConnectStart.IsZero() || r.ConnectEnd.IsZero() {
+		r.ConnectStart, r.ConnectEnd, r.SecureConnectionStart = time.Time{}, time.Time{}, time.Time{}
+	}
 }
 
 // noteFetchResponse records the netload response of a fetch made with a

@@ -143,6 +143,9 @@ func (b *Budget) SetLimits(weight, nodes int64) {
 	b.pace.Store(max(b.live.Load()/2, b.limW/16))
 }
 
+// Limits returns this page's weight and node limits on its owner goroutine.
+func (b *Budget) Limits() (weight, nodes int64) { return b.limW, b.limN }
+
 // SetForeground marks b as the budget of the page the user looks at.
 func (b *Budget) SetForeground(on bool) { b.fg.Store(on) }
 

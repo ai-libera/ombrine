@@ -574,8 +574,8 @@ func (w *Window) addFetchTiming(tm *NetTimer, nr *netRequest, resp *netResponse,
 // startFetchLive runs a fetch() whose request is ready (startFetch) and
 // settles its promise at the headers. An abort before then rejects the
 // promise; after it, it errors the body with the signal's reason.
-func (w *Window) startFetchLive(r *request, nr *netRequest, plan *fetchResponsePlan, resolve, reject func(js.Value)) {
-	ctx, cancel := context.WithCancel(w.ctx)
+func (w *Window) startFetchLive(ctx context.Context, r *request, nr *netRequest, plan *fetchResponsePlan, resolve, reject func(js.Value)) {
+	ctx, cancel := context.WithCancel(ctx)
 	done := false
 	var ticket *netTicket
 	var body weak.Pointer[liveBody] // weak: a held AbortController must not pin an unread body

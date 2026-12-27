@@ -191,10 +191,22 @@ type DBInfo struct {
 
 // Databases lists the existing databases (sorted by name).
 func (f *Factory) Databases() []DBInfo {
+	return f.databases(true)
+}
+
+// InspectDatabases returns the same committed metadata without counting
+// a developer tools refresh as an access by the site.
+func (f *Factory) InspectDatabases() []DBInfo {
+	return f.databases(false)
+}
+
+func (f *Factory) databases(access bool) []DBInfo {
 	f.lock()
 	defer f.unlock()
 	f.scan()
-	f.accessed()
+	if access {
+		f.accessed()
+	}
 	var out []DBInfo
 	for _, d := range f.dbs {
 		v := d.version()

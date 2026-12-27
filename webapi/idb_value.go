@@ -258,6 +258,10 @@ type svDecoder struct {
 	i    int
 	err  error
 	objs []*sval
+	// Inspector-only limits apply before building the graph or copying
+	// binary payloads. Normal structured deserialization is unchanged.
+	inspect bool
+	nodes   int
 }
 
 func (d *svDecoder) fail() {
@@ -281,7 +285,7 @@ func (d *svDecoder) uv() int {
 		return 0
 	}
 	v, n := binary.Uvarint(d.b[d.i:])
-	if n <= 0 || v > uint64(len(d.b)) && v > 1<<40 {
+	if n <= 0 || v > uint64(len(d.b)) && v > 1<<40 || d.inspect && v > maxIDBArrayLength {
 		d.fail()
 		return 0
 	}
@@ -346,6 +350,12 @@ func (d *svDecoder) value(depth int) *sval {
 		d.fail()
 	}
 	t := d.byte1()
+	if d.inspect {
+		d.nodes++
+		if depth > idbInspectDepth || d.nodes > idbInspectNodes || t == stBlob || t == stBuffer || t == stView {
+			d.fail()
+		}
+	}
 	if d.err != nil {
 		return &sval{kind: svUndefined}
 	}

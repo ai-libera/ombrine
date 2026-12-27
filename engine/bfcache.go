@@ -604,6 +604,11 @@ func (d *docState) bfHostBytes() int64 {
 	if d.preview != nil {
 		n += d.preview.weight
 	}
+	// Source previews are host-owned copies, outside the JS heap.
+	n += int64(d.sources.bytes)
+	for i := range d.sources.entries {
+		n += int64(len(d.sources.entries[i].Name))
+	}
 	nodes := 0
 	for c := &d.doc.Node; c != nil && nodes < 1<<22; c = c.NextInTree(&d.doc.Node) {
 		nodes++

@@ -18,6 +18,7 @@ import (
 	"browser/dom"
 	htmlp "browser/html"
 	"browser/internal/geom"
+	"browser/js"
 	"browser/webapi"
 )
 
@@ -87,8 +88,11 @@ func (p *Page) agentObserver() AgentObserver {
 }
 
 // agentConsole is the Page.console hook (host.go).
-func (p *Page) agentConsole(level, msg string) {
+func (p *Page) agentConsole(ds *docState, level, msg string, args []js.Value) {
 	if o := p.agentObserver(); o != nil {
+		if len(args) != 0 && p.captureConsole(o, ds, level, msg, args) {
+			return
+		}
 		o.AgentConsole(level, msg)
 	}
 }

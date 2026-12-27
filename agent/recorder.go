@@ -17,15 +17,16 @@ import (
 // and frame/task timings. Everything is kept in bounded rings. It
 // implements engine.AgentObserver (Attach) and engine.Tracer (Tracer).
 type Recorder struct {
-	mu      sync.Mutex
-	page    *engine.Page
-	console ring[ConsoleEntry]
-	net     ring[*NetEntry]
-	netByID map[int64]*NetEntry
-	seq     int64 // console sequence numbers
-	netSeq  int64
-	navs    int64 // top-level navigations seen
-	lastURL string
+	mu           sync.Mutex
+	page         *engine.Page
+	console      ring[ConsoleEntry]
+	net          ring[*NetEntry]
+	netByID      map[int64]*NetEntry
+	seq          int64 // console sequence numbers
+	netSeq       int64
+	inspectEpoch uint64 // revokes pending inspector captures across attachments
+	navs         int64  // top-level navigations seen
+	lastURL      string
 
 	// dialogs
 	driven  atomic.Bool // an agent drives this tab: it answers dialogs
@@ -42,9 +43,11 @@ type Recorder struct {
 // Bounds of the recorder's rings.
 const (
 	maxConsoleEntries = 1000
+	maxConsoleDetails = 100 // newest messages with inspector-only value and source snapshots
 	maxNetEntries     = 1000
 	maxBodyEntries    = 100       // newest requests whose bodies are kept
 	maxBodyBytes      = 256 << 10 // per kept body
+	maxPreviewBytes   = 32 << 10  // UI-only prefix in place of an oversized body
 	maxHeaderBytes    = 16 << 10  // per header set
 	maxReqBodyBytes   = 64 << 10  // per kept request body ("Copy as cURL")
 	maxCurlURLBytes   = 64 << 10  // per kept whole URL beyond the 4096-byte clip
@@ -56,12 +59,13 @@ const (
 
 // ConsoleEntry is one console message or uncaught error.
 type ConsoleEntry struct {
-	Seq   int64
-	Time  time.Time
-	Level string // log, info, warn, error, debug
-	Text  string
-	Error bool  // an uncaught exception or unhandled rejection
-	Nav   int64 // navigation counter when it was logged
+	details *engine.InspectConsoleDetails
+	Seq     int64
+	Time    time.Time
+	Level   string // log, info, warn, error, debug
+	Text    string
+	Error   bool  // an uncaught exception or unhandled rejection
+	Nav     int64 // navigation counter when it was logged
 }
 
 // NetEntry is one fetch seen by the network observer.
@@ -89,6 +93,12 @@ type NetEntry struct {
 	Err         string
 	Blocked     bool   // refused by the content blocker (netload.ErrBlockedByClient)
 	body        []byte // kept for text-like bodies of the newest requests
+	preview     []byte // instead of body when oversized, never returned by MCP
+	bodyExpired bool
+	incomplete  bool
+	settling    bool // ObserveStream has not yet classified the response
+	source      engine.InspectResponseSource
+	timing      *engine.InspectTiming
 	Nav         int64
 	// What "Copy as cURL" of about:inspect needs (agent/inspect.go).
 	ReqBodySize int64
@@ -163,6 +173,11 @@ func (r *Recorder) Attach(p *engine.Page) {
 		return
 	}
 	r.mu.Lock()
+	if r.page != p {
+		// Include any observer that was already looking up this recorder
+		// as the previous attachment was being removed.
+		r.revokeInspection()
+	}
 	r.page = p
 	r.lastURL = "" // unknown until the next commit (committedURL asks the page)
 	r.mu.Unlock()
@@ -174,6 +189,7 @@ func (r *Recorder) Attach(p *engine.Page) {
 func (r *Recorder) Detach() {
 	r.mu.Lock()
 	p := r.page
+	r.revokeInspection()
 	r.page = nil
 	r.lastURL = ""
 	d := r.dialog
@@ -191,6 +207,18 @@ func (r *Recorder) Detach() {
 	}
 }
 
+// A later attachment, even to the same page, has no claim on the
+// previous attachment's inspector-only data. Keep the existing API log.
+// r.mu is held, including against late network callbacks.
+func (r *Recorder) revokeInspection() {
+	r.inspectEpoch++
+	r.revokeConsoleDetails()
+	for _, e := range r.net.buf {
+		e.source = engine.InspectResponseSource{}
+		e.preview, e.timing = nil, nil
+	}
+}
+
 // SetDriven marks the tab as driven by an agent: its JavaScript dialogs
 // wait for browser_handle_dialog instead of the normal UI.
 func (r *Recorder) SetDriven(on bool) { r.driven.Store(on) }
@@ -200,12 +228,31 @@ func (r *Recorder) Driven() bool { return r.driven.Load() }
 
 // AgentConsole implements engine.AgentObserver.
 func (r *Recorder) AgentConsole(level, msg string) {
+	r.InspectConsole(nil, level, msg, nil)
+}
+
+// InspectConsole is an optional engine hook for a human inspector.
+// The automation log remains text-only.
+func (r *Recorder) InspectConsole(p *engine.Page, level, msg string, details *engine.InspectConsoleDetails) {
 	msg = clipString(msg, 16<<10)
 	r.mu.Lock()
+	if p != nil && r.page != p {
+		r.mu.Unlock()
+		return
+	}
 	r.seq++
-	r.console.push(ConsoleEntry{Seq: r.seq, Time: time.Now(), Level: level, Text: msg,
+	if i := len(r.console.buf) - maxConsoleDetails; i >= 0 {
+		r.console.buf[i].details = nil
+	}
+	r.console.push(ConsoleEntry{Seq: r.seq, Time: time.Now(), Level: level, Text: msg, details: details,
 		Error: level == "error" && strings.HasPrefix(msg, "Uncaught"), Nav: r.navs}, maxConsoleEntries)
 	r.mu.Unlock()
+}
+
+func (r *Recorder) revokeConsoleDetails() {
+	for i := range r.console.buf {
+		r.console.buf[i].details = nil
+	}
 }
 
 // AgentNavigated implements engine.AgentObserver.
@@ -213,6 +260,7 @@ func (r *Recorder) AgentNavigated(url string, sameDocument bool) {
 	r.mu.Lock()
 	if !sameDocument {
 		r.navs++
+		r.revokeConsoleDetails()
 	}
 	r.lastURL = url
 	r.mu.Unlock()
@@ -304,6 +352,7 @@ func (r *Recorder) Console(since int64, minLevel string, max int) []ConsoleEntry
 // ClearConsole drops the console entries.
 func (r *Recorder) ClearConsole() {
 	r.mu.Lock()
+	clear(r.console.buf)
 	r.console.clear()
 	r.mu.Unlock()
 }
@@ -363,6 +412,10 @@ func (r *Recorder) NetEntry(id int64) (*NetEntry, []byte, bool) {
 // ClearNetwork drops the network entries.
 func (r *Recorder) ClearNetwork() {
 	r.mu.Lock()
+	for _, e := range r.net.buf {
+		e.expireBodies()
+	}
+	clear(r.net.buf)
 	r.net.clear()
 	r.netByID = map[int64]*NetEntry{}
 	r.mu.Unlock()
@@ -394,23 +447,37 @@ func (r *Recorder) addNet(e *NetEntry) {
 	if old, did := r.net.push(e, maxNetEntries); did {
 		delete(r.netByID, old.ID)
 	}
+	if n := len(r.net.buf); n > maxBodyEntries {
+		r.net.buf[n-maxBodyEntries-1].expireBodies()
+	}
 	r.netByID[e.ID] = e
 	r.mu.Unlock()
 }
 
+func (e *NetEntry) expireBodies() {
+	e.body, e.preview, e.curl = nil, nil, nil
+	e.bodyGrow, e.bodyExpired = false, true
+}
+
 func (r *Recorder) finishNet(e *NetEntry, fill func(e *NetEntry)) {
 	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.netByID[e.ID] != e {
+		return // evicted or cleared while waiting for the response
+	}
 	fill(e)
 	e.Done = true
-	// keep bodies only for the newest maxBodyEntries requests
-	if n := len(r.net.buf); n > maxBodyEntries {
-		for _, old := range r.net.buf[:n-maxBodyEntries] {
-			old.body = nil
-			old.curl = nil
-			old.bodyGrow = false
-		}
+}
+
+// Keep a bounded prefix in place of the complete body, with separate
+// semantics from NetEntry (which returns nil for oversized bodies).
+func (e *NetEntry) keepPreview(chunk []byte) {
+	if e.bodyExpired || e.source == (engine.InspectResponseSource{}) {
+		return
 	}
-	r.mu.Unlock()
+	e.preview = make([]byte, maxPreviewBytes)
+	n := copy(e.preview, e.body)
+	copy(e.preview[n:], chunk)
 }
 
 // streamNet adds a chunk of e's streamed body (Size, and the kept body
@@ -418,12 +485,15 @@ func (r *Recorder) finishNet(e *NetEntry, fill func(e *NetEntry)) {
 func (r *Recorder) streamNet(e *NetEntry, chunk []byte, end error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.netByID[e.ID] != e {
+		return
+	}
 	if end != nil {
 		e.streaming, e.bodyGrow = false, false
 		e.Duration = time.Since(e.Start)
 		if !errors.Is(end, io.EOF) {
 			// not the whole body; io.ErrClosedPipe: the reader stopped
-			e.body = nil
+			e.body, e.preview, e.incomplete = nil, nil, true
 			if !errors.Is(end, io.ErrClosedPipe) && e.Err == "" {
 				e.Err = clipString("body: "+end.Error(), 512)
 			}
@@ -432,7 +502,8 @@ func (r *Recorder) streamNet(e *NetEntry, chunk []byte, end error) {
 	}
 	e.Size += int64(len(chunk))
 	if e.bodyGrow {
-		if len(e.body)+len(chunk) > maxBodyBytes {
+		if len(chunk) > maxBodyBytes-len(e.body) {
+			e.keepPreview(chunk)
 			e.body, e.bodyGrow = nil, false
 		} else {
 			e.body = append(e.body, chunk...)

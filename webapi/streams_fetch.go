@@ -12,6 +12,7 @@ package webapi
 // (streamOnly) until it is read.
 
 import (
+	"context"
 	"runtime"
 	"sync/atomic"
 
@@ -293,7 +294,7 @@ func (w *Window) cloneBody(b *body) body {
 
 // fetchStreamBody reads a request's stream body, then starts the fetch
 // with the bytes (netload sends buffered bodies).
-func (w *Window) fetchStreamBody(r *request) js.Value {
+func (w *Window) fetchStreamBody(ctx context.Context, r *request) js.Value {
 	st := w.streams()
 	d := st.newDeferred()
 	if w.bodyUnusable(&r.body) {
@@ -304,7 +305,7 @@ func (w *Window) fetchStreamBody(r *request) js.Value {
 		r.body.data = data
 		r.body.streamOnly = false
 		r.body.stream = nil
-		d.resolve(w.startFetch(r))
+		d.resolve(w.startFetchContext(ctx, r))
 	}, func(e js.Value) {
 		d.reject(st.typeError("Failed to fetch"))
 	})

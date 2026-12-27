@@ -76,6 +76,9 @@ func newWebWindow(h *host) scriptWindow {
 		st := w.ScriptletStats()
 		recordCBScriptletStats(ds.cb.page.ID(), st.Applied, st.Unknown)
 	}
+	if ds.parent == nil && ds.scripting && ds.p.cfg.Inspect != nil {
+		w.OnScriptSource = ds.rememberSource
+	}
 	w.OnScriptInserted = func(el *dom.Node) { ds.prepareScript(el, false) }
 	w.OnImageRequest = func(el *dom.Node) { ds.updateImage(el) }
 	w.OnStylesheetChange = func(el *dom.Node) { ds.linkChanged(el) }

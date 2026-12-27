@@ -11,6 +11,29 @@ import (
 	"browser/netload"
 )
 
+func TestInspectConsoleSummary(t *testing.T) {
+	r := NewRecorder()
+	tgt := inspectTarget{r}
+	check := func(seq int64, errors int) {
+		t.Helper()
+		if last, n := tgt.ConsoleSummary(); last != seq || n != errors {
+			t.Errorf("last=%d errors=%d, want %d and %d", last, n, seq, errors)
+		}
+	}
+	check(0, 0)
+	r.AgentConsole("error", "first")
+	r.AgentConsole("warn", "second")
+	check(2, 1)
+	for range maxConsoleEntries - 1 {
+		r.AgentConsole("info", "another")
+	}
+	check(maxConsoleEntries+1, 0)
+	r.AgentConsole("error", "last")
+	check(maxConsoleEntries+2, 1)
+	r.ClearConsole()
+	check(0, 0)
+}
+
 // What the recorder keeps for "Copy as cURL" (about:inspect): the
 // request body within its cap, the whole URL, the Referer and the
 // cookie rules, dropped with the response bodies of older requests.
@@ -79,8 +102,14 @@ func TestRecorderStreamedBody(t *testing.T) {
 	if c, b := body(e); !c.streaming || !c.Streamed || string(b) != `{"a":` || c.Size != 5 {
 		t.Errorf("while streaming: %+v %q", c, b)
 	}
+	if req := r.Inspect().Network()[0]; !req.Done || !req.Streaming {
+		t.Errorf("inspector should show a live bar after headers: %+v", req)
+	}
 	tap([]byte(`1}`), nil)
 	tap(nil, io.EOF)
+	if req := r.Inspect().Network()[0]; req.Streaming || !req.Streamed {
+		t.Errorf("inspector should stop timing after EOF: %+v", req)
+	}
 	if c, b := body(e); c.streaming || string(b) != `{"a":1}` || c.Size != 7 || c.Err != "" {
 		t.Errorf("complete: %+v %q", c, b)
 	}

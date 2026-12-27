@@ -685,6 +685,9 @@ func (p *Page) commit(nav *pendingNav, resp *netload.Response, err error) {
 	ds.carryActivation(p.cur)     // autoplay after a same-origin navigation (activation.go)
 	ds.refCommit(&req, resp, err) // referrer policy, document.referrer (referrer.go)
 	if err == nil && resp != nil {
+		if p.cfg.Inspect != nil {
+			ds.inspectNav = weak.Make(resp)
+		}
 		ds.csp.status = uint16(resp.Status)
 		if resp.Header != nil && !cspInherits(finalURL) {
 			ds.csp.endpoints = csp.ParseReportingEndpoints(resp.Header.Values("Reporting-Endpoints"), finalURL)

@@ -764,14 +764,17 @@ func (j *CookieJar) SetHTTPCookie(u *url.URL, c *http.Cookie) bool {
 
 // AssociatedCookies returns a snapshot including HttpOnly and expiry metadata.
 func (j *CookieJar) AssociatedCookies(u *url.URL) []*Cookie {
-	return j.matchingCookies(u, CookieContext{TopLevelNav: true}, true)
+	return j.matchingCookies(u, CookieContext{TopLevelNav: true}, true, true)
 }
 
 func (j *CookieJar) matching(u *url.URL, ctx CookieContext) []*Cookie {
-	return j.matchingCookies(u, ctx, false)
+	return j.matchingCookies(u, ctx, false, true)
 }
 
-func (j *CookieJar) matchingCookies(u *url.URL, ctx CookieContext, snapshot bool) []*Cookie {
+// matchingCookies lists the cookies to send to u. snapshot returns
+// copies; access purges expired cookies and updates LRU order (false for
+// inspection that must not change the jar).
+func (j *CookieJar) matchingCookies(u *url.URL, ctx CookieContext, snapshot, access bool) []*Cookie {
 	if u == nil {
 		return nil
 	}
@@ -801,7 +804,7 @@ func (j *CookieJar) matchingCookies(u *url.URL, ctx CookieContext, snapshot bool
 		buckets[1] = j.byDomain[bucketKey(reg, sc.part)]
 	}
 	for _, bucket := range buckets {
-		out = j.matchBucket(out, bucket, host, path, secureURL, sameSite, ctx, now)
+		out = j.matchBucket(out, bucket, host, path, secureURL, sameSite, ctx, now, access)
 	}
 	sort.Slice(out, func(a, b int) bool {
 		if len(out[a].Path) != len(out[b].Path) {
@@ -819,12 +822,14 @@ func (j *CookieJar) matchingCookies(u *url.URL, ctx CookieContext, snapshot bool
 }
 
 // matchBucket appends the cookies of bucket to send to host/path
-// (j.mu held); expired cookies are dropped on the way.
-func (j *CookieJar) matchBucket(out []*Cookie, bucket map[string]*Cookie, host, path string, secureURL, sameSite bool, ctx CookieContext, now time.Time) []*Cookie {
+// (j.mu held). Only actual accesses purge expired cookies and affect LRU.
+func (j *CookieJar) matchBucket(out []*Cookie, bucket map[string]*Cookie, host, path string, secureURL, sameSite bool, ctx CookieContext, now time.Time, access bool) []*Cookie {
 	for id, c := range bucket {
 		if c.Persistent && !c.Expires.After(now) {
-			delete(bucket, id)
-			j.count--
+			if access {
+				delete(bucket, id)
+				j.count--
+			}
 			continue
 		}
 		if c.HostOnly {
@@ -848,7 +853,9 @@ func (j *CookieJar) matchBucket(out []*Cookie, bucket map[string]*Cookie, host, 
 				}
 			}
 		}
-		c.LastAccess = now
+		if access {
+			c.LastAccess = now
+		}
 		out = append(out, c)
 	}
 	return out
@@ -892,6 +899,20 @@ func (j *CookieJar) DocumentCookie(u, siteForCookies *url.URL) string {
 // means siteForCookies.
 func (j *CookieJar) DocumentCookieIn(u, siteForCookies, topLevel *url.URL) string {
 	return j.CookieHeader(u, CookieContext{SiteForCookies: siteForCookies, FromScript: true, TopLevelSite: topLevel})
+}
+
+// InspectDocumentCookieNames lists script-visible cookie names without
+// reading a cookie header or changing access times. A nameless cookie's
+// value can itself contain '=', so never infer a name from the value.
+func (j *CookieJar) InspectDocumentCookieNames(u, siteForCookies, topLevel *url.URL) []string {
+	ctx := CookieContext{SiteForCookies: siteForCookies, FromScript: true, TopLevelSite: topLevel}
+	var names []string
+	for _, c := range j.matchingCookies(u, ctx, false, false) {
+		if c.Name != "" {
+			names = append(names, strings.Clone(c.Name))
+		}
+	}
+	return names
 }
 
 // SetDocumentCookie implements the document.cookie setter. It reports

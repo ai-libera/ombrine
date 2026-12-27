@@ -538,3 +538,74 @@ func TestCorruptBucketMetaIgnored(t *testing.T) {
 		t.Fatalf("bucket.json not rewritten: %s", raw)
 	}
 }
+
+func TestInspectStoragePreservesAccessTime(t *testing.T) {
+	dir := t.TempDir()
+	p := open(t, dir)
+	key := StorageKey{"https://shop.test", "https://shop.test"}
+	b := p.StorageBucket(key)
+	if _, _, err := idbPut(t, b.IndexedDB(), "inventory", []byte("row"), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := cachePut(t, b, "v1", key.Origin+"/img", 32); err != nil {
+		t.Fatal(err)
+	}
+	if err := swPut(t, b, key.Origin+"/", 32); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	accessTime := func(p *Profile) time.Time {
+		t.Helper()
+		p.sm.mu.Lock()
+		defer p.sm.mu.Unlock()
+		b := p.sm.buckets[key]
+		if b == nil || len(p.sm.buckets) != 1 {
+			t.Fatalf("unexpected bucket count: %d", len(p.sm.buckets))
+		}
+		return b.lastUsed
+	}
+	used := accessTime(p)
+	check := func(p *Profile) {
+		t.Helper()
+		if got := p.InspectStorage(StorageKey{"https://other.test", key.Origin}, true); len(got.Databases)+len(got.Caches)+len(got.Workers) != 0 {
+			t.Fatal("received listings for another partition")
+		}
+		if got := p.InspectStorage(key, false); len(got.Databases) != 1 || len(got.Caches)+len(got.Workers) != 0 {
+			t.Fatalf("insecure context: %+v", got)
+		}
+		got := p.InspectStorage(key, true)
+		if len(got.Databases) != 1 || got.Databases[0].Name != "inventory" || got.Databases[0].Version != 1 ||
+			got.CacheErr != nil || len(got.Caches) != 1 || got.Caches[0] != "v1" ||
+			got.WorkerErr != nil || len(got.Workers) != 1 || got.Workers[0].Scope != key.Origin+"/" {
+			t.Fatalf("storage listings: %+v", got)
+		}
+		if !accessTime(p).Equal(used) {
+			t.Error("inspection changed the access time")
+		}
+		p.sm.mu.Lock()
+		defer p.sm.mu.Unlock()
+		if p.sm.dirty[p.sm.buckets[key]] {
+			t.Error("inspection marked bucket metadata dirty")
+		}
+	}
+	check(p)
+	if err := p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	p = open(t, dir)
+	defer p.Close()
+	check(p)
+	p.sm.mu.Lock()
+	b = p.sm.buckets[key]
+	p.sm.mu.Unlock()
+	b.IndexedDB().Databases()
+	afterDB := accessTime(p)
+	if _, err := b.CacheStorage().Names(); err != nil {
+		t.Fatal(err)
+	}
+	if !afterDB.After(used) || !accessTime(p).After(afterDB) {
+		t.Error("ordinary site accesses should still update eviction order")
+	}
+}

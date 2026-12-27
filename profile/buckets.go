@@ -747,6 +747,49 @@ func (p *Profile) StorageBucket(key StorageKey) *Bucket {
 	return b
 }
 
+// BucketMetadata contains the application panel's view of one partition.
+// The listings carry no IDB records, cached responses or worker bodies.
+type BucketMetadata struct {
+	Databases []idb.DBInfo
+	Caches    []string
+	CacheErr  error
+	Workers   []*swstore.Registration
+	WorkerErr error
+}
+
+// InspectStorage reads committed listings without creating an empty
+// bucket or advancing its eviction timestamp. The first call can require
+// disk I/O. Call it off the page loop, with the displayed document's key.
+func (p *Profile) InspectStorage(key StorageKey, secure bool) (out BucketMetadata) {
+	if !key.Valid() {
+		return out
+	}
+	m := p.sm
+	m.scanOnce.Do(m.scan)
+	m.mu.Lock()
+	b := m.buckets[key]
+	if m.closed || b == nil {
+		m.mu.Unlock()
+		return out
+	}
+	// A backend can be live before its usage is accounted, or stored
+	// on disk and not yet open. Avoid opening a known empty backend.
+	db := b.f != nil || b.usage > b.cacheUsage+b.swUsage
+	cache := b.cs != nil || b.cacheUsage > 0
+	workers := b.sw != nil || b.swUsage > 0
+	m.mu.Unlock()
+	if db {
+		out.Databases = b.IndexedDB().InspectDatabases()
+	}
+	if secure && cache {
+		out.Caches, out.CacheErr = b.CacheStorage().InspectNames()
+	}
+	if secure && workers {
+		out.Workers, out.WorkerErr = b.ServiceWorkers().List()
+	}
+	return out
+}
+
 // limits returns the per-bucket and global quotas given the buckets'
 // total usage.
 func (m *storageManager) limits(total int64) (perBucket, global int64) {

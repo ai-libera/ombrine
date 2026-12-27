@@ -93,6 +93,7 @@ type docState struct {
 	// committed (Page.commit -> loadResponse)
 	navStream    *netload.Stream
 	navCancel    func()
+	inspectNav   weak.Pointer[netload.Response] // exact committed response, without retaining its body
 	parseDone    bool
 	aborted      bool
 	scriptDepth  int
@@ -272,6 +273,7 @@ type docState struct {
 	printSession     int                     // open print sessions (beforeprint fired, afterprint pending; printjob.go)
 	lastPrintReq     time.Time               // last window.print() request (printjob.go)
 	printPrev        *printPreviewJob        // the laid-out job of the session's last preview (printjob.go)
+	sources          inspectSourceLog        // JS delivered to the main window (inspectsources.go)
 	ipage            *internalDoc            // action channel of a top-level internal page (internalchannel.go)
 	imedia           *internalMedia          // script-free audio controls on internal pages (internalmedia.go)
 
@@ -725,6 +727,7 @@ func (ds *docState) destroy() {
 	ds.smoothScrolls = nil
 	ds.in.scrollEvents = nil
 	ds.in.scrollEndEvents = nil
+	ds.sources = inspectSourceLog{}
 	docGone(ds) // livecount.go
 	ds.saveBook()
 	if ds.gallery != nil {

@@ -258,6 +258,10 @@ type Window struct {
 	ruleObjs         map[css.Rule]*js.Object
 	styleSheetList   *js.Object
 
+	// OnScriptSource receives script elements and module imports on the
+	// window loop, after inline filtering and module naming. Precompiled
+	// scripts are opaque and must be recorded by the caller.
+	OnScriptSource func(name, src string, inline, module bool)
 	// OnScriptInserted, if set, is called when a script element that was
 	// not inserted by the parser becomes connected (or gets its src/text
 	// set while connected) and has not "already started". The engine then
@@ -326,6 +330,13 @@ type rejection struct {
 // whose global object is the window.
 func NewWindow(h Host, opts Options) *Window {
 	w := newWindowCore(h, opts)
+	// Bind inspection to this particular window. Workers and worklets
+	// inherit Options.NetContext, never the document's inspection tag.
+	if host, ok := h.(interface {
+		InspectWindowContext(context.Context) context.Context
+	}); ok {
+		w.ctx = host.InspectWindowContext(w.ctx)
+	}
 	w.install()
 	w.initThrottle(opts) // timerthrottle.go
 	if w.doc != nil {
@@ -659,6 +670,9 @@ func (w *Window) ExecuteScript(el *dom.Node, src, url string) {
 	w.curScriptSrc, w.curScriptURL, w.curScriptRun = src, url, w.scriptRuns
 	w.noteScriptOpts(url, el) // the nonce its import() calls inherit (csp.go)
 	external := el != nil && el.HasAttribute("src")
+	if el != nil && w.OnScriptSource != nil {
+		w.OnScriptSource(url, src, !external, false)
+	}
 	if external {
 		w.ignoreDestructiveWrites++
 	}
@@ -792,7 +806,8 @@ func (w *Window) ExecuteModule(el *dom.Node, src, url string) {
 	prev := w.currentScript
 	w.currentScript = nil // currentScript is null for modules
 	w.enter()
-	if el != nil && !el.HasAttribute("src") {
+	inline := el != nil && !el.HasAttribute("src")
+	if inline {
 		// every inline module script is its own module: the runtime's
 		// module map is keyed by URL, and all inline modules share the
 		// document URL, so give each a distinct key (the fragment does not
@@ -802,6 +817,9 @@ func (w *Window) ExecuteModule(el *dom.Node, src, url string) {
 			url = url[:i]
 		}
 		url += fmt.Sprintf("#inline-module-%d", w.inlineModules)
+	}
+	if el != nil && w.OnScriptSource != nil {
+		w.OnScriptSource(url, src, inline, true)
 	}
 	w.noteScriptOpts(url, el)   // the nonce and parser metadata its imports inherit (csp.go)
 	w.ignoreDestructiveWrites++ // every module script, inline or external
@@ -1089,6 +1107,10 @@ func (w *Window) ReportError(err error) { w.reportException(err) }
 // consoleOut sends a line to the host console, enforcing the per-message
 // size cap and the per-window message cap.
 func (w *Window) consoleOut(level, s string) {
+	w.consoleOutArgs(level, s, nil)
+}
+
+func (w *Window) consoleOutArgs(level, s string, args []js.Value) {
 	defer func() { recover() }()
 	cs := &w.consoleState
 	if cs.emitted >= ConsoleMaxMessages {
@@ -1099,7 +1121,18 @@ func (w *Window) consoleOut(level, s string) {
 		return
 	}
 	cs.emitted++
-	w.host.Console(level, clipConsole(s, ConsoleMaxMessageBytes))
+	s = clipConsole(s, ConsoleMaxMessageBytes)
+	if len(args) != 0 {
+		// The host can take a snapshot on this loop. It must not retain
+		// the arguments, reenter the interpreter or call page code.
+		if h, ok := w.host.(interface {
+			ConsoleValues(string, string, []js.Value)
+		}); ok {
+			h.ConsoleValues(level, s, args)
+			return
+		}
+	}
+	w.host.Console(level, s)
 }
 
 // ---------------------------------------------------------------------------
@@ -1215,7 +1248,13 @@ func (m *moduleLoader) ResolveModule(spec, referrer string) (string, error) {
 // LoadModule fetches a module of the graph (static import, dynamic
 // import(), import-map target) in CORS mode with the strict MIME type
 // check (security.go).
-func (m *moduleLoader) LoadModule(u string) (string, error) { return m.w.loadModuleSource(u) }
+func (m *moduleLoader) LoadModule(u string) (string, error) {
+	src, err := m.w.loadModuleSource(u)
+	if err == nil && m.w.OnScriptSource != nil {
+		m.w.OnScriptSource(u, src, false, true)
+	}
+	return src, err
+}
 
 // PrefetchModule implements js.AsyncModuleHost: import() fetches its
 // graph without blocking the event loop (modulegraph.go).

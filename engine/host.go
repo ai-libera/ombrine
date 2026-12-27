@@ -10,6 +10,7 @@ import (
 
 	"browser/dom"
 	"browser/gfx/text"
+	"browser/js"
 	"browser/layout"
 	"browser/netload"
 	"browser/profile"
@@ -243,6 +244,11 @@ func (h *host) Dialog(kind, msg, def string) (string, bool) {
 // (frames included): webapi caps each window, the engine caps the page so
 // many frames cannot multiply the flood.
 func (h *host) Console(level, msg string) {
+	h.ConsoleValues(level, msg, nil)
+}
+
+// ConsoleValues is webapi's optional on-loop hook for structured logs.
+func (h *host) ConsoleValues(level, msg string, args []js.Value) {
 	top := h.ds.top()
 	if top.consoleCount >= maxConsolePerDoc {
 		if !top.consoleDropped {
@@ -252,7 +258,7 @@ func (h *host) Console(level, msg string) {
 		return
 	}
 	top.consoleCount++
-	h.ds.p.console(level, msg)
+	h.ds.p.consoleMessage(h.ds, level, msg, args)
 }
 
 const (
@@ -261,6 +267,10 @@ const (
 )
 
 func (p *Page) console(level, msg string) {
+	p.consoleMessage(nil, level, msg, nil)
+}
+
+func (p *Page) consoleMessage(ds *docState, level, msg string, args []js.Value) {
 	if len(msg) > maxConsoleMsgBytes {
 		cut := maxConsoleMsgBytes - len("…")
 		for cut > 0 && msg[cut]&0xC0 == 0x80 {
@@ -268,7 +278,7 @@ func (p *Page) console(level, msg string) {
 		}
 		msg = msg[:cut] + "…"
 	}
-	p.agentConsole(level, msg) // agentapi.go
+	p.agentConsole(ds, level, msg, args) // agentapi.go
 	if p.cfg.OnConsole != nil {
 		p.cfg.OnConsole(level, msg)
 		return

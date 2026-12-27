@@ -674,6 +674,12 @@ func (s *Storage) Has(name string) (bool, error) {
 // Names returns the cache names in creation order.
 func (s *Storage) Names() ([]string, error) {
 	s.access()
+	return s.InspectNames()
+}
+
+// InspectNames lists cache names in creation order without updating the
+// storage bucket's last-access time.
+func (s *Storage) InspectNames() ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.ensure(); err != nil {

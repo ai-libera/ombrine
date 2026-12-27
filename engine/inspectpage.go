@@ -71,12 +71,13 @@ type InspectTarget interface {
 
 // InspectConsoleEntry is one console message (agent.ConsoleEntry).
 type InspectConsoleEntry struct {
-	Seq   int64
-	Time  time.Time
-	Level string // log, info, warn, error, debug
-	Text  string // uncaught errors: "Uncaught ..." plus stack lines
-	Error bool   // an uncaught exception or unhandled rejection
-	Nav   int64  // navigation counter when it was logged
+	Details *InspectConsoleDetails
+	Seq     int64
+	Time    time.Time
+	Level   string // log, info, warn, error, debug
+	Text    string // uncaught errors: "Uncaught ..." plus stack lines
+	Error   bool   // an uncaught exception or unhandled rejection
+	Nav     int64  // navigation counter when it was logged
 }
 
 // InspectRequest is one request (agent.NetEntry).
@@ -90,12 +91,17 @@ type InspectRequest struct {
 	Status                  int
 	StatusText, MIME, Proto string
 	FromCache, Streamed     bool
+	Streaming               bool // response headers received, body still arriving
 	Size                    int64
 	Err                     string
 	Blocked                 bool // refused by the content blocker
 	Redirects               []string
 	ReqHeaders, RespHeaders http.Header
 	Nav                     int64
+	Settling                bool // stream metadata has not arrived yet
+	Incomplete              bool // a stream ended before all bytes arrived
+	Timing                  *InspectTiming
+	Source                  InspectResponseSource
 	// Copy as cURL (inspectcurl.go); filled with the details only.
 	Curl *InspectCurl
 }

@@ -307,12 +307,16 @@ func (w *Window) describeNode(v js.Value) string {
 }
 
 func (w *Window) consoleEmit(level string, msg string) {
+	w.consoleArgs(level, msg, nil)
+}
+
+func (w *Window) consoleArgs(level, msg string, args []js.Value) {
 	if w.consoleState.indent > 0 {
 		msg = clipConsole(msg, ConsoleMaxMessageBytes)
 		pad := strings.Repeat("  ", min(w.consoleState.indent, consoleMaxIndent))
 		msg = pad + strings.ReplaceAll(msg, "\n", "\n"+pad)
 	}
-	w.consoleOut(level, msg)
+	w.consoleOutArgs(level, msg, args)
 }
 
 func (w *Window) installConsole() {
@@ -328,7 +332,7 @@ func (w *Window) installConsole() {
 	}
 	logAt := func(level string) Fn {
 		return func(c *Call) js.Value {
-			w.consoleEmit(level, w.formatConsole(c.Args))
+			w.consoleArgs(level, w.formatConsole(c.Args), c.Args)
 			return js.Undefined
 		}
 	}
@@ -338,7 +342,7 @@ func (w *Window) installConsole() {
 	def("error", logAt("error"))
 	def("debug", logAt("debug"))
 	def("dir", func(c *Call) js.Value {
-		w.consoleEmit("log", js.Inspect(w.rt, c.Arg(0)))
+		w.consoleArgs("log", js.Inspect(w.rt, c.Arg(0)), c.Args[:min(1, len(c.Args))])
 		return js.Undefined
 	})
 	def("dirxml", logAt("log"))

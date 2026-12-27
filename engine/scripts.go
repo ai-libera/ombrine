@@ -779,6 +779,9 @@ func (ds *docState) runScriptWith(el *dom.Node, src, url string, module, muted b
 		if pv, ok := ds.win.(privilegedRunner); ok && priv && !module && el == nil {
 			pv.ExecuteScriptPrivileged(src, url)
 		} else if pr, ok := ds.win.(precompiledRunner); ok && pre != nil && !module {
+			// The window receives opaque bytecode here, so record the decoded
+			// source on the engine side. Other scripts use OnScriptSource.
+			ds.rememberSource(url, src, false, false)
 			pr.ExecutePrecompiled(el, pre, url, muted)
 		} else if mr, ok := ds.win.(mutedRunner); ok && muted && !module {
 			mr.ExecuteClassicScript(el, src, url, true)

@@ -466,7 +466,7 @@ func (w *Window) installXHR() {
 				c.Check(x.requestError("error", "NetworkError"))
 				return js.Undefined
 			}
-			ctx, cancel := w.ctx, context.CancelFunc(func() {})
+			ctx, cancel := w.fetchCallerContext(), context.CancelFunc(func() {})
 			if x.timeout > 0 {
 				ctx, cancel = context.WithTimeout(ctx, time.Duration(x.timeout)*time.Millisecond)
 			}
@@ -508,7 +508,7 @@ func (w *Window) installXHR() {
 			})
 			return js.Undefined
 		}
-		ctx, cancel := context.WithCancel(w.ctx)
+		ctx, cancel := context.WithCancel(w.fetchCallerContext())
 		x.cancel = cancel
 		if x.timeout > 0 {
 			x.timer = w.addTimer(float64(x.timeout), false, func() {

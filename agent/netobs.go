@@ -22,15 +22,32 @@ import (
 
 var registry struct {
 	sync.RWMutex
-	pages map[*engine.Page]*Recorder
+	pages map[*engine.Page]*networkRecording
+}
+
+// A fetch can be suspended between registry lookup and addNet, across
+// even a detach and reattach to the very same page and document.
+type networkRecording struct {
+	r     *Recorder
+	epoch uint64
+}
+
+// Called with r.mu held, after the response's redirect chain is known.
+func (a *networkRecording) setInspection(e *NetEntry, source engine.InspectResponseSource, timing *engine.InspectTiming) {
+	if a.epoch == a.r.inspectEpoch {
+		e.source, e.timing = source, timing
+	}
 }
 
 func registerPage(p *engine.Page, r *Recorder) {
+	r.mu.Lock()
+	recording := &networkRecording{r, r.inspectEpoch}
+	r.mu.Unlock()
 	registry.Lock()
 	if registry.pages == nil {
-		registry.pages = map[*engine.Page]*Recorder{}
+		registry.pages = map[*engine.Page]*networkRecording{}
 	}
-	registry.pages[p] = r
+	registry.pages[p] = recording
 	registry.Unlock()
 }
 
@@ -44,7 +61,7 @@ func unregisterPage(p *engine.Page) {
 // Attribution relies strictly on engine.PageFromContext(ctx) so requests
 // from private windows, container profiles or unobserved user tabs are
 // never misattributed to an agent-recorded tab.
-func recorderFor(ctx context.Context, _ *netload.Request) *Recorder {
+func recorderFor(ctx context.Context, _ *netload.Request) *networkRecording {
 	registry.RLock()
 	defer registry.RUnlock()
 	if len(registry.pages) == 0 {
@@ -77,10 +94,11 @@ func (netObserver) ObserveFetch(ctx context.Context, req *netload.Request) (func
 	if req.URL == nil {
 		return nil, nil
 	}
-	r := recorderFor(ctx, req)
-	if r == nil {
+	recording := recorderFor(ctx, req)
+	if recording == nil {
 		return nil, nil
 	}
+	r := recording.r
 	scheme := strings.ToLower(req.URL.Scheme)
 	if scheme == "data" || scheme == "blob" || scheme == "about" {
 		return nil, nil // inline data: not network traffic
@@ -99,13 +117,20 @@ func (netObserver) ObserveFetch(ctx context.Context, req *netload.Request) (func
 	}
 	e.ReqBodySize = int64(len(req.Body))
 	e.curl = curlInfoFor(req)
+	source := engine.InspectRequestSource(ctx, req)
 	r.addNet(e)
 	return func(resp *netload.Response, err error) {
+		end := time.Now()
+		var timing *engine.InspectTiming
 		if resp != nil {
+			source = source.Response(resp)
+			if source != (engine.InspectResponseSource{}) && !resp.FromCache {
+				timing = engine.InspectFetchTiming(ctx, e.Start, end)
+			}
 			streamEntries.Store(resp, streamEntry{r, e}) // taken by ObserveStream right after
 		}
 		r.finishNet(e, func(e *NetEntry) {
-			e.Duration = time.Since(e.Start)
+			e.Duration = end.Sub(e.Start)
 			if err != nil {
 				e.Err = clipString(err.Error(), 512)
 				e.Blocked = errors.Is(err, netload.ErrBlockedByClient)
@@ -113,6 +138,8 @@ func (netObserver) ObserveFetch(ctx context.Context, req *netload.Request) (func
 			if resp == nil {
 				return
 			}
+			recording.setInspection(e, source, timing)
+			e.settling = true
 			e.Status, e.StatusText = resp.Status, resp.StatusText
 			e.MIME = resp.ContentType
 			e.Proto = resp.Proto
@@ -124,11 +151,17 @@ func (netObserver) ObserveFetch(ctx context.Context, req *netload.Request) (func
 					if i >= 20 {
 						break
 					}
-					e.Redirects = append(e.Redirects, clipString(u.String(), 1024))
+					if u != nil {
+						e.Redirects = append(e.Redirects, clipString(u.String(), 1024))
+					}
 				}
 			}
-			if textLike(resp.ContentType, resp.Header) && len(resp.Body) <= maxBodyBytes {
-				e.body = append([]byte(nil), resp.Body...)
+			if !e.bodyExpired && textLike(resp.ContentType, resp.Header) {
+				if len(resp.Body) <= maxBodyBytes {
+					e.body = append([]byte(nil), resp.Body...)
+				} else {
+					e.keepPreview(resp.Body)
+				}
 			}
 			e.Streamed = resp.Header != nil && len(resp.Body) > 0 && resp.Header.Get("Content-Length") != "" &&
 				resp.Header.Get("Content-Length") != itoa(len(resp.Body))
@@ -151,17 +184,21 @@ type streamEntry struct {
 // text types, the body itself within maxBodyBytes (netload.StreamObserver).
 func (netObserver) ObserveStream(resp *netload.Response, streamed bool) func([]byte, error) {
 	v, ok := streamEntries.LoadAndDelete(resp)
-	if !ok || !streamed {
+	if !ok {
 		return nil
 	}
 	se := v.(streamEntry)
 	se.r.mu.Lock()
+	defer se.r.mu.Unlock()
+	se.e.settling = false
+	if !streamed || se.r.netByID[se.e.ID] != se.e {
+		return nil
+	}
 	se.e.Streamed, se.e.streaming = true, true
-	se.e.bodyGrow = textLike(resp.ContentType, resp.Header) && len(resp.Body) <= maxBodyBytes
+	se.e.bodyGrow = !se.e.bodyExpired && textLike(resp.ContentType, resp.Header) && len(resp.Body) <= maxBodyBytes
 	if se.e.bodyGrow && se.e.body == nil {
 		se.e.body = []byte{} // kept, even before the first chunk
 	}
-	se.r.mu.Unlock()
 	return func(b []byte, err error) { se.r.streamNet(se.e, b, err) }
 }
 

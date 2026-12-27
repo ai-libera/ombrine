@@ -296,7 +296,7 @@ type ruleEntry struct {
 	hashes     []uint32
 	seen       uint64     // collect epoch (dedupe of multi entries)
 	multi      bool       // in more than one bucket of its rule sets (ruleindex.go)
-	lazy       declSource // decls not fetched yet (compiled on first match)
+	source     declSource // declaration source, retained for devtools
 	custom     int8       // declares custom properties: 0 unknown, 1 no, 2 yes (customcache.go)
 	id         uint64     // cascade identity, assigned when first keyed (matchcache.go entID)
 }
@@ -427,13 +427,13 @@ func (e *Engine) addRules(rules []Rule, bc buildCtx, order *int, depth int) {
 	for _, r := range rules {
 		switch r := r.(type) {
 		case *StyleRule:
-			e.addStyleLazy(r.Selectors, r, r.Decls, &r.lazy, r.parsed, bc, order)
+			e.addStyleLazy(r.Selectors, r, r.Decls, &r.lazy, bc, order)
 			if len(r.Rules) > 0 {
 				e.addRules(r.Rules, bc, order, depth+1)
 			}
 		case *NestedDeclarationsRule:
 			if r.Parent != nil {
-				e.addStyleLazy(r.Parent.Selectors, r, r.Decls, &r.lazy, r.parsed, bc, order)
+				e.addStyleLazy(r.Parent.Selectors, r, r.Decls, &r.lazy, bc, order)
 			}
 		case *MediaRule:
 			if r.Media.Matches(&e.media) {
@@ -519,40 +519,35 @@ func (e *Engine) layerFor(bc buildCtx, name []string) *layerNode {
 
 // fetchDecls compiles the entry's declarations if they are pending.
 func (ent *ruleEntry) fetchDecls() {
-	if ent.lazy != nil {
-		ent.decls = ent.lazy.compiledDecls()
-		ent.lazy = nil
+	if ent.decls == nil && ent.source != nil {
+		ent.decls = ent.source.compiledDecls()
+		if ent.decls == nil {
+			ent.decls = []propDecl{} // compiled, but all declarations were invalid
+		}
 	}
 }
 
-// declSource is a rule whose declarations may still be uncompiled
-// (lazyDecls).
-type declSource interface{ compiledDecls() []propDecl }
+// declSource is a style rule or a nested declarations rule.
+type declSource interface {
+	compiledDecls() []propDecl
+	Declarations() []Declaration
+}
 
-// addStyleLazy is addStyle for a rule whose declarations may be compiled
-// lazily: the entries compile them when they first match.
-func (e *Engine) addStyleLazy(sels SelectorList, src declSource, raw []Declaration, l *lazyDecls, decls []propDecl, bc buildCtx, order *int) {
+// Compile on the first match. Keep the source alongside compiled declarations
+// so devtools can show authored values, including shorthands and var().
+func (e *Engine) addStyleLazy(sels SelectorList, src declSource, raw []Declaration, l *lazyDecls, bc buildCtx, order *int) {
+	var decls []propDecl
 	if !l.pending.Load() {
-		e.addStyle(sels, src.compiledDecls(), bc, order)
+		decls = src.compiledDecls()
+		if len(decls) == 0 {
+			return
+		}
+	} else if len(raw) == 0 && l.src == "" {
 		return
 	}
-	if len(raw) == 0 && l.src == "" { // (compact rule: source text only)
-		return
-	}
-	e.addStyleSrc(sels, nil, src, bc, order)
-}
-
-func (e *Engine) addStyle(sels SelectorList, decls []propDecl, bc buildCtx, order *int) {
-	if len(decls) == 0 {
-		return
-	}
-	e.addStyleSrc(sels, decls, nil, bc, order)
-}
-
-func (e *Engine) addStyleSrc(sels SelectorList, decls []propDecl, src declSource, bc buildCtx, order *int) {
 	*order += orderStride
 	for _, sel := range sels {
-		ent := &ruleEntry{sel: sel, decls: decls, lazy: src, origin: bc.origin, layer: bc.layer, order: *order,
+		ent := &ruleEntry{sel: sel, decls: decls, source: src, origin: bc.origin, layer: bc.layer, order: *order,
 			scope: bc.scope, containers: bc.containers}
 		if bc.scope != nil {
 			ent.scopeRef = selectorReferencesScope(sel)

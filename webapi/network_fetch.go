@@ -1072,6 +1072,12 @@ func (w *Window) installFetch() {
 
 // startFetch runs the fetch of r and returns the response promise.
 func (w *Window) startFetch(r *request) js.Value {
+	return w.startFetchContext(w.fetchCallerContext(), r)
+}
+
+// Keep the initial fetch() call site when an upload stream defers the
+// actual request until a later task.
+func (w *Window) startFetchContext(ctx context.Context, r *request) js.Value {
 	if w.scr != nil && !r.signal.Aborted {
 		if p, blocked := w.scriptletPreventFetch(r); blocked {
 			return p
@@ -1110,7 +1116,7 @@ func (w *Window) startFetch(r *request) js.Value {
 	w.swNetRequest(nr, "") // sw_fetch.go: through the controlling service worker
 	if !r.body.null {
 		if r.body.streamOnly {
-			return w.fetchStreamBody(r) // reads the stream, then fetches
+			return w.fetchStreamBody(ctx, r) // reads the stream, then fetches
 		}
 		nr.body = r.body.data
 		r.body.used = true
@@ -1125,6 +1131,6 @@ func (w *Window) startFetch(r *request) js.Value {
 			nr.bufferBody = true
 		}
 	}
-	w.startFetchLive(r, nr, plan, resolve, reject) // fetch_live.go: resolves at the headers
+	w.startFetchLive(ctx, r, nr, plan, resolve, reject) // fetch_live.go: resolves at the headers
 	return p.Value()
 }

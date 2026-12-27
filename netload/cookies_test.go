@@ -277,3 +277,32 @@ func TestCookieLaxPostException(t *testing.T) {
 		t.Fatalf("imported old cookie sent on cross-site POST: %q", got)
 	}
 }
+
+func TestInspectDocumentCookieNames(t *testing.T) {
+	j := NewCookieJar()
+	start := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	now := start
+	j.now = func() time.Time { return now }
+	u := mustURL(t, "https://shop.test/checkout")
+	first := CookieContext{SiteForCookies: u, TopLevelNav: true, TopLevelSite: u}
+	for _, line := range []string{"cart=one; Path=/", "account=two; HttpOnly", "other=three; Path=/other", "expired=four; Max-Age=5"} {
+		if !jarSet(t, j, u.String(), line, first) {
+			t.Fatal(line)
+		}
+	}
+	now = start.Add(time.Minute)
+	if got := j.InspectDocumentCookieNames(u, u, u); len(got) != 1 || got[0] != "cart" {
+		t.Fatalf("cookie names: %v", got)
+	}
+	if j.Len() != 4 {
+		t.Fatal("inspection purged cookies")
+	}
+	for _, c := range j.All() {
+		if !c.LastAccess.Equal(start) {
+			t.Fatalf("inspection touched %q", c.Name)
+		}
+	}
+	if got := j.DocumentCookieIn(u, u, u); got != "cart=one" || j.Len() != 3 || !j.All()[0].LastAccess.Equal(now) {
+		t.Fatalf("ordinary script access did not update the jar: %q", got)
+	}
+}
