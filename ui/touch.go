@@ -4,6 +4,7 @@ import (
 	"image"
 	"math"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"browser/engine"
@@ -52,13 +53,15 @@ const (
 
 // touchUI is Browser.tch (ui goroutine).
 type touchUI struct {
-	on        bool
-	rec       *gestureRec
-	seq       *touchSeq
-	gen       int
-	flingStop chan struct{}
-	tap       *pendingTap  // a tap waiting for a second one (double-tap zoom)
-	ov        touchOverlay // selection handles, scroll indicators, picker sheets (touchsel.go)
+	on             bool
+	rec            *gestureRec
+	seq            *touchSeq
+	gen            int
+	flingStop      chan struct{}
+	flingFrame     chan struct{} // signaled when a frame finishes Present (frame-paced fling)
+	flingPresentNs atomic.Int64  // last Present duration (ns) for vsync-pacing detection
+	tap            *pendingTap   // a tap waiting for a second one (double-tap zoom)
+	ov             touchOverlay  // selection handles, scroll indicators, picker sheets (touchsel.go)
 }
 
 // touchSeq is one touch sequence (first finger down to last finger up).
@@ -267,6 +270,23 @@ func (b *Browser) touchGesture(s *touchSeq, g gesture) {
 		if s.panning { // after a pinch the browser already has the sequence
 			s.pan = consentGranted
 			break
+		}
+		// Fast path: when the page's active compositor commit guarantees no
+		// blocking touchstart/touchmove listeners, non-default touch-action,
+		// range inputs, iframes or PDF sidebar, start panning immediately
+		// without waiting for an event-loop round-trip.
+		recvAck(&s.startCh, &s.startRes)
+		if t.page != nil && t.page.TouchPanImmediate() &&
+			(s.startRes == nil || !s.startRes.Prevented) &&
+			(s.moveRes == nil || !s.moveRes.Prevented) {
+			s.allow = engine.TouchAllowAll
+			if s.startRes != nil && !s.startRes.Dropped {
+				s.allow = s.startRes.Allow
+			}
+			if s.allow&(engine.TouchPanX|engine.TouchPanY) != 0 {
+				s.pan, s.panning = consentGranted, true
+				break
+			}
 		}
 		s.pan = consentPending
 		if s.moveCh == nil && s.moveRes == nil {
@@ -579,10 +599,35 @@ func (b *Browser) hapticLongPress() {
 	}
 }
 
+// notifyFlingFrame signals a running frame-paced fling that a window
+// presentation just finished (UI goroutine, after Present returns).
+func (b *Browser) notifyFlingFrame(presentDur time.Duration) {
+	b.tch.flingPresentNs.Store(int64(presentDur))
+	if ch := b.tch.flingFrame; ch != nil {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// flingTargetInterval returns the display refresh interval to pace fling
+// steps against (platform.RefreshRater if supported, else 60 Hz).
+func (b *Browser) flingTargetInterval() time.Duration {
+	if rr, ok := b.win.(platform.RefreshRater); ok {
+		if hz := rr.RefreshRate(); hz >= 30 && hz <= 240 {
+			return time.Duration(float64(time.Second) / hz)
+		}
+	}
+	return time.Second / 60
+}
+
 // startFling continues a pan at release velocity vx, vy (content px/s)
 // with exponentially decaying speed; scroll (called from the fling's
-// goroutine) applies each frame's whole-pixel delta. The next touch
-// stops it.
+// goroutine) applies each frame's whole-pixel delta. Steps are paced to
+// display frame presentations (notifyFlingFrame) with a refresh-rate
+// floor and a fallback timer when no frame is produced (e.g. at document
+// bounds). The next touch stops it.
 func (b *Browser) startFling(vx, vy float64, scroll func(dx, dy float64)) {
 	b.stopFling()
 	sc := b.scale
@@ -594,43 +639,86 @@ func (b *Browser) startFling(vx, vy float64, scroll func(dx, dy float64)) {
 	} else if lim := maxFlingDP * sc; sp > lim {
 		vx, vy = vx*lim/sp, vy*lim/sp
 	}
+	// An exiting fling must not consume this fling's wakeups.
+	b.tch.flingFrame = make(chan struct{}, 1)
+	frameCh := b.tch.flingFrame
+	target := b.flingTargetInterval()
+	fallback := target + 4*time.Millisecond
 	stop := make(chan struct{})
 	b.tch.flingStop = stop
 	go func() {
-		tk := time.NewTicker(flingFrameMS * time.Millisecond)
-		defer tk.Stop()
 		start := time.Now()
 		last := start
 		var accX, accY float64
+		step := func(dt float64) bool {
+			if dt <= 0 || dt > 0.1 {
+				dt = target.Seconds()
+			}
+			var mx, my float64
+			mx, vx = flingStep(vx, dt)
+			my, vy = flingStep(vy, dt)
+			accX += mx
+			accY += my
+			dx, dy := math.Trunc(accX), math.Trunc(accY)
+			accX -= dx
+			accY -= dy
+			if dx != 0 || dy != 0 {
+				select {
+				case <-stop:
+					return false
+				default:
+				}
+				scroll(dx, dy)
+			}
+			return math.Hypot(vx, vy) >= flingStopDP*sc && time.Since(start) <= flingMaxMS*time.Millisecond
+		}
+		// Step immediately on release to avoid a one-frame dead gap after TouchEnd.
+		if !step(target.Seconds()) {
+			return
+		}
+		tm := time.NewTimer(fallback)
+		defer tm.Stop()
 		for {
 			select {
 			case <-stop:
 				return
-			case now := <-tk.C:
-				dt := now.Sub(last).Seconds()
-				last = now
-				if dt <= 0 || dt > 0.1 {
-					dt = flingFrameMS / 1000.0
+			case <-frameCh:
+				// Pace to the display refresh: when Present blocks on vsync
+				// (>= 3ms), wake immediately after the next vsync (supporting
+				// 60/90/120 Hz); otherwise keep the target refresh cadence.
+				minStep := max(target-time.Millisecond, 4*time.Millisecond)
+				if b.tch.flingPresentNs.Load() >= int64(3*time.Millisecond) {
+					minStep = min(minStep, 4*time.Millisecond)
 				}
-				var mx, my float64
-				mx, vx = flingStep(vx, dt)
-				my, vy = flingStep(vy, dt)
-				accX += mx
-				accY += my
-				dx, dy := math.Trunc(accX), math.Trunc(accY)
-				accX -= dx
-				accY -= dy
-				if dx != 0 || dy != 0 {
+				if rem := minStep - time.Since(last); rem > 0 {
+					w := time.NewTimer(rem)
 					select {
 					case <-stop:
+						w.Stop()
 						return
+					case <-w.C:
+					}
+				}
+				if !tm.Stop() {
+					select {
+					case <-tm.C:
 					default:
 					}
-					scroll(dx, dy)
 				}
-				if math.Hypot(vx, vy) < flingStopDP*sc || now.Sub(start) > flingMaxMS*time.Millisecond {
+				now := time.Now()
+				dt := now.Sub(last).Seconds()
+				last = now
+				if !step(dt) {
 					return
 				}
+				tm.Reset(fallback)
+			case now := <-tm.C:
+				dt := now.Sub(last).Seconds()
+				last = now
+				if !step(dt) {
+					return
+				}
+				tm.Reset(fallback)
 			}
 		}
 	}()
@@ -641,5 +729,6 @@ func (b *Browser) stopFling() {
 	if c := b.tch.flingStop; c != nil {
 		close(c)
 		b.tch.flingStop = nil
+		b.tch.flingFrame = nil
 	}
 }

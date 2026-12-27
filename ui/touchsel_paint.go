@@ -159,8 +159,12 @@ func (b *Browser) touchOverlayRects(l tovLayout) []image.Rectangle {
 		dev(l.bar.Inset(-6, -6, -6, -6))
 	}
 	if l.indAlpha > 0 {
-		dev(l.vbar.Inset(-1, -1, -1, -1))
-		dev(l.hbar.Inset(-1, -1, -1, -1))
+		if !l.vbar.Empty() {
+			dev(l.vbar.Inset(-1, -1, -1, -1))
+		}
+		if !l.hbar.Empty() {
+			dev(l.hbar.Inset(-1, -1, -1, -1))
+		}
 	}
 	return out
 }
@@ -183,8 +187,11 @@ func (b *Browser) touchOverlayChanged() {
 }
 
 // paintTouchOverlay draws the overlay when dirty (window device px)
-// touches it; it returns what it repainted.
-func (b *Browser) paintTouchOverlay(dirty image.Rectangle) image.Rectangle {
+// touches it; it returns what it repainted. pageFresh is the window
+// rectangle just freshly copied from the page frame during this render()
+// (already clean, so restoring behind translucent overlay rects inside
+// pageFresh does not need another paintPageRect/ReadFrame call).
+func (b *Browser) paintTouchOverlay(dirty, pageFresh image.Rectangle) image.Rectangle {
 	ov := &b.tch.ov
 	if b.buf == nil {
 		return image.Rectangle{}
@@ -211,28 +218,22 @@ func (b *Browser) paintTouchOverlay(dirty image.Rectangle) image.Rectangle {
 	var out image.Rectangle
 	o := b.pageOrigin()
 	for _, r := range ov.drawn {
-		out = out.Union(b.paintPageRect(r.Sub(o)))
+		if !r.In(pageFresh) {
+			out = out.Union(b.paintPageRect(r.Sub(o)))
+		} else {
+			out = out.Union(r)
+		}
 	}
 	for _, r := range rects {
-		out = out.Union(b.paintPageRect(r.Sub(o)))
+		if !r.In(pageFresh) {
+			out = out.Union(b.paintPageRect(r.Sub(o)))
+		}
 		out = out.Union(r)
 	}
 	ov.drawn = rects
 	ov.btns = l.btns
 	p := b.painter(b.buf)
-	if l.indAlpha > 0 {
-		// the page's scheme, not the chrome's: the thumbs are over the page
-		col := withAlpha(themeLight.Text, uint8(math.Round(110*l.indAlpha)))
-		if b.pagesPreferDark() {
-			col = withAlpha(themeDark.Text, uint8(math.Round(120*l.indAlpha)))
-		}
-		if !l.vbar.Empty() {
-			p.round(l.vbar, tindThick/2, col)
-		}
-		if !l.hbar.Empty() {
-			p.round(l.hbar, tindThick/2, col)
-		}
-	}
+	b.drawScrollIndicator(p, l)
 	for h := 0; h < 2; h++ {
 		if l.handle[h] {
 			b.paintTselHandle(p, h, l.hc[h], l.caret[h])
@@ -251,6 +252,37 @@ func (b *Browser) paintTouchOverlay(dirty image.Rectangle) image.Rectangle {
 		}
 	}
 	return out
+}
+
+// drawScrollIndicator paints the overlay scrollbar thumbs of l onto p.
+func (b *Browser) drawScrollIndicator(p *painter, l tovLayout) {
+	if l.indAlpha <= 0 {
+		return
+	}
+	// the page's scheme, not the chrome's: the thumbs are over the page
+	col := withAlpha(themeLight.Text, uint8(math.Round(110*l.indAlpha)))
+	if b.pagesPreferDark() {
+		col = withAlpha(themeDark.Text, uint8(math.Round(120*l.indAlpha)))
+	}
+	if !l.vbar.Empty() {
+		p.round(l.vbar, tindThick/2, col)
+	}
+	if !l.hbar.Empty() {
+		p.round(l.hbar, tindThick/2, col)
+	}
+}
+
+// paintScrollIndicatorOn paints the active overlay scroll indicator directly
+// onto dst (used by DirectFrameWriter fast page presents).
+func (b *Browser) paintScrollIndicatorOn(dst *image.RGBA) {
+	ov := &b.tch.ov
+	l := b.touchOverlayLayout()
+	rects := b.touchOverlayRects(l)
+	ov.drawn = rects
+	ov.btns = l.btns
+	if l.indAlpha > 0 {
+		b.drawScrollIndicator(b.painter(dst), l)
+	}
 }
 
 // paintTselHandle draws a teardrop selection handle: a disc under the

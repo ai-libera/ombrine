@@ -75,6 +75,9 @@ func (l *ListenerList) Add(li *Listener) bool {
 	if li.Type == "wheel" || li.Type == "mousewheel" {
 		wheelListenerAdds.Add(1)
 	}
+	if li.Type == "touchstart" || li.Type == "touchmove" {
+		touchListenerAdds.Add(1)
+	}
 	return true
 }
 
@@ -82,11 +85,20 @@ func (l *ListenerList) Add(li *Listener) bool {
 // the process (WheelListenerGen).
 var wheelListenerAdds atomic.Uint64
 
+// touchListenerAdds counts touchstart and touchmove listener registrations
+// in the process (TouchListenerGen).
+var touchListenerAdds atomic.Uint64
+
 // WheelListenerGen changes whenever a wheel or mousewheel listener is
 // added to any list in the process. Embedders that cache where wheel
 // events may be canceled (compositor-side scrolling) recompute when it
 // moves; removals can only make such a cache conservative.
 func WheelListenerGen() uint64 { return wheelListenerAdds.Load() }
+
+// TouchListenerGen changes whenever a touchstart or touchmove listener is
+// added to any list in the process, so the compositor can safely grant
+// immediate touch panning when no blocking touch listener exists.
+func TouchListenerGen() uint64 { return touchListenerAdds.Load() }
 
 // Remove implements "remove an event listener".
 func (l *ListenerList) Remove(typ string, callback any, capture bool) {

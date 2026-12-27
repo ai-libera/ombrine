@@ -98,8 +98,9 @@ func (p *Page) paintDamaged(ds *docState, tree *layout.Tree, content bool, animR
 	// frame (scrollBlit)
 	dyDev := 0
 	if dc.sy != ds.scrollY {
-		d := (ds.scrollY - dc.sy) * dpr
-		if !scrollBlit || d != math.Trunc(d) || math.Abs(d) >= damageMaxArea*float64(h) || ds.scrollY*dpr != math.Trunc(ds.scrollY*dpr) {
+		d := wholeDev((ds.scrollY - dc.sy) * dpr)
+		syDev := wholeDev(ds.scrollY * dpr)
+		if !scrollBlit || d != math.Trunc(d) || math.Abs(d) >= damageMaxArea*float64(h) || syDev != math.Trunc(syDev) {
 			return false
 		}
 		dyDev = int(d)

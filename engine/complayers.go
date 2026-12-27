@@ -123,9 +123,20 @@ func (p *Page) composeLayers(ds *docState, tree *layout.Tree, devs []image.Recta
 // arithmetic of gfx's compositing: round(x·a/255)).
 func overRow(d, s []uint8) {
 	n := min(len(d), len(s)) &^ 3
+	const opaqueMask = uint64(0xff000000ff000000)
 	for i := 0; i < n; {
 		if i+16 <= n && binary.LittleEndian.Uint64(s[i:])|binary.LittleEndian.Uint64(s[i+8:]) == 0 {
 			i += 16 // (upper layers are mostly transparent)
+			continue
+		}
+		if i+8 <= n && binary.LittleEndian.Uint64(s[i:])&opaqueMask == opaqueMask {
+			// Opaque run (e.g. solid sticky headers/bars): bulk copy via memmove.
+			j := i + 8
+			for j+8 <= n && binary.LittleEndian.Uint64(s[j:])&opaqueMask == opaqueMask {
+				j += 8
+			}
+			copy(d[i:j], s[i:j])
+			i = j
 			continue
 		}
 		a := uint32(s[i+3])

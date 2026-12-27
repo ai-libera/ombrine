@@ -100,6 +100,7 @@ type Window struct {
 	stride        int
 	free          chan int
 	damage        [numBuffers]image.Rectangle
+	unsent        image.Rectangle
 	lastSeq       uint32
 	visible       bool
 	fullscr       bool
@@ -465,6 +466,7 @@ func (w *Window) allocLocked(bw, bh int) error {
 		return err
 	}
 	w.gen = nextGen
+	w.unsent = image.Rectangle{}
 	w.bw, w.bh, w.stride = bw, bh, stride
 	w.free = make(chan int, numBuffers)
 	for i := 0; i < numBuffers; i++ {
@@ -609,14 +611,28 @@ func (w *Window) ScaleFactor() float64 {
 // tells the shell to show it. It waits (bounded) for the shell to give
 // a buffer back; while the app is not visible it only records damage.
 func (w *Window) Present(img *image.RGBA, dirty image.Rectangle) error {
+	return w.present(img, dirty, nil)
+}
+
+// PresentDirect lets the UI paint into a free buffer while resize is excluded.
+func (w *Window) PresentDirect(base *image.RGBA, dirty image.Rectangle, paint func(*image.RGBA) image.Rectangle) error {
+	return w.present(base, dirty, paint)
+}
+
+func (w *Window) present(img *image.RGBA, dirty image.Rectangle, paint func(*image.RGBA) image.Rectangle) error {
 	w.mu.Lock()
-	if w.bufs == nil || w.bufs.pixelBuf(0) == nil {
+	bounds := image.Rect(0, 0, w.bw, w.bh)
+	if w.bufs == nil || w.bufs.pixelBuf(0) == nil || img == nil || !bounds.In(img.Rect) {
 		w.mu.Unlock()
 		return nil
 	}
+	dirty = dirty.Intersect(bounds)
 	for i := range w.damage {
 		w.damage[i] = w.damage[i].Union(dirty)
 	}
+	// The shell rotates its own buffers. It needs all changes since the
+	// last FRAME, independently of which shared buffer becomes free.
+	w.unsent = w.unsent.Union(dirty)
 	if !w.visible {
 		w.mu.Unlock()
 		return nil
@@ -629,33 +645,60 @@ func (w *Window) Present(img *image.RGBA, dirty image.Rectangle) error {
 	case <-w.c.done:
 		return errClosed
 	case <-time.After(500 * time.Millisecond):
-		return nil // the shell is not drawing (surface gone): drop, damage kept
+		return nil
 	}
 	w.mu.Lock()
+	defer w.mu.Unlock()
 	if gen != w.gen || bi < 0 || bi >= numBuffers || w.bufs == nil {
-		w.mu.Unlock()
 		return nil
 	}
-	dst := w.bufs.pixelBuf(bi)
-	if dst == nil || len(dst) < w.bh*w.stride {
-		w.mu.Unlock()
+	pixels := w.bufs.pixelBuf(bi)
+	if pixels == nil || len(pixels) < w.bh*w.stride {
 		return nil
 	}
-	r := w.damage[bi].Intersect(img.Rect).Intersect(image.Rect(0, 0, w.bw, w.bh))
-	n := r.Dx() * 4
-	for y := r.Min.Y; y < r.Max.Y; y++ {
-		so := img.PixOffset(r.Min.X, y)
-		do := y*w.stride + r.Min.X*4
-		copy(dst[do:do+n], img.Pix[so:so+n])
+	dst := &image.RGBA{Pix: pixels, Stride: w.stride, Rect: bounds}
+	r := w.damage[bi]
+	if !w.visible || (paint != nil && (dirty.Empty() || paint(dst) != dirty)) {
+		// Nothing was queued, so no ACK will return this slot.
+		select {
+		case free <- bi:
+		default:
+		}
+		return nil
 	}
-	w.damage[bi] = image.Rectangle{}
-	seq := w.lastSeq
-	w.mu.Unlock()
-	d := dirty.Intersect(img.Rect)
-	if !w.c.send(gFrame, new(enc).u32(gen).u32(uint32(bi)).i32(d.Min.X).i32(d.Min.Y).i32(d.Max.X).i32(d.Max.Y).u32(seq).u32(0).b) {
+	if paint == nil {
+		copyRows(dst, img, r)
+	} else {
+		// The direct writer covered dirty. Restore only the surrounding
+		// strips of prior damage from the UI's backing image.
+		copyRows(dst, img, image.Rect(r.Min.X, r.Min.Y, r.Max.X, dirty.Min.Y))
+		copyRows(dst, img, image.Rect(r.Min.X, dirty.Max.Y, r.Max.X, r.Max.Y))
+		copyRows(dst, img, image.Rect(r.Min.X, dirty.Min.Y, dirty.Min.X, dirty.Max.Y))
+		copyRows(dst, img, image.Rect(dirty.Max.X, dirty.Min.Y, r.Max.X, dirty.Max.Y))
+	}
+	d := w.unsent
+	if !w.c.send(gFrame, new(enc).u32(gen).u32(uint32(bi)).i32(d.Min.X).i32(d.Min.Y).i32(d.Max.X).i32(d.Max.Y).u32(w.lastSeq).u32(0).b) {
 		return errClosed
 	}
+	w.damage[bi] = image.Rectangle{}
+	w.unsent = image.Rectangle{}
 	return nil
+}
+
+func copyRows(dst, src *image.RGBA, r image.Rectangle) {
+	if r.Empty() {
+		return
+	}
+	n := 4 * r.Dx()
+	if n == dst.Stride && n == src.Stride {
+		so, do := src.PixOffset(r.Min.X, r.Min.Y), dst.PixOffset(r.Min.X, r.Min.Y)
+		copy(dst.Pix[do:do+n*r.Dy()], src.Pix[so:so+n*r.Dy()])
+		return
+	}
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		so, do := src.PixOffset(r.Min.X, y), dst.PixOffset(r.Min.X, y)
+		copy(dst.Pix[do:do+n], src.Pix[so:so+n])
+	}
 }
 
 // SetTitle shows the title in the recent-apps screen.
@@ -958,6 +1001,7 @@ var (
 	_ ptypes.Backgrounder      = (*Window)(nil)
 	_ ptypes.FileDialoger      = (*Window)(nil)
 	_ ptypes.WindowSecurer     = (*Window)(nil)
+	_ ptypes.DirectFrameWriter = (*Window)(nil)
 )
 
 // Debug dumps (DEBUG): requested through `adb shell dumpsys activity

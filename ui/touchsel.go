@@ -100,7 +100,17 @@ func (b *Browser) touchConfigure(t *tab, cfg *engine.Config) {
 	if !touch && !androidenv.Active() && !iosenv.Active() {
 		return
 	}
-	cfg.OnScrollIndicator = func(s engine.ScrollIndicator) { t.post(func(b *Browser) { b.tindReport(t, s) }) }
+	cfg.OnScrollIndicator = func(s engine.ScrollIndicator) {
+		// Record under t.mu without posting a separate UI wakeup: both the
+		// compositor and deliver() call OnScrollIndicator right before
+		// OnFrame, so OnFrame's post consumes it in the same render() pass
+		// (and the 50ms ticker catches any indicator without a frame).
+		t.mu.Lock()
+		t.ind = s
+		t.indAt = time.Now()
+		t.indPending = true
+		t.mu.Unlock()
+	}
 	cfg.OnTouchSelection = func(s engine.TouchSelection) { t.post(func(b *Browser) { b.tselReport(t, s) }) }
 	cfg.OnSelectSheet = func(s engine.SelectSheet) { t.post(func(b *Browser) { b.openSelectSheet(t, s) }) }
 	cfg.OnPickerSheet = func(s engine.PickerSheet) { t.post(func(b *Browser) { b.openPickerSheet(t, s) }) }
@@ -400,13 +410,35 @@ func (b *Browser) touchBack() bool {
 	return false
 }
 
+// consumeTabInd applies any scroll indicator recorded by OnScrollIndicator
+// on t into the UI overlay state (called on the UI goroutine before painting
+// a frame, so indicator + frame land in one Present).
+func (b *Browser) consumeTabInd(t *tab) {
+	t.mu.Lock()
+	if !t.indPending {
+		t.mu.Unlock()
+		return
+	}
+	s, at := t.ind, t.indAt
+	t.indPending = false
+	t.mu.Unlock()
+	if b.cur() != t {
+		return
+	}
+	b.tindReportAt(t, s, at)
+}
+
 // tindReport takes a scroll indicator report of t.
 func (b *Browser) tindReport(t *tab, s engine.ScrollIndicator) {
+	b.tindReportAt(t, s, time.Now())
+}
+
+func (b *Browser) tindReportAt(t *tab, s engine.ScrollIndicator, at time.Time) {
 	in := &b.tch.ov.ind
 	if b.cur() != t {
 		return
 	}
-	in.t, in.s, in.at = t, s, time.Now()
+	in.t, in.s, in.at = t, s, at
 	b.touchOverlayChanged()
 	b.tindSchedule()
 }

@@ -271,7 +271,7 @@ func (cp *compositor) shownCompleteAtCurrent(ds *docState) bool {
 	if c == nil || c.noFast != "" || c.ds != ds || !cp.compShown || !cp.compComplete || cp.compDS != ds {
 		return false
 	}
-	return cp.compY == c.sy+cp.infl+cp.pend
+	return sameDevY(cp.compY, c.sy+cp.infl+cp.pend, c.dpr)
 }
 
 // current returns the commit (nil: none).

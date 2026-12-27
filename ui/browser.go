@@ -143,6 +143,10 @@ type tab struct {
 	xl        *xlTab              // in-page translation (translate.go)
 	sec       tabSec              // the engine's security state of the shown URL (siteinfo.go)
 	vlayers   []engine.VideoLayer // guarded by mu (videolayer.go)
+
+	indPending bool                   // latest OnScrollIndicator waiting for next render (guarded by mu)
+	ind        engine.ScrollIndicator // guarded by mu
+	indAt      time.Time              // guarded by mu
 }
 
 // Browser is the running GUI.
@@ -184,6 +188,8 @@ type Browser struct {
 	dirtyCh bool            // chrome needs repaint
 	dirtyPg bool            // page area needs repaint
 	pgRect  image.Rectangle // part of the page frame that changed (page coordinates)
+
+	pageBufStale bool // page area of b.buf was bypassed by PresentDirect
 
 	// address bar
 	addrFocus  bool
@@ -570,6 +576,7 @@ func (b *Browser) newEnginePage(t *tab) *engine.Page {
 			dirty = dirty.Intersect(img.Rect)
 			t.post(func(b *Browser) {
 				if b.cur() == t {
+					b.consumeTabInd(t)
 					b.pgRect = b.pgRect.Union(dirty)
 				}
 			})
@@ -895,6 +902,9 @@ func (b *Browser) loop() {
 			b.permTick()      // permission.go
 			b.notifTick()     // notifications.go
 			b.assistTick()    // assistant_panel.go
+			if t := b.cur(); t != nil {
+				b.consumeTabInd(t)
+			}
 			if t := b.cur(); t != nil && t.loading {
 				b.dirtyCh = true
 			}
@@ -1703,6 +1713,20 @@ func (b *Browser) render() {
 		b.dirtyCh, b.dirtyPg = true, true
 	}
 	b.agentPreRender() // agent_ui.go
+	// Fast path for steady-state full-page scroll frames on backends with a
+	// shared presentation buffer (platform/android): copy page pixels and the
+	// overlay scroll indicator straight into the shared buffer, avoiding an
+	// extra full-frame copy through b.buf.
+	if b.tryDirectPagePresent(w, h) {
+		b.syncWindowTitle()
+		return
+	}
+	if b.pageBufStale {
+		// Refresh b.buf from the page frame before drawing overlays/chrome
+		// that may blend over it.
+		b.dirtyPg = true
+		b.pageBufStale = false
+	}
 	// chrome painting reads the theme slots (theme.go)
 	themeMu.Lock()
 	themeHeld := true
@@ -1715,13 +1739,16 @@ func (b *Browser) render() {
 	}()
 	useTheme(b.chromeTheme())
 	b.prepareTabOverlays() // tabs_overlay.go
-	var dirty image.Rectangle
+	var dirty, pageFresh image.Rectangle
 	if b.dirtyPg {
 		b.paintPage()
+		pageFresh = image.Rect(b.pageX(), b.ch, w, h)
 		dirty = dirty.Union(image.Rect(0, b.ch, w, h))
 	} else if !b.pgRect.Empty() {
 		// only the region of the page frame that changed
-		dirty = dirty.Union(b.paintPageRect(b.pgRect))
+		r := b.paintPageRect(b.pgRect)
+		pageFresh = r
+		dirty = dirty.Union(r)
 	}
 	b.pgRect = image.Rectangle{}
 	if t := b.cur(); t != nil && t.dialog != nil && !dirty.Empty() {
@@ -1731,7 +1758,7 @@ func (b *Browser) render() {
 		dirty = dirty.Union(image.Rect(0, b.ch, w, h))
 	}
 	// touchsel_paint.go: selection handles, scroll indicators, picker sheets
-	dirty = dirty.Union(b.paintTouchOverlay(dirty))
+	dirty = dirty.Union(b.paintTouchOverlay(dirty, pageFresh))
 	dirty = dirty.Union(b.paintPrint(dirty)) // print.go
 	dirty = dirty.Union(b.paintAssist())     // assistant_panel.go
 	dirty = dirty.Union(b.paintVTabs())      // vtabs_paint.go
@@ -1757,8 +1784,14 @@ func (b *Browser) render() {
 	b.dirtyCh, b.dirtyPg = false, false
 	b.syncVideoLayers()
 	if !dirty.Empty() {
+		t0 := time.Now()
 		_ = b.win.Present(b.buf, dirty)
+		b.notifyFlingFrame(time.Since(t0))
 	}
+	b.syncWindowTitle()
+}
+
+func (b *Browser) syncWindowTitle() {
 	if t := b.cur(); t != nil {
 		title := b.windowTitleSuffix()[len(" — "):] // private.go
 		if singleWindowPlatform() && b.curPrivate() {
@@ -1774,6 +1807,70 @@ func (b *Browser) render() {
 			b.win.SetTitle(title)
 		}
 	}
+}
+
+// tryDirectPagePresent writes a steady-state full-page scroll frame (and any
+// overlay scroll indicator) straight into the window's shared buffer when the
+// backend supports platform.DirectFrameWriter and no overlays cover the page.
+func (b *Browser) tryDirectPagePresent(w, h int) bool {
+	dfw, ok := b.win.(platform.DirectFrameWriter)
+	if !ok || b.dirtyCh || b.dirtyPg || b.pgRect.Empty() || b.buf == nil || b.buf.Rect != image.Rect(0, 0, w, h) {
+		return false
+	}
+	t := b.cur()
+	if t == nil || t.page == nil || t.dialog != nil || t.print != nil || t.status != "" {
+		return false
+	}
+	if b.overlayDirty() || b.pageX() != 0 || !b.assistDev().Empty() || !b.vtabsDev().Empty() ||
+		b.csdOn() || b.fullscreenNoticeShown() || b.popupOpen() || b.tabSwitcherOpen() ||
+		b.tx.ovDirty || !b.tx.ovPrev.Empty() || !b.overlayRect().Empty() || b.ag.pill ||
+		b.epick.on || b.dl.open || b.dl.save != nil || !b.dl.shown.Empty() ||
+		b.fx.dirty || len(b.fx.shown) > 0 || len(b.overlayRects()) > 0 ||
+		b.ag.v.live || b.ag.prompt != nil || b.tselShown() || b.tch.ov.sheet != nil ||
+		!b.jsui.shown.Empty() || b.jsHintWanted() || b.hoverBtn != "" {
+		return false
+	}
+	pw, ph := b.pageSize()
+	if pw != w || b.ch < 0 || b.ch >= h || !image.Rect(0, 0, pw, ph).In(b.pgRect) {
+		return false
+	}
+	pageArea := image.Rect(0, b.ch, w, h)
+	org := b.pageOrigin()
+	// A skipped callback is a dropped frame (hidden, timeout or new
+	// generation). Only an explicit decline needs a second paint.
+	declined := false
+	t0 := time.Now()
+	_ = dfw.PresentDirect(b.buf, pageArea, func(dst *image.RGBA) image.Rectangle {
+		declined = true
+		if dst.Rect != b.buf.Rect {
+			return image.Rectangle{}
+		}
+		t.page.ReadFrame(func(img *image.RGBA, _ image.Rectangle) {
+			src := pageArea.Sub(org)
+			if img == nil || !src.In(img.Rect) || !pageArea.In(dst.Rect) {
+				return
+			}
+			copyPagePixels(dst, img, src, org)
+			declined = false
+		})
+		if declined {
+			return image.Rectangle{}
+		}
+		themeMu.Lock()
+		defer themeMu.Unlock()
+		useTheme(b.chromeTheme())
+		b.paintScrollIndicatorOn(dst)
+		return pageArea
+	})
+	if declined {
+		b.dirtyPg = true // paintPage clears any uncovered area after growth
+		return false
+	}
+	b.pgRect = image.Rectangle{}
+	b.pageBufStale = true
+	b.syncVideoLayers()
+	b.notifyFlingFrame(time.Since(t0))
+	return true
 }
 
 // i18nTick repaints the chrome after the UI language changed
@@ -1836,6 +1933,25 @@ func (b *Browser) paintPage() {
 	}
 }
 
+// copyPagePixels copies a clipped page rectangle at window offset org.
+func copyPagePixels(dst, img *image.RGBA, src image.Rectangle, org image.Point) {
+	if src.Empty() {
+		return
+	}
+	n := 4 * src.Dx()
+	if n == img.Stride && n == dst.Stride {
+		so := img.PixOffset(src.Min.X, src.Min.Y)
+		do := dst.PixOffset(src.Min.X+org.X, src.Min.Y+org.Y)
+		copy(dst.Pix[do:do+n*src.Dy()], img.Pix[so:so+n*src.Dy()])
+		return
+	}
+	for y := src.Min.Y; y < src.Max.Y; y++ {
+		so := img.PixOffset(src.Min.X, y)
+		do := dst.PixOffset(src.Min.X+org.X, y+org.Y)
+		copy(dst.Pix[do:do+n], img.Pix[so:so+n])
+	}
+}
+
 // paintPageRect copies region r (page frame coordinates) of the current
 // tab's frame to the window buffer and returns the window rectangle to
 // present. The status bubble is redrawn when r touches it.
@@ -1857,11 +1973,7 @@ func (b *Browser) paintPageRect(r image.Rectangle) image.Rectangle {
 		// ui dropped, or a frame presented after the posted one)
 		dst = r.Union(changed).Add(org).Intersect(area)
 		src := dst.Sub(org).Intersect(img.Rect)
-		for y := src.Min.Y; y < src.Max.Y; y++ {
-			so := img.PixOffset(src.Min.X, y)
-			do := b.buf.PixOffset(src.Min.X+org.X, y+org.Y)
-			copy(b.buf.Pix[do:do+4*src.Dx()], img.Pix[so:so+4*src.Dx()])
-		}
+		copyPagePixels(b.buf, img, src, org)
 	})
 	if t.status != "" {
 		sr := image.Rect(0, b.h-int(math.Ceil(statusH*b.scale))-1, b.w, b.h)

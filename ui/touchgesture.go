@@ -27,6 +27,13 @@ const (
 	velocityWindowMS = 100
 	maxFlingDP       = 8000.0 // dp/s (Android ViewConfiguration)
 	maxGestureSample = 64
+	railBreakMult    = 3.0 // perpendicular drift (in slops) that unlocks an axis rail
+)
+
+const (
+	railNone uint8 = iota
+	railY          // locked to vertical scrolling (DX=0, VX=0)
+	railX          // locked to horizontal scrolling (DY=0, VY=0)
 )
 
 type gestureKind uint8
@@ -66,7 +73,8 @@ type gestureRec struct {
 	t0        int64
 	lx, ly    float64
 	panning   bool
-	consumed  bool // long press or pinch: no tap at the end
+	rail      uint8 // scroll-axis rail lock (railNone / railY / railX)
+	consumed  bool  // long press or pinch: no tap at the end
 	pinching  bool
 	pinchID   int // the second finger
 	pinchDist float64
@@ -118,6 +126,7 @@ func (g *gestureRec) Feed(e platform.TouchEvent) []gesture {
 			out = append(out, gesture{Kind: gPanEnd, X: a.X, Y: a.Y})
 			g.panning = false
 		}
+		g.rail = railNone
 		g.pinching, g.consumed, g.pinchID = true, true, p.ID
 		g.pinchDist = math.Hypot(a.X-p.X, a.Y-p.Y)
 		out = append(out, gesture{Kind: gPinchStart, X: (a.X + p.X) / 2, Y: (a.Y + p.Y) / 2, Scale: 1})
@@ -149,11 +158,32 @@ func (g *gestureRec) Feed(e platform.TouchEvent) []gesture {
 		if !g.panning && !g.consumed && (math.Abs(a.X-g.x0) > g.slop || math.Abs(a.Y-g.y0) > g.slop) {
 			g.panning = true
 			g.lx, g.ly = g.x0, g.y0
+			adx, ady := math.Abs(a.X-g.x0), math.Abs(a.Y-g.y0)
+			switch {
+			case ady >= 2*adx:
+				g.rail = railY
+			case adx >= 2*ady:
+				g.rail = railX
+			default:
+				g.rail = railNone
+			}
 			out = append(out, gesture{Kind: gPanStart, X: g.x0, Y: g.y0})
 		}
 		if g.panning {
+			// Unlock the axis rail if the user deliberately drags far along
+			// the perpendicular axis (e.g. panning around a zoomed-in map).
+			if g.rail == railY && math.Abs(a.X-g.x0) > railBreakMult*g.slop {
+				g.rail = railNone
+			} else if g.rail == railX && math.Abs(a.Y-g.y0) > railBreakMult*g.slop {
+				g.rail = railNone
+			}
 			dx, dy := g.lx-a.X, g.ly-a.Y
 			g.lx, g.ly = a.X, a.Y
+			if g.rail == railY {
+				dx = 0
+			} else if g.rail == railX {
+				dy = 0
+			}
 			if dx != 0 || dy != 0 {
 				out = append(out, gesture{Kind: gPan, X: a.X, Y: a.Y, DX: dx, DY: dy})
 			}
@@ -176,6 +206,8 @@ func (g *gestureRec) Feed(e platform.TouchEvent) []gesture {
 			if q, ok := findPoint(e.Points, left); ok && len(e.Points) > 1 {
 				// the other finger pans on from where it is
 				g.id = q.ID
+				g.rail = railNone
+				g.x0, g.y0 = q.X, q.Y
 				g.lx, g.ly = q.X, q.Y
 				g.samples = append(g.samples[:0], gsample{e.Time, q.X, q.Y})
 				g.panning = true
@@ -193,6 +225,11 @@ func (g *gestureRec) Feed(e platform.TouchEvent) []gesture {
 		case g.panning:
 			g.addSample(e.Time, p.X, p.Y)
 			vx, vy := g.velocity()
+			if g.rail == railY {
+				vx = 0
+			} else if g.rail == railX {
+				vy = 0
+			}
 			out = append(out, gesture{Kind: gPanEnd, X: p.X, Y: p.Y, VX: -vx, VY: -vy})
 		case !g.consumed && e.Time-g.t0 < longPressMS:
 			out = append(out, gesture{Kind: gTap, X: g.x0, Y: g.y0})

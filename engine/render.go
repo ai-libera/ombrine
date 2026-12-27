@@ -641,6 +641,7 @@ func (p *Page) renderStep() {
 // last delivered frame (nothing when no pixel changed).
 func (p *Page) deliver() {
 	p.frames++
+	p.reportScrollIndicator()                 // before OnFrame so the UI paints the thumb in the same render pass
 	frameGen, presented := p.present(p.frame) // compositor.go
 	p.hl.pending.Store(false)                 // hiddenlayout.go: LayoutPending
 	if !presented {

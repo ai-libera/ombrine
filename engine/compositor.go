@@ -358,14 +358,17 @@ func (cp *compositor) noteWheel() {
 // compCommit is what the loop publishes for the compositor. Everything
 // in it is immutable once published.
 type compCommit struct {
-	ds     *docState // identity only: never dereferenced off the loop
-	gen    uint64
-	w, h   int
-	dpr    float64
-	sx, sy float64 // committed viewport scroll offset (CSS px)
-	maxY   float64 // largest root scroll offset
-	vw, vh float64 // viewport size (CSS px)
-	bands  map[int]*image.RGBA
+	ds           *docState // identity only: never dereferenced off the loop
+	gen          uint64
+	w, h         int
+	dpr          float64
+	sx, sy       float64 // committed viewport scroll offset (CSS px)
+	maxX, maxY   float64 // largest root scroll offsets
+	docW, docH   float64 // document size (CSS px), for compositor scroll indicator
+	vw, vh       float64 // viewport size (CSS px)
+	fastTouchPan bool    // safe to start touch panning without waiting for loop ack
+	tgen         uint64  // dom.TouchListenerGen when fastTouchPan was computed
+	bands        map[int]*image.RGBA
 	// stale: bands rasterized for an earlier layout tree or element
 	// scroll state and not verified against this one (they hold what the
 	// document looked like a few frames ago: shown instead of white
@@ -420,6 +423,9 @@ type compRegion struct {
 	// listener: the region of a non-passive wheel listener's subtree
 	// (nothing to decline once the loop dispatched the event)
 	listener bool
+	// horiz: a horizontal-only nested scroll container (vertical-only
+	// scrolls chain past it; touch scrolls with dx != 0 decline over it)
+	horiz bool
 }
 
 // compDrag is a viewport scrollbar thumb drag handled by the compositor.
@@ -1039,7 +1045,7 @@ func (cp *compositor) dragging() bool {
 func (c *compCommit) inRegion(vx, vy, docX, docY float64, skipListeners bool) bool {
 	for i := range c.regions {
 		r := &c.regions[i]
-		if skipListeners && r.listener {
+		if r.horiz || skipListeners && r.listener {
 			continue
 		}
 		x, y := docX, docY
@@ -1051,6 +1057,34 @@ func (c *compCommit) inRegion(vx, vy, docX, docY float64, skipListeners bool) bo
 		}
 	}
 	return false
+}
+
+// inHorizRegion reports whether (vx, vy) / (docX, docY) lies inside a
+// nested horizontal scroll container.
+func (c *compCommit) inHorizRegion(vx, vy, docX, docY float64) bool {
+	for i := range c.regions {
+		r := &c.regions[i]
+		if !r.horiz {
+			continue
+		}
+		x, y := docX, docY
+		if r.viewport {
+			x, y = vx, vy
+		}
+		if x >= r.r.Min.X && x < r.r.Max.X && y >= r.r.Min.Y && y < r.r.Max.Y {
+			return true
+		}
+	}
+	return false
+}
+
+// sameDevY reports whether two CSS scroll offsets map to the same device
+// pixel row (within floating-point rounding tolerance at fractional DPR).
+func sameDevY(a, b, dpr float64) bool {
+	if !(dpr > 0) {
+		dpr = 1
+	}
+	return math.Abs(a-b)*dpr < 1e-4
 }
 
 // ---------------------------------------------------------------------------
@@ -1240,9 +1274,10 @@ func (p *Page) commitCompositor(ds *docState, tree *layout.Tree, scrollOnly bool
 	tc := &p.tiles
 	w, h, dpr := p.devW, p.devH, p.dpr
 	vp := ds.viewport()
-	_, sh, _, ch := tree.ScrollInfo(nil)
+	sw, sh, cw, ch := tree.ScrollInfo(nil)
+	docW, docH := tree.DocumentSize()
 	c := &compCommit{ds: ds, w: w, h: h, dpr: dpr, sx: ds.scrollX, sy: ds.scrollY,
-		maxY: math.Max(0, sh-ch), vw: vp.W, vh: vp.H, bg: ds.canvasColor()}
+		maxX: math.Max(0, sw-cw), maxY: math.Max(0, sh-ch), docW: docW, docH: docH, vw: vp.W, vh: vp.H, bg: ds.canvasColor()}
 	if len(p.vlayers.comm) > 0 {
 		c.vlayers = append([]compVideoLayer(nil), p.vlayers.comm...)
 	}
@@ -1262,6 +1297,8 @@ func (p *Page) commitCompositor(ds *docState, tree *layout.Tree, scrollOnly bool
 		wi := ds.wheelInfo(tree)
 		c.regions = wi.regions
 		c.blocking = wi.blockAll
+		c.tgen = wi.tgen
+		c.fastTouchPan = !wi.all && !wi.touchBlock && len(ds.frames) == 0 && ds.pdf == nil
 		if wi.all {
 			c.noFast = "blocking listener"
 		}
@@ -1511,7 +1548,7 @@ func (p *Page) trySkipLoopPresent(ds *docState, tree *layout.Tree, scrollOnly, v
 		cp.prevLoop = false
 		return skipLoopSuperseded
 	}
-	if visDirty || !cp.compShown || !cp.compComplete || cp.compDS != ds || cp.compY != ds.scrollY || cp.compGen != c.gen {
+	if visDirty || !cp.compShown || !cp.compComplete || cp.compDS != ds || !sameDevY(cp.compY, ds.scrollY, c.dpr) || cp.compGen != c.gen {
 		return 0
 	}
 	vc := &p.vlLast
@@ -1675,7 +1712,7 @@ func (cp *compositor) frame() {
 		}
 		y := c.sy + cp.infl + cp.pend
 		gen := cp.gen
-		if cp.compShown && cp.compComplete && cp.compDS == c.ds && cp.compY == y && cp.compGen == gen {
+		if cp.compShown && cp.compComplete && cp.compDS == c.ds && sameDevY(cp.compY, y, c.dpr) && cp.compGen == gen {
 			// already presented this exact commit completely at offset y
 			cp.want = false
 			cp.mu.Unlock()
@@ -1718,7 +1755,13 @@ func (cp *compositor) frame() {
 		cp.stats.lowRows += int64(cnt.low)
 		cp.stats.staleRows += int64(cnt.stale)
 		cp.stats.noteShown(float64(cnt.missing)/float64(max(c.h, 1)), time.Now())
-		if cp.compShown && cp.compDS == c.ds && cp.compY != y && cp.prev != nil && cp.prev.Rect == buf.Rect && cp.buf == buf {
+		scrollMoved := !cp.compShown || cp.compDS != c.ds || !sameDevY(cp.compY, y, c.dpr)
+		if scrollMoved && cp.p.cfg.OnScrollIndicator != nil {
+			if ind, ok := cp.p.compositorScrollIndicator(c, y); ok {
+				cp.p.emitScrollIndicator(ind)
+			}
+		}
+		if cp.compShown && cp.compDS == c.ds && !sameDevY(cp.compY, y, c.dpr) && cp.prev != nil && cp.prev.Rect == buf.Rect && cp.buf == buf {
 			// scrolled since the last compositor frame: the whole frame
 			// changed, so it becomes the presented frame as it is (no
 			// diff, no copy) and the old one the next frame's buffer
@@ -2251,6 +2294,7 @@ type wheelState struct {
 	tree    *layout.Tree
 	geo     int
 	wgen    uint64
+	tgen    uint64
 	escGen  uint64
 	frames  int
 	at      time.Time
@@ -2259,6 +2303,7 @@ type wheelState struct {
 	// blockAll: a blocking listener on the window, document, root or
 	// body (compCommit.blocking)
 	blockAll     bool
+	touchBlock   bool        // non-passive touchstart/touchmove listener, non-auto touch-action, or range input
 	sticky       []*dom.Node // viewport-sticky elements
 	hasFixed     bool        // any position:fixed, top-layer, or anchored box
 	stickyRegion bool        // a wheel region lies inside a viewport-sticky box
@@ -2283,8 +2328,8 @@ const maxRegionBoxes = 400000
 // wheelInfo returns the wheel regions of tree (cached).
 func (ds *docState) wheelInfo(t *layout.Tree) *wheelState {
 	ws := &ds.wheel
-	geo, wgen := t.GeometryGen(), dom.WheelListenerGen()
-	if ws.tree == t && ws.geo == geo && geo != 0 && ws.wgen == wgen && ws.frames == len(ds.frames) {
+	geo, wgen, tgen := t.GeometryGen(), dom.WheelListenerGen(), dom.TouchListenerGen()
+	if ws.tree == t && ws.geo == geo && geo != 0 && ws.wgen == wgen && ws.tgen == tgen && ws.frames == len(ds.frames) {
 		// element scrolls move the regions inside scrollers only: at
 		// most every wheelScrollRefresh (script-driven carousels scroll
 		// every frame)
@@ -2293,9 +2338,45 @@ func (ds *docState) wheelInfo(t *layout.Tree) *wheelState {
 		}
 	}
 	// a fresh regions slice: published commits keep the old one
-	*ws = wheelState{tree: t, geo: geo, wgen: wgen, escGen: ds.elemScrollGen, frames: len(ds.frames), at: time.Now()}
+	*ws = wheelState{tree: t, geo: geo, wgen: wgen, tgen: tgen, escGen: ds.elemScrollGen, frames: len(ds.frames), at: time.Now()}
 	ds.computeWheelRegions(t, ws)
 	return ws
+}
+
+// blockingTouchListener reports whether l has a non-passive touchstart or
+// touchmove listener.
+func blockingTouchListener(l *dom.ListenerList) bool {
+	if l == nil || l.Len() == 0 {
+		return false
+	}
+	if !l.HasType("touchstart") && !l.HasType("touchmove") {
+		return false
+	}
+	for _, x := range l.All() {
+		if !x.Removed && !x.Passive && (x.Type == "touchstart" || x.Type == "touchmove") {
+			return true
+		}
+	}
+	return false
+}
+
+// compositorScrollIndicator builds the top-level overlay scroll indicator
+// for commit c at vertical offset y (cp.mu held).
+func (p *Page) compositorScrollIndicator(c *compCommit, y float64) (ScrollIndicator, bool) {
+	var ind ScrollIndicator
+	if !(c.dpr > 0) || c.w <= 0 || c.h <= 0 {
+		return ind, false
+	}
+	w, vvx := c.w, 0
+	if p.vv.on {
+		p.vv.mu.Lock()
+		w, vvx = p.vv.winW, p.vv.ox
+		p.vv.mu.Unlock()
+	}
+	ind.Rect = image.Rect(0, 0, w, c.h)
+	ind.V = scrollThumb(c.vh, c.docH, y)
+	ind.H = scrollThumb(float64(w), c.docW*c.dpr, c.sx*c.dpr+float64(vvx))
+	return ind, ind.V != [2]float64{} || ind.H != [2]float64{}
 }
 
 // wheelListeners reports whether l has wheel listeners, and whether one
@@ -2329,12 +2410,18 @@ func (ds *docState) computeWheelRegions(t *layout.Tree, ws *wheelState) {
 		a, b := wheelListeners(lt.Listeners())
 		ws.anyWheel = ws.anyWheel || a
 		ws.blockAll = ws.blockAll || b
+		ws.touchBlock = ws.touchBlock || blockingTouchListener(lt.Listeners())
 	}
 	for _, n := range []*dom.Node{&ds.doc.Node, ds.doc.DocumentElement(), ds.doc.Body()} {
 		if n != nil {
-			a, b := wheelListeners(n.ListenersIfAny())
+			l := n.ListenersIfAny()
+			a, b := wheelListeners(l)
 			ws.anyWheel = ws.anyWheel || a
 			ws.blockAll = ws.blockAll || b
+			ws.touchBlock = ws.touchBlock || blockingTouchListener(l)
+			if n.Type == dom.ElementNode && (n.HasAttribute("ontouchstart") || n.HasAttribute("ontouchmove")) {
+				ws.touchBlock = true
+			}
 		}
 	}
 	if ws.all || t.Root == nil {
@@ -2359,17 +2446,17 @@ func (ds *docState) computeWheelRegions(t *layout.Tree, ws *wheelState) {
 	// add appends a region and returns its index; fixed content gets a
 	// second region with its viewport position right after it (and keeps
 	// the document one, in case it is fixed to a transformed ancestor)
-	add := func(r geom.Rect, fixed, inSticky, listener bool) int {
+	add := func(r geom.Rect, fixed, inSticky, listener, horiz bool) int {
 		if r.Empty() || !finiteRectE(r) {
 			return -1
 		}
 		if inSticky {
 			ws.stickyRegion = true
 		}
-		ws.regions = append(ws.regions, compRegion{r: r, listener: listener})
+		ws.regions = append(ws.regions, compRegion{r: r, listener: listener, horiz: horiz})
 		i := len(ws.regions) - 1
 		if fixed {
-			ws.regions = append(ws.regions, compRegion{r: shiftRect(r, -ds.scrollX, -ds.scrollY), viewport: true, listener: listener})
+			ws.regions = append(ws.regions, compRegion{r: shiftRect(r, -ds.scrollX, -ds.scrollY), viewport: true, listener: listener, horiz: horiz})
 		}
 		return i
 	}
@@ -2384,6 +2471,14 @@ func (ds *docState) computeWheelRegions(t *layout.Tree, ws *wheelState) {
 		scroller, fixed, inSticky, block := e.scroller, e.fixed, e.inSticky, e.block
 		if n != nil && n.Type == dom.ElementNode && b.Style != nil {
 			cs := b.Style
+			if parseTouchAction(cs.TouchAction) != TouchAllowAll {
+				ws.touchBlock = true
+			}
+			if !ws.touchBlock && n.IsHTMLElement("input") {
+				if tp, ok := n.GetAttribute("type"); ok && strings.EqualFold(strings.TrimSpace(tp), "range") {
+					ws.touchBlock = true
+				}
+			}
 			// (overflow visible both ways: never a scroll container;
 			// saves the box lookup for most elements)
 			isSC := (cs.OverflowX != css.OverflowVisible || cs.OverflowY != css.OverflowVisible) && t.IsScrollContainer(n)
@@ -2422,40 +2517,61 @@ func (ds *docState) computeWheelRegions(t *layout.Tree, ws *wheelState) {
 				for x, k := n, 0; x != nil && x != stop && x.Type == dom.ElementNode && x != root && x != body && k < 32; x, k = x.FlatTreeParent(), k+1 {
 					// (root and body listeners are passive by default and
 					// were checked above)
-					a, bl := wheelListeners(x.ListenersIfAny())
+					// Boxless ancestors can restrict touch panning too.
+					if !ws.touchBlock && x != n {
+						if style := ds.res.Style(x); style != nil && parseTouchAction(style.TouchAction) != TouchAllowAll {
+							ws.touchBlock = true
+						}
+					}
+					if k == 31 && x.FlatTreeParent() != stop {
+						ws.touchBlock = true
+					}
+					l := x.ListenersIfAny()
+					if !ws.touchBlock && (blockingTouchListener(l) || x.HasAttribute("ontouchstart") || x.HasAttribute("ontouchmove")) {
+						ws.touchBlock = true
+					}
+					a, bl := wheelListeners(l)
 					ws.anyWheel = ws.anyWheel || a
 					if bl {
 						blocking = true
-						break
+						if ws.touchBlock {
+							break
+						}
 					}
 				}
 				if blocking && block < 0 {
 					if r, ok := border(); ok {
-						block = add(r, fixed, inSticky, true)
+						block = add(r, fixed, inSticky, true, false)
 					}
 				}
 				if _, isFrame := ds.frames[n]; isFrame {
 					if r, ok := border(); ok {
-						add(r, fixed, inSticky, false)
+						add(r, fixed, inSticky, false, false)
 					}
 				}
 				if !isSC && n.IsHTMLElement("select") && isListBox(n) {
 					// a list box scrolls its rows on the loop (listbox.go)
 					if r, ok := border(); ok {
-						add(r, fixed, inSticky, false)
+						add(r, fixed, inSticky, false, false)
 					}
 				}
 				if isSC {
 					// the compositor scrolls vertical deltas only: a
 					// scroller that cannot scroll vertically (a horizontal
-					// carousel) chains them to the root (scrollBy), unless
-					// its vertical overscroll-behavior contains them
-					_, sh, _, ch := t.ScrollInfo(n)
+					// carousel) chains vertical deltas to the root, while
+					// touch scrolls with dx != 0 still decline over it.
+					sw, sh, cw, ch := t.ScrollInfo(n)
 					userY := scrollableStyle(cs.OverflowY) && sh > ch+0.5
 					containY := cs.OverscrollBehaviorY != css.OverscrollBehaviorAuto
+					userX := scrollableStyle(cs.OverflowX) && sw > cw+0.5
+					containX := cs.OverscrollBehaviorX != css.OverscrollBehaviorAuto
 					if userY || containY {
 						if r, ok := border(); ok {
-							add(r, fixed, inSticky, false)
+							add(r, fixed, inSticky, false, false)
+						}
+					} else if userX || containX {
+						if r, ok := border(); ok {
+							add(r, fixed, inSticky, false, true)
 						}
 					}
 				}

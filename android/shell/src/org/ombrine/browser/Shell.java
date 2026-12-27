@@ -631,7 +631,7 @@ final class Shell {
             }
             case Wire.G_FRAME: {
                 int gen = d.u32(), buf = d.u32(), x0 = d.u32(), y0 = d.u32(), x1 = d.u32(), y1 = d.u32(), s = d.u32();
-                presenter.draw(gen, buf, s);
+                presenter.draw(gen, buf, x0, y0, x1, y1, s);
                 send(Wire.S_ACK, new Wire.Enc().u32(gen).u32(buf).done()); // always, drawn or not
                 break;
             }

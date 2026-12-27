@@ -31,6 +31,8 @@ type (
 	VideoLayer          = ptypes.VideoLayer
 	VideoLayerer        = ptypes.VideoLayerer
 	WindowSecurer       = ptypes.WindowSecurer
+	DirectFrameWriter   = ptypes.DirectFrameWriter
+	RefreshRater        = ptypes.RefreshRater
 )
 
 const (

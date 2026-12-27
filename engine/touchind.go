@@ -3,6 +3,7 @@ package engine
 import (
 	"image"
 	"math"
+	"sync"
 
 	"browser/dom"
 )
@@ -30,14 +31,60 @@ type ScrollIndicator struct {
 	V, H [2]float64
 }
 
-// scrollIndState is Page.tch.ind (loop goroutine).
+// scrollIndState is Page.tch.ind.
 type scrollIndState struct {
 	ds         *docState // the document of the scroller the user last scrolled
 	node       *dom.Node // that scroller (nil: ds's viewport)
 	pending    bool      // it scrolled since the last report
 	top        *docState // the top-level document the last scroll offsets are of
 	topX, topY float64
+	mu         sync.Mutex // guards last (shared with compositor goroutine)
 	last       ScrollIndicator
+}
+
+// sameIndicator reports whether a and b place the overlay thumbs at the same
+// position within a tiny sub-pixel tolerance (1e-5 of track length), so 1-ULP
+// float64 differences between compositor and loop scroll offsets do not emit
+// duplicate indicator updates.
+func sameIndicator(a, b ScrollIndicator) bool {
+	if a.Rect != b.Rect {
+		return false
+	}
+	if (a.V[1] > a.V[0]) != (b.V[1] > b.V[0]) || (a.H[1] > a.H[0]) != (b.H[1] > b.H[0]) {
+		return false
+	}
+	const eps = 1e-5
+	return math.Abs(a.V[0]-b.V[0]) < eps && math.Abs(a.V[1]-b.V[1]) < eps &&
+		math.Abs(a.H[0]-b.H[0]) < eps && math.Abs(a.H[1]-b.H[1]) < eps
+}
+
+// emitScrollIndicator delivers ind to OnScrollIndicator if it differs from
+// the last reported indicator. Safe from both the loop and compositor
+// goroutines so compositor scrolls update the thumb in the same UI render
+// pass as the frame instead of triggering a second Present later.
+func (p *Page) emitScrollIndicator(ind ScrollIndicator) {
+	cb := p.cfg.OnScrollIndicator
+	if cb == nil {
+		return
+	}
+	st := &p.tch.ind
+	st.mu.Lock()
+	if sameIndicator(ind, st.last) {
+		st.mu.Unlock()
+		return
+	}
+	st.last = ind
+	st.mu.Unlock()
+	cb(ind)
+}
+
+func scrollThumb(client, total, pos float64) [2]float64 {
+	if !(total > client+0.5) || !(client > 0) || math.IsInf(total, 0) {
+		return [2]float64{}
+	}
+	a := math.Max(0, math.Min(1, pos/total))
+	b := math.Max(a, math.Min(1, (pos+client)/total))
+	return [2]float64{a, b}
 }
 
 // noteUserScroll records that the user scrolled n (nil: ds's viewport).
@@ -64,10 +111,16 @@ func (p *Page) reportScrollIndicator() {
 	if st.top != top {
 		// a new document: its first scroll position is not a scroll
 		st.top, st.topX, st.topY = top, top.scrollX, top.scrollY
-	} else if top.scrollX != st.topX || top.scrollY != st.topY {
-		st.topX, st.topY = top.scrollX, top.scrollY
-		if !st.pending {
-			st.ds, st.node, st.pending = top, nil, true
+	} else {
+		dpr := p.dpr
+		if !(dpr > 0) {
+			dpr = 1
+		}
+		if math.Abs(top.scrollX-st.topX)*dpr >= 0.5 || math.Abs(top.scrollY-st.topY)*dpr >= 0.5 {
+			st.topX, st.topY = top.scrollX, top.scrollY
+			if !st.pending {
+				st.ds, st.node, st.pending = top, nil, true
+			}
 		}
 	}
 	if !st.pending {
@@ -79,11 +132,10 @@ func (p *Page) reportScrollIndicator() {
 		return
 	}
 	ind, ok := p.scrollIndicatorOf(ds, st.node)
-	if !ok || ind == st.last {
+	if !ok {
 		return
 	}
-	st.last = ind
-	cb(ind)
+	p.emitScrollIndicator(ind)
 }
 
 // scrollIndicatorOf computes the overlay scrollbars of scroller n of ds
@@ -104,14 +156,6 @@ func (p *Page) scrollIndicatorOf(ds *docState, n *dom.Node) (ScrollIndicator, bo
 		vvx = p.vv.ox
 		p.vv.mu.Unlock()
 	}
-	thumb := func(client, total, pos float64) [2]float64 {
-		if !(total > client+0.5) || !(client > 0) || math.IsInf(total, 0) {
-			return [2]float64{}
-		}
-		a := math.Max(0, math.Min(1, pos/total))
-		b := math.Max(a, math.Min(1, (pos+client)/total))
-		return [2]float64{a, b}
-	}
 	dev := func(v float64) int { return int(math.Max(-1e7, math.Min(1e7, v))) }
 	if n == nil && ds.parent == nil {
 		// the top-level viewport: the page area; horizontally the visual
@@ -125,8 +169,8 @@ func (p *Page) scrollIndicatorOf(ds *docState, n *dom.Node) (ScrollIndicator, bo
 		docW, docH := t.DocumentSize()
 		vp := ds.viewport()
 		ind.Rect = image.Rect(0, 0, w, h)
-		ind.V = thumb(vp.H, docH, ds.scrollY)
-		ind.H = thumb(float64(w), docW*dpr, ds.scrollX*dpr+float64(vvx))
+		ind.V = scrollThumb(vp.H, docH, ds.scrollY)
+		ind.H = scrollThumb(float64(w), docW*dpr, ds.scrollX*dpr+float64(vvx))
 		return ind, ind.V != [2]float64{} || ind.H != [2]float64{}
 	}
 	ox, oy, ok := ds.topOffset()
@@ -138,8 +182,8 @@ func (p *Page) scrollIndicatorOf(ds *docState, n *dom.Node) (ScrollIndicator, bo
 		vp := ds.viewport()
 		docW, docH := t.DocumentSize()
 		x0, y0, x1, y1 = ds.scrollX, ds.scrollY, ds.scrollX+vp.W, ds.scrollY+vp.H
-		ind.V = thumb(vp.H, docH, ds.scrollY)
-		ind.H = thumb(vp.W, docW, ds.scrollX)
+		ind.V = scrollThumb(vp.H, docH, ds.scrollY)
+		ind.H = scrollThumb(vp.W, docW, ds.scrollX)
 	} else {
 		if !n.IsConnected() || n.OwnerDocument != ds.doc {
 			return ind, false
@@ -153,8 +197,8 @@ func (p *Page) scrollIndicatorOf(ds *docState, n *dom.Node) (ScrollIndicator, bo
 		sx, sy := t.ScrollPosition(n)
 		x0, y0 = bb.Min.X+cs.BorderLeftWidth, bb.Min.Y+cs.BorderTopWidth
 		x1, y1 = x0+cw, y0+ch
-		ind.V = thumb(ch, sh, sy)
-		ind.H = thumb(cw, sw, sx)
+		ind.V = scrollThumb(ch, sh, sy)
+		ind.H = scrollThumb(cw, sw, sx)
 	}
 	ind.Rect = image.Rect(dev((x0+ox)*dpr)-vvx, dev((y0+oy)*dpr), dev((x1+ox)*dpr)-vvx, dev((y1+oy)*dpr))
 	if ind.Rect.Empty() {

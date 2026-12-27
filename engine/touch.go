@@ -816,11 +816,11 @@ func (p *Page) TouchScroll(x, y int, dx, dy float64) {
 	p.inputMu.Lock()
 	fast := false
 	fx := x
-	if dx == 0 && p.threadedScroll() {
+	if dy != 0 && p.threadedScroll() {
 		if me, ok := p.vvInput(platform.MouseEvent{X: x, Y: y}); ok {
 			fx = me.(platform.MouseEvent).X
 		}
-		fast = p.comp.touchScroll(fx, y, dy)
+		fast = p.comp.touchScroll(fx, y, dx, dy)
 	}
 	p.inputMu.Unlock()
 	t := &p.tch
@@ -887,11 +887,11 @@ func (p *Page) touchScrollTask(s *scrollSlot) {
 	if ds == nil || ds.unloaded {
 		return
 	}
-	if e.dx == 0 && p.threadedScroll() {
+	if e.dy != 0 && p.threadedScroll() {
 		// the compositor may take it now that a frame was committed: a
 		// scroll made here would drop the commit (mainScrolled) and
 		// leave the rest of a fling to the loop, a frame at a time
-		if p.comp.touchScroll(e.fx, e.y, e.dy) {
+		if p.comp.touchScroll(e.fx, e.y, e.dx, e.dy) {
 			return
 		}
 		// no commit yet (the loop scrolled, or the viewport layer was
@@ -948,10 +948,12 @@ func (ds *docState) touchScrollBy(vx, vy, dx, dy float64, depth int) bool {
 
 // touchScroll scrolls the root scroller vertically by dy device px if
 // the commit can show it (p.inputMu held). Listener regions do not
-// matter (no wheel event is dispatched); nested scrollers decline. The
-// delta is applied in steps below smoothMinDelta so that it is not
-// animated.
-func (cp *compositor) touchScroll(x, y int, dy float64) bool {
+// matter (no wheel event is dispatched); nested vertical scrollers
+// decline. Non-zero horizontal drift dx is accepted (ignored) when the
+// root viewport has no horizontal scroll range and the finger is not
+// over a horizontal scroll container, so realistic vertical thumb drags
+// and flings stay on the compositor fast path.
+func (cp *compositor) touchScroll(x, y int, dx, dy float64) bool {
 	cp.mu.Lock()
 	defer cp.mu.Unlock()
 	cp.touchAt = time.Now()
@@ -973,25 +975,42 @@ func (cp *compositor) touchScroll(x, y int, dy float64) bool {
 		cp.stats.touchDeclined[why]++
 		return false
 	}
-	// steps of whole device pixels (the offsets stay whole: a step of
-	// CSS px at a fractional device pixel ratio would land between
-	// device pixels)
-	maxStep := math.Max(1, math.Floor((smoothMinDelta-1)*c.dpr))
-	rest := dy // device px
-	for i := 0; rest != 0 && i < 256; i++ {
-		step := math.Max(-maxStep, math.Min(maxStep, rest))
-		if !cp.scrollWheelLocked(c, platform.WheelEvent{X: x, Y: y, DY: step / c.dpr, DeltaMode: platform.DeltaPixel}, true, true) {
-			if i == 0 {
-				if cp.stats.touchDeclined == nil {
-					cp.stats.touchDeclined = map[string]int{}
-				}
-				cp.stats.touchDeclined["scroll: "+cp.lastDecline]++
+	if dx != 0 {
+		cur := c.sy + cp.infl + cp.pend
+		vx, vy := float64(x)/c.dpr, float64(y)/c.dpr
+		if c.maxX > 0.5 || c.inHorizRegion(vx, vy, c.sx+vx, cur+vy) {
+			if cp.stats.touchDeclined == nil {
+				cp.stats.touchDeclined = map[string]int{}
 			}
-			return i > 0
+			cp.stats.touchDeclined["horizontal"]++
+			return false
 		}
-		rest -= step
+	}
+	if !cp.scrollWheelLocked(c, platform.WheelEvent{X: x, Y: y, DY: dy / c.dpr, DeltaMode: platform.DeltaPixel}, true, true) {
+		if cp.stats.touchDeclined == nil {
+			cp.stats.touchDeclined = map[string]int{}
+		}
+		cp.stats.touchDeclined["scroll: "+cp.lastDecline]++
+		return false
 	}
 	return true
+}
+
+// TouchPanImmediate reports whether the page currently has a usable
+// compositor commit with no blocking touchstart/touchmove listeners,
+// non-default touch-action, range inputs, iframes or PDF sidebar, so the
+// UI can begin panning immediately upon crossing touch slop without
+// waiting for an event-loop round-trip. Goroutine-safe.
+func (p *Page) TouchPanImmediate() bool {
+	if !p.threadedScroll() {
+		return false
+	}
+	cp := &p.comp
+	cp.mu.Lock()
+	c := cp.c
+	ok := c != nil && c.noFast == "" && c.fastTouchPan && dom.TouchListenerGen() == c.tgen
+	cp.mu.Unlock()
+	return ok
 }
 
 // touchMedia sets the media features of a touch-screen window (hover:

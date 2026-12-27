@@ -287,3 +287,23 @@ type VideoLayerer interface {
 type WindowSecurer interface {
 	SetSecure(on bool)
 }
+
+// DirectFrameWriter is optionally implemented by windows backed by a
+// shared presentation buffer (platform/android): it lets the UI write
+// page pixels directly into the backend's buffer without an intermediate
+// full-frame copy through the UI's back buffer. base holds the pixels
+// outside dirty (e.g. chrome) so prior damage on the chosen buffer can be
+// synced. While the buffer is locked, paint writes dirty and returns it,
+// or returns an empty rectangle to request normal painting. It must not
+// retain dst or call the window. A skipped callback means the backend
+// dropped the frame and the caller should not retry.
+type DirectFrameWriter interface {
+	PresentDirect(base *image.RGBA, dirty image.Rectangle, paint func(dst *image.RGBA) image.Rectangle) error
+}
+
+// RefreshRater is optionally implemented by windows that know their
+// display's refresh rate in Hz (e.g. 60, 90, 120), used to pace touch
+// flings and animations.
+type RefreshRater interface {
+	RefreshRate() float64
+}
