@@ -11,6 +11,7 @@ import (
 	"time"
 
 	htmlpkg "browser/html"
+	"browser/platform"
 	"browser/profile/vault"
 	"browser/webauthn"
 )
@@ -365,6 +366,69 @@ func TestPasskeyConditional(t *testing.T) {
 	json.Unmarshal(e.run(`void 0`, "c"), &as)
 	if as.ID == "" || len(e.rec.kinds()) != n {
 		t.Fatalf("conditional assertion %+v, prompts %v", as, e.rec.kinds())
+	}
+}
+
+// TestPasskeyConditionalLockedUnlockRow: a field marked only
+// autocomplete="webauthn" (not username/password) still offers an unlock row
+// while a primary-password vault is locked and conditional mediation is
+// pending; a "username webauthn" field in a login form offers a single
+// unlock row (not two).
+func TestPasskeyConditionalLockedUnlockRow(t *testing.T) {
+	v := vault.Open(t.TempDir(), vault.Options{Iterations: 100000})
+	if err := v.SetPrimaryPassword("", "correct horse"); err != nil {
+		t.Fatal(err)
+	}
+	page := pkScript + `<input id=pkonly autocomplete="webauthn" style="display:block;width:200px;height:24px"><form><input id=loginuser autocomplete="username webauthn" style="display:block;width:200px;height:24px"><input type=password></form>`
+	e := newPKEnvPages(t, v, approveAll("correct horse"), map[string]string{"/": page})
+	e.SendInput(platform.FocusEvent{Focused: true})
+	e.run(`reg("r")`, "r")
+	v.Lock()
+	// Before any conditional mediation request, a passkey-only field shows nothing.
+	e.do(func(d *Doc) {
+		origin := d.ds.afOrigin()
+		if rows := d.ds.afRows(d.Document().GetElementByID("pkonly"), origin); len(rows) != 0 {
+			t.Errorf("without conditional request, autocomplete=webauthn rows = %+v, want empty", rows)
+		}
+	})
+	e.Eval(`auth("c",{},"conditional")`)
+	e.waitFor("conditional registered", func(d *Doc) bool {
+		return d.ds.p.pk.cond[d.ds] != nil
+	})
+	var opened []string
+	e.do(func(d *Doc) {
+		d.ds.p.cfg.OnOpenInternal = func(u string) { opened = append(opened, u) }
+		origin := d.ds.afOrigin()
+		pkOnly := d.Document().GetElementByID("pkonly")
+		rows := d.ds.afRows(pkOnly, origin)
+		if len(rows) != 1 || rows[0].kind != afRowUnlock {
+			t.Errorf("autocomplete=webauthn locked rows = %+v, want 1 afRowUnlock row", rows)
+		}
+		// Exercise afOpenMenu + afChoose end-to-end on the webauthn-only field.
+		if !d.ds.afOpenMenu(pkOnly) {
+			t.Fatalf("afOpenMenu(pkonly) = false, want true")
+		}
+		if pp := d.ds.in.popup; pp == nil || pp.af == nil || len(pp.af.rows) != 1 || pp.af.rows[0].kind != afRowUnlock {
+			t.Fatalf("open menu rows = %+v, want 1 afRowUnlock row", pp)
+		}
+		d.ds.afChoose(0)
+		if d.ds.in.popup != nil {
+			t.Errorf("popup still open after afChoose(0)")
+		}
+		userPK := d.Document().GetElementByID("loginuser")
+		urows := d.ds.afRows(userPK, origin)
+		unlocks := 0
+		for _, r := range urows {
+			if r.kind == afRowUnlock {
+				unlocks++
+			}
+		}
+		if unlocks != 1 {
+			t.Errorf("autocomplete='username webauthn' locked unlock rows = %d (%+v), want 1", unlocks, urows)
+		}
+	})
+	if len(opened) != 1 || opened[0] != "about:passwords" {
+		t.Errorf("OnOpenInternal calls = %v, want [about:passwords]", opened)
 	}
 }
 

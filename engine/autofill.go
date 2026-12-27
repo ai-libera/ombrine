@@ -1130,7 +1130,11 @@ func (ds *docState) afRows(f *dom.Node, origin string) []afRow {
 	case isUser || isCurrent:
 		if st == vault.StateLocked {
 			if v.HasPrimaryPassword() {
-				rows = append(rows, afRow{kind: afRowUnlock, label: "Saved passwords are locked", sub: "Unlock with your primary password…"})
+				if len(rows) > 0 && rows[0].kind == afRowUnlock {
+					rows[0].label = "Saved passwords and passkeys are locked"
+				} else {
+					rows = append(rows, afRow{kind: afRowUnlock, label: "Saved passwords are locked", sub: "Unlock with your primary password…"})
+				}
 			}
 			return rows
 		}

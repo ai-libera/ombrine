@@ -31,6 +31,9 @@ profile vault). Not done yet:
    password field) gets no "unlock" row while a primary-password vault is
    locked, so conditional mediation shows nothing there until the vault is
    unlocked (engine afRows/pkRows; low impact: modal get still works).
+   (2026-12-25) Done: engine/passkey.go pkRows and engine/autofill.go
+   afRows now show a single unlock row while a primary-password vault is
+   locked.
 9. The **appid** extension output is always false (no U2F-scoped
    credentials) and the AppID is not checked against the caller's origin
    (FIDO facet rules); getClientCapabilities reports

@@ -835,15 +835,24 @@ func pkWantsWebAuthn(f interface{ GetAttr(string) string }) bool {
 }
 
 // pkRows returns the autofill rows for the passkeys of a pending
-// conditional request of ds, for a field marked "webauthn".
+// conditional request of ds, for a field marked "webauthn". When a
+// primary-password vault is locked, it offers an unlock row so fields
+// marked only autocomplete="webauthn" can still unlock and use passkeys.
 func (ds *docState) pkRows(wantsWebAuthn bool) []afRow {
 	p := ds.p
 	c := p.pk.cond[ds]
 	if !wantsWebAuthn || c == nil || c.ce != nil || p.pk.cur != nil || ds.parent != nil || p.cfg.Vault == nil {
 		return nil
 	}
+	v := p.cfg.Vault
+	if st, _ := v.State(); st == vault.StateLocked {
+		if v.HasPrimaryPassword() {
+			return []afRow{{kind: afRowUnlock, label: "Saved passkeys are locked", sub: "Unlock with your primary password…"}}
+		}
+		return nil
+	}
 	var rows []afRow
-	for _, k := range pkAllowed(p.cfg.Vault.PasskeysFor(p.pkContainer(), c.rp.rpID), c.opts.AllowCredentials) {
+	for _, k := range pkAllowed(v.PasskeysFor(p.pkContainer(), c.rp.rpID), c.opts.AllowCredentials) {
 		if len(rows) >= afMaxRows {
 			break
 		}
