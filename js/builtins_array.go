@@ -158,6 +158,51 @@ func (rt *Runtime) tick(i int64) error {
 	return nil
 }
 
+// searchElements runs across consecutive own elements up to the first
+// hole, leaving that index to the caller. The receiver and length may
+// have changed during fromIndex conversion. n is the original limit.
+// For object identity and non-NaN numeric needles, strict equality and
+// SameValueZero agree. Preserve the poll *after* each unsuccessful test.
+func (rt *Runtime) searchElements(o *Object, k, n, step int64, target Value) (int64, bool, error) {
+	if o.flags&ofExotic != 0 {
+		return k, false, nil
+	}
+	elems := o.elems[:min(n, int64(len(o.elems)))]
+	switch target.kind {
+	case KindObject:
+		needle := target.obj()
+		for ; uint64(k) < uint64(len(elems)); k += step {
+			v := &elems[k]
+			if v.kind == kindEmpty {
+				break
+			}
+			if v.kind == KindObject && v.obj() == needle {
+				return k, true, nil
+			}
+			if err := rt.tick(k); err != nil {
+				return k, false, err
+			}
+		}
+	case KindNumber:
+		if math.IsNaN(target.num) {
+			break
+		}
+		for ; uint64(k) < uint64(len(elems)); k += step {
+			v := &elems[k]
+			if v.kind == kindEmpty {
+				break
+			}
+			if v.kind == KindNumber && v.num == target.num {
+				return k, true, nil
+			}
+			if err := rt.tick(k); err != nil {
+				return k, false, err
+			}
+		}
+	}
+	return k, false, nil
+}
+
 func relIndex(rel float64, n int64) int64 {
 	if rel < 0 {
 		r := float64(n) + rel
@@ -1123,6 +1168,13 @@ func (rt *Runtime) initArray() {
 			return Undefined, err
 		}
 		target := arg(args, 0)
+		k, found, err := rt.searchElements(o, k, n, 1, target)
+		if err != nil {
+			return Undefined, err
+		}
+		if found {
+			return valTrue, nil
+		}
 		for ; k < n; k++ {
 			v, err := rt.getIdx(o, k)
 			if err != nil {
@@ -1153,6 +1205,13 @@ func (rt *Runtime) initArray() {
 			return Undefined, err
 		}
 		target := arg(args, 0)
+		k, found, err := rt.searchElements(o, k, n, 1, target)
+		if err != nil {
+			return Undefined, err
+		}
+		if found {
+			return Number(float64(k)), nil
+		}
 		for ; k < n; k++ {
 			if o.flags&ofExotic == 0 && k < int64(len(o.elems)) {
 				if v := o.elems[k]; v.kind != kindEmpty {
@@ -1209,6 +1268,13 @@ func (rt *Runtime) initArray() {
 			}
 		}
 		target := arg(args, 0)
+		k, found, err := rt.searchElements(o, k, n, -1, target)
+		if err != nil {
+			return Undefined, err
+		}
+		if found {
+			return Number(float64(k)), nil
+		}
 		for ; k >= 0; k-- {
 			has, err := rt.hasIdx(o, k)
 			if err != nil {
