@@ -293,7 +293,11 @@ func (b *Browser) touchGesture(s *touchSeq, g gesture) {
 		// range inputs, iframes or PDF sidebar, start panning immediately
 		// without waiting for an event-loop round-trip.
 		recvAck(&s.startCh, &s.startRes)
-		if t.page != nil && t.page.TouchPanImmediate() &&
+		// A downward pull needs explicit start and move acknowledgements
+		// even on pages where the compositor can scroll immediately.
+		s.pull.direction(g.DX, g.DY)
+		mayPull := s.pull.possible && (s.startRes == nil || s.startRes.PullRefresh)
+		if !mayPull && t.page != nil && t.page.TouchPanImmediate() &&
 			(s.startRes == nil || !s.startRes.Prevented) &&
 			(s.moveRes == nil || !s.moveRes.Prevented) {
 			s.allow = engine.TouchAllowAll
@@ -314,7 +318,6 @@ func (b *Browser) touchGesture(s *touchSeq, g gesture) {
 		}
 		b.touchConsent(s)
 	case gPan:
-		s.pull.direction(g.DX, g.DY)
 		switch s.pan {
 		case consentGranted:
 			b.touchScroll(s, g.X, g.Y, g.DX, g.DY)

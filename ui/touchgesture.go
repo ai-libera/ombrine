@@ -41,7 +41,7 @@ type gestureKind uint8
 const (
 	gTap gestureKind = iota + 1
 	gLongPress
-	gPanStart // the slop was passed: X, Y is the start point
+	gPanStart // X, Y is the start point; DX, DY identify the initial direction
 	gPan      // DX, DY: content scroll delta (finger moved up: DY > 0)
 	gPanEnd   // VX, VY: release velocity of the content, px/s (0 when it stopped)
 	gPinchStart
@@ -167,7 +167,7 @@ func (g *gestureRec) Feed(e platform.TouchEvent) []gesture {
 			default:
 				g.rail = railNone
 			}
-			out = append(out, gesture{Kind: gPanStart, X: g.x0, Y: g.y0})
+			out = append(out, gesture{Kind: gPanStart, X: g.x0, Y: g.y0, DX: g.x0 - a.X, DY: g.y0 - a.Y})
 		}
 		if g.panning {
 			// Unlock the axis rail if the user deliberately drags far along
