@@ -14,6 +14,7 @@ New to Ombrine? Start with [Getting started](getting-started.md).
 | [iPhone and iPad](ios-install.md) | Download, verify and self-sign the unsigned iOS app with AltStore Classic, SideStore, Sideloadly or Xcode. |
 | [Browsing](browsing.md) | The address bar and search, tabs and groups, vertical tabs, windows, private windows, session restore, bookmarks, history, find, zoom, dark mode and reader view. |
 | [Files, printing and PDF](files-and-printing.md) | Downloads, saving pages, printing, PDF export, the PDF viewer and PDF forms. |
+| [Images and comics](gallery.md) | Image controls, local galleries, slideshows and reading CBZ comics. |
 | [Keyboard shortcuts](shortcuts.md) | Every shortcut, with the macOS keys. |
 | [Command line](command-line.md) | Every option of the `ombrine` program: profiles, private runs, screenshots, PDF, text output and more. |
 

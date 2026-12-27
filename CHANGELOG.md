@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Zoom and rotate images, browse local folders as galleries, and read
+  CBZ comics.
 - Inspect JSON and XML in a searchable tree and preview CSV and TSV
   files in sortable tables.
 - Use Shift+right-click or Shift+F10 to open the browser menu. Enable
