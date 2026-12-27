@@ -4,6 +4,7 @@
   "settings.appearance.forced_dark_desc": {"en": "Forces a dark color scheme on web pages. Also in the toolbar's theme menu and on Ctrl+Shift+D; the choice is kept after a restart.", "ja": "ウェブページにダーク配色を強制適用します。ツールバーのテーマメニューや Ctrl+Shift+D からも切り替えられ、設定は再起動後も保持されます。"},
   "settings.appearance.zoom": {"en": "Page zoom", "ja": "ページのズーム"},
   "settings.appearance.bookmarks_bar": {"en": "Show bookmarks bar", "ja": "ブックマークバーを表示"},
+  "settings.appearance.pull_refresh": {"en": "Pull down to reload", "ja": "下に引いて再読み込み"},
   "settings.appearance.smooth_scroll": {"en": "Smooth scrolling", "ja": "スムーズスクロール"},
   "settings.appearance.smooth_scroll_desc": {"en": "Animate mouse-wheel scrolling. Off by default for instant scrolling; also turned off when your system prefers reduced motion.", "ja": "マウスホイールでのスクロールにアニメーションを適用します。即座にスクロールできるようデフォルトではオフになっており、システムでアニメーションを減らす設定が有効な場合もオフになります。"},
   "settings.privacy.js_desc": {"en": "Choose per site with the JS button right of the address bar; pin it to remember. First-party only runs the site's own scripts and blocks those from other sites, and all scripts of embedded frames from other sites. The choice covers the page's frames too.", "ja": "アドレスバー右側の JS ボタンでサイトごとに設定でき、ピン留めすると記憶されます。「ファーストパーティのみ」では、そのサイト自身のスクリプトのみを実行し、他サイトのスクリプトや他サイトから埋め込まれたフレーム内のスクリプトをすべてブロックします。この設定はページ内のフレームにも適用されます。"},

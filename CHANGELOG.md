@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Pull down at the top of a page to reload on Android and iOS phones.
+  Turn the gesture off in **Settings › Appearance**.
 - Make touch scrolling smoother on phones.
 - Improve font discovery on iOS and avoid blank emoji when a fallback is
   available.

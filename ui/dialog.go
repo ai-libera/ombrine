@@ -145,6 +145,9 @@ func (b *Browser) showDialog(t *tab, d *dialogState) {
 		}
 	}
 	t.dialog = d
+	if b.tch.pull.t == t {
+		b.clearPull()
+	}
 	b.showUnloadTab(t, d) // beforeunload.go: a background tab comes to the front
 	if b.cur() == t {
 		if (d.pk != nil || d.auth != nil) && b.fullscreen {

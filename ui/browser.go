@@ -628,6 +628,9 @@ func (b *Browser) newEnginePage(t *tab) *engine.Page {
 		OnLoading: func(l bool) {
 			t.post(func(b *Browser) {
 				t.loading = l
+				if !l && b.tch.pull.t == t && b.tch.pull.spinning {
+					b.clearPull()
+				}
 				if l {
 					t.loadStart = time.Now()
 				}
@@ -737,6 +740,7 @@ func (b *Browser) switchTab(i int) {
 		return
 	}
 	b.navSeq++
+	b.clearPull()
 	old := b.cur()
 	if old != nil && b.addrFocus {
 		old.typed, old.editing = string(b.addr), true
@@ -1751,14 +1755,17 @@ func (b *Browser) render() {
 		dirty = dirty.Union(r)
 	}
 	b.pgRect = image.Rectangle{}
-	if t := b.cur(); t != nil && t.dialog != nil && !dirty.Empty() {
-		// the dialog is drawn over the whole page area
-		b.paintPage()
-		b.paintDialog(t)
-		dirty = dirty.Union(image.Rect(0, b.ch, w, h))
+	if t := b.cur(); t != nil && t.dialog != nil {
+		// Restoring old touch overlays would blit page pixels over the dialog.
+		b.tch.ov.drawn = nil
+		if !dirty.Empty() {
+			b.paintPage()
+			b.paintDialog(t)
+			dirty = dirty.Union(image.Rect(0, b.ch, w, h))
+		}
+	} else {
+		dirty = dirty.Union(b.paintTouchOverlay(dirty, pageFresh)) // touchsel_paint.go
 	}
-	// touchsel_paint.go: selection handles, scroll indicators, picker sheets
-	dirty = dirty.Union(b.paintTouchOverlay(dirty, pageFresh))
 	dirty = dirty.Union(b.paintPrint(dirty)) // print.go
 	dirty = dirty.Union(b.paintAssist())     // assistant_panel.go
 	dirty = dirty.Union(b.paintVTabs())      // vtabs_paint.go

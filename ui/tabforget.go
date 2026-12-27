@@ -9,6 +9,9 @@ import "browser/engine"
 // its whole page (DOM, JS heap, images), stayed alive (found by
 // cmd/soak; ui/soakleak_test.go).
 func (b *Browser) forgetTab(t *tab) {
+	if b.tch.pull.t == t {
+		b.clearPull()
+	}
 	delete(b.pw.tabs, t) // passwords.go
 	if b.pw.bubble != nil && b.pw.bubble.tab == t {
 		b.pwCloseBubble()

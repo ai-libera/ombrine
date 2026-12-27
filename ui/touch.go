@@ -53,6 +53,7 @@ const (
 
 // touchUI is Browser.tch (ui goroutine).
 type touchUI struct {
+	pull           pullIndicator
 	on             bool
 	rec            *gestureRec
 	seq            *touchSeq
@@ -66,10 +67,13 @@ type touchUI struct {
 
 // touchSeq is one touch sequence (first finger down to last finger up).
 type touchSeq struct {
-	gen    int
-	t      *tab        // nil: the chrome has the sequence
-	origin image.Point // page origin at the start (window device px)
-	mods   platform.Mods
+	pull     pullGesture
+	firstCh  <-chan engine.TouchAck
+	firstRes *engine.TouchAck
+	gen      int
+	t        *tab        // nil: the chrome has the sequence
+	origin   image.Point // page origin at the start (window device px)
+	mods     platform.Mods
 
 	startAt   time.Time
 	startTime int64 // the touch events' clock at the start
@@ -163,6 +167,7 @@ func (b *Browser) handleTouch(e platform.TouchEvent) {
 	s.mods = e.Mods
 	if s.t != nil {
 		b.touchToPage(s, e)
+		b.checkPullContacts(s, e)
 	}
 	for _, g := range tc.rec.Feed(e) {
 		b.touchGesture(s, g)
@@ -192,6 +197,9 @@ func (b *Browser) touchBegin(e platform.TouchEvent) {
 		if b.touchOverlayBegin(s, p.X, p.Y) { // touchsel.go: the overlay takes the sequence
 		} else if t := b.touchPageAt(p.X, p.Y); t != nil {
 			s.t, s.origin = t, b.pageOrigin()
+			s.pull.possible = b.pullEnabled(t)
+			s.pull.startY = p.Y
+			s.pull.last = e.Time
 			b.mouseX, b.mouseY = int(p.X), int(p.Y)
 			b.chromeFocusMouse(platform.MouseEvent{X: int(p.X), Y: int(p.Y), Kind: platform.MouseDown})
 			if b.addrFocus {
@@ -234,7 +242,16 @@ func (b *Browser) touchToPage(s *touchSeq, e platform.TouchEvent) {
 			s.zoomCh = ch // the second finger: its answer decides a pinch
 		}
 	case platform.TouchMove:
+		// Use input cadence as a proxy on shells without a display clock.
+		if dt := e.Time - s.pull.last; s.lastMoveCh != nil && dt > 0 && dt <= 10 {
+			s.pull.fast = true
+		}
+		s.pull.last = e.Time
 		if !s.panning {
+			// A move below slop can already have claimed the gesture.
+			if s.lastMoveCh == nil && s.pull.possible {
+				s.firstCh = ch
+			}
 			s.lastMoveCh = ch
 		}
 	}
@@ -291,9 +308,13 @@ func (b *Browser) touchGesture(s *touchSeq, g gesture) {
 		s.pan = consentPending
 		if s.moveCh == nil && s.moveRes == nil {
 			s.moveCh = s.lastMoveCh
+			if s.firstCh == s.moveCh {
+				s.firstCh = nil
+			}
 		}
 		b.touchConsent(s)
 	case gPan:
+		s.pull.direction(g.DX, g.DY)
 		switch s.pan {
 		case consentGranted:
 			b.touchScroll(s, g.X, g.Y, g.DX, g.DY)
@@ -303,6 +324,11 @@ func (b *Browser) touchGesture(s *touchSeq, g gesture) {
 			s.pendX, s.pendY = g.X, g.Y
 		}
 	case gPanEnd:
+		s.pull.ended = true
+		if b.finishPull(s, g.Y) {
+			s.pan = consentNone
+			break
+		}
 		switch s.pan {
 		case consentGranted:
 			b.touchFling(s, px, py, g.VX, g.VY)
@@ -358,6 +384,9 @@ func (s *touchSeq) filter(dx, dy float64) (float64, float64) {
 }
 
 func (b *Browser) touchScroll(s *touchSeq, x, y, dx, dy float64) {
+	if b.pullMove(s, x, y) {
+		return
+	}
 	dx, dy = s.filter(dx, dy)
 	if dx == 0 && dy == 0 {
 		return
@@ -390,6 +419,7 @@ func (b *Browser) touchConsent(s *touchSeq) {
 		return // the waiting goroutine decides
 	}
 	ok := recvAck(&s.startCh, &s.startRes)
+	ok = recvAck(&s.firstCh, &s.firstRes) && ok
 	ok = recvAck(&s.moveCh, &s.moveRes) && ok
 	ok = recvAck(&s.zoomCh, &s.zoomRes) && ok
 	if ok {
@@ -397,14 +427,16 @@ func (b *Browser) touchConsent(s *touchSeq) {
 		return
 	}
 	s.waiting = true
+	firstCh := s.firstCh
+	s.firstCh = nil
 	startCh, moveCh, zoomCh := s.startCh, s.moveCh, s.zoomCh
 	s.startCh, s.moveCh, s.zoomCh = nil, nil, nil
 	deadline := time.Now().Add(touchAckTimeout)
 	go func() {
 		timer := time.NewTimer(time.Until(deadline))
 		defer timer.Stop()
-		var res [3]*engine.TouchAck
-		chans := [3]<-chan engine.TouchAck{startCh, moveCh, zoomCh}
+		var res [4]*engine.TouchAck
+		chans := [4]<-chan engine.TouchAck{startCh, moveCh, zoomCh, firstCh}
 	wait:
 		for i, ch := range chans {
 			if ch == nil {
@@ -419,6 +451,11 @@ func (b *Browser) touchConsent(s *touchSeq) {
 		}
 		b.postUser(func() {
 			s.waiting = false
+			if res[3] != nil {
+				s.firstRes = res[3]
+			} else if firstCh != nil {
+				s.pull.possible = false
+			}
 			if res[0] != nil {
 				s.startRes = res[0]
 			}
@@ -445,14 +482,18 @@ func (b *Browser) touchDecide(s *touchSeq) {
 	prevented := func(a *engine.TouchAck) bool { return a != nil && a.Prevented }
 	s.allow = start.Allow
 	if s.pan == consentPending {
-		if start.Prevented || prevented(s.moveRes) || s.allow&(engine.TouchPanX|engine.TouchPanY) == 0 {
+		if start.Prevented || prevented(s.firstRes) || prevented(s.moveRes) || s.allow&(engine.TouchPanX|engine.TouchPanY) == 0 {
 			s.pan = consentDenied
 		} else {
 			s.pan, s.panning = consentGranted, true
 			dx, dy := s.pendDX, s.pendDY
 			s.pendDX, s.pendDY = 0, 0
-			b.touchScroll(s, s.pendX, s.pendY, dx, dy)
-			if vx, vy := s.pendVX, s.pendVY; (vx != 0 || vy != 0) && b.tch.seq == nil {
+			if dx != 0 || dy != 0 {
+				b.touchScroll(s, s.pendX, s.pendY, dx, dy)
+			}
+			if s.pull.ended && b.finishPull(s, s.pendY) {
+				s.pan = consentNone
+			} else if vx, vy := s.pendVX, s.pendVY; (vx != 0 || vy != 0) && b.tch.seq == nil {
 				// the pan ended while waiting: its fling
 				s.pendVX, s.pendVY = 0, 0
 				b.touchFling(s, s.pendX-float64(s.origin.X), s.pendY-float64(s.origin.Y), vx, vy)

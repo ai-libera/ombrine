@@ -100,6 +100,7 @@ type Prefs struct {
 	ForcedDark       bool    `json:"forcedDark"` // dark reading mode for every page
 	DefaultZoom      float64 `json:"defaultZoom"`
 	ShowBookmarksBar bool    `json:"showBookmarksBar"`
+	NoPullRefresh    bool    `json:"noPullRefresh,omitempty"`
 	SmoothScroll     bool    `json:"smoothScroll"` // animate mouse-wheel scrolling (off by default)
 
 	// Privacy and security

@@ -169,6 +169,7 @@ var settingsTemplates = htmltemplate.Must(htmltemplate.Must(internalTemplates.Cl
 <div class="opt"><span class="lab">{{T "settings.appearance.zoom" "Page zoom"}}</span><select name="zoom">{{range .Zooms}}<option value="{{.V}}"{{if .Sel}} selected{{end}}>{{.L}}</option>{{end}}</select></div>
 <div class="opt"><span class="lab">{{T "settings.appearance.bookmarks_bar" "Show bookmarks bar"}}</span><input type="checkbox" name="bookmarksbar"{{if .P.ShowBookmarksBar}} checked{{end}}></div>
 <div class="opt" data-keywords="wheel motion animation scroll"><span class="lab">{{T "settings.appearance.smooth_scroll" "Smooth scrolling"}}<div class="desc">{{T "settings.appearance.smooth_scroll_desc" "Animate mouse-wheel scrolling. Off by default for instant scrolling; also turned off when your system prefers reduced motion."}}</div></span><input type="checkbox" name="smoothscroll"{{if .P.SmoothScroll}} checked{{end}}></div>
+{{if .C.PhoneUI}}<div class="opt" data-keywords="scroll refresh"><span class="lab">{{T "settings.appearance.pull_refresh" "Pull down to reload"}}</span><input type="checkbox" name="pullrefresh"{{if not .P.NoPullRefresh}} checked{{end}}></div>{{end}}
 </form>{{end}}
 
 {{define "s-privacy"}}<form action="about:settings" method="get" data-apply="change">{{.C.Hidden}}
@@ -348,6 +349,9 @@ func init() {
 				p.ForcedDark = f.Get("forceddark") == "on"
 				p.ShowBookmarksBar = f.Get("bookmarksbar") == "on"
 				p.SmoothScroll = f.Get("smoothscroll") == "on"
+				if c.PhoneUI {
+					p.NoPullRefresh = f.Get("pullrefresh") != "on"
+				}
 				if z, ok := parseZoom(f.Get("zoom")); ok {
 					p.DefaultZoom = z
 				}

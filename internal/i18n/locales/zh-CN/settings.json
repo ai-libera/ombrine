@@ -4,6 +4,7 @@
   "settings.appearance.forced_dark_desc": {"en": "Forces a dark color scheme on web pages. Also in the toolbar's theme menu and on Ctrl+Shift+D; the choice is kept after a restart.", "zh-CN": "强制对网页应用深色配色方案。也可在工具栏的主题菜单中或按 Ctrl+Shift+D 切换；重启后会保留此设置。"},
   "settings.appearance.zoom": {"en": "Page zoom", "zh-CN": "页面缩放"},
   "settings.appearance.bookmarks_bar": {"en": "Show bookmarks bar", "zh-CN": "显示书签栏"},
+  "settings.appearance.pull_refresh": {"en": "Pull down to reload", "zh-CN": "下拉刷新"},
   "settings.appearance.smooth_scroll": {"en": "Smooth scrolling", "zh-CN": "平滑滚动"},
   "settings.appearance.smooth_scroll_desc": {"en": "Animate mouse-wheel scrolling. Off by default for instant scrolling; also turned off when your system prefers reduced motion.", "zh-CN": "为鼠标滚轮滚动添加动画效果。默认关闭以实现即时滚动；当您的系统偏好减少动态效果时也会关闭。"},
   "settings.privacy.js_desc": {"en": "Choose per site with the JS button right of the address bar; pin it to remember. First-party only runs the site's own scripts and blocks those from other sites, and all scripts of embedded frames from other sites. The choice covers the page's frames too.", "zh-CN": "可使用地址栏右侧的 JS 按钮按网站进行选择；点击图钉即可记住。“仅限第一方”会运行网站自身的脚本，阻止来自其他网站的脚本以及所有来自其他网站的嵌入框架中的脚本。此选项同样适用于页面中的框架。"},

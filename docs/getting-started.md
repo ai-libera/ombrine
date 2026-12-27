@@ -149,6 +149,10 @@ What works in this preview:
   holding per-site **JavaScript** controls; when a site differs from your
   JavaScript default, a small **JS** indicator appears inside the address
   bar next to the padlock);
+- on Android and iOS, pull down from the top of a page until the circular
+  arrow changes color, then release to reload. Slide back up before
+  releasing to cancel. After a POST form submission, use **Reload**. You can
+  turn off **Pull down to reload** in **Settings › Appearance**.
 - mobile pages: sites get the mobile version, and pages without one are
   shown fitted to the screen; zoom with two fingers or a double tap.
   **Desktop site** in the menu shows the desktop version.

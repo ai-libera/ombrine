@@ -148,6 +148,7 @@ func (b *Browser) touchOverlayRects(l tovLayout) []image.Rectangle {
 			out = append(out, ir)
 		}
 	}
+	dev(b.pullRect())
 	for h := 0; h < 2; h++ {
 		if l.handle[h] {
 			c := l.hc[h]
@@ -233,6 +234,7 @@ func (b *Browser) paintTouchOverlay(dirty, pageFresh image.Rectangle) image.Rect
 	ov.drawn = rects
 	ov.btns = l.btns
 	p := b.painter(b.buf)
+	b.paintPull(p)
 	b.drawScrollIndicator(p, l)
 	for h := 0; h < 2; h++ {
 		if l.handle[h] {
@@ -280,6 +282,7 @@ func (b *Browser) paintScrollIndicatorOn(dst *image.RGBA) {
 	rects := b.touchOverlayRects(l)
 	ov.drawn = rects
 	ov.btns = l.btns
+	b.paintPull(b.painter(dst))
 	if l.indAlpha > 0 {
 		b.drawScrollIndicator(b.painter(dst), l)
 	}

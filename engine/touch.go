@@ -67,6 +67,8 @@ type TouchAck struct {
 	// Dropped: the page did not handle the event (closed, or no
 	// document).
 	Dropped bool
+	// PullRefresh is true only for a touchstart that can chain to the top.
+	PullRefresh bool
 }
 
 const maxTouchFrameDepth = 8
@@ -364,6 +366,9 @@ func (p *Page) touchStart(e platform.TouchEvent, tp platform.TouchPoint) {
 	t.pts = append(t.pts, pt)
 	t.lastPID = pt.pid
 	t.ack.Allow = touchAllowAt(d, target)
+	if pt.primary && !pt.stylus && d == ds && t.ack.Allow&TouchPanY != 0 {
+		t.ack.PullRefresh = ds.canPullRefresh(target)
+	}
 
 	// pointer events: implicit capture by the pointerdown target, set
 	// before the pointerdown listeners run (Pointer Events §11)
