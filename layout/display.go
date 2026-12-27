@@ -1,8 +1,9 @@
 package layout
 
 import (
+	"cmp"
 	"math"
-	"sort"
+	"slices"
 	"sync/atomic"
 
 	"browser/css"
@@ -745,19 +746,21 @@ func paintOrderKids(b *Box) []*Box {
 	if b.kind != kindFlex && b.kind != kindGrid {
 		return b.Kids
 	}
-	reorder := false
-	for _, c := range b.Kids {
-		if c.Style.Order != 0 && !c.abspos {
-			reorder = true
-			break
+	// The initial order need not be zero. Each display list walk can
+	// use the original slice until it encounters an inversion.
+	prev := 0
+	for i, child := range b.Kids {
+		order := itemOrder(child)
+		if i > 0 && order < prev {
+			kids := slices.Clone(b.Kids)
+			slices.SortStableFunc(kids, func(a, b *Box) int {
+				return cmp.Compare(itemOrder(a), itemOrder(b))
+			})
+			return kids
 		}
+		prev = order
 	}
-	if !reorder {
-		return b.Kids
-	}
-	kids := append([]*Box(nil), b.Kids...)
-	sort.SliceStable(kids, func(i, j int) bool { return itemOrder(kids[i]) < itemOrder(kids[j]) })
-	return kids
+	return b.Kids
 }
 
 func itemOrder(b *Box) int {
@@ -807,8 +810,9 @@ func (db *dlBuilder) collect(sc *Box) (neg, zero, pos []*Box) {
 		}
 		push(x)
 	}
-	sort.SliceStable(neg, func(i, j int) bool { return zOf(neg[i]) < zOf(neg[j]) })
-	sort.SliceStable(pos, func(i, j int) bool { return zOf(pos[i]) < zOf(pos[j]) })
+	byZ := func(a, b *Box) int { return cmp.Compare(zOf(a), zOf(b)) }
+	slices.SortStableFunc(neg, byZ)
+	slices.SortStableFunc(pos, byZ)
 	return
 }
 
