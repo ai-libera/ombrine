@@ -26,12 +26,12 @@ and macOS ask you to confirm the first time. The steps below show how.</li>
 <h2 id="linux">Linux</h2>
 <p>For X11 or Wayland, on amd64 and arm64.</p>
 <ul>
-<li><code>ombrine-VERSION-linux-amd64.tar.gz</code><!-- TODO-SIZE linux-amd64.tar.gz --> and
-<code>ombrine-VERSION-linux-arm64.tar.gz</code><!-- TODO-SIZE linux-arm64.tar.gz -->: the standard builds. They
+<li><code>ombrine-VERSION-linux-amd64.tar.gz</code> and
+<code>ombrine-VERSION-linux-arm64.tar.gz</code>: the standard builds. They
 use the system's VA-API library (libva), when there is one, to decode video
 in hardware, so they need a glibc-based distribution.</li>
-<li><code>ombrine-VERSION-linux-amd64-static.tar.gz</code><!-- TODO-SIZE linux-amd64-static.tar.gz --> and
-<code>ombrine-VERSION-linux-arm64-static.tar.gz</code><!-- TODO-SIZE linux-arm64-static.tar.gz -->: static builds that
+<li><code>ombrine-VERSION-linux-amd64-static.tar.gz</code> and
+<code>ombrine-VERSION-linux-arm64-static.tar.gz</code>: static builds that
 work on musl-based systems such as Alpine, without VA-API or GPU WebGL.</li>
 </ul>
 <pre><code>tar xf ombrine-*-linux-amd64.tar.gz
@@ -43,7 +43,7 @@ as <code>~/bin</code>.</p>
 <section class="os" aria-labelledby="windows">
 <h2 id="windows">Windows</h2>
 <p>Windows 10 or later, amd64 and arm64.</p>
-<p>Run <code>ombrine-VERSION-windows-amd64-setup.exe</code><!-- TODO-SIZE windows-amd64-setup.exe --> on Intel or AMD
+<p>Run <code>ombrine-VERSION-windows-amd64-setup.exe</code> on Intel or AMD
 x64 PCs. On ARM PCs, use the portable ZIP below.
 The installer and browser are unsigned.
 <a href="#verify">Check the SHA-256 checksum</a> before opening the download.
@@ -53,8 +53,8 @@ checksum matches and you trust the source. When available, choose
 <p>Setup adds Ombrine to your Start menu, offers a desktop shortcut and
 registers Ombrine in Default apps for HTTP and HTTPS.
 Close Ombrine and run the next installer to update.</p>
-<p>For a portable copy, download <code>ombrine-VERSION-windows-amd64.zip</code><!-- TODO-SIZE windows-amd64.zip -->
-or <code>ombrine-VERSION-windows-arm64.zip</code><!-- TODO-SIZE windows-arm64.zip --> for ARM PCs, choose
+<p>For a portable copy, download <code>ombrine-VERSION-windows-amd64.zip</code>
+or <code>ombrine-VERSION-windows-arm64.zip</code> for ARM PCs, choose
 <strong>Extract All</strong> and open <code>ombrine.exe</code>.</p>
 </section>
 
@@ -62,7 +62,7 @@ or <code>ombrine-VERSION-windows-arm64.zip</code><!-- TODO-SIZE windows-arm64.zi
 <h2 id="macos">macOS</h2>
 <p>macOS 12 or later. One app for Apple silicon and Intel Macs.</p>
 <ol>
-<li>Download <code>ombrine-VERSION-macos.zip</code><!-- TODO-SIZE macos.zip -->.</li>
+<li>Download <code>ombrine-VERSION-macos.zip</code>.</li>
 <li>Double-click it to unzip it, and drag <strong>Ombrine</strong> to your
 Applications folder.</li>
 <li>The app isn't notarized by Apple, so the first launch is
@@ -83,7 +83,7 @@ any other app store: you install the signed APK file yourself, and it never
 updates itself.</p>
 <ul>
 <li>With a computer: turn on USB debugging on the phone, then run
-<code>adb install ombrine-VERSION-android.apk</code><!-- TODO-SIZE android.apk -->.</li>
+<code>adb install ombrine-VERSION-android.apk</code>.</li>
 <li>Without one: open the APK on the phone and allow your file manager or
 browser to <strong>install unknown apps</strong>.</li>
 <li>To update, install the newer APK from the releases page over the old
@@ -103,7 +103,7 @@ Sideload only. Sign the <code>.ipa</code> yourself with
 your own Apple ID using AltStore Classic,
 SideStore or Sideloadly. You can also build and sign from source with Xcode.</p>
 <ul>
-<li>Download <code>ombrine-VERSION-ios-unsigned.ipa</code><!-- TODO-SIZE ios-unsigned.ipa --> and verify it
+<li>Download <code>ombrine-VERSION-ios-unsigned.ipa</code> and verify it
 against <code>SHA256SUMS</code> before signing.</li>
 <li>The file labeled <code>unsigned</code> has an ad hoc signature with
 <code>get-task-allow</code> for debugging. It won't install as downloaded.

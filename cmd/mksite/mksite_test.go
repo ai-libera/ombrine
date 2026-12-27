@@ -375,4 +375,26 @@ func TestReleaseDownloads(t *testing.T) {
 	if strings.Contains(page, "windows-arm64-setup.exe") {
 		t.Error("download.html: unexpected ARM installer")
 	}
+	for name, html := range sitePages(t, buildTestSite(t)) {
+		if strings.Contains(html, "TODO-SIZE") {
+			t.Errorf("%s: leftover TODO-SIZE comment", name)
+		}
+	}
+	err := filepath.Walk(filepath.Join(repoRoot, "website"), func(p string, fi os.FileInfo, err error) error {
+		if err != nil || fi.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if strings.Contains(string(data), "TODO-SIZE") {
+			rel, _ := filepath.Rel(repoRoot, p)
+			t.Errorf("%s: leftover TODO-SIZE comment", filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
