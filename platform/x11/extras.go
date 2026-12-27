@@ -94,17 +94,33 @@ func (w *Window) readResources() []byte {
 	return val
 }
 
-// readScale computes the scale factor from $BROWSER_SCALE or Xft.dpi in
-// the RESOURCE_MANAGER string res.
+// GDK_SCALE can describe the same scaling already reflected in Xft.dpi.
+func gdkScale() float64 {
+	n, err := strconv.Atoi(os.Getenv("GDK_SCALE"))
+	if err == nil && n >= 1 && n <= maxScale {
+		return float64(n)
+	}
+	return 0
+}
+
+// ScaleWithText avoids applying GNOME text magnification twice when
+// the desktop has already folded it into Xft.dpi.
+func (w *Window) ScaleWithText(display, text float64) float64 {
+	if _, forced := envScale(); forced || text == 1 {
+		return display
+	}
+	return max(display, max(1, gdkScale())*text)
+}
+
 func readScale(res []byte) float64 {
 	if s, ok := envScale(); ok {
 		return s
 	}
 	dpi, ok := parseXftDPI(res)
 	if !ok {
-		return 1
+		dpi = 96
 	}
-	return clampScale(dpi / 96)
+	return max(gdkScale(), clampScale(dpi/96))
 }
 
 // initScale reads the initial scale and cursor settings and watches the

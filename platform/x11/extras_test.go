@@ -290,3 +290,35 @@ func TestIncrServe(t *testing.T) {
 	c.close()
 	<-w.done
 }
+
+func TestDesktopScale(t *testing.T) {
+	t.Setenv("BROWSER_SCALE", "")
+	t.Setenv("GDK_SCALE", "2")
+	for _, tc := range []struct {
+		res  string
+		want float64
+	}{
+		{"", 2}, {"Xft.dpi: 96", 2}, {"Xft.dpi: 192", 2}, {"Xft.dpi: 240", 2.5},
+	} {
+		if got := readScale([]byte(tc.res)); got != tc.want {
+			t.Errorf("%q: got %g, want %g", tc.res, got, tc.want)
+		}
+	}
+	t.Setenv("BROWSER_SCALE", "1.25")
+	if got := readScale(nil); got != 1.25 {
+		t.Fatal(got)
+	}
+}
+
+func TestDesktopCombinedScale(t *testing.T) {
+	t.Setenv("BROWSER_SCALE", "")
+	t.Setenv("GDK_SCALE", "")
+	var w Window
+	if got := w.ScaleWithText(1.5, 1.5); got != 1.5 {
+		t.Fatal(got)
+	}
+	t.Setenv("GDK_SCALE", "2")
+	if got := w.ScaleWithText(2, 1.25); got != 2.5 {
+		t.Fatal(got)
+	}
+}

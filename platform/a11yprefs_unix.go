@@ -55,11 +55,11 @@ func osAccessibilityPrefs() (AccessibilityPrefs, bool) {
 		return AccessibilityPrefs{}, false
 	}
 	s := w.Settings()
-	p := AccessibilityPrefs{ReducedMotion: s.ReducedMotion, HighContrast: s.HighContrast}
+	p := AccessibilityPrefs{TextScale: s.TextScale, ReducedMotion: s.ReducedMotion, HighContrast: s.HighContrast}
 	if s.HighContrast {
 		p.Contrast = "more"
 	}
-	return p, s.HaveContrast || s.HaveReducedMotion
+	return p, s.TextScale != 0 || s.HaveContrast || s.HaveReducedMotion
 }
 
 func osWatchAccessibility(check func()) func() {

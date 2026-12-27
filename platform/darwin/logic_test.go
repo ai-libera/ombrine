@@ -700,3 +700,11 @@ func TestMagnifyDelta(t *testing.T) {
 		t.Fatalf("clamp %v", d)
 	}
 }
+
+func TestDesktopBackingScale(t *testing.T) {
+	for _, s := range []int{1, 2} {
+		if w, h := PixelSize(640, 400, float64(s)); w != 640*s || h != 400*s {
+			t.Errorf("%dx: %dx%d", s, w, h)
+		}
+	}
+}

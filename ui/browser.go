@@ -96,8 +96,9 @@ type Config struct {
 	WebProfileReopen <-chan struct{}
 
 	// windows after the first one of a run (windows.go)
-	app   *app // shared state of the run
-	adopt *tab // tab moved into the new window ("Move tab to new window", drag out)
+	app      *app    // shared state of the run
+	adopt    *tab    // tab moved into the new window ("Move tab to new window", drag out)
+	adoptDPR float64 // source window display scale
 	// restore: a window of a saved session (sessionrestore.go)
 	restore *windowRestore
 }
@@ -332,6 +333,9 @@ func run(cfg Config, started func(*Browser)) error {
 			b.scale = f
 		}
 	}
+	b.a11yp.display = b.scale
+	b.initA11yPrefs()
+	b.scale = b.effectiveScale()
 	if b.cfg.DPR <= 0 {
 		b.cfg.DPR = b.scale // default page zoom: the display scale (100%)
 	}
@@ -352,7 +356,6 @@ func run(cfg Config, started func(*Browser)) error {
 	b.face = b.fonts.Match([]string{"sans-serif"}, 400, text.StyleNormal, 100)
 	b.w, b.h = win.Size()
 	b.initAccessibility() // a11y.go
-	b.initA11yPrefs()     // a11yprefs.go
 	b.initTheme()         // theme.go: before the first page (prefers-color-scheme)
 	b.initToolbar()       // toolbar_custom.go: hidden toolbar buttons
 	if started != nil {
@@ -378,7 +381,6 @@ func run(cfg Config, started func(*Browser)) error {
 	b.closeAgent()  // agent_ctl.go
 	b.closeAssist() // assistant_run.go
 	b.stopAccessibility()
-	b.stopA11yPrefs()
 	b.stopTheme()
 	b.stopToolbar()   // toolbar_custom.go
 	b.stopSpell()     // spellcheck.go
@@ -401,6 +403,9 @@ func run(cfg Config, started func(*Browser)) error {
 	b.agentRunDone()
 	if b.cfg.app == nil { // the run ends (windows.go)
 		if b.app != nil {
+			if b.app.stopA11y != nil {
+				b.app.stopA11y()
+			}
 			b.app.releaseShutdownGC()
 			if err == nil {
 				err = b.app.uncleanError()
@@ -1083,7 +1088,12 @@ func (b *Browser) resizePage() {
 // chrome is redrawn at the new scale and every tab's zoom is rescaled by
 // new/old, so a user zoom level is kept.
 func (b *Browser) rescale(scale float64) {
-	if scale <= 0 || scale > 8 || math.Abs(scale-b.scale) < 1e-6 {
+	if !(scale > 0 && scale <= 8) {
+		return
+	}
+	b.a11yp.display = scale
+	scale = b.effectiveScale()
+	if math.Abs(scale-b.scale) < 1e-6 {
 		return
 	}
 	f := scale / b.scale

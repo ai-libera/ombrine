@@ -2,6 +2,7 @@ package xdgportal
 
 import (
 	"context"
+	"math"
 	"testing"
 	"time"
 
@@ -92,5 +93,21 @@ func TestA11ySignal(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("no change notification")
+	}
+}
+
+func TestDesktopTextScale(t *testing.T) {
+	var raw a11yRaw
+	const key = "text-scaling-factor"
+	if !raw.apply(gnomeIfaceNS, key, dbus.MakeVariant(1.25)) {
+		t.Fatal("ignored GNOME text scale")
+	}
+	if got := raw.settings().TextScale; got != 1.25 {
+		t.Fatal(got)
+	}
+	for _, v := range []any{"2", 0.0, -1.0, 1e99, math.NaN()} {
+		if raw.apply(gnomeIfaceNS, key, v) {
+			t.Errorf("accepted %v", v)
+		}
 	}
 }

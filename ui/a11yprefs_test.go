@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"image/color"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -144,4 +145,93 @@ func TestMediaPrefsFromPlatform(t *testing.T) {
 	if !m.ForcedColors || m.Palette == nil || m.Palette.Canvas.R != 1 || m.Contrast != "more" {
 		t.Fatalf("%+v", m)
 	}
+}
+
+func TestDesktopTextZoom(t *testing.T) {
+	b := &Browser{scale: 1, w: 1280, h: 800}
+	b.cfg.DPR = 1
+	b.a11yp.text = 1.5
+	for _, tc := range []struct{ display, want float64 }{{1, 1.5}, {1.25, 1.875}, {2, 3}, {2, 3}, {1, 1.5}, {8, 8}, {1, 1.5}} {
+		b.rescale(tc.display)
+		if b.scale != tc.want || math.Abs(b.cfg.DPR-tc.want) > 1e-6 {
+			t.Fatalf("display %g: scale %g DPR %g, want %g", tc.display, b.scale, b.cfg.DPR, tc.want)
+		}
+	}
+	b.a11yp.text = 0
+	b.rescale(b.a11yp.display)
+	if b.scale != 1 || b.cfg.DPR != 1 {
+		t.Fatalf("reset: %g %g", b.scale, b.cfg.DPR)
+	}
+}
+
+type textScaleWindow struct{ platform.Window }
+
+func (textScaleWindow) ScaleFactor() float64 { return 1.25 }
+func (textScaleWindow) ScaleWithText(display, text float64) float64 {
+	return max(display, text)
+}
+
+func TestDesktopTextScaleWindows(t *testing.T) {
+	h := startTabs(t, Config{}, true)
+	a := h.b.app
+	change := func(scale float64) {
+		t.Helper()
+		a.updateA11yPrefs(platform.AccessibilityPrefs{TextScale: scale})
+		for _, b := range a.windows() {
+			done := make(chan struct{})
+			b.postUser(func() { close(done) })
+			select {
+			case <-done:
+			case <-time.After(uiWait):
+				t.Fatal("waiting for text scale update")
+			}
+		}
+	}
+	check := func(b *Browser, scale, zoom float64) {
+		t.Helper()
+		tabsOnUI(t, b, func() {
+			if b.scale != scale || b.cfg.DPR != scale || math.Abs(b.cur().zoom-scale*zoom) > 1e-6 {
+				t.Errorf("scale %g DPR %g tab zoom %g, want %g %g %g", b.scale, b.cfg.DPR, b.cur().zoom, scale, scale, scale*zoom)
+			}
+		})
+	}
+	change(1.5)
+	check(h.b, 1.5, 1)
+	var second *Browser
+	var err error
+	h.on(func() {
+		a.newWin = func(string, int, int) (platform.Window, error) {
+			return textScaleWindow{headless.New(800, 600)}, nil
+		}
+		second, err = h.b.openWindow(nil, nil)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(second, 1.5, 1)
+	waitUntil(t, "initial site zoom", func() bool {
+		var ready bool
+		tabsOnUI(t, second, func() { ready = second.cur().zoomSet })
+		return ready
+	})
+	tabsOnUI(t, second, func() { second.zoom(1) })
+	change(2)
+	check(h.b, 2, 1)
+	check(second, 2, 1.1)
+	tabsOnUI(t, second, func() { second.rescale(1.75) })
+	change(1)
+	check(h.b, 1, 1)
+	check(second, 1.75, 1.1)
+
+	// A tab moved to a different display keeps the user's relative zoom.
+	var dst *Browser
+	tabsOnUI(t, second, func() {
+		moved := second.cur()
+		second.openNewTab()
+		dst, err = second.openWindow(moved, nil)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(dst, 1.25, 1.1)
 }

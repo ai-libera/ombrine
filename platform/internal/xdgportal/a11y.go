@@ -16,7 +16,8 @@ import (
 //   - the GNOME portal backend also exposes gsettings namespaces:
 //     org.gnome.desktop.a11y.interface "high-contrast" (bool) and
 //     org.gnome.desktop.interface "enable-animations" (bool), used when
-//     the appearance keys are missing.
+//     the appearance keys are missing. The latter namespace also
+//     supplies "text-scaling-factor" (double).
 
 const (
 	contrastKey      = "contrast"
@@ -24,17 +25,20 @@ const (
 	gnomeA11yNS      = "org.gnome.desktop.a11y.interface"
 	gnomeHCKey       = "high-contrast"
 	gnomeIfaceNS     = "org.gnome.desktop.interface"
+	gnomeTextKey     = "text-scaling-factor"
 	gnomeAnimKey     = "enable-animations"
 )
 
 // A11ySettings are the accessibility settings read from the portal. The
 // Have fields say whether the setting exists.
 type A11ySettings struct {
+	TextScale                        float64 // zero when absent
 	HighContrast, HaveContrast       bool
 	ReducedMotion, HaveReducedMotion bool
 }
 
 type a11yRaw struct {
+	textScale               float64
 	contrast, motion        uint32
 	haveContrast, haveMot   bool
 	gnomeHC, haveGnomeHC    bool
@@ -42,7 +46,7 @@ type a11yRaw struct {
 }
 
 func (r a11yRaw) settings() A11ySettings {
-	var s A11ySettings
+	s := A11ySettings{TextScale: r.textScale}
 	switch {
 	case r.haveContrast:
 		s.HighContrast, s.HaveContrast = r.contrast == 1, true
@@ -93,6 +97,13 @@ func (r *a11yRaw) apply(ns, key string, v any) bool {
 			r.gnomeHC, r.haveGnomeHC = b, true
 		}
 		return ok
+	case ns == gnomeIfaceNS && key == gnomeTextKey:
+		f, ok := v.(float64)
+		if ok && f >= 0.5 && f <= 3 {
+			r.textScale = f
+			return true
+		}
+		return false
 	case ns == gnomeIfaceNS && key == gnomeAnimKey:
 		b, ok := v.(bool)
 		if ok {
@@ -122,7 +133,7 @@ func readA11y(ctx context.Context, conn *dbus.Conn) a11yRaw {
 	var raw a11yRaw
 	for _, k := range [][2]string{
 		{appearance, contrastKey}, {appearance, reducedMotionKey},
-		{gnomeA11yNS, gnomeHCKey}, {gnomeIfaceNS, gnomeAnimKey},
+		{gnomeA11yNS, gnomeHCKey}, {gnomeIfaceNS, gnomeAnimKey}, {gnomeIfaceNS, gnomeTextKey},
 	} {
 		if v, ok := readSetting(ctx, conn, k[0], k[1]); ok {
 			raw.apply(k[0], k[1], v)

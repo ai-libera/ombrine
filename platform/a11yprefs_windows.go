@@ -13,7 +13,8 @@ import (
 // forced colors with the GetSysColor palette and prefers-contrast: more,
 // as Chromium), SPI_GETCLIENTAREAANIMATION (off: reduced motion) and the
 // Personalize EnableTransparency registry value (0: reduced
-// transparency). Changes are picked up by a slow poll.
+// transparency). Accessibility TextScaleFactor sets text size.
+// Changes are picked up by a slow poll.
 
 var (
 	a11yUser32   = syscall.NewLazyDLL("user32.dll")
@@ -99,6 +100,12 @@ func osAccessibilityPrefs() (AccessibilityPrefs, bool) {
 	}
 	if v, found := regDword(`Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, "EnableTransparency"); found {
 		p.ReducedTransparency = v == 0
+	}
+	if v, found := regDword(`Software\Microsoft\Accessibility`, "TextScaleFactor"); found {
+		if scale, valid := textScaleFromPercent(v); valid {
+			p.TextScale = scale
+			ok = true
+		}
 	}
 	return p, ok
 }

@@ -186,6 +186,11 @@ func absd(a, b uint8) int {
 
 func TestScaleFromDPI(t *testing.T) {
 	t.Setenv("BROWSER_SCALE", "")
+	for _, dpi := range []uint32{96, 120, 144, 192} {
+		if got := scaleFromDPI(dpi); got != float64(dpi)/96 {
+			t.Errorf("%d: %g", dpi, got)
+		}
+	}
 	if s := scaleFromDPI(144); s != 1.5 {
 		t.Fatal(s)
 	}

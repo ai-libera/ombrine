@@ -31,8 +31,27 @@ func TestAccessibilityPrefsEqual(t *testing.T) {
 	if !a.Equal(b) {
 		t.Fatal("equal palettes differ")
 	}
+	b.TextScale = 1.5
+	if a.Equal(b) {
+		t.Fatal("ignored text scale")
+	}
+	a.TextScale = b.TextScale
+	if !a.Equal(b) {
+		t.Fatal("equal text scales differ")
+	}
 	b.Palette.Canvas.R = 9
 	if a.Equal(b) || a.Equal(AccessibilityPrefs{}) {
 		t.Fatal("different prefs equal")
+	}
+}
+
+func TestTextScaleFromPercent(t *testing.T) {
+	for _, tc := range []struct {
+		value uint32
+		want  float64
+	}{{99, 0}, {100, 1}, {150, 1.5}, {225, 2.25}, {226, 0}, {^uint32(0), 0}} {
+		if got, ok := textScaleFromPercent(tc.value); got != tc.want || ok != (tc.want != 0) {
+			t.Errorf("TextScaleFactor %d: got %g, %v, want %g, %v", tc.value, got, ok, tc.want, tc.want != 0)
+		}
 	}
 }

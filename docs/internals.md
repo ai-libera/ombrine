@@ -148,8 +148,9 @@ for debugging and test setups, not for everyday use.
 | Variable | Effect |
 |---|---|
 | `BROWSER_PLATFORM` | `x11` or `wayland`: force a backend on Linux and BSD (default: Wayland when `$WAYLAND_DISPLAY` works, else X11) |
-| `BROWSER_SCALE` | A number: overrides the monitor's scale factor (X11 and Windows) |
+| `BROWSER_SCALE` | On X11 this sets the final scale (for example `1.5`), overriding desktop DPI and text size. On Windows it overrides monitor DPI and Windows text size still applies. |
 | `BROWSER_USE_XINPUT2` | `1`: smooth scrolling through XInput2 on X11 (needs XInput 2.1; default: wheel clicks only) |
+| `GDK_SCALE` | On X11 an integer from 1 to 8 sets a minimum scale. To avoid counting text enlargement twice, Ombrine uses the larger of Xft DPI divided by 96 and this value (default 1) times the desktop text scale. |
 | `BROWSER_X11_NOSHM` | Any value: never use MIT-SHM (pixels go through the X11 socket) |
 | `BROWSER_X11_QUIET`, `BROWSER_WAYLAND_QUIET` | Any value: silence the backend's protocol error log |
 | `BROWSER_WAYLAND_DEBUG` | Any value: log every Wayland event |

@@ -20,30 +20,59 @@ import (
 // the "caretBrowsing" section); turning it off does not ask.
 
 type a11yPrefsState struct {
-	caret bool              // caret browsing on
-	media engine.MediaPrefs // current media preferences (new tabs start with them)
-	stop  func()            // stops watching the OS settings
+	display float64 // native scale before text magnification
+	text    float64
+	caret   bool              // caret browsing on
+	media   engine.MediaPrefs // current media preferences (new tabs start with them)
 }
 
-// initA11yPrefs reads the OS settings and starts following their changes.
+// Secondary windows also have cfg.Window set. Only the first window
+// decides whether this run should connect to the OS.
 func (b *Browser) initA11yPrefs() {
-	if b.cfg.Window != nil {
-		return // injected window (tests): leave the session bus alone
+	a := b.app
+	if b == a.first && b.cfg.Window == nil {
+		a.stopA11y = platform.WatchAccessibilityPreferences(a.updateA11yPrefs)
+		a.mu.Lock()
+		a.a11yPrefs, _ = platform.AccessibilityPreferences()
+		a.mu.Unlock()
 	}
-	if p, ok := platform.AccessibilityPreferences(); ok {
-		b.a11yp.media = mediaPrefsFrom(p)
-	}
-	b.a11yp.stop = platform.WatchAccessibilityPreferences(func(p platform.AccessibilityPrefs) {
-		m := mediaPrefsFrom(p)
-		b.post(func() { b.setMediaPrefs(m) })
+	p := a.accessibilityPrefs()
+	b.a11yp.media = mediaPrefsFrom(p)
+	b.a11yp.text = p.TextScale
+}
+
+func (a *app) accessibilityPrefs() platform.AccessibilityPrefs {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.a11yPrefs
+}
+
+func (a *app) updateA11yPrefs(p platform.AccessibilityPrefs) {
+	a.mu.Lock()
+	a.a11yPrefs = p
+	a.mu.Unlock()
+	// A window opening during the broadcast may already have newer settings.
+	a.eachWindow(func(b *Browser) {
+		p := a.accessibilityPrefs()
+		b.a11yp.text = p.TextScale
+		b.rescale(b.a11yp.display)
+		b.setMediaPrefs(mediaPrefsFrom(p))
 	})
 }
 
-func (b *Browser) stopA11yPrefs() {
-	if b.a11yp.stop != nil {
-		b.a11yp.stop()
-		b.a11yp.stop = nil
+// Scale controls along with their labels and reflow at the new DPR.
+// The platform still owns the native buffer and input coordinates.
+func (b *Browser) effectiveScale() float64 {
+	d, t := b.a11yp.display, b.a11yp.text
+	if !(t >= 0.5 && t <= 3) || t == 1 {
+		return d
 	}
+	if w, ok := b.win.(interface {
+		ScaleWithText(float64, float64) float64
+	}); ok {
+		return min(8, w.ScaleWithText(d, t))
+	}
+	return min(8, d*t)
 }
 
 // setMediaPrefs applies new media preferences to every tab.

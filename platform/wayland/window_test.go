@@ -249,6 +249,11 @@ func TestFakeFractionalScale(t *testing.T) {
 	if frac == 0 {
 		t.Fatal("no fractional scale object")
 	}
+	s.send(newMsg(frac, 0).u32(150))
+	waitEvent(t, win, "scale", func(e ptypes.Event) bool { se, ok := e.(ptypes.ScaleEvent); return ok && se.Scale == 1.25 })
+	if w, h := win.Size(); w != 125 || h != 75 {
+		t.Fatalf("size %dx%d", w, h)
+	}
 	s.send(newMsg(frac, 0).u32(180)) // 1.5
 	waitEvent(t, win, "scale", func(e ptypes.Event) bool { se, ok := e.(ptypes.ScaleEvent); return ok && se.Scale == 1.5 })
 	if w, h := win.Size(); w != 150 || h != 90 {

@@ -142,6 +142,7 @@ func TestX11ComposeXTEST(t *testing.T) {
 }
 
 func TestX11XftDPI(t *testing.T) {
+	t.Setenv("GDK_SCALE", "")
 	d := testDisplay(t)
 	t.Setenv("BROWSER_SCALE", "")
 	other, err := dial(d)

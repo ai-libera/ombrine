@@ -43,6 +43,8 @@ type app struct {
 	newWinAt func(title string, w, h int, o platform.OpenOptions) (platform.Window, error)
 
 	mu           sync.Mutex
+	a11yPrefs    platform.AccessibilityPrefs
+	stopA11y     func()
 	wins         []*Browser
 	quitting     bool                               // Ctrl+Q / SIGTERM: every window closes
 	unclean      bool                               // a regular-profile window ended with a fatal backend error
@@ -323,6 +325,7 @@ func (b *Browser) openWindowWith(move *tab, g *tabGroup, private bool, restore *
 	cfg.Width, cfg.Height = ww, wh
 	cfg.ForcedDark = b.cfg.ForcedDark
 	cfg.app, cfg.adopt, cfg.restore = a, move, restore
+	cfg.adoptDPR = b.cfg.DPR
 	started := make(chan *Browser, 1)
 	handed := make(chan struct{})
 	done := make(chan struct{})
@@ -361,7 +364,7 @@ func (b *Browser) openWindowTabs() bool {
 	}
 	if t := b.cfg.adopt; t != nil && t.owner() == b {
 		b.cfg.adopt = nil
-		b.adoptTab(t)
+		b.adoptTab(t, b.cfg.adoptDPR)
 		return true
 	}
 	b.cfg.adopt = nil
@@ -436,10 +439,11 @@ func (b *Browser) moveGroupToNewWindow(g *tabGroup) {
 	if err != nil {
 		return
 	}
+	sourceDPR := b.cfg.DPR
 	for _, t := range ts[1:] {
 		t := t
 		b.detachTab(t, nb, ng)
-		nb.postUser(func() { nb.adoptTab(t) })
+		nb.postUser(func() { nb.adoptTab(t, sourceDPR) })
 	}
 }
 
@@ -476,13 +480,20 @@ func (b *Browser) detachTab(t *tab, dst *Browser, g *tabGroup) {
 }
 
 // adoptTab adds a tab handed over by another window and shows it.
-func (b *Browser) adoptTab(t *tab) {
+func (b *Browser) adoptTab(t *tab, sourceDPR float64) {
 	if b.tabIndex(t) >= 0 {
 		return
 	}
 	if len(b.tabs) >= maxTabs {
 		b.closePage(t.page, t) // cannot happen: windows open with one tab
 		return
+	}
+	// The destination may be on another monitor or have already
+	// applied a text size change queued on the source.
+	if sourceDPR > 0 && sourceDPR != b.cfg.DPR {
+		t.zoom *= b.cfg.DPR / sourceDPR
+		t.page.SetDisplayScale(b.cfg.DPR)
+		t.page.SetZoom(t.zoom)
 	}
 	t.x.muteSent = 0
 	b.tabs = append(b.tabs, t)

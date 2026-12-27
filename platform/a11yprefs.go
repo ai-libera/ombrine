@@ -12,6 +12,7 @@ import (
 // pages see through the prefers-reduced-motion, prefers-reduced-
 // transparency, prefers-contrast and forced-colors media queries.
 type AccessibilityPrefs struct {
+	TextScale           float64 // system text magnification, zero when unavailable
 	ReducedMotion       bool
 	ReducedTransparency bool
 	HighContrast        bool   // a high-contrast theme or "increase contrast" is on
@@ -32,9 +33,17 @@ type ForcedPalette struct {
 	GrayText                             color.RGBA
 }
 
+// Windows stores Accessibility\TextScaleFactor as a percentage.
+func textScaleFromPercent(v uint32) (float64, bool) {
+	if v < 100 || v > 225 {
+		return 0, false
+	}
+	return float64(v) / 100, true
+}
+
 // Equal reports whether p and q are the same settings.
 func (p AccessibilityPrefs) Equal(q AccessibilityPrefs) bool {
-	if p.ReducedMotion != q.ReducedMotion || p.ReducedTransparency != q.ReducedTransparency ||
+	if p.TextScale != q.TextScale || p.ReducedMotion != q.ReducedMotion || p.ReducedTransparency != q.ReducedTransparency ||
 		p.HighContrast != q.HighContrast || p.ForcedColors != q.ForcedColors || p.Contrast != q.Contrast {
 		return false
 	}

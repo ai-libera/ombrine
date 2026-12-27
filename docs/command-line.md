@@ -191,8 +191,9 @@ sound. Don't use them for normal browsing.
 |---|---|
 | `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Send web requests through a proxy, as most programs do. |
 | `BROWSER_PLATFORM` | Linux: `x11` or `wayland` forces the window system. By default Ombrine uses Wayland when `WAYLAND_DISPLAY` is set, else X11. |
-| `BROWSER_SCALE` | X11 and Windows: the display scale, for example `1.5`, instead of the one the system reports. |
+| `BROWSER_SCALE` | On X11 this sets the final scale (for example `1.5`), overriding desktop DPI and text size. On Windows it overrides monitor DPI and Windows text size still applies. |
 | `BROWSER_USE_XINPUT2` | X11: `1` turns on smooth scrolling for touchpads and high-resolution wheels (XInput 2.1 or later). Off by default. No effect on Wayland, which has it already. |
+| `GDK_SCALE` | On X11 an integer from 1 to 8 sets a minimum scale. To avoid counting text enlargement twice, Ombrine uses the larger of Xft DPI divided by 96 and this value (default 1) times the desktop text scale. |
 | `BROWSER_COLOR_SCHEME` | `light` or `dark` overrides the system's light or dark preference (`prefers-color-scheme`), in the window as well as in headless captures (`-o`, `-print-to-pdf`, `-dump-dom`, `-save-page`), `-dump` and `-mcp` (which otherwise default to `light`, unless a `-profile` sets an explicit theme). |
 | `BROWSER_HWCODEC` | Hardware and system video codecs: `off` never uses them (Ombrine's own VP8, VP9 and AV1 decoders only, so no H.264), `hardware` allows only hardware codecs, and `software` only the operating system's software codecs. When it is set, it applies to every site and **Settings › Site settings › Hardware video** is ignored. Unset: the setting applies. |
 | `BROWSER_GPU` | A developer and test switch for GPU 3D graphics (WebGL), for example the conformance tests: `0` never uses the GPU and `1` uses it for every site, whatever **Settings › Site settings › 3D graphics (GPU)** says. Unset: the setting applies. |
