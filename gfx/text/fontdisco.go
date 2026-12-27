@@ -64,10 +64,33 @@ func fontDirsFor(goos string, getenv func(string) string, home string) []string 
 		// faces live here on recent macOS versions).
 		dirs = append(dirs, "/System/Library/AssetsV2/com_apple_MobileAsset_Font*")
 	case "ios":
+		// In an iOS simulator, the simulated device's system fonts live under
+		// IPHONE_SIMULATOR_ROOT (or SIMULATOR_ROOT) rather than the host's
+		// /System/Library/Fonts. Host fonts can mask missing device glyphs.
+		simRoot := getenv("IPHONE_SIMULATOR_ROOT")
+		if simRoot == "" {
+			simRoot = getenv("SIMULATOR_ROOT")
+		}
+		if strings.HasPrefix(simRoot, "/") {
+			if clean := filepath.Clean(simRoot); clean != string(filepath.Separator) {
+				dirs = append(dirs,
+					filepath.Join(clean, "System", "Library", "Fonts"),
+					filepath.Join(clean, "System", "Library", "AssetsV2", "com_apple_MobileAsset_Font*"),
+					filepath.Join(clean, "private", "var", "MobileAsset", "AssetsV2", "com_apple_MobileAsset_Font*"),
+				)
+				if st, err := os.Stat(dirs[0]); err == nil && st.IsDir() {
+					return dirs
+				}
+			}
+		}
 		// iOS ships its system fonts in subdirectories of /System/Library/Fonts
 		// (Core, CoreAddition, CoreUI, AppFonts, LanguageSupport, UnicodeSupport,
-		// WebFonts) plus optional MobileAsset downloads.
-		dirs = append(dirs, "/System/Library/Fonts", "/System/Library/AssetsV2/com_apple_MobileAsset_Font*")
+		// Watch, WebFonts), plus system and on-demand MobileAsset downloads.
+		dirs = append(dirs,
+			"/System/Library/Fonts",
+			"/System/Library/AssetsV2/com_apple_MobileAsset_Font*",
+			"/private/var/MobileAsset/AssetsV2/com_apple_MobileAsset_Font*",
+		)
 	case "android": // also the GOOS=linux build under the Android shell (hostFontOS)
 		dirs = append(dirs, "/system/fonts", "/product/fonts", "/system_ext/fonts", "/vendor/fonts")
 	default: // Linux, BSDs, ...
@@ -340,7 +363,27 @@ func buildPlatformFonts(goos string) *platformFonts {
 		fb = []string{
 			"Helvetica", "Lucida Grande", "PingFang SC", "Hiragino Sans GB", "Hiragino Sans",
 			"Hiragino Kaku Gothic ProN", "Apple SD Gothic Neo", "PingFang TC", "Heiti SC", "STHeiti",
-			"Songti SC", "Apple Symbols", "Geeza Pro", "Thonburi", "Kohinoor Devanagari",
+			"Songti SC", "Apple Symbols",
+			// Prefer OpenType GSUB/GPOS faces (.SF Arabic, .SF Hebrew, .ThonburiUI)
+			// over AAT-only legacy faces when present on iOS and recent macOS.
+			".SF Arabic", "Geeza Pro", "Damascus",
+			".SF Hebrew", "Arial Hebrew",
+			".ThonburiUI", "Sukhumvit Set", "Thonburi",
+			"Kohinoor Devanagari", ".SF Devanagari", "Devanagari Sangam MN",
+			"Kohinoor Bangla", ".SF Bangla",
+			"Kohinoor Gujarati", ".SF Gujarati",
+			"Kohinoor Telugu", ".SF Telugu",
+			"Tamil Sangam MN", ".SF Tamil",
+			"Mukta Mahee", ".SF Gurmukhi",
+			"Noto Sans Kannada", ".SF Kannada",
+			".SF Malayalam", "Malayalam Sangam MN",
+			"Noto Sans Oriya", ".SF Odia",
+			"Sinhala Sangam MN",
+			"Noto Sans Myanmar", "Myanmar Sangam MN",
+			"Khmer Sangam MN", "Lao Sangam MN",
+			".SF Armenian", "Noto Sans Armenian",
+			".SF Georgian", "Kailasa", "Kefa III", "Euphemia UCAS", "Galvji",
+			"Noto Nastaliq Urdu",
 			"Arial Unicode MS", "STIX Two Math", "Times",
 		}
 	case "android":
@@ -366,9 +409,9 @@ func assemblePlatformFonts(goos string, gen, ali map[string][]string, fb []strin
 	case "darwin":
 		nativeCJK = map[byte][]string{
 			'j': {"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Hiragino Mincho ProN"},
-			'k': {"Apple SD Gothic Neo"},
-			't': {"PingFang TC", "Songti TC"},
-			's': {"PingFang SC", "Hiragino Sans GB", "Songti SC"},
+			'k': {"Apple SD Gothic Neo", "AppleGothic"},
+			't': {"PingFang TC", "Songti TC", "Hiragino Sans", "Apple SD Gothic Neo"},
+			's': {"PingFang SC", "Hiragino Sans GB", "Songti SC", "Heiti SC", "Hiragino Sans", "Apple SD Gothic Neo"},
 		}
 	}
 	for k, base := range baseCJKFallback {
@@ -477,10 +520,14 @@ func expandFontDirs(dirs []string) []string {
 // path, deduplicated). WalkDir does not follow symlinked directories, so
 // symlink loops cannot occur; symlinked files are followed once.
 func scanFontDirs(dirs []string, index func(path string)) {
+	scanExpandedFontDirs(expandFontDirs(dirs), index)
+}
+
+func scanExpandedFontDirs(expanded []string, index func(path string)) {
 	files, entries := 0, 0
 	seen := map[string]bool{}
 	sep := string(os.PathSeparator)
-	for _, dir := range expandFontDirs(dirs) {
+	for _, dir := range expanded {
 		if files >= maxScanFontFiles || entries >= maxScanEntries {
 			return
 		}

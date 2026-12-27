@@ -166,3 +166,15 @@ func TestCBDTNotoLazy(t *testing.T) {
 		}
 	}
 }
+
+func TestSbixRenderableDupe(t *testing.T) {
+	records := map[int][]byte{33: sbixGlyph(0, 0, "png ", tinyPNG)}
+	for i := range 33 {
+		records[i] = sbixGlyph(0, 0, "dupe", []byte{0, 33})
+	}
+	b := buildSbix(34, 40, records)
+	tab, err := ParseSbixAt(bytes.NewReader(b), int64(len(b)), 34)
+	if err != nil || !tab.HasRenderable() {
+		t.Fatalf("missed PNG behind dupe: %v", err)
+	}
+}

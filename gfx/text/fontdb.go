@@ -83,6 +83,11 @@ type FontDB struct {
 	attach sync.Map // per-database values of other packages (Attached)
 
 	cell [4]*CellFace // text mode (cellface.go): Match returns these
+
+	// OMBRINE_FONT_DEBUG=1 diagnostics (bounded).
+	debugFonts    bool
+	debugLogged   map[string]bool
+	debugLogCount int
 }
 
 // Attached returns the value stored in db under key, storing mk() first
@@ -166,7 +171,10 @@ var fallbackFamilies = []string{
 // friends on Linux/BSD; %WINDIR%\Fonts and the per-user
 // %LOCALAPPDATA%\Microsoft\Windows\Fonts on Windows; /System/Library/Fonts
 // (+Supplemental), /Library/Fonts, ~/Library/Fonts and the OS font assets
-// on macOS. A '*' in the last element is a glob expanded at scan time.
+// on macOS. iOS scans /System/Library/Fonts and system and private
+// MobileAsset font directories under AssetsV2. IPHONE_SIMULATOR_ROOT
+// or SIMULATOR_ROOT selects the simulator's copy when present.
+// A '*' in the last element is a glob expanded at scan time.
 func DefaultFontDirs() []string {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -253,7 +261,17 @@ func (db *FontDB) ensureScanned() {
 	if !db.system {
 		return
 	}
-	scanFontDirs(db.dirs, db.indexFile)
+	db.debugFonts = os.Getenv("OMBRINE_FONT_DEBUG") != ""
+	expanded := expandFontDirs(db.dirs)
+	files := 0
+	scanExpandedFontDirs(expanded, func(path string) {
+		files++
+		db.indexFile(path)
+	})
+	if db.debugFonts {
+		fmt.Fprintf(os.Stderr, "ombrine-fonts: os=%s configured=%q expanded=%q files=%d faces=%d families=%d\n",
+			hostFontOS(), db.dirs, expanded, files, len(db.entries), len(db.byKey))
+	}
 }
 
 func (db *FontDB) indexFile(path string) {
@@ -415,8 +433,37 @@ func (db *FontDB) load(e *faceEntry) *sfntFace {
 	if e.unicode != nil {
 		f.cover = e.unicode
 	}
+	// Reject bitmap-only system faces before CSS matching can make one
+	// primary. A cmap hit alone would also intercept clusters in itemize.
+	if e.origin == 1 && hasTable(f, "sbix") && f.colorTables() == nil {
+		f.outlineOnlySbix = true
+		// Both Apple faces have real keycap bases (# and digits). These
+		// sparse outlines must not qualify them as primary text faces.
+		if e.key == "apple color emoji" || e.key == ".apple color emoji ui" || !f.sampleOutlines(db.coverage(e)) {
+			e.loadErr = errors.New("unsupported sbix without usable outlines")
+			return nil
+		}
+	}
 	e.face = f
 	return f
+}
+
+// Probe mapped glyphs rather than .notdef, which can have a real outline
+// even when all other glyphs are bitmap placeholders.
+func (f *sfntFace) sampleOutlines(coverage runeRanges) bool {
+	left := 32
+	for _, rg := range coverage {
+		for r := rg[0]; r <= rg[1]; r++ {
+			if _, ok := f.GlyphIndex(r); ok {
+				return true
+			}
+			left--
+			if left == 0 {
+				return false
+			}
+		}
+	}
+	return false
 }
 
 // coverage returns the cmap coverage of e (loading it lazily).
@@ -592,24 +639,31 @@ func (db *FontDB) lookupFamily(name string) []*faceEntry {
 }
 
 func (db *FontDB) familyFaces(key string) []*faceEntry {
-	if fs := db.byKey[key]; len(fs) > 0 {
-		// web fonts shadow other faces of the same family
-		var web []*faceEntry
-		for _, e := range fs {
-			if e.origin == 2 {
-				web = append(web, e)
-			}
-		}
-		if len(web) > 0 {
-			return web
-		}
-		return fs
-	}
-	if !db.scanned && db.system {
+	fs := db.byKey[key]
+	if len(fs) == 0 && !db.scanned && db.system {
 		db.ensureScanned()
-		return db.byKey[key]
+		fs = db.byKey[key]
 	}
-	return nil
+	if len(fs) == 0 {
+		return nil
+	}
+	// web fonts shadow other faces of the same family; skip faces that
+	// previously failed to parse/load.
+	var web, live []*faceEntry
+	for _, e := range fs {
+		if e.loadErr != nil {
+			continue
+		}
+		if e.origin == 2 {
+			web = append(web, e)
+		} else {
+			live = append(live, e)
+		}
+	}
+	if len(web) > 0 {
+		return web
+	}
+	return live
 }
 
 // faceFor returns a usable Face for an entry with synthesis applied.
@@ -635,6 +689,27 @@ func (db *FontDB) faceFor(e *faceEntry, weight int, style Style, stretch int) Fa
 	return vf
 }
 
+const maxMatchRetries = 16
+
+// matchLoadableFace picks the best loadable face for fam (retrying if an
+// unparseable system face sets loadErr, bounded). Caller holds db.mu.
+func (db *FontDB) matchLoadableFace(fam string, weight int, style Style, stretch int) Face {
+	for range maxMatchRetries {
+		faces := db.lookupFamily(fam)
+		if len(faces) == 0 {
+			return nil
+		}
+		e := matchInFamily(faces, weight, style, stretch)
+		if f := db.faceFor(e, weight, style, stretch); f != nil {
+			return f
+		}
+		if e.loadErr == nil {
+			return nil
+		}
+	}
+	return nil
+}
+
 // Match performs CSS font matching for a family list (names and generic
 // families). The result supports per-glyph fallback through the rest of
 // the list and system fonts when used with Shape. It never returns nil.
@@ -655,12 +730,7 @@ func (db *FontDB) Match(families []string, weight int, style Style, stretch int)
 	defer db.mu.Unlock()
 	mf := &MatchedFace{db: db, weight: weight, style: style, stretch: stretch}
 	for _, fam := range families {
-		faces := db.lookupFamily(fam)
-		if len(faces) == 0 {
-			continue
-		}
-		e := matchInFamily(faces, weight, style, stretch)
-		if f := db.faceFor(e, weight, style, stretch); f != nil {
+		if f := db.matchLoadableFace(fam, weight, style, stretch); f != nil {
 			mf.list = append(mf.list, f)
 		}
 	}
@@ -669,10 +739,8 @@ func (db *FontDB) Match(families []string, weight int, style Style, stretch int)
 	// the per-character chain before system fallback), then the
 	// guaranteed Go fallback.
 	for _, fam := range []string{db.DefaultFamily, "Go"} {
-		if faces := db.lookupFamily(fam); len(faces) > 0 {
-			if f := db.faceFor(matchInFamily(faces, weight, style, stretch), weight, style, stretch); f != nil {
-				mf.list = append(mf.list, f)
-			}
+		if f := db.matchLoadableFace(fam, weight, style, stretch); f != nil {
+			mf.list = append(mf.list, f)
 		}
 	}
 	if len(mf.list) == 0 {
@@ -699,6 +767,45 @@ func (db *FontDB) fallbackForLang(r rune, weight int, style Style, stretch int, 
 	return db.fallbackForCJK(r, weight, style, stretch, lc)
 }
 
+// isExcludedFallbackFamily reports system placeholder/keycap families
+// (such as Apple's LastResort or Keycaps) that map wide Unicode ranges
+// to non-text glyphs and must never be chosen as character fallback.
+func isExcludedFallbackFamily(key string) bool {
+	return key == ".lastresort" || key == "lastresort" ||
+		key == ".phonefallback" ||
+		strings.HasPrefix(key, ".keycaps") || key == ".phonekeycaps"
+}
+
+// matchCovering retries CSS matching within a family if a cmap hit
+// cannot be used. Caller holds db.mu.
+func (db *FontDB) matchCovering(faces []*faceEntry, r rune, weight int, style Style, stretch int, colorOnly bool) *faceEntry {
+	var cov []*faceEntry
+	for _, e := range faces {
+		if e.loadErr == nil && db.hasRune(e, r) {
+			cov = append(cov, e)
+		}
+	}
+	for tries := 0; len(cov) > 0 && tries < maxMatchRetries; tries++ {
+		e := matchInFamily(cov, weight, style, stretch)
+		if sf := db.load(e); sf != nil && (!colorOnly || sf.colorTables() != nil) {
+			if !colorOnly && !sf.outlineOnlySbix {
+				return e
+			}
+			if _, ok := sf.GlyphIndex(r); ok {
+				return e
+			}
+		}
+		next := cov[:0]
+		for _, c := range cov {
+			if c != e {
+				next = append(next, c)
+			}
+		}
+		cov = next
+	}
+	return nil
+}
+
 // fallbackForCJK is fallbackFor with a pre-parsed CJK script tag ('j', 'k', 't', 's', or 0).
 func (db *FontDB) fallbackForCJK(r rune, weight int, style Style, stretch int, lc byte) Face {
 	if lc != 0 && !isCJKFallbackRune(r) {
@@ -718,16 +825,7 @@ func (db *FontDB) fallbackForCJK(r rune, weight int, style Style, stretch int, l
 	}
 	db.ensureScanned()
 	try := func(faces []*faceEntry) *faceEntry {
-		var cov []*faceEntry
-		for _, e := range faces {
-			if db.hasRune(e, r) {
-				cov = append(cov, e)
-			}
-		}
-		if len(cov) == 0 {
-			return nil
-		}
-		return matchInFamily(cov, weight, style, stretch)
+		return db.matchCovering(faces, r, weight, style, stretch, false)
 	}
 	var found *faceEntry
 	if lc != 0 {
@@ -750,19 +848,51 @@ func (db *FontDB) fallbackForCJK(r rune, weight int, style Style, stretch int, l
 		fams := map[string][]*faceEntry{}
 		var keys []string
 		for _, e := range db.entries {
-			if e.origin != 2 && db.hasRune(e, r) {
+			if e.origin != 2 && e.loadErr == nil && !isExcludedFallbackFamily(e.key) && db.hasRune(e, r) {
 				if _, ok := fams[e.key]; !ok {
 					keys = append(keys, e.key)
 				}
 				fams[e.key] = append(fams[e.key], e)
 			}
 		}
-		sort.Strings(keys)
-		if len(keys) > 0 {
-			found = matchInFamily(fams[keys[0]], weight, style, stretch)
+		// Prefer public families over dot-prefixed internal system families
+		// (e.g. ".Apple SD Gothic NeoI", ".Hiragino Kaku Gothic Interface")
+		// so real script fonts are not shadowed alphabetically by '.' (0x2E).
+		sort.Slice(keys, func(i, j int) bool {
+			di := strings.HasPrefix(keys[i], ".")
+			dj := strings.HasPrefix(keys[j], ".")
+			if di != dj {
+				return !di
+			}
+			return keys[i] < keys[j]
+		})
+		for _, fk := range keys {
+			if found = try(fams[fk]); found != nil {
+				break
+			}
 		}
 	}
 	db.fallback[k] = found
+	if db.debugFonts && db.debugLogCount < 64 {
+		fam, path, idx := "<none>", "", 0
+		if found != nil {
+			fam, path, idx = found.family, found.path, found.index
+		}
+		if db.debugLogged == nil {
+			db.debugLogged = map[string]bool{}
+		}
+		tag := fam + "\x00" + path
+		if !db.debugLogged[tag] {
+			db.debugLogged[tag] = true
+			db.debugLogCount++
+			lang := ""
+			if lc != 0 {
+				lang = string(lc)
+			}
+			fmt.Fprintf(os.Stderr, "ombrine-fonts: fallback U+%04X lang=%q -> family=%q path=%q idx=%d\n",
+				r, lang, fam, path, idx)
+		}
+	}
 	if found == nil {
 		return nil
 	}

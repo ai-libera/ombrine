@@ -116,6 +116,9 @@ func (f *sfntFace) colorTables() *colorTables {
 				ct.lazy = ct.lazy || ct.sbix != nil
 			}
 		}
+		if ct.sbix != nil && !ct.sbix.HasRenderable() {
+			ct.sbix = nil
+		}
 		if ct.sbix != nil && f.Family() == "Apple Color Emoji" {
 			ct.sbixShift = appleEmojiShift
 		}
@@ -1021,5 +1024,5 @@ func clearBitmapCache() {
 // or color glyph tables (used when indexing system fonts).
 func hasRenderableGlyphs(d *sfntDir) bool {
 	has := func(tag string) bool { _, ok := d.tables[tag]; return ok }
-	return has("glyf") || has("CFF ") || (has("CBLC") && has("CBDT")) || has("sbix") || has("COLR")
+	return has("glyf") || has("CFF ") || has("CFF2") || (has("CBLC") && has("CBDT")) || has("sbix") || has("COLR")
 }

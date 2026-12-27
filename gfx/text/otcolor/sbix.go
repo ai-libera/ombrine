@@ -72,6 +72,33 @@ func (t *Sbix) Strikes() []int {
 	return out
 }
 
+// HasRenderable samples the table for a supported
+// ("png ") glyph record. It inspects at most 32 non-empty glyph records per
+// strike so fonts whose strikes use only unsupported formats (such as iOS's
+// 'emjc' compressed emoji) are rejected cheaply without reading the whole
+// table.
+func (t *Sbix) HasRenderable() bool {
+	if t == nil {
+		return false
+	}
+	const maxCheck = 32
+	for si := range t.strikes {
+		s := &t.strikes[si]
+		checked := 0
+		for gid := 0; gid < t.numGlyphs && checked < maxCheck; gid++ {
+			a, b, ok := t.glyphOffsets(s, uint16(gid))
+			if !ok || b <= a || b-a < 8 {
+				continue
+			}
+			checked++
+			if _, ok := t.glyphInStrike(si, uint16(gid), false); ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Has reports whether gid has a PNG graphic in any strike.
 func (t *Sbix) Has(gid uint16) bool {
 	if t == nil {

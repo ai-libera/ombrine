@@ -202,6 +202,14 @@
   The OS is chosen by runtime.GOOS and there are no build tags.
   `newFontDB(goos, dirs)` and `fontDirsFor(goos, getenv, home)` let the
   tests run the Windows and macOS behaviour on Linux with a fake tree.
+- iOS scans /System/Library/Fonts and Font* assets under both
+  /System/Library/AssetsV2 and /private/var/MobileAsset/AssetsV2.
+  When IPHONE_SIMULATOR_ROOT or SIMULATOR_ROOT contains the system font
+  directory, only that runtime is scanned. Discovery includes CFF2
+  outlines such as SFIndia. Set OMBRINE_FONT_DEBUG=1 to log scanned
+  directories, totals and up to 64 distinct fallback choices per database.
+  Still missing are hvgl outlines and emjc bitmaps. Unsupported sbix
+  faces with only bounding-box contours yield to outline fallback.
 - Generic families, aliases and fallback lists are per OS
   (`platformFontsFor`): native fonts come first, followed by the Linux
   lists. On Windows sans-serif is Arial then Segoe UI (Chrome/Edge/Firefox

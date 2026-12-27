@@ -612,11 +612,7 @@ func (db *FontDB) webFamily(fam string, weight int, style Style, stretch int, lo
 func (db *FontDB) matchFamily(fam string, weight int, style Style, stretch int) Face {
 	db.mu.Lock()
 	defer db.mu.Unlock()
-	faces := db.lookupFamily(fam)
-	if len(faces) == 0 {
-		return nil
-	}
-	return db.faceFor(matchInFamily(faces, weight, style, stretch), weight, style, stretch)
+	return db.matchLoadableFace(fam, weight, style, stretch)
 }
 
 // MatchLoaded performs CSS font matching like Match, except unloaded or

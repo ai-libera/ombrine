@@ -304,8 +304,10 @@ func isASCIILetter(r rune) bool { return r|0x20 >= 'a' && r|0x20 <= 'z' }
 func emojiFace(list []Face, mf *MatchedFace, base rune) Face {
 	for _, f := range list {
 		if isColorFace(f) {
-			if _, ok := f.GlyphIndex(base); ok {
-				return f
+			if sf, ok := baseFace(f).(*sfntFace); !ok || sf.colorTables() != nil {
+				if _, ok := f.GlyphIndex(base); ok {
+					return f
+				}
 			}
 		}
 	}
@@ -315,25 +317,19 @@ func emojiFace(list []Face, mf *MatchedFace, base rune) Face {
 	return mf.db.emojiFace(base, mf.weight, mf.style, mf.stretch)
 }
 
-// emojiFace returns the face of the generic "emoji" family if it is a
-// color font covering r.
+// emojiFace returns a face from the generic "emoji" family that has
+// renderable color glyphs and covers r (skipping faces whose sbix strikes
+// use only unsupported formats such as iOS's 'emjc').
 func (db *FontDB) emojiFace(r rune, weight int, style Style, stretch int) Face {
 	db.mu.Lock()
-	faces := db.lookupFamily("emoji")
-	var f Face
-	if len(faces) > 0 {
-		e := matchInFamily(faces, weight, StyleNormal, stretch)
-		if db.hasRune(e, r) {
-			if sf := db.load(e); sf != nil {
-				f = sf
-			}
+	defer db.mu.Unlock()
+	for _, p := range db.plat.generic["emoji"] {
+		fs := db.familyFaces(db.famKey(p))
+		if e := db.matchCovering(fs, r, weight, StyleNormal, stretch, true); e != nil {
+			return e.face
 		}
 	}
-	db.mu.Unlock()
-	if f != nil && !isColorFace(f) {
-		return nil
-	}
-	return f
+	return nil
 }
 
 func (sh *shaper) shapeRun(out Glyphs, r shapeRun, size float64, s string, opts ShapeOptions) Glyphs {

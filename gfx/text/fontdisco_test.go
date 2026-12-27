@@ -6,8 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"unicode/utf16"
+
+	"browser/internal/geom"
 
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/gomono"
@@ -169,6 +172,45 @@ func TestFontDirsFor(t *testing.T) {
 	want = []string{"/usr/share/fonts", "/usr/local/share/fonts", "/usr/share/texmf/fonts/opentype", filepath.Join("/home/u", ".fonts"), filepath.Join("/home/u", ".local", "share", "fonts")}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("linux: %q", got)
+	}
+	// iOS device (no simulator environment)
+	iosBase := []string{
+		"/System/Library/Fonts",
+		"/System/Library/AssetsV2/com_apple_MobileAsset_Font*",
+		"/private/var/MobileAsset/AssetsV2/com_apple_MobileAsset_Font*",
+	}
+	got = fontDirsFor("ios", nil, "/var/mobile")
+	if !reflect.DeepEqual(got, iosBase) {
+		t.Errorf("ios/device: %q, want %q", got, iosBase)
+	}
+	// iOS simulator via IPHONE_SIMULATOR_ROOT (takes precedence over SIMULATOR_ROOT)
+	got = fontDirsFor("ios", env(map[string]string{
+		"IPHONE_SIMULATOR_ROOT": "/sim/runtime/root",
+		"SIMULATOR_ROOT":        "/sim/ignored",
+	}), "")
+	want = append([]string{
+		filepath.Join("/sim/runtime/root", "System", "Library", "Fonts"),
+		filepath.Join("/sim/runtime/root", "System", "Library", "AssetsV2", "com_apple_MobileAsset_Font*"),
+		filepath.Join("/sim/runtime/root", "private", "var", "MobileAsset", "AssetsV2", "com_apple_MobileAsset_Font*"),
+	}, iosBase...)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ios/IPHONE_SIMULATOR_ROOT: %q, want %q", got, want)
+	}
+	// iOS simulator via SIMULATOR_ROOT fallback
+	got = fontDirsFor("ios", env(map[string]string{"SIMULATOR_ROOT": "/sim/alt/"}), "")
+	want = append([]string{
+		filepath.Join("/sim/alt", "System", "Library", "Fonts"),
+		filepath.Join("/sim/alt", "System", "Library", "AssetsV2", "com_apple_MobileAsset_Font*"),
+		filepath.Join("/sim/alt", "private", "var", "MobileAsset", "AssetsV2", "com_apple_MobileAsset_Font*"),
+	}, iosBase...)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ios/SIMULATOR_ROOT: %q, want %q", got, want)
+	}
+	// Relative or root-only simulator env values are ignored.
+	for _, bad := range []string{"relative/path", "/", "///"} {
+		if got = fontDirsFor("ios", env(map[string]string{"IPHONE_SIMULATOR_ROOT": bad}), ""); !reflect.DeepEqual(got, iosBase) {
+			t.Errorf("ios/bad simRoot %q: %q, want %q", bad, got, iosBase)
+		}
 	}
 }
 
@@ -459,5 +501,403 @@ func TestSystemCollectionFace(t *testing.T) {
 	}
 	if p := baseFace(f).GlyphPath(gs[0].ID); p == nil || p.Bounds().Empty() {
 		t.Fatal("no outline")
+	}
+}
+
+// cmapFormat12 builds a cmap table containing a single Unicode full-repertoire
+// format-12 subtable mapping each inclusive [lo, hi] range to glyph 1.
+func cmapFormat12(ranges ...[2]rune) []byte {
+	subLen := 16 + 12*len(ranges)
+	out := make([]byte, 12+subLen)
+	binary.BigEndian.PutUint16(out[0:], 0)
+	binary.BigEndian.PutUint16(out[2:], 1)
+	binary.BigEndian.PutUint16(out[4:], 3)
+	binary.BigEndian.PutUint16(out[6:], 10)
+	binary.BigEndian.PutUint32(out[8:], 12)
+	sub := out[12:]
+	binary.BigEndian.PutUint16(sub[0:], 12)
+	binary.BigEndian.PutUint32(sub[4:], uint32(subLen))
+	binary.BigEndian.PutUint32(sub[12:], uint32(len(ranges)))
+	for i, rg := range ranges {
+		g := sub[16+12*i:]
+		binary.BigEndian.PutUint32(g[0:], uint32(rg[0]))
+		binary.BigEndian.PutUint32(g[4:], uint32(rg[1]))
+		binary.BigEndian.PutUint32(g[8:], 1)
+	}
+	return out
+}
+
+// fontWithRunes clones src with a custom family name and format-12 cmap.
+func fontWithRunes(t testing.TB, src []byte, family, sub string, ranges ...[2]rune) []byte {
+	t.Helper()
+	return fontWithCmap(t, src, family, sub, cmapFormat12(ranges...))
+}
+
+func fixtureTables(t testing.TB, src []byte) map[string][]byte {
+	t.Helper()
+	d, err := openDir(bytes.NewReader(src), int64(len(src)), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tables := map[string][]byte{}
+	for tag := range d.tables {
+		b, err := d.table(tag, len(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tables[tag] = b
+	}
+	return tables
+}
+
+func fontWithCmap(t testing.TB, src []byte, family, sub string, cmap []byte) []byte {
+	t.Helper()
+	tables := fixtureTables(t, src)
+	tables["name"] = nameTable(family, sub)
+	tables["cmap"] = cmap
+	return buildSFNT(binary.BigEndian.Uint32(src), tables)
+}
+
+// hvglOnlyFont builds a font whose outlines live only in an unsupported 'hvgl'
+// table (like iOS 18+ PingFangUI.ttc): discovery must skip it cleanly.
+func hvglOnlyFont(t testing.TB, src []byte, family string, ranges ...[2]rune) []byte {
+	t.Helper()
+	tables := fixtureTables(t, src)
+	for _, tag := range []string{"glyf", "loca", "CFF ", "CFF2"} {
+		delete(tables, tag)
+	}
+	tables["name"] = nameTable(family, "Regular")
+	tables["cmap"] = cmapFormat12(ranges...)
+	tables["hvgl"] = []byte{0x03, 0x00, 0x01, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+	return buildSFNT(binary.BigEndian.Uint32(src), tables)
+}
+
+// corruptHeadFont passes directory/metadata indexing and cmap coverage, but
+// fails full sfnt parsing (head.unitsPerEm == 0) when loaded.
+func corruptHeadFont(t testing.TB, src []byte, family string, ranges ...[2]rune) []byte {
+	t.Helper()
+	tables := fixtureTables(t, src)
+	tables["name"] = nameTable(family, "Regular")
+	tables["cmap"] = cmapFormat12(ranges...)
+	head := append([]byte(nil), tables["head"]...)
+	binary.BigEndian.PutUint16(head[18:], 0) // invalid unitsPerEm
+	tables["head"] = head
+	return buildSFNT(binary.BigEndian.Uint32(src), tables)
+}
+
+// TestIOSFontDiscoveryAndFallback verifies simulator-root font discovery,
+// MobileAsset font discovery, CFF2 indexing, hvgl skipping, LastResort/Keycaps
+// exclusion, and iOS script fallback selection.
+func TestIOSFontDiscoveryAndFallback(t *testing.T) {
+	sim := t.TempDir()
+	fonts := filepath.Join(sim, "System", "Library", "Fonts")
+	assets := filepath.Join(sim, "private", "var", "MobileAsset", "AssetsV2", "com_apple_MobileAsset_Font7", "abc.asset", "AssetData")
+
+	writeFile(t, filepath.Join(fonts, "Core", "Helvetica.ttc"),
+		buildTTC(fontWithRunes(t, goregular.TTF, "Helvetica", "Regular", [2]rune{'A', 'z'})))
+	writeFile(t, filepath.Join(fonts, "Core", "SFArabic.ttf"),
+		fontWithRunes(t, goregular.TTF, ".SF Arabic", "Regular", [2]rune{0x0627, 0x064A}))
+	writeFile(t, filepath.Join(fonts, "Core", "GeezaPro.ttc"),
+		buildTTC(fontWithRunes(t, goregular.TTF, "Geeza Pro", "Regular", [2]rune{0x0627, 0x064A})))
+	writeFile(t, filepath.Join(fonts, "Core", "HiraginoKakuGothic.ttc"),
+		buildTTC(fontWithRunes(t, goregular.TTF, "Hiragino Sans", "Regular", [2]rune{0x3041, 0x3096}, [2]rune{0x4E00, 0x4E20})))
+	writeFile(t, filepath.Join(fonts, "Core", "AppleSDGothicNeo.ttc"),
+		buildTTC(fontWithRunes(t, goregular.TTF, "Apple SD Gothic Neo", "Regular", [2]rune{0x4E00, 0x4E20}, [2]rune{0xAC00, 0xAC20})))
+	writeFile(t, filepath.Join(fonts, "Core", "ThonburiUI.ttc"),
+		buildTTC(fontWithRunes(t, goregular.TTF, ".ThonburiUI", "Regular", [2]rune{0x0E01, 0x0E2E})))
+	writeFile(t, filepath.Join(fonts, "Core", "Thonburi.ttc"),
+		buildTTC(fontWithRunes(t, goregular.TTF, "Thonburi", "Regular", [2]rune{0x0E01, 0x0E2E})))
+	writeFile(t, filepath.Join(fonts, "LanguageSupport", "Kohinoor.ttc"),
+		buildTTC(fontWithRunes(t, goregular.TTF, "Kohinoor Devanagari", "Regular", [2]rune{0x0905, 0x0939})))
+	writeFile(t, filepath.Join(fonts, "Core", "Kailasa.ttc"),
+		buildTTC(fontWithRunes(t, goregular.TTF, "Kailasa", "Regular", [2]rune{0x0F40, 0x0F60})))
+	writeFile(t, filepath.Join(fonts, "CoreUI", "Keycaps.ttc"),
+		buildTTC(fontWithRunes(t, goregular.TTF, ".Keycaps", "Regular", [2]rune{0x0E01, 0x0E2E}, [2]rune{0x0F40, 0x0F60})))
+	writeFile(t, filepath.Join(fonts, "Core", "LastResort.otf"),
+		fontWithRunes(t, goregular.TTF, ".LastResort", "Regular", [2]rune{0x0020, 0x10FFFF}))
+	writeFile(t, filepath.Join(fonts, "UnicodeSupport", "NotoSansSyriac.ttf"),
+		fontWithRunes(t, goregular.TTF, "Noto Sans Syriac", "Regular", [2]rune{0x0710, 0x072F}))
+	// Dot-prefixed internal font covering Ethiopic vs public font covering Ethiopic
+	writeFile(t, filepath.Join(fonts, "Core", "InternalEthiopic.ttf"),
+		fontWithRunes(t, goregular.TTF, ".AAAInternal", "Regular", [2]rune{0x1200, 0x1220}))
+	writeFile(t, filepath.Join(fonts, "Core", "PublicEthiopic.ttf"),
+		fontWithRunes(t, goregular.TTF, "Abyssinica", "Regular", [2]rune{0x1200, 0x1220}))
+	// hvgl-only PingFang stub (must be skipped, not indexed)
+	writeFile(t, filepath.Join(fonts, "Core", "PingFangHVGL.ttf"),
+		hvglOnlyFont(t, goregular.TTF, "PingFang SC", [2]rune{0x8BE5, 0x8BE5}))
+	// MobileAsset Simplified Chinese font covering U+8BE5 (该)
+	writeFile(t, filepath.Join(assets, "SongtiSC.ttc"),
+		buildTTC(fontWithRunes(t, goregular.TTF, "Songti SC", "Regular", [2]rune{0x4E00, 0x4E20}, [2]rune{0x8BE5, 0x8BE5})))
+	// CFF2 font (like iOS Core/SFIndia.ttc) must be indexed by hasRenderableGlyphs
+	cff2Raw, err := os.ReadFile("sfnt/testdata/cff2var.otf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(fonts, "Core", "SFIndia.ttc"),
+		buildTTC(fontWithRunes(t, cff2Raw, ".SF Malayalam", "Regular", [2]rune{0x0D05, 0x0D39})))
+
+	// Use only the simulator-rooted dirs from fontDirsFor("ios", ...) so host
+	// files on macOS/Linux do not interfere with the synthetic test tree.
+	allDirs := fontDirsFor("ios", func(k string) string {
+		if k == "IPHONE_SIMULATOR_ROOT" {
+			return sim
+		}
+		return ""
+	}, "")
+	var simDirs []string
+	for _, d := range allDirs {
+		if strings.HasPrefix(d, sim) {
+			simDirs = append(simDirs, d)
+		}
+	}
+	if len(simDirs) == 0 {
+		t.Fatalf("fontDirsFor(ios) returned no simulator-rooted dirs: %q", allDirs)
+	}
+	if len(simDirs) != len(allDirs) {
+		t.Fatalf("simulator includes host fonts: %v", allDirs)
+	}
+	db := newFontDB("ios", simDirs)
+
+	// hvgl-only font must not be indexed.
+	if fams := db.Families(); len(fams) == 0 {
+		t.Fatal("no families indexed from simulator root")
+	}
+	if _, ok := db.byKey["pingfang sc"]; ok {
+		t.Error("hvgl-only PingFang SC should not be indexed")
+	}
+
+	mf := db.Match([]string{"sans-serif"}, 400, StyleNormal, 100).(*MatchedFace)
+	if got := primaryFamily(mf); got != "Helvetica" {
+		t.Fatalf("sans-serif -> %q, want Helvetica", got)
+	}
+
+	cases := []struct {
+		name string
+		r    rune
+		lang string
+		want string
+	}{
+		{"Arabic prefers .SF Arabic", 0x0627, "", ".SF Arabic"},
+		{"Thai prefers .ThonburiUI", 0x0E01, "", ".ThonburiUI"},
+		{"Hindi uses Kohinoor Devanagari", 0x0905, "", "Kohinoor Devanagari"},
+		{"Tibetan uses Kailasa not .Keycaps", 0x0F40, "", "Kailasa"},
+		{"Syriac catch-all avoids .LastResort", 0x0710, "", "Noto Sans Syriac"},
+		{"Public catch-all beats dot-prefixed internal", 0x1200, "", "Abyssinica"},
+		{"Simplified Chinese from MobileAsset skips hvgl", 0x8BE5, "zh-Hans", "Songti SC"},
+		{"Japanese uses Hiragino Sans", 0x3042, "ja", "Hiragino Sans"},
+		{"Korean uses Apple SD Gothic Neo", 0xAC00, "ko", "Apple SD Gothic Neo"},
+		{"CFF2 .SF Malayalam indexed and chosen", 0x0D05, "", ".SF Malayalam"},
+	}
+	for _, tc := range cases {
+		got := primaryFamily(mf.FaceForRuneLang(tc.r, tc.lang))
+		if got != tc.want {
+			t.Errorf("%s (U+%04X lang=%q): got %q, want %q", tc.name, tc.r, tc.lang, got, tc.want)
+		}
+	}
+
+	// Uncovered rune that only .LastResort maps must not pick .LastResort.
+	if f := db.fallbackFor(0x10300, 400, StyleNormal, 100); f != nil {
+		t.Errorf("U+10300 fallback -> %q, want nil (must exclude .LastResort)", primaryFamily(f))
+	}
+}
+
+// TestFallbackSkipsUnloadableFace checks that when a higher-priority face fails
+// to parse on load, both fallback and Match skip it and use the next face.
+func TestFallbackSkipsUnloadableFace(t *testing.T) {
+	dir := t.TempDir()
+	// .SF Hebrew is higher priority than Arial Hebrew in the darwin/ios table,
+	// but has a corrupt head table so db.load fails.
+	writeFile(t, filepath.Join(dir, "SFHebrew-bad.ttf"),
+		corruptHeadFont(t, goregular.TTF, ".SF Hebrew", [2]rune{0x05D0, 0x05EA}))
+	writeFile(t, filepath.Join(dir, "ArialHB.ttf"),
+		fontWithRunes(t, goregular.TTF, "Arial Hebrew", "Regular", [2]rune{0x05D0, 0x05EA}))
+	// Same for a generic sans-serif family: Helvetica corrupt -> falls back to Arial.
+	writeFile(t, filepath.Join(dir, "Helvetica-bad.ttf"),
+		corruptHeadFont(t, goregular.TTF, "Helvetica", [2]rune{'A', 'z'}))
+	writeFile(t, filepath.Join(dir, "Arial.ttf"),
+		fontWithRunes(t, goregular.TTF, "Arial", "Regular", [2]rune{'A', 'z'}))
+
+	db := newFontDB("ios", []string{dir})
+	mf := db.Match([]string{"sans-serif"}, 400, StyleNormal, 100).(*MatchedFace)
+	if got := primaryFamily(mf); got != "Arial" {
+		t.Errorf("Match sans-serif with corrupt Helvetica -> %q, want Arial", got)
+	}
+	if got := primaryFamily(mf.FaceForRune(0x05D0)); got != "Arial Hebrew" {
+		t.Errorf("Hebrew fallback with corrupt .SF Hebrew -> %q, want Arial Hebrew", got)
+	}
+}
+
+// sbixFontWithGraphic clones src with a custom family, format-12 cmap, and a
+// single-strike sbix table storing graphicType+payload for glyph 1.
+func sbixFontWithGraphic(t testing.TB, src []byte, family string, graphicType string, payload []byte, ranges ...[2]rune) []byte {
+	t.Helper()
+	tables := fixtureTables(t, src)
+	maxp := tables["maxp"]
+	numGlyphs := int(binary.BigEndian.Uint16(maxp[4:6]))
+	// Build sbix: 12-byte header + 1 strike at offset 12
+	rec := make([]byte, 8+len(payload))
+	copy(rec[4:8], graphicType)
+	copy(rec[8:], payload)
+	strikeHdrLen := 4 + 4*(numGlyphs+1)
+	strike := make([]byte, strikeHdrLen+len(rec))
+	binary.BigEndian.PutUint16(strike[0:], 40) // ppem
+	binary.BigEndian.PutUint16(strike[2:], 72) // ppi
+	// gid 0 empty (offset strikeHdrLen..strikeHdrLen), gid 1 = rec, rest empty
+	binary.BigEndian.PutUint32(strike[4:], uint32(strikeHdrLen))
+	binary.BigEndian.PutUint32(strike[8:], uint32(strikeHdrLen))
+	for g := 2; g <= numGlyphs; g++ {
+		binary.BigEndian.PutUint32(strike[4+4*g:], uint32(strikeHdrLen+len(rec)))
+	}
+	copy(strike[strikeHdrLen:], rec)
+	sbix := make([]byte, 12+len(strike))
+	binary.BigEndian.PutUint16(sbix[0:], 1)  // version
+	binary.BigEndian.PutUint16(sbix[2:], 1)  // flags
+	binary.BigEndian.PutUint32(sbix[4:], 1)  // numStrikes
+	binary.BigEndian.PutUint32(sbix[8:], 12) // strike[0] offset
+	copy(sbix[12:], strike)
+
+	tables["name"] = nameTable(family, "Regular")
+	tables["cmap"] = cmapFormat12(ranges...)
+	tables["sbix"] = sbix
+	if graphicType == "emjc" {
+		if family == "Apple Color Emoji" || family == ".Apple Color Emoji UI" {
+			// The device font includes real digit outlines before the emoji.
+			tables["cmap"] = cmapFormat12(append([][2]rune{{'1', '1'}}, ranges...)...)
+			binary.BigEndian.PutUint32(tables["cmap"][36:], 2)
+		}
+
+		// Apple's two single-point contours mark the bitmap bounds without drawing.
+		tables["glyf"] = []byte{0, 2, 0, 1, 0, 0, 3, 33, 3, 32, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 3, 32, 0, 0, 3, 32}
+		binary.BigEndian.PutUint16(tables["head"][50:], 1)
+		loca := make([]byte, 4*(numGlyphs+1))
+		for i := 2; i <= numGlyphs; i++ {
+			binary.BigEndian.PutUint32(loca[4*i:], 26)
+		}
+		tables["loca"] = loca
+		// Add a triangle as glyph 2, leaving the two-point dummy at glyph 1.
+		tables["glyf"] = append(tables["glyf"], 0, 1, 0, 0, 0, 0, 3, 32, 3, 32, 0, 2, 0, 0, 1, 1, 1, 0, 0, 3, 32, 0, 0, 0, 0, 0, 0, 3, 32, 0)
+		for off := 12; off < len(tables["loca"]); off += 4 {
+			binary.BigEndian.PutUint32(tables["loca"][off:], uint32(len(tables["glyf"])))
+		}
+
+	}
+	return buildSFNT(binary.BigEndian.Uint32(src), tables)
+}
+
+// TestEmojiFaceSkipsUnsupportedSbix checks that an sbix font whose strikes use
+// only unsupported graphic types (such as iOS's 'emjc' compressed emoji) is
+// skipped in favor of a renderable PNG sbix font (or nil if none exists).
+func TestEmojiFaceSkipsUnsupportedSbix(t *testing.T) {
+	// Minimal valid PNG header (signature + 16x16 IHDR) accepted by otcolor.PNGSize.
+	pngHdr := []byte{
+		0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n',
+		0, 0, 0, 13, 'I', 'H', 'D', 'R',
+		0, 0, 0, 16, 0, 0, 0, 16, 8, 6, 0, 0, 0,
+		0, 0, 0, 0,
+	}
+	simDir := t.TempDir()
+	hostDir := t.TempDir()
+	emjcPath := filepath.Join(simDir, "AppleColorEmoji-160px.ttc")
+	pngPath := filepath.Join(hostDir, "AppleColorEmoji-png.ttc")
+	writeFile(t, emjcPath, buildTTC(sbixFontWithGraphic(t, goregular.TTF, "Apple Color Emoji", "emjc", []byte{1, 2, 3, 4}, [2]rune{0x1F600, 0x1F605})))
+	writeFile(t, pngPath, buildTTC(sbixFontWithGraphic(t, goregular.TTF, "Apple Color Emoji", "png ", pngHdr, [2]rune{0x1F600, 0x1F605})))
+
+	// Only emjc-only sbix present -> emojiFace returns nil (does not pick blank face).
+	dbOnly := newFontDB("ios", []string{simDir})
+	if f := dbOnly.emojiFace(0x1F600, 400, StyleNormal, 100); f != nil {
+		t.Errorf("emjc-only sbix: emojiFace returned %q, want nil", primaryFamily(f))
+	}
+
+	// emjc-only sbix first (simulator root) + png sbix second (host) -> picks png face.
+	dbBoth := newFontDB("ios", []string{simDir, hostDir})
+	matched := dbBoth.Match([]string{"emoji"}, 400, StyleNormal, 100)
+	if g, ok := matched.GlyphIndex(0x1F600); !ok || !IsColorGlyph(matched, g) {
+		t.Error("Match did not reach same-family PNG face")
+	}
+	f := dbBoth.emojiFace(0x1F600, 400, StyleNormal, 100)
+	if f == nil {
+		t.Fatal("emjc + png sbix: emojiFace returned nil, want PNG Apple Color Emoji")
+	}
+	g, ok := f.GlyphIndex(0x1F600)
+	if !ok || !IsColorGlyph(f, g) {
+		t.Errorf("chosen emoji face %q has no renderable color glyph for U+1F600", primaryFamily(f))
+	}
+}
+
+func TestIOSSymbolFallback(t *testing.T) {
+	dir := t.TempDir()
+	var ranges [][2]rune
+	for _, r := range "☀⚡✂✈✉❄❤😀" {
+		ranges = append(ranges, [2]rune{r, r})
+	}
+	writeFile(t, filepath.Join(dir, "AppleColorEmoji-160px.ttc"), buildTTC(
+		sbixFontWithGraphic(t, goregular.TTF, "Apple Color Emoji", "emjc", []byte{1}, ranges...),
+		sbixFontWithGraphic(t, goregular.TTF, ".Apple Color Emoji UI", "emjc", []byte{1}, ranges...)))
+	// Use a known visible glyph (Go Regular A) for the outline fallbacks.
+	cmap := cmapFormat12(ranges...)
+	for i := range ranges {
+		binary.BigEndian.PutUint32(cmap[36+12*i:], 36)
+	}
+	writeFile(t, filepath.Join(dir, "Zapf.ttf"), fontWithCmap(t, goregular.TTF, "Zapf Dingbats", "Regular", cmap))
+	db := newFontDB("ios", []string{dir})
+	if f := db.fallbackForCJK('❤', 400, StyleNormal, 100, 0); f == nil || f.Family() != "Zapf Dingbats" {
+		t.Error("catch-all did not reach Zapf Dingbats")
+	}
+	// Use the original database before adding the preferred symbol face.
+	gs := Shape(db.Match([]string{"system-ui"}, 400, StyleNormal, 100), 40, "❤️", ShapeOptions{})
+	if len(gs) == 0 || gs[0].Face.Family() != "Zapf Dingbats" {
+		t.Errorf("system fallback shaped %v", gs)
+	}
+	writeFile(t, filepath.Join(dir, "Symbols.ttf"), fontWithCmap(t, goregular.TTF, "Apple Symbols", "Regular", cmap))
+	for _, stack := range [][]string{
+		{"system-ui", "sans-serif"},
+		{"ui-sans-serif", "system-ui", "sans-serif", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"},
+		{"Apple Color Emoji", "sans-serif"},
+		{"emoji"},
+	} {
+		t.Run(stack[0], func(t *testing.T) {
+			db := newFontDB("ios", []string{dir})
+			if stack[0] == "ui-sans-serif" {
+				db = db.NewDocumentDB()
+			}
+			mf := db.Match(stack, 400, StyleNormal, 100).(*MatchedFace)
+			for _, f := range mf.Faces() {
+				if f.Family() == "Apple Color Emoji" {
+					t.Error("Match included unsupported face")
+				}
+			}
+			if stack[0] == "emoji" && mf.Family() != "Apple Symbols" {
+				t.Errorf("emoji matched %q", mf.Family())
+			}
+			for _, s := range []string{"❤️", "❄", "☀", "⚡", "✂", "✉", "✈", "😀"} {
+				gs := Shape(mf, 40, s, ShapeOptions{})
+				if len(gs) == 0 || gs[0].ID == 0 || gs[0].Face.Family() != "Apple Symbols" {
+					t.Errorf("%s: wrong shaped glyph %v", s, gs)
+				}
+				c, img := whiteCanvas(80, 80)
+				DrawText(c, gs, geom.Pt(10, 55), magenta)
+				if bytes.Count(img.Pix, []byte{255}) == len(img.Pix) {
+					t.Errorf("%s: no ink", s)
+				}
+			}
+		})
+	}
+}
+
+// A usable outline keeps a mixed face available, but its bitmap stubs
+// must still fall through both the explicit list and the system scan.
+func TestIOSMixedSbix(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "mixed.ttf"), sbixFontWithGraphic(t, goregular.TTF, "Mixed", "emjc", []byte{1}, [2]rune{'☀', '☁'}))
+	db := newFontDB("ios", []string{dir})
+	mf := db.Match([]string{"Mixed"}, 400, StyleNormal, 100)
+	if g, ok := mf.GlyphIndex('☁'); !ok || g != 2 || mf.Family() != "Mixed" {
+		t.Fatal("lost real outline")
+	}
+	if _, ok := mf.GlyphIndex('☀'); ok {
+		t.Error("dummy claimed by primary")
+	}
+	if f := db.fallbackForCJK('☀', 400, StyleNormal, 100, 0); f != nil {
+		t.Errorf("dummy fallback: %s", f.Family())
 	}
 }

@@ -125,7 +125,8 @@ type sfntFace struct {
 	dir   *sfntDir
 	// lazy are big bitmap tables (sbix, CBDT) of a system font left in
 	// its file and read per glyph (lazyfont.go); nil for most faces.
-	lazy *lazyTables
+	lazy            *lazyTables
+	outlineOnlySbix bool // unsupported bitmaps, check each mapped outline
 
 	// color font tables (COLR/CPAL, CBDT, sbix), parsed lazily; see colorglyph.go
 	colorOnce sync.Once
@@ -348,7 +349,7 @@ func (f *sfntFace) GlyphIndex(r rune) (g GlyphID, ok bool) {
 	idx := int32(-1)
 	func() {
 		defer func() { recover() }()
-		if gi := f.f.GlyphIndex(r); gi != 0 {
+		if gi := f.f.GlyphIndex(r); gi != 0 && (!f.outlineOnlySbix || hasDrawingSegment(f.GlyphPath(GlyphID(gi)))) {
 			idx = int32(gi)
 		}
 	}()
@@ -360,6 +361,25 @@ func (f *sfntFace) GlyphIndex(r rune) (g GlyphID, ok bool) {
 	f.mu.Unlock()
 	f.fast.setGlyph(r, idx)
 	return GlyphID(max(idx, 0)), idx > 0
+}
+
+// Apple uses two single-point contours to describe bitmap bounds.
+// The glyf decoder can emit a zero-length closing line for each one.
+func hasDrawingSegment(p *gfx.Path) bool {
+	var start geom.Point
+	drawn := false
+	p.Iterate(func(v gfx.Verb, pts []geom.Point) {
+		if v == gfx.VerbMoveTo {
+			start = pts[0]
+			return
+		}
+		for _, pt := range pts {
+			if pt != start {
+				drawn = true
+			}
+		}
+	})
+	return drawn
 }
 
 func (f *sfntFace) Advance(g GlyphID) float64 {

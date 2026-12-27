@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Improve font discovery on iOS and avoid blank emoji when a fallback is
+  available.
 - Delay decoding large still images until they are needed.
 - Render gradients, text shadows, and embedded fonts more accurately.
 - Improve image sizing and text alignment in flex layouts.
