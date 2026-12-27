@@ -707,6 +707,22 @@ func (rt *Runtime) taRelArg(args []Value, i int, n int, def int) (int, error) {
 	return taRelIndex(f, n), nil
 }
 
+// packedNumbers checks that built-in iteration and conversion cannot run
+// user code. No second list is needed when every value is already a
+// Number. A pending poll at an iterator boundary returns to iteration.
+func (rt *Runtime) packedNumbers(src *Object) bool {
+	if len(src.elems) != int(src.alen) || src.shape.idxKeys != 0 || !rt.isPlainArray(src) ||
+		rt.callDepth >= rt.maxCallDepth || rt.interruptFlag.Load() != 0 {
+		return false
+	}
+	for i := range src.elems {
+		if src.elems[i].kind != KindNumber || i&1023 == 1023 && rt.interruptFlag.Load() != 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // ---------------------------------------------------------------------------
 // Constructors
 
@@ -812,6 +828,19 @@ func (rt *Runtime) taConstruct(kind taKind, args []Value, nt *Object) (Value, er
 	iter, err := rt.getMethod(first, SymKey(SymIterator))
 	if err != nil {
 		return Undefined, err
+	}
+	if iter == rt.arrayProtoValues && !info.big && len(src.elems) <= abMaxBytes/info.size && rt.packedNumbers(src) {
+		o, ta, err := rt.taAllocate(kind, proto, int64(len(src.elems)))
+		if err != nil {
+			return Undefined, err
+		}
+		for i := range src.elems {
+			taRawSet(kind, ta.ab.data[i*info.size:(i+1)*info.size], src.elems[i], true)
+			if err := taTick(rt, i); err != nil {
+				return Undefined, err
+			}
+		}
+		return o.Value(), nil
 	}
 	var vals []Value
 	if iter != nil {
