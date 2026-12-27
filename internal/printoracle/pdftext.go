@@ -180,10 +180,43 @@ func (in *interp) endPath() {
 	in.clipNext, in.hasPath = false, false
 }
 
+// clipBBox intersects the current clip box with the device-space bounding
+// box of a 4-number rectangle (a Form XObject's /BBox) under gs.ctm.
+func (in *interp) clipBBox(a Array) {
+	if len(a) != 4 {
+		return
+	}
+	var b [4]float64
+	for i := range b {
+		v, ok := num(in.f.Resolve(a[i]))
+		if !ok || math.IsNaN(v) || math.IsInf(v, 0) {
+			return
+		}
+		b[i] = v
+	}
+	xs := [4]float64{b[0], b[2], b[0], b[2]}
+	ys := [4]float64{b[1], b[1], b[3], b[3]}
+	x0, y0 := in.gs.ctm.apply(xs[0], ys[0])
+	x1, y1 := x0, y0
+	for i := 1; i < 4; i++ {
+		dx, dy := in.gs.ctm.apply(xs[i], ys[i])
+		x0, y0 = math.Min(x0, dx), math.Min(y0, dy)
+		x1, y1 = math.Max(x1, dx), math.Max(y1, dy)
+	}
+	c := &in.gs.clip
+	c[0] = math.Max(c[0], x0)
+	c[1] = math.Max(c[1], y0)
+	c[2] = math.Min(c[2], x1)
+	c[3] = math.Min(c[3], y1)
+}
+
 // visible reports whether a glyph origin lies inside the clip box.
 func (in *interp) visible(x, y float64) bool {
 	const tol = 0.5
 	c := in.gs.clip
+	if c[0] >= c[2] || c[1] >= c[3] {
+		return false
+	}
 	return x >= c[0]-tol && x <= c[2]+tol && y >= c[1]-tol && y <= c[3]+tol
 }
 
@@ -436,6 +469,7 @@ func (in *interp) op(op string, ops []any, res Dict, depth int) {
 			if m, ok := matrixOf(in.f.array(s.Dict["Matrix"])); ok {
 				gs.ctm = m.mul(gs.ctm)
 			}
+			in.clipBBox(in.f.array(s.Dict["BBox"]))
 			fres := in.f.dict(s.Dict["Resources"])
 			if fres == nil {
 				fres = res

@@ -138,6 +138,68 @@ func TestClip(t *testing.T) {
 	}
 }
 
+// TestFormXObjectBBoxClip: a Form XObject's /BBox clips text painted inside
+// it (transformed by /Matrix and the current CTM) without leaking to glyphs
+// drawn after Do.
+func TestFormXObjectBBoxClip(t *testing.T) {
+	// Form XObject has /BBox [0 0 100 100] and /Matrix [1 0 0 1 50 50].
+	// Inside the form, "H" at (20,20) is inside /BBox; "i" at (120,20) is
+	// outside /BBox and must be clipped. After Do, "i" at (300,300) is
+	// outside the form's /BBox but inside the page MediaBox, so it stays.
+	formContent := "BT /F1 12 Tf 20 20 Td <0001> Tj 100 0 Td <0002> Tj ET"
+	pageContent := "/Fm1 Do BT /F1 12 Tf 300 300 Td <0002> Tj ET"
+	objs := []any{
+		"<</Type/Catalog/Pages 2 0 R>>",
+		"<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 612 792]>>",
+		"<</Type/Page/Parent 2 0 R/Resources<</Font<</F1 5 0 R>>/XObject<</Fm1 8 0 R>>>>/Contents 4 0 R>>",
+		[2]string{"<<>>", pageContent},
+		"<</Type/Font/Subtype/Type0/BaseFont/X/Encoding/Identity-H/DescendantFonts[6 0 R]/ToUnicode 7 0 R>>",
+		"<</Type/Font/Subtype/CIDFontType2/BaseFont/X/DW 500>>",
+		[2]string{"<<>>", toUni},
+		[2]string{"<</Type/XObject/Subtype/Form/BBox[0 0 100 100]/Matrix[1 0 0 1 50 50]/Resources<</Font<</F1 5 0 R>>>>>>", formContent},
+	}
+	pages, err := ExtractText(buildPDF(objs, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s string
+	for _, g := range pages[0].Glyphs {
+		s += g.Text
+	}
+	if s != "Hi" {
+		t.Errorf("visible glyphs %q, want \"Hi\" (outside /BBox glyph must be clipped)", s)
+	}
+	// Disjoint outer clip and form /BBox must clip everything inside the form.
+	pageDisjoint := "q 0 0 10 10 re W n /Fm1 Do Q BT /F1 12 Tf 300 300 Td <0002> Tj ET"
+	objs[3] = [2]string{"<<>>", pageDisjoint}
+	pages, err = ExtractText(buildPDF(objs, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s = ""
+	for _, g := range pages[0].Glyphs {
+		s += g.Text
+	}
+	if s != "i" {
+		t.Errorf("disjoint clip glyphs %q, want \"i\"", s)
+	}
+	// Degenerate zero-width /BBox must clip even glyphs lying right on its edge.
+	zeroContent := "BT /F1 12 Tf 0 20 Td <0001> Tj ET"
+	objs[3] = [2]string{"<<>>", pageContent}
+	objs[7] = [2]string{"<</Type/XObject/Subtype/Form/BBox[0 0 0 100]/Matrix[1 0 0 1 50 50]/Resources<</Font<</F1 5 0 R>>>>>>", zeroContent}
+	pages, err = ExtractText(buildPDF(objs, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s = ""
+	for _, g := range pages[0].Glyphs {
+		s += g.Text
+	}
+	if s != "i" {
+		t.Errorf("zero-width /BBox glyphs %q, want \"i\"", s)
+	}
+}
+
 // TestExtractXrefStream: xref stream with predictor + object stream.
 func TestExtractXrefStream(t *testing.T) {
 	content := "BT /F1 12 Tf 50 100 Td (Hello) Tj ET"

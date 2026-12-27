@@ -17,4 +17,5 @@
   XObject placement (to check monolithic images without text), y-position comparison by
   default (-ytol), RTL/vertical writing modes, @page margin boxes once supported.
 - The reader ignores non-rectangular clip shapes (uses the clip path's bounding box),
-  form XObject /BBox clipping, vertical writing (Identity-V) and Type 3 glyph procedures.
+  vertical writing (Identity-V) and Type 3 glyph procedures.
+  (2026-12-25) Done: form XObject /BBox clipping in pdftext.go.
