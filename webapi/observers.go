@@ -901,6 +901,7 @@ func (w *Window) UpdateRenderingObservers() {
 	w.EvaluateMediaQueries()
 	w.runResizeObservers()
 	w.runIntersectionObservers()
+	w.checkLazyMedia()
 	w.PerformMicrotaskCheckpoint()
 	w.updateRenderTiming() // paint timing, LCP, layout shifts (perf_render.go)
 }

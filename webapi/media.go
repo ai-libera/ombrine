@@ -113,7 +113,8 @@ type mediaEl struct {
 	showPoster   bool
 	autoplayed   bool // playing because of autoplay (muted policy)
 	firedData    bool // loadeddata fired since the last load
-	loadGen      int  // bumped by the load algorithm: stale async steps stop
+	lazyPending  bool
+	loadGen      int // bumped by the load algorithm: stale async steps stop
 
 	defRate, rate  float64
 	volume         float64
@@ -263,6 +264,7 @@ func (m *mediaEl) repaint() {
 
 // load implements the media element load algorithm.
 func (m *mediaEl) load() {
+	m.lazyPending = false
 	m.loadGen++
 	m.abortSelection()
 	if m.networkState == netLoading || m.networkState == netIdle {
@@ -358,8 +360,61 @@ func (m *mediaEl) selectResource() {
 		if m.loadGen != gen || m.w.closed {
 			return
 		}
+		if m.paused && m.srcObject.IsNull() && m.lazyLoading() && !m.inViewport() {
+			m.lazyPending = true
+			return
+		}
 		m.selectResourceStable()
 	})
+}
+
+func (m *mediaEl) lazyLoading() bool {
+	loading, _ := m.n.GetAttrNoNS("loading")
+	return strings.EqualFold(loading, "lazy")
+}
+
+func (m *mediaEl) inViewport() bool {
+	if !m.n.IsConnected() {
+		return false
+	}
+	box, ok := m.w.clientRect(m.n)
+	if !ok {
+		return false
+	}
+	var observer intersectionObserver
+	box, ok = m.w.ioClip(&observer, m.n, box)
+	if !ok {
+		return false
+	}
+	root, _ := m.w.ioRootRect(&observer)
+	return !box.Intersect(root).Empty()
+}
+
+// Resume through the normal stable-state task so a later src
+// change can still cancel the selection.
+func (m *mediaEl) resumeLazy() {
+	if m.lazyPending {
+		m.lazyPending = false
+		m.selectResource()
+	}
+}
+
+func (w *Window) checkLazyMedia() {
+	if w.media == nil {
+		return
+	}
+	// Connected media are already pinned. Detached elements need no
+	// separate strong reference while waiting for insertion.
+	started := 0
+	for m := range w.media.pins {
+		if m.lazyPending && m.inViewport() {
+			m.resumeLazy()
+			started++
+			if started == 5000 {
+				break
+			}
+		}
+	}
 }
 
 func (m *mediaEl) selectResourceStable() {
@@ -1509,6 +1564,7 @@ func (m *mediaEl) play() js.Value {
 }
 
 func (m *mediaEl) internalPlay() {
+	m.resumeLazy()
 	if m.networkState == netEmpty {
 		m.selectResource()
 	}
