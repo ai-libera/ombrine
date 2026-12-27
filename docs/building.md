@@ -379,6 +379,10 @@ and packs `Payload/Ombrine.app` with sorted entries and
 `SOURCE_DATE_EPOCH` timestamps into `ios/out/Ombrine-unsigned.ipa` (plus
 `ios/out/build/iphonesimulator/Ombrine.app` for the Simulator).
 
+The build ad-hoc signs the device app with `get-task-allow` for debugging.
+As with any development-signed app, a computer the device trusts can
+attach a debugger when Developer Mode is enabled.
+
 Variables: `TARGETS` (`"device sim"`), `STUB` (`1` to link the C
 protocol stub `ios/stub/ombrine_stub.c` instead of Go), `MIN_IOS`
 (`15.0`), `SIM_ARCH` (default `uname -m`), `CONFIGURATION` (`Release` or

@@ -248,7 +248,8 @@ says.
 ## The iOS IPA
 
 Ombrine for iPhone and iPad is not submitted to the App Store and is not
-signed by the project: each release ships an **unsigned** `arm64` `.ipa`
+signed with a distribution identity. Each release ships an ad-hoc signed
+`arm64` `.ipa`
 (`ombrine-VERSION-ios-unsigned.ipa`) listed in `SHA256SUMS`, and users
 sign it themselves with AltStore Classic, SideStore, Sideloadly or Xcode
 ([ios-install.md](ios-install.md)).
@@ -275,9 +276,10 @@ Xcode version, SHA-256 and exact command to `BUILDINFO.txt`, and refreshes
   the installed Xcode toolchain, so byte-for-byte reproduction requires
   the same Xcode version recorded in `BUILDINFO.txt`.
 - **No signing secrets.** `ios/build.sh` builds with
-  `CODE_SIGNING_ALLOWED=NO` and no team or signing identity. Check with
-  `codesign -dv Payload/Ombrine.app` after unzipping: it should report
-  "code object is not signed at all".
+  `CODE_SIGNING_ALLOWED=NO` and no team or signing identity. It then
+  applies an ad-hoc signature with `get-task-allow` for debugging.
+  After unzipping, check that `codesign -dv Payload/Ombrine.app` reports
+  `Signature=adhoc`.
 
 ## Every release
 

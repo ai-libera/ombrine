@@ -1,9 +1,9 @@
 #!/bin/sh
-# ios/build.sh: build the Ombrine iOS unsigned .ipa (arm64) and simulator .app.
+# ios/build.sh: build the Ombrine iOS .ipa (arm64) and simulator .app.
 #
-#   ios/build.sh                    # build device unsigned .ipa + simulator .app
+#   ios/build.sh                    # build device .ipa + simulator .app
 #   TARGETS=sim ios/build.sh        # simulator .app only
-#   TARGETS=device ios/build.sh     # device unsigned .ipa only
+#   TARGETS=device ios/build.sh     # device .ipa only
 #   STUB=1 ios/build.sh             # link against ios/stub/ombrine_stub.c (no Go ios.go)
 #
 # Steps:
@@ -12,7 +12,7 @@
 #      arch, or compile the C stub when STUB=1.
 #   2. Build Ombrine.app with xcodebuild (CODE_SIGNING_ALLOWED=NO, no signing
 #      identities or secrets).
-#   3. Package Payload/Ombrine.app into an unsigned Ombrine-unsigned.ipa and
+#   3. Ad-hoc sign the device app, package it as Ombrine-unsigned.ipa and
 #      print SHA-256 digests.
 #
 # Environment:
@@ -98,6 +98,11 @@ build_lib() {
 build_app() {
   sdk="$1"
   arch="$2"
+  set --
+  if [ "$sdk" = iphoneos ] && [ "$CONFIGURATION" = Release ]; then
+    # Omit the debug map, which embeds absolute Swift module paths.
+    set -- 'OTHER_LDFLAGS=$(inherited) -Wl,-S'
+  fi
   libdir="$OUT/lib/$sdk"
   builddir="$OUT/build/$sdk"
   echo "xcodebuild ($sdk/$arch, $CONFIGURATION, unsigned)"
@@ -119,13 +124,28 @@ build_app() {
     CODE_SIGNING_REQUIRED=NO \
     CODE_SIGN_IDENTITY="" \
     DEVELOPMENT_TEAM="" \
-    build
+    "$@" build
+}
+
+sign_device_app() {
+  # The device bundle has no nested code. Installers that preserve the
+  # executable's entitlements need them embedded before packaging.
+  codesign --force --sign - --timestamp=none --entitlements "$repo/ios/Ombrine.entitlements" "$1"
+  codesign --verify --strict "$1"
+  python3 - "$1" <<'PYTHON'
+import plistlib, subprocess, sys
+
+data = subprocess.check_output(["codesign", "-d", "--entitlements", "-", "--xml", sys.argv[1]])
+entitlements = plistlib.loads(data)
+if len(entitlements) != 1 or entitlements.get("get-task-allow") is not True:
+    sys.exit(f"unexpected device entitlements: {entitlements!r}")
+PYTHON
 }
 
 package_ipa() {
   app_dir="$1"
   ipa_out="$2"
-  echo "packaging unsigned .ipa -> $ipa_out"
+  echo "packaging .ipa -> $ipa_out"
   python3 - "$app_dir" "$ipa_out" "$SOURCE_DATE_EPOCH" <<'PY'
 import os, stat, sys, time, zipfile
 
@@ -168,8 +188,9 @@ for t in $TARGETS; do
     device)
       build_lib iphoneos arm64 arm64 "arm64-apple-ios${MIN_IOS}"
       build_app iphoneos arm64
+      sign_device_app "$OUT/build/iphoneos/Ombrine.app"
       package_ipa "$OUT/build/iphoneos/Ombrine.app" "$OUT/Ombrine-unsigned.ipa"
-      echo "device unsigned .ipa sha256: $(shasum -a 256 "$OUT/Ombrine-unsigned.ipa" | awk '{print $1}')"
+      echo "device .ipa sha256: $(shasum -a 256 "$OUT/Ombrine-unsigned.ipa" | awk '{print $1}')"
       ls -lh "$OUT/Ombrine-unsigned.ipa"
       ;;
     sim)

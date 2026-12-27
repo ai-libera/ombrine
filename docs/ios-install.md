@@ -1,13 +1,16 @@
 # Installing Ombrine on iPhone and iPad
 
 Ombrine for iPhone and iPad (iOS and iPadOS 15.0 or later) is not on the
-App Store. With each release, the project publishes an **unsigned `.ipa`
-file** for 64-bit iPhone and iPad (`arm64`) on
+App Store. With each release, the project publishes an **`.ipa` file**
+for 64-bit iPhone and iPad (`arm64`) on
 [GitHub Releases](https://github.com/ombrine/ombrine/releases), next to
 the Android APK and listed in `SHA256SUMS`.
 
-Because the `.ipa` is unsigned, iOS will not install it directly. You
-sign it yourself with your own Apple ID (called **Apple Account** on
+The `.ipa` carries an ad-hoc signature with `get-task-allow` for debugging.
+As with any development-signed app, a computer your device trusts can
+attach a debugger when Developer Mode is enabled.
+
+You still need to sign it with your own Apple ID (called **Apple Account** on
 iOS 18 and later) using a sideloading tool or Xcode. This works anywhere,
 including in the EU; see [AltStore PAL in the EU](#altstore-pal-in-the-eu)
 below for why EU alternative app marketplaces cannot install unsigned
