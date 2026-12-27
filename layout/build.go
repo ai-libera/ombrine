@@ -3,6 +3,7 @@ package layout
 import (
 	"strconv"
 	"strings"
+	"unicode"
 
 	"browser/css"
 	"browser/dom"
@@ -1100,8 +1101,8 @@ func transformText(s string, tt css.TextTransform) string {
 		start := true
 		for _, r := range s {
 			if isWordChar(r) {
-				if start {
-					sb.WriteString(strings.ToTitle(string(r)))
+				if start && unicode.IsLetter(r) {
+					sb.WriteRune(unicode.ToTitle(r))
 				} else {
 					sb.WriteRune(r)
 				}
