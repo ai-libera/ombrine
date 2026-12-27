@@ -73,7 +73,7 @@ type inputState struct {
 	selDragging bool
 	selAnchor   textPos
 
-	// pointer position of the last left press and whether the pointer
+	// pointer position of the last left or right press and whether the pointer
 	// then moved past dragThreshold with the button held: a press-drag
 	// on a link or image would start a drag in browsers, so it dispatches
 	// no click (and never follows the link)
@@ -400,7 +400,8 @@ func (ds *docState) handleMouse(e platform.MouseEvent) {
 			return
 		}
 	}
-	if c := ds.captured(); c != nil {
+	captured := ds.captured()
+	if c := captured; c != nil {
 		target = c
 	}
 
@@ -419,7 +420,7 @@ func (ds *docState) handleMouse(e platform.MouseEvent) {
 				return
 			}
 		}
-		if in.pressed != nil && e.Buttons&1 != 0 && (math.Abs(in.mx-in.pressX) > dragThreshold || math.Abs(in.my-in.pressY) > dragThreshold) {
+		if in.pressed != nil && e.Buttons&3 != 0 && ds.dndPastThreshold() {
 			in.pressDragged = true
 		}
 		ds.updateHover(target, d)
@@ -456,7 +457,7 @@ func (ds *docState) handleMouse(e platform.MouseEvent) {
 		d.Detail = in.clickCount
 		in.pressed = target
 		in.dragCand, in.dragSel = nil, false
-		if e.Button == platform.ButtonLeft {
+		if e.Button == platform.ButtonLeft || e.Button == platform.ButtonRight {
 			in.pressX, in.pressY, in.pressDragged = in.mx, in.my, false
 		}
 		ok := ds.fireMouse(target, "pointerdown", true, true, d, nil)
@@ -480,6 +481,12 @@ func (ds *docState) handleMouse(e platform.MouseEvent) {
 					in.selDragging = false // a draggable element drags, it does not select
 				}
 			}
+		} else if ok && !ok2 && e.Button == platform.ButtonLeft && ds.selectionAllowed() &&
+			target != nil && target.IsConnected() && focusableAncestor(target) == nil &&
+			editingHost(target) == nil && mediaAncestor(target) == nil && selectAncestor(target) == nil &&
+			draggableTrue(target) == nil && draggableAncestor(target) == nil && !target.IsHTMLElement("canvas") {
+			// Recover only selection, without restoring focus or drag actions.
+			ds.selectionMouseDown(target)
 		}
 		if target != nil && target.IsConnected() && e.Button == platform.ButtonLeft {
 			ds.doc.SetActive(target)
@@ -529,6 +536,10 @@ func (ds *docState) handleMouse(e platform.MouseEvent) {
 		dragged := in.pressDragged
 		in.pressDragged = false
 		ds.doc.SetActive(nil)
+		if e.Button == platform.ButtonRight && d.Shift && target != nil {
+			ds.openContextMenu(target)
+			return
+		}
 		if pressed == nil || target == nil {
 			return
 		}
@@ -560,7 +571,9 @@ func (ds *docState) handleMouse(e platform.MouseEvent) {
 			}
 		case platform.ButtonRight:
 			ds.fireMouse(clickTarget, "auxclick", true, true, d, nil)
-			if ds.current() && ds.fireMouse(clickTarget, "contextmenu", true, true, d, nil) && ds.current() {
+			appGesture := captured != nil || dragged || ds.dndPastThreshold() ||
+				target.IsHTMLElement("canvas") || pressed.IsHTMLElement("canvas")
+			if ds.current() && ds.userMenu(clickTarget, d, appGesture) {
 				ds.openContextMenu(target) // contextmenu.go
 			}
 		case platform.ButtonBack:
@@ -948,6 +961,9 @@ func (ds *docState) handleKey(k platform.KeyEvent) {
 		}
 	}
 	if target == nil {
+		return
+	}
+	if ds.controlShortcut(k, target) {
 		return
 	}
 	if k.Down && in.dnd != nil && ds.dndKey(k.Key) {

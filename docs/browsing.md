@@ -38,6 +38,31 @@ address bar**. The choices are:
 The new tab page has a search box for the same engine, and tiles of the
 sites you visit most.
 
+## When a site blocks the menu or clipboard
+
+Hold **Shift** and right-click to open Ombrine’s menu directly. This
+also gives you **Save image as…** on an image. With the page focused,
+**Shift+F10** and **Shift+Menu** open the same menu.
+
+Choose **Allow text selection on this page** from the context menu
+or the phone’s **⋮** menu. You can also press **Ctrl+Shift+K** (⇧⌘K
+on macOS). Then drag across the text or long-press a word. Reload to
+restore the page’s selection rules.
+
+To unblock ordinary right-clicks, long presses, copying and pasting,
+click the site icon beside the address and turn on **Protect right-click,
+copy and paste**. This takes effect immediately and stays on for this
+site, including embedded frames. Turn it off there if it interferes
+with an app. Other sites keep their usual behavior.
+
+With protection on, Ombrine looks for a nearby site menu before opening
+its own after a canceled click. If a site cancels Copy or Cut without
+writing to the clipboard, Ombrine copies the selection. A canceled Cut
+leaves deletion to the site. Paste can resume in a text field if the
+site cancels without reading the data or changing the field. Rich
+editors handle canceled pastes themselves. Clipboard read permissions
+stay the same.
+
 ## Work with tabs
 
 - **Open a tab:** click **+** or press Ctrl+T.

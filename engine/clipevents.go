@@ -10,7 +10,9 @@ import (
 )
 
 // User clipboard commands (Ctrl/⌘+C/X/V, the context menu's Cut/Copy/
-// Paste) as the Clipboard Events spec and Chromium run them:
+// Paste). With protection on, a bare cancellation still copies the
+// selection (without deleting on cut) or pastes into an unchanged text
+// field. Otherwise the normal Clipboard Events rules apply:
 //
 //   - copy/cut: a ClipboardEvent ("copy"/"cut": bubbles, cancelable,
 //     composed) at the focused text control or the element holding the
@@ -52,6 +54,7 @@ type ClipboardDetail struct{ Data *webapi.DragData }
 // sysClipWrite writes text to the platform clipboard (or the in-process
 // clipboard of pages without one).
 func (ds *docState) sysClipWrite(text string) error {
+	ds.p.clipWrites++
 	if cb := ds.p.cfg.Clipboard; cb != nil {
 		return cb.WriteClipboard(text)
 	}
@@ -179,23 +182,35 @@ func (ds *docState) clipTarget() *dom.Node {
 	return &ds.doc.Node
 }
 
-// tcClipCopy runs copy (or cut) in the focused text control n.
-func (ds *docState) tcClipCopy(n *dom.Node, cut bool) {
-	if n.IsHTMLElement("input") && n.InputType() == "password" {
-		return // the command is disabled: no event (Chromium)
-	}
+// A canceled cut may already have edited the document. Only restore
+// the copy, never perform a second deletion.
+func (ds *docState) userCopy(target *dom.Node, cut bool) (copySelection, deleteSelection bool) {
 	typ := "copy"
 	if cut {
 		typ = "cut"
 	}
 	d := webapi.NewDragData()
-	if !ds.fireClipboardEvent(typ, n, d) {
-		if ds.current() && len(d.Types()) > 0 {
-			ds.clipWriteData(d)
-		}
-		return
+	writes := ds.p.clipWrites
+	if ds.fireClipboardEvent(typ, target, d) {
+		return ds.current(), cut
 	}
-	if !ds.current() || ds.doc.Focused() != n || ds.in.editNode != n {
+	if !ds.current() {
+		return false, false
+	}
+	if len(d.Types()) > 0 {
+		ds.clipWriteData(d)
+		return false, false
+	}
+	return writes == ds.p.clipWrites && !d.DataSet() && ds.protectControls(), false
+}
+
+// tcClipCopy runs copy (or cut) in the focused text control n.
+func (ds *docState) tcClipCopy(n *dom.Node, cut bool) {
+	if n.IsHTMLElement("input") && n.InputType() == "password" {
+		return // the command is disabled: no event (Chromium)
+	}
+	ok, cut := ds.userCopy(n, cut)
+	if !ok || ds.doc.Focused() != n || ds.in.editNode != n || n.InputType() == "password" {
 		return
 	}
 	r := ds.syncEdit(n)
@@ -215,10 +230,11 @@ func (ds *docState) tcPaste(n *dom.Node) {
 		return // not editable: the command is disabled
 	}
 	d := ds.clipReadData()
-	if !ds.fireClipboardEvent("paste", n, d) {
+	before := n.Value()
+	if !ds.fireClipboardEvent("paste", n, d) && (!ds.current() || d.DataRead() || !ds.protectControls() || n.Value() != before) {
 		return
 	}
-	if !ds.current() || ds.doc.Focused() != n || ds.in.editNode != n {
+	if !ds.current() || ds.doc.Focused() != n || ds.in.editNode != n || !isTextControl(n) || !n.IsConnected() {
 		return
 	}
 	t := d.Data("text/plain")
@@ -240,18 +256,8 @@ func (ds *docState) tcPaste(n *dom.Node) {
 // selection too (canvas apps copy their own objects in it); the default
 // action then writes nothing.
 func (ds *docState) clipCopySelection(cut bool) bool {
-	typ := "copy"
-	if cut {
-		typ = "cut"
-	}
-	d := webapi.NewDragData()
-	if !ds.fireClipboardEvent(typ, ds.clipTarget(), d) {
-		if ds.current() && len(d.Types()) > 0 {
-			ds.clipWriteData(d)
-		}
-		return false
-	}
-	if !ds.current() {
+	ok, deleteSelection := ds.userCopy(ds.clipTarget(), cut)
+	if !ok {
 		return false
 	}
 	if r := ds.doc.Selection().Range(); r == nil || r.Collapsed() {
@@ -262,7 +268,7 @@ func (ds *docState) clipCopySelection(cut bool) bool {
 		return false
 	}
 	ds.clipWriteText(s, ds.selectionHTML())
-	return true
+	return !cut || deleteSelection
 }
 
 // clipInlineTags are the formatting elements a copied selection inside

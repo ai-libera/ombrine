@@ -402,6 +402,9 @@ func (b *Browser) phoneMenuItems() []popItem {
 		reload.label = i18n.T("phone_layout.stop", "Stop")
 	}
 	items = append(items, fwd, reload)
+	if t != nil && t.page != nil {
+		items = append(items, popItem{kind: itemAction, id: "allowselection", label: i18n.T("menu.allow_selection", "Allow text selection on this page"), act: act(t.page.AllowSelection)})
+	}
 	if t != nil && bookmarkable(t.url) && b.bookmarks() != nil {
 		label := i18n.T("phone_layout.add_bookmark", "Add bookmark")
 		if b.isBookmarked(t) {

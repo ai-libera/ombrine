@@ -32,6 +32,7 @@ type docState struct {
 	unwatchSite  func()
 	siteDone     chan struct{}
 
+	allowSelection bool       // top-level document only, until navigation
 	sw             swDocState // the document's service worker client (serviceworker.go)
 	consoleCount   int        // console messages delivered (top-level document: page-wide)
 	consoleDropped bool

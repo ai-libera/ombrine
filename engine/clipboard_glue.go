@@ -43,13 +43,7 @@ func (h webHost) WriteClipboard(text string) error {
 	if !h.clipboardAllowed() {
 		return errClipboardInactive
 	}
-	if cb := h.ds.p.cfg.Clipboard; cb != nil {
-		return cb.WriteClipboard(text)
-	}
-	pageClipboard.Lock()
-	pageClipboard.text = text
-	pageClipboard.Unlock()
-	return nil
+	return h.ds.sysClipWrite(text)
 }
 
 func (h webHost) ReadClipboard() (string, error) {

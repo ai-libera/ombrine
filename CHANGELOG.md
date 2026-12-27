@@ -9,6 +9,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Use Shift+right-click or Shift+F10 to open the browser menu. Enable
+  text selection for the page or unblock right-click, copy, and paste
+  for individual sites.
 - Monitor and control background downloads on Android. On iOS, receive
   local notifications and continue downloads briefly in the background.
 - Pull down at the top of a page to reload on Android and iOS phones.

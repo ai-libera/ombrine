@@ -147,6 +147,8 @@ focused tab.
 
 | Key | What it does |
 |---|---|
+| Shift+F10 or Shift+Menu | Open Ombrine’s context menu directly |
+| Ctrl+Shift+K | Allow text selection until reload |
 | Space, Shift+Space | Scroll down or up by a screen |
 | Page Down, Page Up | Scroll down or up by a screen |
 | Down, Up, Left, Right | Scroll a little |
@@ -159,6 +161,7 @@ Ctrl+C, Ctrl+V and Ctrl+A cut, copy, paste and select all.
 
 | Action | What it does |
 |---|---|
+| Shift+right-click | Open Ombrine’s context menu directly |
 | Ctrl+click a link (⌘-click on macOS) | Open it in a new tab |
 | Middle-click a link or bookmark | Open it in a new tab |
 | Alt+click a link (⌥-click on macOS) | Download the file it points to |

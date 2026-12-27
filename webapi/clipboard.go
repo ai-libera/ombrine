@@ -170,7 +170,15 @@ func (w *Window) clipboardRead() (string, error) {
 // ---------------------------------------------------------------------------
 // DataTransfer (clipboardData of copy/cut/paste events; drag data store)
 
+// DataSet remembers a write even if the handler subsequently cleared it.
+func (d *DragData) DataSet() bool { return d.dt.written }
+
+// DataRead reports whether script inspected the readable store.
+func (d *DragData) DataRead() bool { return d.dt.read }
+
 type dataTransfer struct {
+	read    bool
+	written bool
 	formats []string
 	data    map[string]string
 	drop    string
@@ -269,6 +277,7 @@ func (d *dataTransfer) set(format, v string) {
 	if len(d.formats) >= 64 {
 		return
 	}
+	d.written = true
 	d.formats = append(d.formats, format)
 	if len(v) > maxClipboardText {
 		v = v[:maxClipboardText]
@@ -328,19 +337,26 @@ func (w *Window) installDataTransfer() {
 			dh(c).allowed = s
 		}
 	})
+	read := func(c *Call) *dataTransfer {
+		d := dh(c)
+		if d.mode != DragProtected {
+			d.read = true
+		}
+		return d
+	}
 	dt.Getter("types", func(c *Call) js.Value {
-		arr := w.StrArray(dh(c).typesList())
+		arr := w.StrArray(read(c).typesList())
 		w.callHelper("freeze", arr)
 		return arr
 	})
-	dt.Getter("files", func(c *Call) js.Value { return w.dtFileList(dh(c)) })
-	dt.Getter("items", func(c *Call) js.Value { return w.dtItemList(dh(c)) })
+	dt.Getter("files", func(c *Call) js.Value { return w.dtFileList(read(c)) })
+	dt.Getter("items", func(c *Call) js.Value { return w.dtItemList(read(c)) })
 	dt.Method("getData", 1, func(c *Call) js.Value {
 		c.Need(1)
 		if dh(c).mode == DragProtected {
 			return Str("")
 		}
-		return Str(dh(c).get(c.Str(0)))
+		return Str(read(c).get(c.Str(0)))
 	})
 	dt.Method("setData", 2, func(c *Call) js.Value {
 		c.Need(2)

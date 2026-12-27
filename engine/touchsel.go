@@ -111,14 +111,22 @@ func (p *Page) touchLongPress(x, y int, mods platform.Mods) TouchPress {
 	p.tch.sel.reset()
 	d := ds.mouseDetail(0, local)
 	d.PointerType, d.PointerID = "touch", p.tch.lastPID
-	if !ds.fireMouse(target, "contextmenu", true, true, d, nil) || !ds.current() {
+	menu := ds.userMenu(target, d, false)
+	if !ds.current() || !target.IsConnected() {
 		return TouchPressNone
 	}
 	if linkAncestor(target) != nil || target.IsHTMLElement("img") || mediaAncestor(target) != nil {
+		if !menu {
+			return TouchPressNone
+		}
 		ds.openContextMenu(target)
 		if p.cfg.OnContextMenu != nil {
 			return TouchPressMenu
 		}
+		return TouchPressNone
+	}
+	// A page may cancel both contextmenu and selectstart on plain text.
+	if !menu && (!ds.selectionAllowed() || focusableAncestor(target) != nil || target.IsHTMLElement("canvas")) {
 		return TouchPressNone
 	}
 	return ds.touchSelectAt(target, cx, cy)
@@ -191,7 +199,7 @@ func (ds *docState) touchSelectAt(target *dom.Node, cx, cy float64) TouchPress {
 		}
 	}
 	ev := dom.NewEvent("selectstart", true, true)
-	if !ds.dispatch(pos.node, ev) || !ds.current() || !pos.valid() {
+	if (!ds.dispatch(pos.node, ev) && !ds.selectionAllowed()) || !ds.current() || !pos.valid() {
 		return TouchPressNone
 	}
 	ds.selectWordAt(pos)

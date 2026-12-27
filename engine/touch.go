@@ -75,21 +75,22 @@ const maxTouchFrameDepth = 8
 
 // touchPt is one touch of the current sequence (loop goroutine).
 type touchPt struct {
-	id         int // platform finger id
-	pid        int // pointerId
-	ds         *docState
-	target     *dom.Node // hit at touchstart: target of every Touch
-	hover      *dom.Node // current pointer event target (boundary events)
-	capture    *dom.Node // pointer capture target
-	pendCap    *dom.Node // pending pointer capture target
-	offX, offY float64   // origin of ds in top-level client CSS px
-	sx, sy     float64   // top-level client CSS px
-	cx, cy     float64   // client CSS px in ds
-	rx, ry     float64   // contact radius, CSS px
-	force      float64
-	stylus     bool
-	primary    bool
-	ptrGone    bool // pointercancel fired: no more pointer events
+	id              int // platform finger id
+	pid             int // pointerId
+	ds              *docState
+	target          *dom.Node // hit at touchstart: target of every Touch
+	hover           *dom.Node // current pointer event target (boundary events)
+	explicitCapture bool      // distinguish script capture from implicit touch capture
+	capture         *dom.Node // pointer capture target
+	pendCap         *dom.Node // pending pointer capture target
+	offX, offY      float64   // origin of ds in top-level client CSS px
+	sx, sy          float64   // top-level client CSS px
+	cx, cy          float64   // client CSS px in ds
+	rx, ry          float64   // contact radius, CSS px
+	force           float64
+	stylus          bool
+	primary         bool
+	ptrGone         bool // pointercancel fired: no more pointer events
 }
 
 type touchSlot struct {
@@ -792,7 +793,7 @@ func (p *Page) LongPress(x, y int, mods platform.Mods) <-chan bool {
 			}
 			d := ds.mouseDetail(0, local)
 			d.PointerType, d.PointerID = "touch", t.lastPID
-			if ds.fireMouse(target, "contextmenu", true, true, d, nil) && ds.current() {
+			if ds.userMenu(target, d, false) {
 				ds.openContextMenu(target)
 				opened = p.cfg.OnContextMenu != nil
 			}
@@ -1055,6 +1056,7 @@ func (h *host) touchPointerCapture(el *dom.Node, id int, op byte) (res string, h
 			return "InvalidStateError", false, true
 		}
 		if el.OwnerDocument == pt.ds.doc {
+			pt.explicitCapture = true
 			pt.pendCap = el
 		}
 	case 'r':

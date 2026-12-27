@@ -229,6 +229,7 @@ type SiteSettings struct {
 	JavaScript      Toggle  `json:"javaScript,omitempty"`
 	Images          Toggle  `json:"images,omitempty"`
 	Popups          Toggle  `json:"popups,omitempty"`
+	ProtectControls Toggle  `json:"protectControls,omitempty"`
 	ContentBlocking Toggle  `json:"contentBlocking,omitempty"`
 	Zoom            float64 `json:"zoom,omitempty"` // 0 = default zoom
 	// ThirdPartyCookies is the exception for third-party cookies while
@@ -243,6 +244,7 @@ type SiteSettings struct {
 func (s SiteSettings) IsZero() bool { return s == SiteSettings{} }
 
 func (s SiteSettings) normalized() SiteSettings {
+	s.ProtectControls = s.ProtectControls.valid()
 	s.JavaScript, s.Images, s.Popups, s.ContentBlocking = s.JavaScript.validJS(), s.Images.valid(), s.Popups.valid(), s.ContentBlocking.valid()
 	s.ThirdPartyCookies, s.InsecureHTTP = s.ThirdPartyCookies.valid(), s.InsecureHTTP.valid()
 	if s.InsecureHTTP == ToggleBlock {
@@ -266,6 +268,7 @@ type Effective struct {
 	JavaScript      bool   // some scripts run: JSTier is not JSBlocked
 	JSTier          JSTier // the JavaScript trust tier (jstier.go)
 	Images          bool
+	ProtectControls bool
 	ContentBlocking bool
 	Popups          bool    // true: popups allowed without a user gesture
 	Zoom            float64 // factor relative to the window default
@@ -729,6 +732,7 @@ func mergeSiteSettings(a, b SiteSettings) SiteSettings {
 	}
 	a.Images = pick(a.Images, b.Images, ToggleBlock)
 	a.Popups = pick(a.Popups, b.Popups, ToggleBlock)
+	a.ProtectControls = pick(a.ProtectControls, b.ProtectControls, ToggleBlock)
 	a.ContentBlocking = pick(a.ContentBlocking, b.ContentBlocking, ToggleAllow)
 	a.ThirdPartyCookies = pick(a.ThirdPartyCookies, b.ThirdPartyCookies, ToggleBlock)
 	a.InsecureHTTP = pick(a.InsecureHTTP, b.InsecureHTTP, ToggleDefault)
@@ -825,6 +829,7 @@ func (s *PrefStore) For(u *url.URL) Effective {
 		JavaScript:      tier != JSBlocked,
 		JSTier:          tier,
 		Images:          ss.Images.Resolve(p.Images),
+		ProtectControls: ss.ProtectControls.Resolve(false),
 		ContentBlocking: ss.ContentBlocking.Resolve(p.ContentBlocking),
 		Popups:          ss.Popups.Resolve(false),
 		Zoom:            p.DefaultZoom,

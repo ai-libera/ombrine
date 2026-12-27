@@ -270,6 +270,9 @@ func (b *Browser) siteInfoItems() []popItem {
 		popItem{kind: itemToggle, id: "cb", label: i18n.T("siteinfo.content_blocking", "Content blocking"), on: eff.ContentBlocking,
 			hint: state(eff.ContentBlocking, i18n.T("siteinfo.cb_on", "Trackers and ads are blocked"), i18n.T("siteinfo.cb_off", "Off for this site")),
 			act:  func() { b.setSiteToggle("cb", !eff.ContentBlocking, g.ContentBlocking) }},
+		popItem{kind: itemToggle, id: "controls", label: i18n.T("siteinfo.controls", "Protect right-click, copy and paste"), on: eff.ProtectControls,
+			hint: state(eff.ProtectControls, i18n.T("siteinfo.allowed", "Allowed"), i18n.T("siteinfo.cb_off", "Off for this site")),
+			act:  func() { b.setSiteToggle("controls", !eff.ProtectControls, false) }},
 		b.siteCookieToggle(key), // siteinfo_privacy.go
 	)
 	items = append(items, b.sitePermItems()...) // permission.go: camera, microphone
@@ -309,7 +312,7 @@ func (b *Browser) siteInfoItems() []popItem {
 }
 
 // setSiteToggle stores a per-site override (the global default stores
-// ToggleDefault) and reloads the page.
+// ToggleDefault) and reloads when necessary.
 func (b *Browser) setSiteToggle(field string, v, global bool) {
 	u, err := url.Parse(b.pop.url)
 	key := profile.SiteKey(u)
@@ -329,11 +332,14 @@ func (b *Browser) setSiteToggle(field string, v, global bool) {
 			s.Images = tg
 		case "cb":
 			s.ContentBlocking = tg
+		case "controls":
+			s.ProtectControls = tg
 		case "tpc": // siteinfo_privacy.go
 			s.ThirdPartyCookies = tg
 		}
 	})
-	if t := b.pop.tab; t != nil && b.hasTab(t) {
+	// Controls take effect on the next gesture, without losing edits.
+	if t := b.pop.tab; field != "controls" && t != nil && b.hasTab(t) {
 		if field == "js" {
 			b.userAction(t).ReloadForSetting(engine.ReloadReasonJS)
 		} else {

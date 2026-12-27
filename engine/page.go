@@ -448,18 +448,19 @@ type Page struct {
 	liveDocs      map[uint64]*docState
 
 	// loop-goroutine state
-	cur      *docState
-	docs     map[uint64]*docState // live documents (top-level and frames) by generation
-	focusDoc *docState            // frame with keyboard focus (nil: top-level)
-	gen      uint64
-	hist     []*histEntry
-	histIdx  int
-	histSnap histSnapshot // copy of hist for the UI (sessionhist.go)
-	nav      *pendingNav
-	devW     int
-	devH     int
-	dpr      float64
-	vv       vvState // mobile viewport (viewport.go)
+	clipWrites uint64 // page-loop clipboard writes, including those from frames
+	cur        *docState
+	docs       map[uint64]*docState // live documents (top-level and frames) by generation
+	focusDoc   *docState            // frame with keyboard focus (nil: top-level)
+	gen        uint64
+	hist       []*histEntry
+	histIdx    int
+	histSnap   histSnapshot // copy of hist for the UI (sessionhist.go)
+	nav        *pendingNav
+	devW       int
+	devH       int
+	dpr        float64
+	vv         vvState // mobile viewport (viewport.go)
 	// pageDPR: the SetZoom target for normal documents; displayDPR: the
 	// 100% display scale the top-level PDF viewer is shown at; pdfz: its
 	// zoom state (pdfzoom.go)

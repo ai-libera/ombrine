@@ -411,6 +411,10 @@ func spellNoteMessages(w []spell.LangStatus) []string {
 // openPageMenu shows the context menu m at the pointer.
 func (b *Browser) openPageMenu(t *tab, m engine.ContextMenu) {
 	x, y := float64(b.mouseX)/b.scale, float64(b.mouseY)/b.scale
+	if m.Keyboard {
+		pt := b.pageOrigin().Add(m.Anchor)
+		x, y = float64(pt.X)/b.scale, float64(pt.Y)/b.scale
+	}
 	es := b.pageMenuEntries(t, m)
 	b.openMenu(es, geom.RectXYWH(x, y-2, 0, 0), false, false)
 }
@@ -538,6 +542,8 @@ func (b *Browser) pageMenuEntries(t *tab, m engine.ContextMenu) []menuEntry {
 			menuEntry{label: i18n.T("spellcheck.view_page_source", "View page source"), hint: accelLabel(false, "U"), disabled: !canViewSource(t.url), act: func() { b.viewSource(t) }},
 		)
 	}
+	sep()
+	es = append(es, menuEntry{label: i18n.T("menu.allow_selection", "Allow text selection on this page"), hint: accelLabel(true, "K"), act: cmd(engine.CmdAllowSelection, "")})
 	es = b.epickMenuEntry(t, m, es)  // picker.go
 	es = b.assistMenuEntry(t, m, es) // assistant_actions.go
 	es = b.xlMenuEntry(t, m, es)     // translate_pop.go: Translate selection

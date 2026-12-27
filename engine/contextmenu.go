@@ -13,7 +13,7 @@ import (
 
 // Context menu (right click).
 //
-// A right click the page does not cancel (contextmenu event) builds a
+// A right click that passes userMenu (controls.go) builds a
 // ContextMenu describing what is under the pointer: link, image,
 // selection, and for editable fields the edit commands and, on a
 // misspelled word, its suggestions (computed off the event loop). As in
@@ -25,10 +25,12 @@ import (
 
 // ContextMenu describes the target of a right click.
 type ContextMenu struct {
-	ID       uint64 // pass to Page.ContextCommand
-	PageURL  string // the top-level document
-	FrameURL string // the document clicked (== PageURL outside frames)
-	LinkURL  string // absolute URL of the link under the pointer ("" if none)
+	Keyboard bool
+	Anchor   image.Point // keyboard popup position in page viewport device pixels
+	ID       uint64      // pass to Page.ContextCommand
+	PageURL  string      // the top-level document
+	FrameURL string      // the document clicked (== PageURL outside frames)
+	LinkURL  string      // absolute URL of the link under the pointer ("" if none)
 	LinkText string
 	ImageURL string // absolute URL of the image under the pointer (its currentSrc)
 	// ImageLoaded: the image is decoded (Page.ContextImage can copy it).
@@ -58,14 +60,15 @@ type ContextMenu struct {
 
 // Context menu commands (Page.ContextCommand).
 const (
-	CmdCut       = "cut"
-	CmdCopy      = "copy"
-	CmdPaste     = "paste"
-	CmdDelete    = "delete"
-	CmdSelectAll = "selectall"
-	CmdReplace   = "replace" // arg: the correction
-	CmdUndo      = "undo"
-	CmdRedo      = "redo"
+	CmdAllowSelection = "allowselection"
+	CmdCut            = "cut"
+	CmdCopy           = "copy"
+	CmdPaste          = "paste"
+	CmdDelete         = "delete"
+	CmdSelectAll      = "selectall"
+	CmdReplace        = "replace" // arg: the correction
+	CmdUndo           = "undo"
+	CmdRedo           = "redo"
 )
 
 type ctxMenuState struct {
@@ -83,16 +86,41 @@ type ctxMenuState struct {
 
 var ctxMenuSeq uint64
 
+func (ds *docState) keyboardMenuAnchor(target *dom.Node) image.Point {
+	tree := ds.layoutTree()
+	if tree == nil || ds.doc.Focused() == nil {
+		return image.Point{}
+	}
+	r, ok := tree.BorderBox(target)
+	if !ok || !finiteRectE(r) {
+		return image.Point{}
+	}
+	ox, oy, ok := ds.topOffset()
+	if !ok {
+		return image.Point{}
+	}
+	p := ds.p
+	vx, vy := p.touchClient(0, 0)
+	return image.Pt(int((r.Min.X+ox-vx)*p.dpr), int((r.Max.Y+oy-vy)*p.dpr))
+}
+
 // openContextMenu runs the default action of an uncancelled contextmenu
 // event on target.
 func (ds *docState) openContextMenu(target *dom.Node) {
+	ds.showContextMenu(target, false)
+}
+
+func (ds *docState) showContextMenu(target *dom.Node, keyboard bool) {
 	p := ds.p
 	cb := p.cfg.OnContextMenu
 	if cb == nil || target == nil {
 		return
 	}
 	ctxMenuSeq++
-	m := ContextMenu{ID: ctxMenuSeq, PageURL: p.urlStr}
+	m := ContextMenu{ID: ctxMenuSeq, PageURL: p.urlStr, Keyboard: keyboard}
+	if keyboard {
+		m.Anchor = ds.keyboardMenuAnchor(target)
+	}
 	if ds.url != nil {
 		m.FrameURL = ds.url.String()
 	}
@@ -127,7 +155,11 @@ func (ds *docState) openContextMenu(target *dom.Node) {
 			}
 		}
 		r := ds.syncEdit(f)
-		idx, ok := ds.caretFromPoint(f)
+		var idx int
+		var ok bool
+		if !keyboard {
+			idx, ok = ds.caretFromPoint(f)
+		}
 		s0, s1 := in.selection()
 		if ok && (idx < s0 || idx > s1 || s0 == s1) {
 			in.caret, in.anchor = idx, idx
@@ -161,7 +193,11 @@ func (ds *docState) openContextMenu(target *dom.Node) {
 			}
 		}
 		sel := ds.doc.Selection()
-		tp, ok := ds.textPosAt(in.mx+ds.scrollX, in.my+ds.scrollY)
+		var tp textPos
+		var ok bool
+		if !keyboard {
+			tp, ok = ds.textPosAt(in.mx+ds.scrollX, in.my+ds.scrollY)
+		}
 		if ok && host.IsInclusiveAncestorOf(tp.node) && (sel.IsCollapsed() || !sel.ContainsNode(tp.node, true)) {
 			_ = sel.Collapse(tp.node, tp.off)
 			in.blinkStart = time.Now()
@@ -361,6 +397,10 @@ func (p *Page) ContextCommand(id uint64, cmd, arg string) {
 }
 
 func (ds *docState) contextCommand(cmd, arg string) {
+	if cmd == CmdAllowSelection {
+		ds.p.cur.allowSelection = true
+		return
+	}
 	ms := ds.ctxMenu
 	if ds.mediaMenuCommand(ms.media, cmd) { // media_ui.go
 		return

@@ -343,11 +343,18 @@ func (ds *docState) nearestTextIn(t *layout.Tree, root *dom.Node, x, y float64) 
 	return best, found
 }
 
+func (ds *docState) selectionAllowed() bool {
+	return ds.p.cur != nil && ds.p.cur.allowSelection
+}
+
 // selectable reports whether CSS user-select allows selecting text in n.
 // Per CSS UI 4, user-select is non-inherited ("auto" resolves to the
 // parent's used value), while an explicit "text", "all" or "contain"
 // overrides an ancestor's "none".
 func (ds *docState) selectable(n *dom.Node) bool {
+	if ds.selectionAllowed() {
+		return true
+	}
 	for depth := 0; n != nil && depth < 64; depth++ {
 		if n.Type == dom.ElementNode {
 			if cs := ds.res.Style(n); cs != nil && cs.UserSelect != css.UserSelectAuto {
@@ -407,7 +414,7 @@ func (ds *docState) selectionMouseDown(target *dom.Node) {
 		in.selDragging = false
 	default:
 		ev := dom.NewEvent("selectstart", true, true)
-		if !ds.dispatch(pos.node, ev) || !ds.current() {
+		if (!ds.dispatch(pos.node, ev) && !ds.selectionAllowed()) || !ds.current() || !pos.valid() {
 			return
 		}
 		_ = sel.Collapse(pos.node, pos.off)

@@ -204,7 +204,7 @@ var settingsTemplates = htmltemplate.Must(htmltemplate.Must(internalTemplates.Cl
 
 {{define "s-sites"}}{{if not .Sites}}<p class="note">{{T "settings.sites.none" "No site has its own settings. Use the site information button (left of the address) or add a site below."}}</p>{{else}}
 <div class="sgrid shead"><span>{{T "settings.sites.site" "Site"}}</span><span>JavaScript</span><span>{{T "settings.sites.images" "Images"}}</span><span>{{T "settings.sites.popups" "Pop-ups"}}</span><span>{{T "settings.sites.cb" "Content blocking"}}</span><span>{{T "settings.sites.zoom" "Zoom"}}</span><span></span></div>
-{{range .Sites}}<form action="about:settings" method="get" data-apply="change" class="sgrid{{if .HL}} hl{{end}}" id="site-{{.Site}}">{{$.C.Hidden}}<input type="hidden" name="site" value="{{.Site}}"><span class="sname">{{.Site}}</span>
+{{range .Sites}}<form action="about:settings" method="get" data-apply="change" class="sgrid{{if .HL}} hl{{end}}" id="site-{{.Site}}">{{$.C.Hidden}}<input type="hidden" name="site" value="{{.Site}}"><span class="sname">{{.Site}}{{if .Protect}}<span class="desc"> ✓ {{T "siteinfo.controls" "Protect right-click, copy and paste"}}</span>{{end}}</span>
 <label><span class="cl">JavaScript</span>{{template "tri" .JS}}</label><label><span class="cl">{{T "settings.sites.images" "Images"}}</span>{{template "tri" .Images}}</label><label><span class="cl">{{T "settings.sites.popups" "Pop-ups"}}</span>{{template "tri" .Popups}}</label><label><span class="cl">{{T "settings.sites.cb" "Content blocking"}}</span>{{template "tri" .CB}}</label>
 <label><span class="cl">{{T "settings.sites.zoom" "Zoom"}}</span><select name="zoom">{{range .Zooms}}<option value="{{.V}}"{{if .Sel}} selected{{end}}>{{.L}}</option>{{end}}</select></label>
 <button type="submit" class="link danger" name="op" value="remove" aria-label="{{T "settings.sites.remove_label" "Remove the settings of {site}" "site" .Site}}">{{T "common.remove" "Remove"}}</button></form>
@@ -813,6 +813,7 @@ func clearBrowsingData(prof *profile.Profile, dm *download.Manager, kind map[str
 }
 
 type siteRowView struct {
+	Protect                bool
 	Site                   string
 	JS, Images, Popups, CB []string // [value, field name] for the "tri" template
 	Zooms                  []optView
@@ -828,7 +829,7 @@ func renderSites(c *SettingsContext) htmltemplate.HTML {
 		if len(rows) >= maxSiteRows {
 			break
 		}
-		rows = append(rows, siteRowView{Site: e.Site,
+		rows = append(rows, siteRowView{Site: e.Site, Protect: e.ProtectControls == profile.ToggleAllow,
 			JS: []string{string(e.JavaScript), "js"}, Images: []string{string(e.Images), "images"},
 			Popups: []string{string(e.Popups), "popups"}, CB: []string{string(e.ContentBlocking), "cb"},
 			Zooms: zoomOptions(e.Zoom, true),
@@ -868,8 +869,12 @@ func sitesAction(c *SettingsContext, f url.Values) string {
 		return sitesSavedMsg(site)
 	}
 	z, _ := parseZoom(f.Get("zoom"))
-	err := c.Prefs.SetSite(site, profile.SiteSettings{JavaScript: parseToggle(f.Get("js")), Images: parseToggle(f.Get("images")),
-		Popups: parseToggle(f.Get("popups")), ContentBlocking: parseToggle(f.Get("cb")), Zoom: z})
+	// Preserve exceptions managed only in the site information panel.
+	err := c.Prefs.UpdateSite(site, func(s *profile.SiteSettings) {
+		s.JavaScript, s.Images = parseToggle(f.Get("js")), parseToggle(f.Get("images"))
+		s.Popups, s.ContentBlocking = parseToggle(f.Get("popups")), parseToggle(f.Get("cb"))
+		s.Zoom = z
+	})
 	if err != nil {
 		return saveFailedMsg(err)
 	}
