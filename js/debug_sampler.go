@@ -77,3 +77,31 @@ func (vm *vm) sampleStack(s *stackSampler, pc int) {
 		rt.SetStackSampler(nil)
 	}
 }
+
+// dispatchHookStep runs the debugger and sampler work for the instruction
+// at pc, out of line so the dispatch loop keeps only the flag test. It
+// returns the opcode to run and whether an interrupt is pending (vm.sp
+// and f.pc are then current).
+//
+//go:noinline
+func (vm *vm) dispatchHookStep(f *frame, pc, sp int, op int32) (int32, bool) {
+	rt := vm.rt
+	if s := rt.sampler; s != nil {
+		s.remaining--
+		if s.remaining == 0 {
+			vm.sampleStack(s, pc)
+		}
+	}
+	// A debugger statement passes through the slow layer once.
+	// Sampling alone must not split fused instructions.
+	if rt.tracing && op != opDebugger {
+		vm.debugStep(f, pc)
+		op = debugOpcode[op]
+	}
+	if rt.interruptFlag.Load() == flagInterrupt {
+		vm.sp = sp
+		f.pc = int32(pc)
+		return op, true
+	}
+	return op, false
+}

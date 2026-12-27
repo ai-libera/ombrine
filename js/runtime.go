@@ -38,14 +38,8 @@ type Env struct {
 // and job queue. A Runtime must only be used from one goroutine at a time
 // (Interrupt may be called from any goroutine).
 type Runtime struct {
-	bytecode      *bytecodeArchive
-	entryProfiler func(string) func()
-	debug         *debugRecording
-	tracing       bool
-	dispatchHook  bool // tracing or stack sampling
-	sampler       *stackSampler
-	vm            *vm
-	emptyShape    *Shape
+	vm         *vm
+	emptyShape *Shape
 	// arrayShape is the root shape of Array exotic objects. Arrays keep
 	// "length" and their elements outside the shape, so they must never
 	// share a shape with ordinary objects: every shape-keyed inline cache
@@ -54,6 +48,7 @@ type Runtime struct {
 	arrayShape     *Shape
 	noIndexedProto bool  // true while Array.prototype & Object.prototype have no indexed properties, exotic hooks, or altered prototypes
 	arrayReserve   uint8 // remaining empty literals to preallocate after a small push
+	dispatchHook   bool  // tracing or stack sampling (read on every instruction)
 	aiCache        arrayIterCache
 	clShapes       *closureShapeSet
 	nNative        int            // native function objects created (NativeFunctionCount)
@@ -161,6 +156,13 @@ type Runtime struct {
 	codeLike            func(*Object) (string, bool) // HostGetCodeForEval (hostcompile.go)
 
 	atom *atomicsState // agent, task poster, waitAsync (atomics.go)
+	// Developer tools state, cold: kept after the fields the dispatch
+	// loop reads so their layout does not change.
+	bytecode      *bytecodeArchive
+	entryProfiler func(string) func()
+	debug         *debugRecording
+	tracing       bool
+	sampler       *stackSampler
 }
 
 // New creates a runtime with a fresh global environment.
