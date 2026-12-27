@@ -1641,16 +1641,68 @@ tests check the copy and fail when a non-test Go file gains a
 engine/credits_test.go `knownThirdParty`. Linked from about:version and
 about:settings → About.
 
-The console for people, `about:inspect?tab=<id>` (engine/inspectpage.go),
-is a channel page over the MCP recorder: `Config.Inspect`
+The developer tools at `about:inspect?tab=<id>` (engine/inspectpage.go)
+use a channel page over the MCP recorder. `Config.Inspect`
 (`InspectHost`, set by ui/inspect.go) resolves the tab id to an
 `InspectTarget` (agent/inspect.go: `Recorder.Inspect`); snapshots of the
-inspected page, element data and evaluations (`Page.AgentEval`) run on
+inspected page, element data and evaluations (engine/agentapi_eval.go) run on
 that page's loop and come back as tasks; a ticker refreshes the page in
 place when its signature changes. `Page.ContextInspect` gives the
 element ref of a context menu's target. ui/inspect.go owns the per-tab
 recorder (shared with agent_ctl.go), F12 / Ctrl+Shift+I and the
-"Inspect" menu entry.
+"Inspect" menu entry. The dock (ui/inspect_dock.go) hosts a separate
+internal Page with its own input, layout and frame. The interpreter
+debugger and the Engine tools work in both the dock and the standalone
+inspector. The UI sets `Config.Inspect` on both pages. Embedders that
+leave it unset incur no source, bytecode or repaint capture.
+
+The inspector keeps its own selection, source maps and view state.
+engine/inspectnetwork.go binds a response to the requesting document or
+the committed navigation. agent/recorder.go keeps bounded response data
+and detached console previews. Neither registration with the recorder
+nor a URL match grants the inspector access to a response body.
+engine/inspectaccess.go asks a11y/axtree for the top document's semantics
+and shares the keyboard traversal in engine/input.go.
+
+The target loop verifies edits to the selected node and its stylesheet
+before applying changes through the normal DOM hooks. Web Storage edits
+use `profile.Storage.InspectReplace` to check and replace an existing
+value atomically. For IndexedDB, the target loop supplies its storage
+partition. The inspector worker requests a bounded snapshot from
+profile/idb and formats it with webapi/idb_inspect.go without opening
+a JS connection. The inspector has no raw record or backend handle.
+
+The interpreter publishes a breakpoint set atomically (js/debug_breakpoint.go).
+It takes bounded value snapshots on the runtime goroutine. While JavaScript
+is parked, the inspector reads copies and uses the session's control channel
+to step or resume. An explicit reload can transfer the definitions to a
+fresh session before the first script runs (engine/inspectdebugreload.go).
+Only matching generated source identities can trigger a line breakpoint.
+Original and formatted sources are views maintained by the inspector in
+engine/inspectmap*.go. No source map can change executable code.
+engine/inspectmove.go transfers the dock's debugging session directly
+to a new inspector tab after both hosts resolve the same target. The
+inspector pages exchange state on their own loops, so the inspected
+interpreter can remain parked throughout the move.
+
+Performance records spans on the inspected page's loop. Optional stack
+sampling (js/debug_sampler.go) shares the debugger's dispatch hook.
+It copies a bounded stack of names and registered source positions at
+varying instruction intervals. engine/inspectperformance*.go groups
+these by function declaration and links the sampled instructions back
+to Sources. The page disarms both profilers before leaving a document.
+
+The Engine view (engine/inspectengine.go) requests one read-only snapshot
+at a time on the inspected top document's loop. layout/inspect.go reads
+existing box, display-list and layer data. The engine converts nodes to
+element references before crossing loops. engine/inspectpaint.go records
+repaint geometry on presentation without consuming UI damage.
+js/debug_bytecode.go captures limited numeric listings for scripts
+registered by engine/inspectsources.go. css/inspectdiagnostics.go checks
+declarations with a per-sheet access decision supplied by the engine.
+Budgets use existing per-page and per-document accounting. Only the
+inspector samples process-wide collection deltas. See
+[Engine tools](docs/internals.md#engine-tools) for units and scope.
 
 First run (engine/welcomepage.go, engine/firstrun.go, ui/firstrun.go):
 `about:welcome` is a channel page offering three postures

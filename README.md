@@ -42,8 +42,15 @@ HTTPS-Only mode in new profiles, and sends no telemetry.
 - **AI, on your terms:** an optional assistant panel (off until you add a
   model provider) and an MCP server that lets AI agents drive the browser
   with the permissions you grant.
-- **Developer tools:** a console (about:inspect) with logs, network
-  requests and element inspection; headless screenshots, PDF and saving.
+- **[Developer tools](docs/internals.md#in-the-browser)** open with F12.
+  Expand logged objects, inspect responses and timings, follow a request
+  to its JavaScript caller and debug original sources with conditional
+  breakpoints. Check CSS rules, layout, accessible names and keyboard
+  order, simulate a phone, sample JavaScript call stacks, inspect storage
+  and compare memory snapshots. The [Engine tools](docs/internals.md#engine-tools)
+  show layout boxes, paint commands, JavaScript bytecode, garbage
+  collection, resource budgets and rendering diagnostics.
+  Headless mode supports screenshots, PDF and saving.
 - **Accessibility:** screen reader support on Linux, Windows and macOS,
   keyboard access to the toolbar, tabs and menus, and caret browsing.
 

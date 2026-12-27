@@ -128,17 +128,33 @@ fake site.
 ## See the page's errors in the console
 
 Press F12 or Ctrl+Shift+I (⌥⌘I on macOS), or right-click the page and
-choose **Inspect**. The console, about:inspect, opens in a tab next to the
-page. It shows:
+choose **Inspect**. On desktop, developer tools open below the page.
+Drag the divider to resize the panel or choose **Open in tab** for
+more space. Small windows, mobile devices and full-screen windows use
+a separate tab.
 
-- the page's console messages and errors, with their stack traces;
-- the network requests, including the ones the content blocker refused
-  and the rule that refused them;
-- the element you right-clicked, with its attributes, box and styles;
-- a box to run JavaScript in the page (not on pages where JavaScript is
-  blocked).
+- If a button does nothing, check **Console** for JavaScript errors
+  and stack traces. Code entered here runs with the page's permissions.
+  Only run code you understand.
+- If an image or script is missing, open **Network** and reload. Look
+  for failed requests or a rule that blocked the request. For a failed
+  API call, select the request and check **Response** and **Timing**.
+  If **Initiator** appears beside them, click it to see the caller.
+- To catch a problem at startup, open **Sources**, select a line, choose
+  **Pause on line** and reload the page from the browser. If the script
+  changed, set the breakpoint on the new version. **Resume** continues
+  execution. Closing the tools also clears all breakpoints.
+- To check what a screen reader calls a button, right-click the button,
+  choose **Inspect** and open **Accessibility**. **Tab order** also
+  shows whether you can reach it from the keyboard.
+- If something looks wrong, right-click it and choose **Inspect**.
+  **Element** shows the styles that applied. Choose **Layout tree** to
+  check the size of the box and **Paint** to see how it was clipped.
+  **Engine** → **Diagnostics** lists unsupported CSS and rendering
+  fallbacks. See the [Engine tools guide](internals.md#engine-tools).
 
-Press F12 again to switch between the page and its console.
+Press F12 again to close the panel or switch between a separate tools
+tab and the page.
 
 If you start Ombrine from a terminal, the pages' console messages are
 printed there too (unless you add `-q`).

@@ -106,14 +106,264 @@ drivers, and TrueType bytecode hinting — are intentionally left out.
 ### In the browser
 
 - **about:inspect**: press F12 or Ctrl+Shift+I (⌘⌥I on macOS), or choose
-  "Inspect" in a page's context menu. It shows the element tree, element
-  details and a console where you can evaluate JavaScript in the page. It
-  works over the same recorder as the MCP server (`agent/inspect.go`,
+  "Inspect" in a page's context menu. On desktop, drag the divider to
+  resize the panel, press F12 again to close it or choose **Open in tab**.
+  Moving to a tab keeps the debugger paused at the same statement,
+  along with breakpoints, watches, the selected frame and source maps.
+  The move also keeps a responsive preview or performance recording.
+  Finish any edits first. Undo history and pending Console results
+  belong to the dock.
+  Small windows and mobile devices use the separate tab. If the inspected
+  page stops answering, the tools retain your unsent command, memory
+  baseline and frozen tree. Changing documents clears that state.
+  - **Console** shows logs and runs JavaScript in the inspected page.
+    Expand a logged object or array to see its properties at the time
+    of the log. If the page changes the object later, the preview stays
+    the same. A source location opens the corresponding line in **Sources**.
+    Recent entries can include up to three levels of properties. Getters
+    and proxies stay opaque. While paused, **Look up** reads a variable
+    from the selected stack frame. Resume to run code. A command has
+    ten seconds to finish, including any wait for a promise. Time spent
+    paused in the debugger is excluded.
+  - **Network** shows a waterfall for the visible requests. Reload the
+    page after opening the tools to capture the initial requests. Choose
+    a request and open **Response** for text or formatted JSON. The viewer
+    uses completed same-origin responses for the current top document.
+    The recorder keeps bodies for the latest 100 requests, up to 256 KiB
+    each. Larger text responses may show a 32 KiB prefix.
+    **Timing** shows measured phases such as connection setup, waiting
+    for the first byte and transfer. For a fetch or XMLHttpRequest,
+    **Initiator** can take you to the JavaScript that started it.
+    **Copy timing HAR** copies timings for completed same-origin requests
+    in the filtered list. It substitutes numbered URLs and a synthetic
+    start date and leaves out headers, cookies and bodies. The separate
+    [copy as cURL and fetch commands](mcp.md#a-console-for-people-aboutinspect)
+    can include credentials.
+  - **Element** finds nodes by CSS selector. Hover over a path or child
+    to highlight it. Edit inline CSS or toggle individual declarations.
+    Matched rules show selector specificity and inheritable declarations
+    from ancestors. For grid and flex containers, hover over the layout
+    control to see the items and gaps.
+    In a document's `<style>` block, choose **Edit rule** on an eligible
+    match, edit its declarations and choose **Apply rule**. The rule
+    affects every matching element. **Undo rule edit** restores the
+    previous declarations. Linked stylesheets, nested rules and sheets
+    larger than 16 KiB are read-only. For a simple text label such as a
+    button or heading, edit **Label text** and choose **Apply**. The input
+    is literal text, up to 1,024 bytes. **Undo label edit** restores the
+    previous text. Each editor keeps its last change in this document and
+    checks that the page hasn't replaced or changed the edited content.
+  - **Accessibility** shows the top document's accessibility tree. Choose
+    a role to check the element's accessible name, where the name came
+    from, its description and states. **Tab order** lists keyboard stops
+    in order without moving focus. Use **Element** to check the selected
+    node's markup and styles. The list shows up to 160 rows and stops at
+    frame boundaries.
+  - **Responsive** fits a desktop page into a phone, tablet, laptop or
+    custom viewport (160–2560 CSS pixels per side). Rotate the viewport
+    or simulate a single touch with the mouse. Touch simulation enables
+    touch event handlers such as `ontouchstart` on the loaded page and
+    leaves the user agent unchanged. Use **Inspect** on the page to
+    select another element while keeping the preview. Restore the window
+    size, close the inspector or navigate away to end the preview.
+  - **Storage** shows the top document's `localStorage` and `sessionStorage`.
+    On HTTP and HTTPS pages, choose **Edit** beside an existing value and
+    enter a new, nonempty line of text up to 1,024 bytes. **Save** changes
+    the site's actual data. Other tabs using the same local storage
+    can see the change, and it can persist across
+    visits. Use **Undo** before leaving Storage to restore the previous
+    value. If the site has changed the value in the meantime, the tools
+    leave the newer value in place.
+  - **Sources** lists JavaScript captured for the top document, including
+    inline scripts, external scripts and imported modules. Classic scripts
+    and modules have separate entries even when their URLs and code match.
+    Choose a file or search across scripts. Search is case-insensitive
+    and shows the first hit on each of up to 64 matching lines. Select
+    a result or use **Go to line**. Long lines show a window around the match.
+    Use **Pretty-print** to break up a minified script. When you pause,
+    the debugger shows the formatted statement and the generated
+    position. For a bundle built from TypeScript or other sources,
+    choose **Original source**.
+    Sources recognizes embedded JSON maps in a trailing
+    `sourceMappingURL`. For a separate map choose **Add source map**,
+    paste its version 3 JSON including `sourcesContent` (up to 512 KiB)
+    and choose **Apply source map**. Ombrine never follows map URLs.
+    You can switch panels while editing. Changing the selected script
+    or reloading the document discards the unapplied draft.
+    You can search the embedded sources, set a breakpoint there and
+    switch back with **Generated source**. Breakpoints apply to a whole
+    generated line. When several original lines share it, execution can
+    stop on another statement. If one original line spans several
+    generated lines, the inspector uses the first.
+
+    To follow an event handler, click an executable line number, choose
+    **Record from line**, then trigger the event on the page. Debugger
+    starts recording on the first hit in the next 100,000 instructions.
+    Choose **Open in Sources** on a recorded step to return to the code.
+    The inspector uses the source delivered to the interpreter and makes
+    no extra requests. When developer tools are available, each top
+    document keeps up to 128 scripts, 512 KiB per script and 2 MiB of
+    text in total, even before F12 opens. Clipped scripts can be read
+    and searched but cannot trigger a trace.
+  - **Debugger** records the top document’s interpreted JavaScript. Choose
+    **Record now** before interacting with the page, or **Record from debugger;**
+    to wait for a `debugger;` statement. For example, arm the latter, run
+    `(function add(x) { debugger; return x + 1 })(41)` in Console, then
+    return to Debugger. Use **Previous** and **Next** to review source,
+    argument previews and the JavaScript call stack. **Stop** keeps the
+    steps already captured. **Clear** cancels recording and removes the trace.
+    These recording modes keep the page running. Each recording covers
+    up to 64 line changes, calls, loop iterations or debugger statements
+    within 100,000 bytecode instructions. Locations use the interpreter’s
+    line information, so several expressions on one line may share a step.
+
+    For live debugging, select **Pause on line** in Sources or **Pause at
+    debugger;** in Debugger. **Pause on exceptions** stops on throws,
+    including ones the page catches. You can combine up to 64 breakpoints.
+    For a conditional line breakpoint, enter a binding test such as
+    `ready`, `!done`, `color === "blue"` or `count >= 3` before arming it.
+    To change a condition, select the breakpoint, edit the field and
+    choose **Update breakpoint**. Clear the field to pause on every hit.
+    Conditions never call functions or read object properties.
+
+    Trigger the event on the page. Pick a frame in **Call stack** to see
+    the caller's location, arguments and locals. Expand an object or use
+    **Watch variable** to follow up to 16 names across steps. The inspector
+    captures up to 12 frames and shows up to 32 bindings in a frame,
+    including module imports. Use **Step into**, **Step over**, **Step out**
+    or **Resume**. Stepping ends when the script or callback returns to
+    the host. A later Promise callback can still hit a breakpoint.
+
+    **Resume** keeps breakpoints active across clicks and panel changes.
+    **Reload** in the browser can catch startup code before it runs again.
+    Keep the tools open and reload the exact page without redirects.
+    A line breakpoint waits for the same script name, text and script
+    type. If you stop the reload before a new document arrives, the
+    original page regains the breakpoints. Changed bundles need new
+    breakpoints. Reload resets hit counts,
+    watches and the 64-step history. Page-initiated reloads and ordinary
+    navigations clear the breakpoints.
+
+    Choose **Remove breakpoint** in Sources or Debugger to remove one,
+    or **Remove all and resume** to end a pause and clear the set.
+    For a single stop, start with no active breakpoints and check
+    **Pause only once**. Closing the tools releases the page. After 60
+    seconds without stepping or resuming, the interpreter automatically
+    resumes and clears its breakpoints, even in a loop.
+  - **Performance** records up to 512 timed events or 60 seconds of work
+    in the current document. Start recording, interact with the page and
+    stop to review the waterfall. **Top JavaScript callbacks** lists up
+    to eight callbacks with source locations, ranked by the total time
+    spent in them. Click a location to open the callback's declaration
+    in **Sources**. A mapped declaration opens in the original file.
+    A parent event includes the time spent in child events. The summary
+    counts paint operations and rendering steps lasting at least 16 ms.
+
+    To see what a callback does inside the interpreter, choose **Record
+    with JS samples**, reproduce the slow action and choose **Stop**.
+    **Self** counts samples where a function was executing. **Total**
+    counts samples where it appeared anywhere in the captured stack,
+    counting a recursive function once per stack. Choose a function to
+    see a sample with the active frame first. Follow a frame's location
+    to open the corresponding instruction or call site in **Sources**.
+
+    Each sample covers up to 12 frames. The interpreter takes a sample
+    every 4,096 to 8,191 instruction dispatches. A short action might
+    finish before the first sample. The counts estimate interpreter
+    work and exclude time in native functions or waiting for the network.
+    Use the timeline for elapsed time. Sampling ends at 512 samples,
+    512 events or 60 seconds, whichever comes first.
+  - **Application** shows script-visible cookie names with values masked,
+    the linked manifest, IndexedDB names and versions, and, where available,
+    cache names and service worker scopes and script URLs. Reads use the
+    top document’s storage partition and preserve the last-access times
+    used for eviction. Choose an IndexedDB database and an object store
+    to see a read-only snapshot of up to 50 committed records. Choose
+    **Refresh snapshot** to read the records again. Large, binary or
+    complex values may have no preview. The panel never fetches a manifest.
+  - **Memory** compares live memory estimates and DOM node counts to a
+    baseline. **Heap snapshot** walks the top document’s reachable JS
+    values and reports approximate bytes and counts. Objects include
+    arrays and functions. Large walks may return partial counts.
+    **Buffer paths** shows up to 16 examples such as
+    `buffers[5] → Uint8Array → 256 KiB`, starting from selected global
+    bindings and properties. A view can share memory with other views.
+    The listed sizes describe each view separately and may overlap.
+  - **Engine** lets you follow an element from layout to paint, read the
+    interpreter's bytecode and track the cost of a page. See
+    [Engine tools](#engine-tools).
+
+  The panel and tab share the MCP recorder (`agent/inspect.go`,
   `engine/inspectpage.go`).
 - **about:version**: the exact build (version, commit, Go version, build
   tags), useful in bug reports.
 - **about:blocked**: the current tab's request log, with the rule and
   filter list that decided each request.
+
+### Engine tools
+
+Press **F12** and choose **Engine**. The six views update about once a
+second while visible. They read the current top document. Navigating to
+another document clears the selection and starts a fresh set of readings.
+
+- **Layout tree** shows generated boxes, including anonymous wrappers,
+  pseudo-elements and text fragments. Select an element in **Element**,
+  then choose **Layout tree** to find its principal box. Sizes and
+  positions use CSS pixels before transforms and scrolling. Hover over
+  an element label to highlight it, or click it to open **Element**.
+  Click a row number to select it, ↑ to visit its parent or → to follow
+  the box to its first paint command. The diagram shows the selected
+  box's content area, padding, borders and margins. It also works for
+  anonymous wrappers. Inline fragments and boxes inside vertical writing
+  modes show dimensions in the list without a diagram.
+- **Paint** shows the display list in drawing order. Expand your view of
+  an effect by following ↑ to its enclosing push. Look for overflow clips,
+  transforms, opacity, filters, blend modes and layer numbers. Hit tests
+  also appear in the list. The map shows the regions Ombrine repainted or
+  recomposited in device pixels before comparing the finished pixels.
+  Pick one of the last six repaints to review its map. The commands still
+  describe the displayed snapshot. **Latest** follows new repaints.
+  **Pause updates** holds the visible rows in either tree while the page
+  continues running. After the page changes, links between the two trees
+  follow the same element where possible. If the box cannot be identified,
+  the tools report that the selection is unavailable. Paging beyond the
+  frozen rows resumes live inspection.
+  Each list covers up to 16,384 entries in groups of 48.
+- **Bytecode** pairs the interpreter's actual instructions with the
+  original script. Choose a script and function or open **Bytecode** from
+  a line in **Sources**. PC is the offset in 32-bit words. Click a jump
+  arrow to follow its destination, or a line and column to return to
+  **Sources**. Columns count UTF-16 code units. A lazy body appears when
+  the interpreter compiles it. Opening the viewer never runs the script
+  or forces compilation. Only complete scripts are eligible. Each runtime
+  retains up to 512 KiB of instruction and position data, with at most
+  512 functions, 128 per script and 16,384 words per function.
+- **Garbage collection** plots the top document's estimated JavaScript
+  memory alongside Go collection counts and pause time. Go collects the
+  entire browser process, so activity in other tabs and in the tools
+  themselves can affect the latter two graphs. Each graph scales to its
+  own peak. **Longest GC pause** shows the largest pause total for a
+  single collection. A dash means there were no collections or the
+  runtime had already dropped part of the interval's pause history.
+  The table shows the last 60 samples, newest first. **Stop**
+  pauses sampling, **Resume** skips the gap and **Clear** resets the
+  window. Leaving this view discards its samples. For object counts,
+  use **Heap snapshot** in **Memory**.
+- **Resource budgets** compares usage with the browser's limits. DOM,
+  decoded image and web font totals include frames. JavaScript, script
+  capture and request totals cover the top document. Rendering rows
+  include tiles and frame buffers. Some rows overlap, so adding them
+  together would count the same memory twice. A tile budget is an
+  eviction target. A dash indicates a missing limit or an unavailable
+  reading.
+- **Diagnostics** lists reasons for direct painting, image and font
+  failures, and the number of frames that needed no repaint. These
+  counts cover the page loop and exclude compositor-only updates. The
+  CSS report checks readable author stylesheets and inline styles for
+  unknown rules, unsupported properties or values and declarations
+  parsed without effect. Conditional rules and intentional fallback
+  declarations can appear here. Use **Element** to check which rules
+  actually applied.
 
 ### Command-line output modes
 

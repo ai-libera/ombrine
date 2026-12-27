@@ -1835,23 +1835,182 @@ control) and follows the agent rules:
   protection. A console resolves only tabs of its own profile (a
   private window's console sees only private tabs; ui/inspect.go); ids
   of an earlier run never resolve.
+- Only the browser UI can move a dock's session to another inspector
+  (`inspectmove.go`). Both hosts must resolve the same tab ID, page
+  and top-level commit. The transfer takes place in memory and expires
+  after two seconds. A single recipient can claim the debugger. Closing
+  either inspector during the move cannot leave a detached pause behind.
+  Pending evaluations, form submissions and edit privileges never move.
+- The inspector disables spell checking on its document root. Focusing
+  developer tools fields does not start a spelling dictionary download.
 - Everything from the page (console text, stacks, URLs, headers,
-  attribute values, computed values, evaluation results) is rendered as
+  attribute values, computed values, script sources, trace frames and
+  evaluation results) is rendered as
   text by html/template after control and bidi characters are removed
   (`inspectText`, `agentClean`); lengths and row counts are capped
   (300 rows, 8 KiB per message, 64 KiB per result, 100 attributes, 100
   children, 600 style rows).
 - The inspected page is only reached through tasks on its own loop with
-  timeouts (2 s snapshots, one at a time; 10 s evaluations, at most 4
-  running): a hung or hostile page cannot stall the console.
+  timeouts (2 s snapshots, one at a time, and 10 s evaluations, at most 4
+  running). Only time parked by a developer-armed breakpoint is excluded
+  from the Console budget. Stepping preserves the remaining budget. The
+  independent one-minute unattended pause limit still applies.
 - JavaScript runs only when the user types it and submits, through
-  `Page.AgentEval`, which refuses internal pages and pages whose
+  the document-bound evaluation path in `agentapi_eval.go`. The target
+  loop refuses queued commands after a document change or intervening
+  debugger pause. It also refuses internal pages and pages whose
   JavaScript is off (the input is disabled there with a note); the code
   runs with the page's own privileges, never the browser's. The page
-  warns against pasting code one does not understand.
+  warns against pasting code one does not understand. Navigation clears
+  unsent input. The internal channel takes the tab from the view URL and
+  rejects commands submitted for a different tab or an older form revision.
+- The inspector uses detached value previews (`inspectvalues.go`,
+  `js/debug_preview.go`). Only the runtime goroutine sees the original
+  objects. Expansion follows numeric indices in the copied tree. Each
+  capture inspects at most 32 argument slots, samples up to 12 children
+  per object and stops at three levels or 64 nodes. Only ordinary arrays
+  and objects expose own enumerable data. The inspector does not invoke
+  getters, proxies or page serialization methods to expand them. A native
+  promise result uses an internal reaction. The latest 100 log messages
+  can have these extra previews and source locations. A weak document
+  identity prevents their reuse by the next document. The inspector
+  does not add these fields to the agent protocol.
+- Network (`inspectnetwork*.go`) displays a body only on a match with
+  the current top document's identity or its committed navigation
+  response. The request, every recorded redirect and the response must
+  be same-origin HTTP(S). Recheck the page generation and attachment
+  when reading the recorder. No request is replayed. The recorder keeps
+  at most 100 bodies up to 256 KiB each, with an inspector-only prefix
+  of at most 32 KiB in place of a larger body. Text and JSON are rendered
+  as inert paginated text. An initiator link requires a known source ID.
+  **Copy timing HAR** is a user action limited to completed eligible
+  requests in the current filtered list. It copies at most 300 entries
+  and 512 KiB. Only measured numbers, allowlisted methods and protocols,
+  standard status text, numbered placeholder URLs and relative times
+  based on a synthetic date are exported. No original URL, reason phrase,
+  headers, cookies, bodies or page-supplied strings go to the clipboard.
+- Sources reads the top document’s in-memory script copies without
+  fetching URLs. Only pages with an inspection host keep copies. Capture
+  begins before DevTools opens, up to 128 scripts, 512 KiB per script
+  and 2 MiB of text per document. Destroying the document discards its
+  copies. Search terms, pasted maps and pretty-printed text stay in
+  the inspector. Source maps (`inspectmap*.go`) can only refer to
+  embedded sources. Paths and URL directives are never fetched or opened
+  as files. Each JSON map is limited to 512 KiB. Together they can retain
+  up to 1 MiB of names and source text, 128 files and 32,768 segments.
+  A map cannot supply a script identity. Both formatted and original
+  lines resolve back to positions in a captured generated script.
+- The interpreter debugger is opt-in. A page's `debugger;` statement
+  cannot enable it. Up to 64 points can stop on generated lines,
+  `debugger;` statements and exceptions. Conditions accept only a binding
+  test or a comparison with a literal and use raw binding slots. Watches
+  and Console name lookups while paused use copies from the selected frame.
+  No JS runs for these reads. The last 64 steps and up to 128 weak source
+  identities are cached. Only a live pause carries a full preview of up to
+  12 frames. Session, document, revision and pause checks keep older
+  commands from changing later pauses or newer breakpoint sets.
+  Switching panels leaves the session armed. Closing the tools,
+  interruption or a 60-second pause timeout releases the interpreter
+  and disarms it, including in loops.
+- Navigation ends the old debugger session. Only an explicit browser
+  reload of the exact HTTP(S) URL with matching effective origin or the
+  same file URL, without redirection, can install a fresh session before
+  startup scripts run (`inspectdebugreload.go`). The inspector still has
+  to own the session. Only persistent definitions transfer. Each line
+  matches the complete generated script's execution name, original text
+  and classic or module parse goal. A pasted map also needs this identity
+  to apply again. No object, watch value, execution history, hit count or
+  paused frame is transferred.
+- Accessibility builds a separate top-document tree on demand, with
+  at most 4,096 nodes and 128 levels. The keyboard order walk stops at
+  16,384 nodes. The inspector returns at most 160 rows plus selection
+  details. It omits form value fields and the visited state. Selection
+  only changes the inspector's view and never clicks or focuses a node.
+- Element uses explicit Apply and Undo commands for matched rules and
+  literal text labels. Both are scoped to the current document and
+  selected element. The target loop verifies the prior content and
+  identities again before each write. Changes go through the ordinary
+  DOM mutation hooks. Pages can observe such changes.
+  - Rule editing (`inspectedit.go`) is limited to direct matches in
+    small document `<style>` sheets. The editor checks the owner,
+    rule, current base, sheet text and CSSOM correspondence. It parses
+    the candidate sheet and checks the declaration block boundaries and
+    inline style CSP before replacing text. Linked sheets, imports and
+    nested rules cannot become edit targets. CSS can affect other
+    matching elements and cause ordinary page resource loads.
+  - Label editing (`inspectlabel.go`) requires an allowed HTML element
+    and path to the top document body, one text node and at most
+    1,024 bytes of single-line text. It sets character data and never
+    invokes an HTML parser. Editable regions, form field contents,
+    foreign content, custom elements and shadow trees are excluded.
+- Storage can replace an existing, complete Web Storage entry after
+  explicit user editing on a top-level HTTP(S) page. The inspected loop
+  resolves the partition from the current document. Apply and Undo
+  compare the previous value under the area's write lock. These actions
+  cannot create or remove keys, clear an area or evict another origin.
+  Ordinary quotas, persistence and subscriptions apply. Notifications
+  use the site's origin URL and omit the inspector URL and page path.
+- Application reads the current storage partition. Cookie names are
+  limited to the script-visible set and values are masked. Only a
+  user-selected IndexedDB store can supply record previews. The
+  inspector verifies the database version, document and listing
+  revision. Only exact names can become lookup keys. Names and values
+  stay out of the inspector's URL. A changed listing, another panel or
+  a different document clears the selection. Listing refreshes never
+  reread the selected records.
+  - `profile/idb/inspect.go` reads an already loaded backend without a
+    connection, transaction or access notification. It declines reads
+    during a transaction or pending upgrade. It displays up to 64 stores
+    and 50 records. Key and value limits apply before the storage layer
+    copies the bytes. `webapi/idb_inspect.go` renders a bounded subset
+    of stored values as text without deserializing them into JavaScript.
+    Binary, oversized and overly complex values have no preview.
+- Heap snapshots report aggregate counts and sample up to 16 paths to
+  typed arrays or ArrayBuffers from selected global bindings. A separate
+  limited walk reads data slots only. It reports names, types and byte
+  lengths without buffer contents, addresses or live object references.
+- Performance recording stops at 512 events, 512 optional interpreter
+  samples or 60 seconds. Samples contain at most 12 frames with bounded
+  function names and registered locations. The walk stops at a frame
+  without a registered location. Empty samples count against the limit.
+  Callback and sample links require the displayed document, recording
+  and captured positions. Navigation disarms the hooks before pagehide.
+  A back/forward cache restoration starts a new inspector visit even
+  when the page reuses its previous runtime.
+- Responsive preview changes are bound to the inspected document and
+  reset on exit.
+- Engine uses the same profile, top-document and user activation checks.
+  The URL can select a view. Row, frame and bytecode selections stay in
+  the inspector and are checked against the displayed document. A change
+  of document discards held rows, samples and selections. These views
+  never evaluate a page expression or fetch a resource.
+  - Layout and Paint read an existing tree and display list on the page
+    loop. Traversal stops at 16,384 entries. Each answer copies up to 48
+    rows with up to eight clips each. Only elements still in the top
+    document's light DOM receive links. The repaint log stores geometry
+    for six frames with up to twelve rectangles each. No pixel or form
+    value is copied. A held display keeps only the snapshot.
+  - Bytecode capture is opt-in for complete scripts in a top document
+    with an inspection host. The interpreter checks the script identity
+    and records at most 512 KiB of numeric code and source positions,
+    plus bounded labels and function metadata. A weak reference lets a
+    later lazy compilation fill in the listing. The viewer has no access
+    to live JS objects, constant pools or other runtimes.
+  - Diagnostics checks stylesheet provenance for every sheet, including
+    each import. Only verified inline or origin-clean author sheets and
+    top-document style attributes qualify. The report caps traversal,
+    parsing, value sizes and the number of findings. Rendering fallback
+    counts come from engine state. Page console messages cannot add
+    entries to these counters.
+  - Budgets use page and document counters. Frame buffers are measured
+    only when immediately available. GC samples pair a document JS
+    estimate with process-wide collection and pause deltas. Only the
+    visible monitor samples these deltas and it keeps up to 60 readings.
+    No process heap contents, absolute GC timestamps or pre-session
+    history are displayed. Sampling never forces a walk or collection.
 - Internal pages cannot be inspected (as for agents). The recorder is
   attached from the first time the console opens for a tab until the
-  tab closes; nothing is recorded for tabs never inspected. Text mode
+  tab closes. Text mode
   has no console; `-console-log FILE` appends console errors and
   warnings there through `engine.TerminalSafe` (at most 16 MiB a run).
 - "Copy as cURL / cURL (Windows cmd) / fetch" (inspectcurl.go) writes a

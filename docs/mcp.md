@@ -369,30 +369,42 @@ resource read is itself logged.
 
 ## A console for people (about:inspect)
 
-For a person who just wants to see why a page is broken, there is a small
-console built on the same recorder as the MCP tools. Press **F12** (or
-**Ctrl+Shift+I**; **⌥⌘I** on macOS), or right-click the page and choose
-**Inspect**. The tab's console opens in a tab next to it; the same
-shortcut there takes you back. It has three views:
+Ombrine's developer tools share the recorder used by the MCP tools.
+Press **F12** or **Ctrl+Shift+I** (**⌥⌘I** on macOS), or right-click
+the page and choose **Inspect**. Drag the divider to resize the panel
+or choose **Open in tab**. The same shortcut closes the panel or takes
+you back to the page from a separate tools tab.
 
-- **Console**: messages with their level, uncaught errors with stack
-  traces, Content Security Policy refusals marked, and level and text
-  filters. A JavaScript input evaluates in the page (only on sites whose
-  JavaScript is on).
-- **Network**: requests with status, method, type, size and time.
-  Requests refused by the content blocker show the rule that decided.
-  Filters for failed requests and types. Each request's headers and
-  redirects. **cURL** in a row, and **Copy as cURL**, **Copy as cURL
-  (Windows cmd)** and **Copy as fetch** in its details, copy the request as
-  a command, including the cookies the site would get now. **Share it with
-  care**: it holds your cookies and credentials.
-- **Element**: the element chosen with Inspect (or found by a CSS
-  selector): its path, attributes, box model and computed style.
+- **Console** filters messages by level and text, shows uncaught errors
+  with stack traces and marks Content Security Policy refusals. The
+  JavaScript input runs in the inspected page when scripting is on.
+  Expand recent logged objects and results to read their captured
+  properties. While paused you can look up a name in a saved stack frame.
+- **Network** shows a waterfall of requests. Filter by type or failure
+  and select a request for its headers, redirects and blocking rule
+  when available. Open **Timing** for measured phases or **Response**
+  for same-origin text and JSON. **Copy timing HAR** replaces URLs and
+  the start date and omits credentials, headers and bodies.
+  **cURL** in a row, and **Copy as cURL**,
+  **Copy as cURL (Windows cmd)** and **Copy as fetch** in the details
+  copy a command with the cookies the site would get now.
+  **Keep these commands private.** They can include credentials.
+- **Element** shows the selected element's path, attributes, box model,
+  matched rules and computed style. You can also find an element by
+  CSS selector. **Accessibility** shows how the browser computed its
+  name and where it appears in the keyboard order.
 
-Recording starts the first time the console is opened for a tab (use
-Reload to see a page load from the start) and stops when the tab closes.
-Internal pages can't be inspected, and a private window's console sees
-only private tabs. Text mode has no console: start it with
+The [developer tools guide](internals.md#in-the-browser) covers the
+other views, including the interpreter debugger, performance recording
+and [Engine tools](internals.md#engine-tools). The interactive debugger,
+source map editor and expandable value previews belong to the browser
+UI. The MCP evaluation and serialization rules above still apply to agents.
+
+Opening developer tools attaches the log recorder to the tab if needed.
+Reload to record a page load from the start. The recorder stays attached
+until the tab closes. Sources and Bytecode can also show scripts from
+before the tools opened. Internal pages can't be inspected, and a private
+window's console sees only private tabs. In text mode, use
 `-console-log FILE` to collect errors and warnings in a file.
 
 ## For developers

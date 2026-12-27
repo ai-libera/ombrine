@@ -75,7 +75,7 @@ trackpad pinch, on macOS).
 | Clear browsing data | Ctrl+Shift+Delete (or Backspace) | ⇧⌘Delete |
 | JavaScript menu for this site | Ctrl+Shift+S | ⇧⌘S |
 | AI assistant panel | Ctrl+Shift+Y or Copilot key | ⇧⌘Y |
-| Console (about:inspect) | F12 or Ctrl+Shift+I | F12 or ⌥⌘I |
+| [Developer tools](internals.md#in-the-browser) (about:inspect) | F12 or Ctrl+Shift+I | F12 or ⌥⌘I |
 | Settings | (in the ☰ menu) | ⌘, |
 
 Ctrl+Shift+S works whenever JavaScript is enabled for the browser (not

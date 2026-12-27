@@ -110,6 +110,35 @@ themselves unless you opt in:
 | `BROWSER_WAYLAND_TEST_DISPLAY=NAME` | `platform/wayland`: tests against a real compositor |
 | `BROWSER_DBUS_REAL=1`, `BROWSER_KEYRING_REAL=1` | D-Bus and Secret Service tests on your session bus |
 | `BROWSER_UI_SHOT_DIR=DIR` | `ui`: saves screenshots from the keyboard focus tests |
+| `BROWSERGO_PAGES_SHOT=DIR` | `engine` saves internal page screenshots, including the standalone developer tools |
+| `UI_SHOT_DIR=DIR` | `ui` saves screenshots of the browser window, including the F12 dock |
+
+### Developer tools
+
+Run the developer tools tests with the race detector enabled. The tests
+exercise the internal page channel, document changes, the interpreter
+debugger, stack sampling, object previews, source maps, Network,
+Accessibility, storage edits, localization and all six
+[Engine views](internals.md#engine-tools).
+
+```sh
+CGO_ENABLED=1 go test -race -timeout 45m -count=1 \
+  -run 'TestInspect|TestCatalog|TestBFCacheRestoresDocumentAndJSState|TestUIInspect|TestDebug|TestInternalChannelSecurity|TestJSDiffLazyPseudoBindingOrder|TestAgentEval|TestTabOrder|TestFocusNext|TestConsole|TestRecorder|Test(Fetch|XHR).*Timing|TestStorageEventSameOriginPages' \
+  ./agent ./css ./layout ./js ./engine ./ui ./webapi ./netload \
+  ./profile ./profile/idb/... ./internal/i18n
+```
+
+To check the rendering, save the screenshots to a temporary directory.
+The first test saves light, dark and narrow views. It uses repeatable
+GC samples for the graphs. The second opens the dock with F12 and
+clicks through the Engine views with live data.
+
+```sh
+shots=$(mktemp -d)
+echo "$shots"
+BROWSERGO_PAGES_SHOT="$shots" UI_SHOT_DIR="$shots" go test -count=1 \
+  -run '^(TestInspectScreenshots|TestUIInspectEngine)$' ./engine ./ui
+```
 
 ## The Chromium oracle
 

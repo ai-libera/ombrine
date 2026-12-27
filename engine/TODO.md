@@ -2217,9 +2217,8 @@ Leftovers:
 
 ## about:inspect, the console for people (inspectpage.go) — leftovers
 
-- No highlight of the inspected element in the page and no "pick an
-  element" mode: both need an engine overlay on the inspected page
-  (contentblock_picker.go draws one that could be generalized).
+- No "pick an element" mode. Hovering the path and children in the
+  inspector highlights the corresponding element (inspectelement.go).
 - CSP: violations reach the console in Chromium's wording (csp.go,
   webapi ReportCSP); a network entry refused by CSP should still carry a
   flag like NetEntry.Blocked (requests CSP refuses never start, so they
@@ -2228,7 +2227,8 @@ Leftovers:
   the content blocker's page log (the newest 500 entries): a request
   that fell out of the log shows no rule. A rule on the netload
   BlockedError would be exact.
-- No matched CSS rules, no DOM tree view beyond path and children, no
+- Linked stylesheets and nested rules remain read-only. Only simple
+  literal text labels can be edited. No DOM tree view beyond path and children, no
   `$0` in the JavaScript input, single-line input only, no paste
   protection beyond the warning line.
 - Copy as cURL (inspectcurl.go): the loader's own Accept,

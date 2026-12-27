@@ -149,8 +149,10 @@ button), and is kept in your profile.
 Nothing is downloaded when a tab opens. Requests use HTTPS only, without
 cookies or Referer.
 
-Your text is checked on your computer and never sent anywhere. Turn spell
-checking off in **Settings › Advanced › Spell check**.
+Your text is checked on your computer and never sent anywhere. Fields in
+developer tools have spell checking off, so focusing them doesn't start a
+dictionary download. Turn spell checking off elsewhere in **Settings ›
+Advanced › Spell check**.
 
 ### Secure DNS (DNS over HTTPS)
 
@@ -328,6 +330,25 @@ Keep **Automatic** unless a site needs another identity: a rare
 combination (Safari on iOS from a Linux computer, curl from a browser)
 can make you easier to recognize across sites, because few people send
 it.
+
+## Developer tools
+
+Ombrine keeps up to 2 MiB of script text in memory per top-level document
+so you can open **Sources** after a page loads. Opening the
+[developer tools](internals.md#in-the-browser) also attaches a recorder
+for console messages and network requests. It stays attached until you
+close the inspected tab. Reading a recorded response doesn't repeat the
+request. Source maps must be embedded in the script or pasted by you.
+Ombrine doesn't fetch them from the addresses in scripts.
+
+Console commands run in the page and can send requests using your
+signed-in session. Saving an edit in **Storage** changes the site's data
+and can affect other tabs.
+Response text, logs and stored values can contain personal information.
+Before sharing anything you copy, check what it contains. **Copy timing
+HAR** replaces URLs and dates and omits cookies, headers and bodies.
+It still includes request methods, status codes, sizes and timings.
+**Copy as cURL** and **Copy as fetch** can include credentials.
 
 ## Hard-coded addresses in the code
 
