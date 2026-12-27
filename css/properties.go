@@ -785,7 +785,7 @@ func (cs *ComputedStyle) GetPropertyValue(name string) string {
 		return serializeComputedShorthand(d.name, vals, cs)
 	}
 	if ld := logicalDefs[d.id]; ld != nil {
-		wm, dir := int(cs.WritingMode), int(cs.Direction)
+		wm, dir := int(cs.WritingMode), int(cs.UsedDirection())
 		if wm < 5 && dir < 2 {
 			return cs.GetPropertyValue(PropertyName(ld.phys[wm*2+dir]))
 		}

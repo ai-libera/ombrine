@@ -34,6 +34,7 @@ type inlineItem struct {
 	ws         css.WhiteSpaceCollapse
 	nowrap     bool
 	shaped     bool
+	vertical   bool
 	symbol     markerSym
 	box        *Box
 	style      *css.ComputedStyle
@@ -71,7 +72,7 @@ type ifcData struct {
 // collection
 
 func (l *lctx) collectInline(root *Box) *ifcData {
-	d := &ifcData{rtl: root.Style.Direction == css.DirectionRtl}
+	d := &ifcData{rtl: root.Style.UsedDirection() == css.DirectionRtl}
 	// The items are collected in a buffer of the layout pass and kept
 	// in an array of their exact number (keepItems): grown by append,
 	// a third of the items' arrays was spare capacity.
@@ -81,6 +82,8 @@ func (l *lctx) collectInline(root *Box) *ifcData {
 	var sb strings.Builder
 	prevSpace := true
 	base := l.inheritedDecos(root)
+	vr := verticalFlowRoot(root)
+	vertical := vr != nil && (vr.rare == nil || !vr.rare.sideways)
 	rootLang := ""
 	if n := nodeOf(root); n != nil {
 		rootLang = n.Lang()
@@ -100,7 +103,7 @@ func (l *lctx) collectInline(root *Box) *ifcData {
 				sb.WriteString(s)
 				d.items = append(d.items, inlineItem{kind: itText, box: c, style: c.Style, start: start, end: sb.Len(),
 					ws: c.Style.WhiteSpaceCollapse, nowrap: c.Style.TextWrapMode == css.TextWrapModeNowrap, decos: decos, lang: lang,
-					symbol: c.symbol})
+					vertical: vertical, symbol: c.symbol})
 			case c.kind == kindBR:
 				start := sb.Len()
 				sb.WriteByte('\n')
@@ -179,7 +182,7 @@ func (l *lctx) collectInline(root *Box) *ifcData {
 	d.computeAllowed()
 	d.hasBidi = d.rtl || len(d.bidiCtl) > 0 || needsBidi(d.para)
 	if d.hasBidi {
-		l.splitBidi(d, root)
+		l.splitBidi(d, vertical)
 	}
 	l.keepItems(d, buf, collected)
 	return d
@@ -451,6 +454,14 @@ func hasLangAttr(n *dom.Node) bool {
 // itemOpts returns the shaping options of a text item.
 func (l *lctx) itemOpts(it *inlineItem) text.ShapeOptions {
 	o := l.shapeOpts(it.style, it.level%2 == 1)
+	if it.vertical {
+		switch it.style.TextOrientation {
+		case css.TextOrientationMixed:
+			o.Orientation = text.VerticalMixed
+		case css.TextOrientationUpright:
+			o.Orientation = text.VerticalUpright
+		}
+	}
 	o.Language = it.lang
 	return o
 }
@@ -719,7 +730,7 @@ func (l *lctx) shapeItem(it *inlineItem, para string) {
 	}
 	if it.font.face != nil {
 		rtl := it.level%2 == 1
-		it.glyphs = l.shape(it.style, it.font, s, rtl, it.lang)
+		it.glyphs = shapeWith(it.font, s, l.itemOpts(it), synthCapsFor(it.style, it.font))
 		if rtl {
 			// RTL shaping mirrors brackets and returns visual order; keep
 			// logical order here (lines reverse RTL runs when emitted)
@@ -907,7 +918,7 @@ type bidiCtl struct {
 // an inline box with the box's unicode-bidi and direction (CSS Writing
 // Modes §2.4, as Blink inserts them).
 func bidiControls(cs *css.ComputedStyle) (open, closing string) {
-	rtl := cs.Direction == css.DirectionRtl
+	rtl := cs.UsedDirection() == css.DirectionRtl
 	pick := func(l, r string) string {
 		if rtl {
 			return r
@@ -960,12 +971,37 @@ func (d *ifcData) bidiSource() (string, func(int) int) {
 
 // splitBidi resolves embedding levels and splits text items at level
 // boundaries.
-func (l *lctx) splitBidi(d *ifcData, root *Box) {
+func (l *lctx) splitBidi(d *ifcData, vertical bool) {
 	base := text.LTR
 	if d.rtl {
 		base = text.RTL
 	}
 	src, shift := d.bidiSource()
+	if vertical {
+		// Only the bidi resolver sees strong L characters. Keep byte
+		// offsets, paragraph breaks and inserted CSS controls intact.
+		var masked []byte
+		for _, it := range d.items {
+			if it.kind != itText || it.style.TextOrientation != css.TextOrientationUpright {
+				continue
+			}
+			if masked == nil {
+				masked = []byte(src)
+			}
+			start := it.start + shift(it.start)
+			for i := start; i < start+(it.end-it.start); {
+				r, n := utf8.DecodeRuneInString(src[i:])
+				if r != '\n' && r != '\r' && r != '\u2029' {
+					// Use one L character of the same UTF-8 width per rune.
+					copy(masked[i:], [...]string{"", "A", "À", "一", "𠀀"}[n])
+				}
+				i += n
+			}
+		}
+		if masked != nil {
+			src = string(masked)
+		}
+	}
 	runs, baseLevel := text.BidiParagraph(src, base)
 	levelAt := func(pos int) uint8 {
 		pos += shift(pos)

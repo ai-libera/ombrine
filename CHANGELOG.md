@@ -17,6 +17,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Show Chinese, Japanese and Korean text upright in vertical writing,
+  with vertical punctuation and support for CSS `text-orientation`.
 - Render variable CFF2 system fonts, share memory across regional CJK
   fonts and respect Hong Kong and Macau glyphs. On Android, follow the
   device language and serif preferences for CJK fallback.

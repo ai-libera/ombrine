@@ -179,11 +179,20 @@ func LogicalToPhysical(name string, wm WritingMode, dir Direction) string {
 	return PropertyName(ld.phys[int(wm)*2+int(dir)])
 }
 
+// UsedDirection preserves the computed direction for inheritance. Upright
+// text forces LTR only in vertical typographic modes (Writing Modes §5.1).
+func (cs *ComputedStyle) UsedDirection() Direction {
+	if cs.TextOrientation == TextOrientationUpright && (cs.WritingMode == WritingModeVerticalRl || cs.WritingMode == WritingModeVerticalLr) {
+		return DirectionLtr
+	}
+	return cs.Direction
+}
+
 // mapLogical moves the cascade winners of logical longhands onto their
 // physical properties for cs's direction and writing mode. The later
 // declaration in cascade order wins between a logical and a physical one.
 func (e *Engine) mapLogical(cs *ComputedStyle) {
-	wm, dir := int(cs.WritingMode), int(cs.Direction)
+	wm, dir := int(cs.WritingMode), int(cs.UsedDirection())
 	if wm >= 5 {
 		wm = 0
 	}

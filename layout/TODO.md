@@ -36,8 +36,9 @@
   multicol containers ignore the columns.
 - **Vertical writing modes** (vertical.go): orthogonal flow roots (a block
   container whose vertical writing-mode differs from its parent's) are
-  laid out in a rotated logical space. Gaps: all glyphs are set sideways
-  (no upright CJK, `text-orientation` ignored). A horizontal element
+  laid out in a rotated logical space. Mixed text uses UAX #50 and
+  vertical font alternates. Gaps: `text-combine-upright`, vertical
+  kerning and vertical origins from TrueType top bearings. A horizontal element
   nested inside a vertical one is laid out as vertical. In vertical-lr,
   asymmetric borders and padding of descendants paint mirrored. The
   root's intrinsic size contributions to its parent use its logical
@@ -1830,8 +1831,9 @@ scan window and context overlap.
 - Vertical writing modes: marks go around the em box centred on the
   central baseline; Chromium puts circle marks up to 2px further from
   the text than ours (dot marks match), see the tolerance of
-  writing-mode/text-emphasis-vertical. CJK stays sideways in our
-  vertical modes, so marks follow the sideways glyphs.
+  writing-mode/text-emphasis-vertical. Marks still use horizontal
+  shaping, so asymmetric marks such as sesame or triangle rotate
+  sideways even beside upright CJK text.
 - Line spacing: the first line of a block continues the annotation
   space of the line box right before it only when nothing separates
   them (prevLineAnno: no margin, border or padding); Chromium also uses

@@ -153,7 +153,7 @@ func defineProperties() {
 	en("unicode-bidi", reset, "normal", "UnicodeBidi", enumP[UnicodeBidi](unicodeBidiNames, map[string]string{
 		"-webkit-isolate": "isolate", "-webkit-isolate-override": "isolate-override", "-webkit-plaintext": "plaintext"}))
 	en("text-orientation", inh, "mixed", "TextOrientation", enumP[TextOrientation](textOrientationNames, map[string]string{
-		"sideways-right": "sideways", "vertical-right": "mixed"}))
+		"sideways-right": "sideways", "vertical-right": "mixed"})).priority = 1 // ch depends on the orientation of zero
 	alias("-webkit-text-orientation", "text-orientation")
 	en("text-rendering", inh, "auto", "TextRendering", enumP[TextRendering](textRenderingNames, nil))
 	d = longhand("text-shadow", inh, "none", "TextShadow", shadowListP(false, false), computeShadows)

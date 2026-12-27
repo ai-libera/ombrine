@@ -259,13 +259,17 @@ func textEmBox(f *fontInfo, vertical bool) (asc, desc float64) {
 // inVerticalFlow reports whether box b is laid out in the logical space
 // of a vertical writing mode root (vertical.go).
 func inVerticalFlow(b *Box) bool {
+	return verticalFlowRoot(b) != nil
+}
+
+func verticalFlowRoot(b *Box) *Box {
 	for d := 0; b != nil && d < maxBoxDepth+16; d++ {
 		if b.vert != vertNone {
-			return true
+			return b
 		}
-		b = b.Parent
+		b = spatialParent(b)
 	}
-	return false
+	return nil
 }
 
 // emBox returns the ascent and descent of f's em box: the OS/2 typo

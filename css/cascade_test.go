@@ -592,3 +592,22 @@ func TestFontSrcWoff2Format(t *testing.T) {
 		t.Fatalf("sources: %+v", srcs)
 	}
 }
+
+func TestVerticalUprightLogicalDirection(t *testing.T) {
+	for _, wm := range []string{"vertical-rl", "vertical-lr", "sideways-rl", "horizontal-tb"} {
+		cs := styleOf(t, "p { writing-mode:"+wm+";direction:rtl;text-orientation:upright;margin-inline-start:7px }", E("p", "id=x"), "x")
+		if cs.Direction != DirectionRtl || cs.GetPropertyValue("margin-inline-start") != "7px" {
+			t.Errorf("%s: computed direction or logical margin changed", wm)
+		}
+		start := cs.MarginTop
+		if wm == "sideways-rl" {
+			start = cs.MarginBottom
+		}
+		if wm == "horizontal-tb" {
+			start = cs.MarginRight
+		}
+		if start.Value != 7 {
+			t.Errorf("%s: inline start margin %v", wm, start)
+		}
+	}
+}

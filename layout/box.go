@@ -180,6 +180,7 @@ func (b *Box) mmReset() {
 // non-zero value, so that an ordinary box pays one pointer for all of
 // it (TestBoxSize).
 type boxRare struct {
+	sideways         bool         // root rotates all ink, even across writing-mode overrides
 	vmat             geom.Matrix  // vertical writing-mode roots (Box.vert)
 	tableRes         *tableResult // table grid boxes
 	cellShift        float64      // table cells: vertical-align shift of the content

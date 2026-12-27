@@ -1737,6 +1737,9 @@ func (t *Tree) hashFrag(h *hasher, fr *frag) {
 		writeF(h, g.X)
 		writeF(h, g.Y)
 		writeF(h, g.Advance)
+		if g.Upright {
+			h.wu(1)
+		}
 		writeF(h, g.XOffset)
 		writeF(h, g.YOffset)
 	}

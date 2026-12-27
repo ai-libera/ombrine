@@ -362,7 +362,7 @@ func (l *lctx) fontVariations(cs *css.ComputedStyle) []text.Variation {
 // sameShaping reports whether two option sets shape text identically, so
 // that adjacent items can be shaped together.
 func sameShaping(a, b *text.ShapeOptions) bool {
-	if a.LetterSpacing != b.LetterSpacing || a.WordSpacing != b.WordSpacing || a.NoKerning != b.NoKerning ||
+	if a.Orientation != b.Orientation || a.LetterSpacing != b.LetterSpacing || a.WordSpacing != b.WordSpacing || a.NoKerning != b.NoKerning ||
 		a.NoLigatures != b.NoLigatures || a.RTL != b.RTL || a.Language != b.Language ||
 		len(a.Features) != len(b.Features) || len(a.Variations) != len(b.Variations) {
 		return false

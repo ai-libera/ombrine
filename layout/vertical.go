@@ -7,9 +7,9 @@ package layout
 // horizontal coordinate space: the logical width is the physical content
 // height. The result is mapped onto the physical box by a rotation in the
 // spatial tree (vertical-rl / sideways-rl: 90° clockwise; sideways-lr:
-// 90° counter-clockwise), so glyphs are set sideways as text-orientation:
-// mixed does for non-CJK text, and painting, hit testing and geometry
-// queries follow the rotation. For vertical-lr the block axis is mirrored
+// 90° counter-clockwise). Painting, hit testing and geometry queries
+// follow the rotation. Upright glyphs turn back around their vertical
+// origins (gfx/text). For vertical-lr the block axis is mirrored
 // after layout so that blocks and lines progress left to right.
 //
 // Descendants of the root get "logicalized" styles: their physical
@@ -52,14 +52,22 @@ func isVerticalRoot(b *Box) bool {
 	return b.Parent == nil || b.Parent.Style.WritingMode == css.WritingModeHorizontalTb
 }
 
+// Both right-to-left modes share geometry. Preserve the distinction
+// while layout temporarily replaces the root style with a logical one.
+func (b *Box) setVerticalRoot(k uint8) {
+	b.vert = k
+	b.rareData().sideways = k == vertSLR || b.Style.WritingMode == css.WritingModeSidewaysRl
+}
+
 // logicalStyle returns cs with its physical box properties rotated into
 // the logical space of writing mode k, and a horizontal writing mode.
 func logicalStyle(cs *css.ComputedStyle, k uint8) *css.ComputedStyle {
 	s := cs.Clone()
+	s.Direction = cs.UsedDirection()
 	s.WritingMode = css.WritingModeHorizontalTb
 	// sideways-rl uses an alphabetic baseline (CSS Writing Modes §4.2),
 	// unlike vertical-rl/lr which use a central baseline unless sideways.
-	if cs.WritingMode == css.WritingModeSidewaysRl {
+	if cs.WritingMode == css.WritingModeSidewaysRl || cs.WritingMode == css.WritingModeSidewaysLr {
 		s.TextOrientation = css.TextOrientationSideways
 	}
 	// text-emphasis marks: the physical side becomes the logical one
@@ -177,7 +185,7 @@ func (t *Tree) logicalizeVertical(root *Box) {
 		if k == vertNone {
 			if isVerticalRoot(b) {
 				kidK = vertKind(b.Style.WritingMode)
-				b.vert = kidK
+				b.setVerticalRoot(kidK)
 				kidRoot = b
 			}
 		} else if b.Style != nil {
@@ -323,7 +331,7 @@ func (l *lctx) layoutVertical(b *Box, cbH, forcedH float64) blockResult {
 	k := b.vert
 	if k == vertNone {
 		k = vertKind(phys.WritingMode)
-		b.vert = k
+		b.setVerticalRoot(k)
 	}
 	ls := logicalStyle(phys, k)
 	ls.Height, ls.MinHeight, ls.MaxHeight = css.Length{Unit: css.UnitAuto}, css.Length{}, css.Length{Unit: css.UnitNone}

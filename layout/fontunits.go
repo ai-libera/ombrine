@@ -31,7 +31,8 @@ func FontRatios(db func() *text.FontDB) func(cs *css.ComputedStyle) css.FontRati
 		if st <= 0 {
 			st = 100
 		}
-		key := ratioKey{d, d.Generation(), strings.Join(cs.FontFamily, "\x00"), w, styleOf(cs), st}
+		upright := cs.TextOrientation == css.TextOrientationUpright && (cs.WritingMode == css.WritingModeVerticalRl || cs.WritingMode == css.WritingModeVerticalLr)
+		key := ratioKey{d, d.Generation(), strings.Join(cs.FontFamily, "\x00"), w, styleOf(cs), st, upright}
 		rc := d.Attached(ratioCacheID{}, func() any { return &ratioCacheT{m: map[ratioKey]css.FontRatios{}} }).(*ratioCacheT)
 		rc.mu.Lock()
 		r, ok := rc.m[key]
@@ -39,7 +40,11 @@ func FontRatios(db func() *text.FontDB) func(cs *css.ComputedStyle) css.FontRati
 		if ok {
 			return r
 		}
-		r = measureRatios(d.Match(cs.FontFamily, w, styleOf(cs), st))
+		face := d.Match(cs.FontFamily, w, styleOf(cs), st)
+		r = measureRatios(face)
+		if upright {
+			r.Ch = text.Measure(face, 1, "0", text.ShapeOptions{Orientation: text.VerticalUpright})
+		}
 		rc.mu.Lock()
 		if len(rc.m) > 1024 {
 			clear(rc.m)
@@ -57,6 +62,7 @@ type ratioKey struct {
 	weight  int
 	style   text.Style
 	stretch int
+	upright bool
 }
 
 // ratioCacheT caches font ratios per font database (text.FontDB.Attached;
