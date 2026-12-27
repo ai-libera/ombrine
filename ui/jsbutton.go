@@ -20,7 +20,7 @@ import (
 
 // JavaScript in the toolbar (a NoScript-like model). Scripts run by
 // default (since 2026-12-23) unless the user chose another global tier
-// in about:settings; two buttons right of the shield change that per
+// in about:settings; the split button changes that per
 // site:
 //
 //   - the JavaScript button shows the current tab's trust tier (blocked:
@@ -31,12 +31,8 @@ import (
 //     applies it to the site in this tab ("temporary": kept until the
 //     tab closes, also across a discard, never written to disk) and
 //     reloads the page.
-//   - the pin, enabled while the tab's choice differs from the saved one,
-//     saves it as the site's profile override (Allow, First-party only or
-//     Block): the same override the site information popup and
-//     about:settings write, so all three agree. A click on a pressed pin
-//     forgets the override (the page keeps its state as a temporary
-//     choice). Private windows never save: their pin is disabled.
+//   - the arrow opens site information, including the Remember switch
+//     shared with the tier popup.
 //
 // The top-level page's site decides for the whole page, frames and
 // third-party scripts included (engine/sitesettings.go); the key is
@@ -44,7 +40,7 @@ import (
 // pages never run web scripts: the button is disabled there. A one-time
 // hint near the button explains it the first time a page has scripts off.
 
-const jsBtnW = 30.0 // toolbar width of each of the JavaScript, pin and theme buttons
+const jsBtnW = 30.0 // toolbar width of each of the JavaScript, site information and theme buttons
 
 // tabJS holds a tab's temporary JavaScript choices (site key -> tier).
 // Read by its engine page's loop through lookup.
@@ -165,7 +161,7 @@ func (v jsView) pinEnabled() bool {
 // when scripting is off for the whole run: -js=false).
 func (b *Browser) jsShown() bool { return b.cfg.Scripting && b.prof != nil }
 
-// jsSpace is the toolbar width of the JavaScript, pin and theme buttons.
+// jsSpace is the toolbar width of the JavaScript, site information and theme buttons.
 func (b *Browser) jsSpace() float64 {
 	if b.jsShown() {
 		return 3 * jsBtnW
@@ -173,14 +169,14 @@ func (b *Browser) jsSpace() float64 {
 	return jsBtnW // the theme button alone
 }
 
-// jsButtonRect returns the rectangle of "js", "jspin" or "theme", right
-// of the shield (toolbar_layout.go; empty while not in the toolbar).
+// jsButtonRect returns the rectangle of "js", "sitecontrols" or "theme", right
+// of the address bar (toolbar_layout.go; empty while not in the toolbar).
 func (b *Browser) jsButtonRect(name string) geom.Rect {
 	switch name {
 	case "js":
 		return b.toolbarItemRect(tbJS)
-	case "jspin":
-		return b.toolbarItemRect(tbPin)
+	case "sitecontrols":
+		return b.toolbarItemRect(tbControls)
 	case "theme":
 		return b.toolbarItemRect(tbTheme)
 	}
@@ -194,7 +190,7 @@ func (b *Browser) jsButtonAt(pt geom.Point) string {
 	}
 	names := []string{"theme"}
 	if b.jsShown() {
-		names = []string{"js", "jspin", "theme"}
+		names = []string{"js", "sitecontrols", "theme"}
 	}
 	for _, n := range names {
 		if b.jsButtonRect(n).Contains(pt) {
@@ -210,8 +206,9 @@ func (b *Browser) jsActivate(name string) bool {
 	switch name {
 	case "js":
 		b.jsOpenPopup(b.acc.kfocus == "js") // jstier.go: the tier popup
-	case "jspin":
-		b.jsPin(b.cur())
+	case "sitecontrols":
+		b.openPopup(popupSiteInfo, b.acc.kfocus == "sitecontrols")
+		b.pop.fromControls = true
 	case "theme":
 		b.togglePopup(popupTheme) // themebutton.go
 	default:
@@ -261,6 +258,8 @@ func (b *Browser) jsTooltip(name string) string {
 			return i18n.T("jsbutton.tip_n", "JavaScript {state} on this site: {n, plural, one {# script} other {# scripts}} did not run. Click to choose ({key})", "state", state, "n", v.scripts, "key", key)
 		}
 		return i18n.T("jsbutton.tip", "JavaScript {state} on this site. Click to choose ({key})", "state", state, "key", key)
+	case "sitecontrols":
+		return b.toolbarTooltip("siteinfo")
 	case "jspin":
 		switch {
 		case !v.usable:
@@ -297,6 +296,8 @@ func (b *Browser) jsName(name string) string {
 			return i18n.T("jsbutton.name_tab", "JavaScript: {state} in this tab", "state", jsTierName(v.tier)) // jstier.go
 		}
 		return i18n.T("jsbutton.name", "JavaScript: {state}", "state", jsTierName(v.tier))
+	case "sitecontrols":
+		return b.toolbarTooltip("siteinfo")
 	case "jspin":
 		return i18n.T("jsbutton.pin_name", "Remember JavaScript choice for this site")
 	}
@@ -305,7 +306,7 @@ func (b *Browser) jsName(name string) string {
 
 // --- painting ---
 
-// paintJSButtons draws the JavaScript, pin and theme buttons (paintChrome).
+// paintJSButtons draws the JavaScript, site information and theme buttons (paintChrome).
 func (b *Browser) paintJSButtons(p *painter) {
 	if !b.chromeShown() {
 		return
@@ -315,7 +316,11 @@ func (b *Browser) paintJSButtons(p *painter) {
 		return
 	}
 	v := b.jsViewOf(b.cur())
-	// JavaScript button
+	// The two activation areas share a single outline.
+	if r, end := b.jsButtonRect("js"), b.jsButtonRect("sitecontrols"); !r.Empty() && !end.Empty() {
+		r.Max.X = end.Max.X
+		p.strokeRound(r, 14, 1, colPopupLine)
+	}
 	if r := b.jsButtonRect("js"); !r.Empty() {
 		if v.usable && (b.hoverBtn == "js" || b.pop.kind == popupJS) {
 			p.round(r.Inset(1, 1, 1, 1), 14, colHover)
@@ -338,23 +343,15 @@ func (b *Browser) paintJSButtons(p *painter) {
 			p.size = old
 		}
 	}
-	// pin
-	r := b.jsButtonRect("jspin")
-	if r.Empty() {
-		return // hidden by the user (toolbar_custom.go)
+	r := b.jsButtonRect("sitecontrols")
+	if !r.Empty() {
+		if b.hoverBtn == "sitecontrols" || b.pop.kind == popupSiteInfo {
+			p.round(r.Inset(1, 1, 1, 1), 14, colHover)
+		}
+		x, y := r.Min.X+r.W()/2, r.Min.Y+r.H()/2
+		p.line(x-4, y-2, x, y+2, 1.6, colIcon)
+		p.line(x, y+2, x+4, y-2, 1.6, colIcon)
 	}
-	en := v.usable && v.pinEnabled()
-	if en && b.hoverBtn == "jspin" {
-		p.round(r.Inset(1, 1, 1, 1), 14, colHover)
-	}
-	col := colIconOff
-	switch {
-	case en && v.remembered && !v.temp:
-		col = colFocus
-	case en:
-		col = colIcon
-	}
-	paintPinGlyph(p, r.Min.X+r.W()/2, r.Min.Y+r.H()/2, v.remembered && !v.temp && v.canSave, col)
 }
 
 // paintJSGlyph draws the JavaScript state centred at cx, cy on the toolbar.
@@ -445,7 +442,7 @@ func paintPinGlyph(p *painter, cx, cy float64, filled bool, col gfx.Paint) {
 
 // jsHintText is the one-time hint shown near the JavaScript button.
 func jsHintText() string {
-	return i18n.T("jsbutton.hint", "JavaScript is off. Click to choose what runs on a site; pin to remember.")
+	return i18n.T("jsbutton.hint", "JavaScript is off. Click to choose what runs on this site.")
 }
 
 // jsUIState is the overlay state (Browser.jsui).
@@ -569,7 +566,7 @@ func (b *Browser) paintJSOverlay(dirty image.Rectangle) image.Rectangle {
 	var anchor geom.Rect
 	switch {
 	case !b.chromeShown() || b.popupOpen() || b.chromeModal() || b.chromeOverlayOpen():
-	case b.hoverBtn == "js" || b.hoverBtn == "jspin" || b.hoverBtn == "theme":
+	case b.hoverBtn == "js" || b.hoverBtn == "sitecontrols" || b.hoverBtn == "theme":
 		text, anchor = b.jsTooltip(b.hoverBtn), b.jsButtonRect(b.hoverBtn)
 		if b.hoverBtn == "js" && b.phoneLayout() {
 			anchor = b.phoneJSIndRect()
@@ -693,15 +690,16 @@ func (b *Browser) jsAX(btn func(id a11y.NodeID, item, name string, enabled bool,
 			js.KeyShortcuts = accelLabel(true, jsShortcutKey) // jstier.go
 			out = append(out, js)
 		}
-		if pr := b.jsButtonRect("jspin"); !pr.Empty() { // not hidden (toolbar_custom.go) or phone
-			pin := btn(axJSPin, "jspin", b.jsName("jspin"), v.usable && v.pinEnabled(), pr)
-			pin.Role = a11y.RoleToggleButton
-			pin.States |= a11y.StatePressable
-			if v.remembered && !v.temp {
-				pin.States |= a11y.StatePressed
+		if pr := b.jsButtonRect("sitecontrols"); !pr.Empty() {
+			n := btn(axSiteControls, "sitecontrols", b.jsName("sitecontrols"), true, pr)
+			n.HasPopup = "dialog"
+			n.States |= a11y.StateHasPopup
+			if b.pop.kind == popupSiteInfo {
+				n.States |= a11y.StateExpanded
+			} else {
+				n.States |= a11y.StateCollapsed
 			}
-			pin.Description = b.jsTooltip("jspin")
-			out = append(out, pin)
+			out = append(out, n)
 		}
 	}
 	if b.jsButtonRect("theme").Empty() {
@@ -721,7 +719,7 @@ func (b *Browser) jsAX(btn func(id a11y.NodeID, item, name string, enabled bool,
 
 // a11y node ids of the buttons (a11y.go's fixed ids)
 const (
-	axJS    a11y.NodeID = 24
-	axJSPin a11y.NodeID = 25
-	axTheme a11y.NodeID = 26
+	axJS           a11y.NodeID = 24
+	axSiteControls a11y.NodeID = 25
+	axTheme        a11y.NodeID = 26
 )

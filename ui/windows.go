@@ -29,6 +29,7 @@ import (
 const maxWindows = 16
 
 type app struct {
+	visits siteVisits
 	base   Config // configuration of the first window (DPR not yet resolved)
 	first  *Browser
 	prof   *profile.Profile
@@ -480,7 +481,7 @@ func (b *Browser) adoptTab(t *tab) {
 		return
 	}
 	if len(b.tabs) >= maxTabs {
-		b.closePage(t.page) // cannot happen: windows open with one tab
+		b.closePage(t.page, t) // cannot happen: windows open with one tab
 		return
 	}
 	t.x.muteSent = 0

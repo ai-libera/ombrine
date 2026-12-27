@@ -41,7 +41,7 @@ func TestLongTabsRestore(t *testing.T) {
 		runtime.ReadMemStats(&before)
 		g := runtime.NumGoroutine()
 		start = time.Now()
-		b := &Browser{prof: p, cfg: Config{DPR: 1}}
+		b := &Browser{prof: p, app: &app{prof: p}, cfg: Config{DPR: 1}}
 		b.set.prefs = p.Prefs()
 		sw := profile.SessionWindow{Session: p.LoadSession()}
 		active := b.restoreTabsInto(sw)
@@ -60,7 +60,7 @@ func TestLongTabsRestore(t *testing.T) {
 			if x.x.disc == nil || x.loading {
 				t.Fatal("eager load")
 			}
-			b.closePage(x.page)
+			b.closePage(x.page, x)
 		}
 		if !b.waitPagesClosed(5 * time.Second) {
 			t.Fatal("close timeout")

@@ -117,6 +117,7 @@ const (
 )
 
 type tab struct {
+	visit     siteVisit // guarded by app.visits.mu
 	page      *engine.Page
 	mu        sync.Mutex
 	snap      *image.RGBA // small snapshot of the page made when hidden (tab switcher; framemem.go)
@@ -392,6 +393,9 @@ func run(cfg Config, started func(*Browser)) error {
 		}
 	}
 	b.closeAllPages(pages)
+	for _, t := range b.tabs {
+		b.app.visits.close(t)
+	}
 	err := win.Close()
 	b.windowDone(err) // windows.go: the first window waits for the others
 	b.agentRunDone()
@@ -418,14 +422,21 @@ const pageCloseWait = 3 * time.Second
 
 // closePage shuts a page down without blocking the UI goroutine; Run
 // waits for every page closed this way (closeAllPages).
-func (b *Browser) closePage(p *engine.Page) {
+func (b *Browser) closePage(p *engine.Page, leaving *tab) {
 	if p == nil || p == b.tx.placeholder {
+		if leaving != nil {
+			b.app.visits.close(leaving)
+		}
 		return
 	}
 	b.closing.Add(1)
 	go func() {
 		defer b.closing.Done()
 		p.Close()
+		// Unload handlers can still write site data.
+		if leaving != nil {
+			b.app.visits.close(leaving)
+		}
 	}()
 }
 
@@ -574,10 +585,12 @@ func (b *Browser) newTabWith(u string, sb engine.Sandbox) *tab {
 func (b *Browser) newEnginePage(t *tab) *engine.Page {
 	pw, ph := b.pageSize()
 	gen := t.x.pageGen.Add(1)
+	prof := b.tabProfile(t)
+	visits := &b.app.visits
 	sw := &sessWatch{t: t, gen: gen} // tabsession.go: the tab's back/forward list for the session
 	cfg := engine.Config{
 		Width: pw, Height: ph, DPR: t.zoom, DisplayScale: b.cfg.DPR, MobileViewport: b.mobileViewport(), PhoneUI: b.phoneLayout(), // mobileviewport.go, phone_layout.go
-		Loader: b.tabLoader(t), Profile: b.tabProfile(t), Fonts: b.fonts, ScriptingEnabled: b.cfg.Scripting, Clipboard: b.pageClipboard(t), // containers.go
+		Loader: b.tabLoader(t), Profile: prof, Fonts: b.fonts, ScriptingEnabled: b.cfg.Scripting, Clipboard: b.pageClipboard(t), // containers.go
 		Primary: b.pagePrimary(t), ForcedDark: b.cfg.ForcedDark, Sandbox: t.x.sandbox, MediaPrefs: b.a11yp.media, MaxTouchPoints: b.touchPoints(),
 		PrefersDark: b.pagesPreferDark(), // theme.go
 		Screen:      screenOf(t),         // screen.go
@@ -628,6 +641,9 @@ func (b *Browser) newEnginePage(t *tab) *engine.Page {
 		// OnSecurity comes right before OnURL with the same URL: an
 		// error page gets no padlock (siteinfo.go tabSiteKind)
 		OnSecurity: func(s string, st engine.PageSecurity) {
+			if !st.Pending {
+				visits.commit(t, gen, prof, s)
+			}
 			t.mu.Lock()
 			t.sec = tabSec{url: s, state: st}
 			t.mu.Unlock()
@@ -734,7 +750,7 @@ func (b *Browser) closeTab(i int) {
 	b.agentTabClosed(t)    // agent_ctl.go
 	b.inspectTabClosed(t)  // inspect.go
 	b.forgetTab(t)         // tabforget.go
-	b.closePage(t.page)
+	b.closePage(t.page, t)
 	if t.priv {
 		b.releasePrivateTab()
 	}
@@ -1358,7 +1374,7 @@ func (b *Browser) handleMouse(e platform.MouseEvent) {
 			b.togglePopup(popupSiteInfo)
 		case btn == "shield":
 			b.togglePopup(popupShield) // shield.go
-		case btn == "js" || btn == "jspin" || btn == "theme":
+		case btn == "js" || btn == "sitecontrols" || btn == "theme":
 			b.jsActivate(btn) // jsbutton.go
 		}
 		b.dirtyCh = true

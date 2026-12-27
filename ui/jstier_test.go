@@ -130,7 +130,7 @@ func TestJSTierPopup(t *testing.T) {
 	saveShot(t, win, "jstier-firstparty-temp.png")
 
 	// the pin remembers the tier
-	clickJS(t, b, win, "jspin")
+	activateSiteControl(t, b, win, "js-remember")
 	waitUntil(t, "remembered", func() bool { v := jsState(t, b); return v.remembered && !v.temp && v.tier == profile.JSFirstParty })
 	if ss, _ := prof.Prefs().Site("127.0.0.1"); ss.JavaScript != profile.ToggleFirstParty {
 		t.Fatalf("pin stored %+v", ss)

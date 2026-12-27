@@ -107,12 +107,13 @@ func (it popItem) focusable() bool {
 
 // popupState is the open popup (Browser.pop).
 type popupState struct {
-	kind   popupKind
-	hover  int     // row under the pointer (-1: none)
-	focus  int     // keyboard focus row (-1: none)
-	sub    int     // zoom row: 0 = −, 1 = reset, 2 = +; hovered/focused part
-	press  int     // row pressed (-1: none)
-	scroll float64 // vertical scroll offset when the popup exceeds the window height
+	kind         popupKind
+	hover        int     // row under the pointer (-1: none)
+	focus        int     // keyboard focus row (-1: none)
+	sub          int     // zoom row: 0 = −, 1 = reset, 2 = +; hovered/focused part
+	press        int     // row pressed (-1: none)
+	fromControls bool    // anchor the panel at the split button
+	scroll       float64 // vertical scroll offset when the popup exceeds the window height
 	// eatUp: the button press that closed the popup; its release is
 	// swallowed too
 	eatUp bool
@@ -372,6 +373,24 @@ func popItemNeed(p *painter, it popItem) float64 {
 
 // popupRect returns the popup's rectangle (chrome px) and its rows.
 func (b *Browser) popupRect(items []popItem) (geom.Rect, []geom.Rect) {
+	if b.phoneLayout() && b.pop.kind == popupSiteInfo {
+		// Keep full touch targets and a single reading order in both orientations.
+		w := math.Max(0, b.uiW()-8)
+		total := 2 * float64(popPad)
+		for _, it := range items {
+			total += phonePopItemH(it, phRowH)
+		}
+		h := math.Min(total, math.Max(0, b.uiH()-float64(b.ch)/b.scale-8))
+		b.pop.scroll = clampF(b.pop.scroll, 0, total-h)
+		r := geom.RectXYWH(4, b.uiH()-4-h, w, h)
+		rows := make([]geom.Rect, len(items))
+		y := r.Min.Y + popPad - b.pop.scroll
+		for i, it := range items {
+			rows[i] = geom.RectXYWH(4, y, w, phonePopItemH(it, phRowH))
+			y = rows[i].Max.Y
+		}
+		return r, rows
+	}
 	if b.phoneLayout() {
 		return b.phonePopupRect(items) // phone_layout.go: bottom sheet
 	}
@@ -391,6 +410,9 @@ func (b *Browser) popupRect(items []popItem) (geom.Rect, []geom.Rect) {
 	switch b.pop.kind {
 	case popupSiteInfo, popupUAIdentity, popupAutoplay:
 		x = b.addressRect().Min.X
+		if b.pop.fromControls {
+			x = b.toolbarAnchor("sitecontrols").Max.X - w
+		}
 	case popupShield:
 		x = b.toolbarAnchor("shield").Max.X - w // the menu button while the shield is not shown
 	case popupTheme:
@@ -415,7 +437,7 @@ func (b *Browser) popupRect(items []popItem) (geom.Rect, []geom.Rect) {
 
 // popupEnsureVisible scrolls an overflowing popup so row i stays inside it.
 func (b *Browser) popupEnsureVisible(items []popItem, i int) {
-	if i < 0 || i >= len(items) || b.phoneLayout() {
+	if i < 0 || i >= len(items) || b.phoneLayout() && b.pop.kind != popupSiteInfo {
 		return
 	}
 	r, rows := b.popupRect(items)
@@ -428,9 +450,9 @@ func (b *Browser) popupEnsureVisible(items []popItem, i int) {
 	_, _ = b.popupRect(items) // clamp scroll
 }
 
-// popupWheel scrolls an overflowing desktop popup under the pointer.
+// popupWheel scrolls an overflowing popup under the pointer.
 func (b *Browser) popupWheel(e platform.WheelEvent) {
-	if !b.popupOpen() || b.phoneLayout() {
+	if !b.popupOpen() || b.phoneLayout() && b.pop.kind != popupSiteInfo {
 		return
 	}
 	items := b.popupItems()
@@ -442,6 +464,8 @@ func (b *Browser) popupWheel(e platform.WheelEvent) {
 	step := e.DY
 	if e.DeltaMode == platform.DeltaLine {
 		step *= popItemH
+	} else if b.phoneLayout() {
+		step /= b.scale
 	} else if step != 0 && math.Abs(step) < popItemH {
 		step = math.Copysign(popItemH*2, step)
 	}
@@ -713,8 +737,8 @@ func (b *Browser) paintPopup(dirty image.Rectangle) image.Rectangle {
 	p.c.ClipRect(clip)
 	contentH := 0.0
 	for i, it := range items {
-		contentH += it.height()
 		row := rows[i]
+		contentH += row.H()
 		if row.Max.Y <= clip.Min.Y || row.Min.Y >= clip.Max.Y {
 			continue
 		}
@@ -722,7 +746,7 @@ func (b *Browser) paintPopup(dirty image.Rectangle) image.Rectangle {
 		b.paintPopItem(p, it, row, hl, i)
 	}
 	p.c.Restore()
-	if !b.phoneLayout() {
+	if !b.phoneLayout() || b.pop.kind == popupSiteInfo {
 		innerH := r.H() - popPad*2
 		if contentH > innerH+0.5 && innerH > 16 {
 			th := math.Max(24, innerH*innerH/contentH)

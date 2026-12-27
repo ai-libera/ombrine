@@ -830,12 +830,24 @@ func (b *Browser) sitePermissionRows() []SitePermissionRow {
 // site asks again).
 func (b *Browser) sitePermItems() []popItem {
 	var items []popItem
-	stored := false
-	for _, r := range b.sitePermissionRows() {
+	stored := 0
+	rows := b.sitePermissionRows()
+	o := originForPerm(b.pop.url)
+	ps := b.permPrefs(b.pop.tab)
+	if o != "" {
+		rows = append(rows,
+			SitePermissionRow{"notifications", i18n.T("settings.notifications.label", "Notifications"), engine.NotificationPermission(ps, o), false},
+			SitePermissionRow{"clipboard", i18n.T("permission_clipboard.read_row", "See text copied to the clipboard"), engine.ClipboardReadDecision(ps, o), false})
+	}
+	for _, r := range rows {
+		if r.Value != profile.ToggleDefault {
+			stored++
+		}
+	}
+	for _, r := range rows {
 		if r.Value == profile.ToggleDefault && !r.Live {
 			continue
 		}
-		stored = stored || r.Value != profile.ToggleDefault
 		on := r.Value == profile.ToggleAllow || (r.Live && r.Value != profile.ToggleBlock)
 		hint := i18n.T("permission.blocked", "Blocked")
 		switch {
@@ -853,11 +865,18 @@ func (b *Browser) sitePermItems() []popItem {
 				_ = b.setSitePermission(kind, next)
 				b.pop.dirty, b.dirtyCh = true, true
 			}})
+		if stored > 1 && r.Value != profile.ToggleDefault {
+			items = append(items, b.resetItem(kind, r.Label, func() {
+				_ = b.setSitePermission(kind, profile.ToggleDefault)
+			}))
+		}
 	}
-	if stored {
+	if stored > 0 {
 		items = append(items, popItem{kind: itemLink, id: "perm-reset", label: i18n.T("permission.reset", "Reset permissions"), act: func() {
-			for _, k := range []string{engine.PermissionCamera, engine.PermissionMicrophone, engine.PermissionLocation} {
-				_ = b.setSitePermission(k, profile.ToggleDefault)
+			for _, row := range rows {
+				if row.Value != profile.ToggleDefault || row.Live {
+					_ = b.setSitePermission(row.Kind, profile.ToggleDefault)
+				}
 			}
 			b.pop.dirty, b.dirtyCh = true, true
 		}})
@@ -873,8 +892,15 @@ func (b *Browser) setSitePermission(kind string, v profile.Toggle) error {
 	if t == nil {
 		return nil
 	}
-	o := originForPerm(t.url)
-	if o == "" {
+	o := originForPerm(tabDocURL(t))
+	if o == "" || b.pop.kind == popupSiteInfo && o != originForPerm(b.pop.url) {
+		return nil
+	}
+	switch kind {
+	case "notifications":
+		return engine.SetNotificationPermission(b.permPrefs(t), o, v)
+	case "clipboard":
+		engine.SetClipboardReadDecision(b.permPrefs(t), o, v)
 		return nil
 	}
 	if err := engine.SetMediaPermission(b.permPrefs(t), o, kind, v); err != nil {

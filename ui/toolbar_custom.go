@@ -18,8 +18,7 @@ import (
 	"browser/profile"
 )
 
-// Toolbar customisation: the optional buttons (bookmark star, shield,
-// JavaScript pin, theme, AI assistant, downloads) can be hidden from the
+// Toolbar customisation: the optional buttons (bookmark star, theme, AI assistant, downloads) can be hidden from the
 // toolbar's context menu (right click on the toolbar, or the Menu key /
 // Shift+F10 on a focused toolbar button) or about:settings → Toolbar.
 // Every button is shown by default. The choice is the regular profile's
@@ -39,8 +38,6 @@ const toolbarPrefsKey = "toolbar"
 // toolbarOptional lists the buttons the user may hide, in menu order.
 var toolbarOptional = [...]toolbarOption{
 	{tbStar, i18n.M("toolbar_custom.star", "Bookmark star"), i18n.M("toolbar_custom.star_desc", "Bookmark this tab ({key})"), func() string { return accelLabel(false, "D") }},
-	{tbShield, i18n.M("toolbar_custom.shield", "Content blocking shield"), i18n.M("toolbar_custom.shield_desc", "Blocked count, per-site switch"), nil},
-	{tbPin, i18n.M("toolbar_custom.pin", "JavaScript remember pin"), i18n.M("toolbar_custom.pin_desc", "Saves a site's JS choice"), nil},
 	{tbTheme, i18n.M("toolbar_custom.theme", "Theme"), i18n.M("toolbar_custom.theme_desc", "Light, dark, Force dark on pages"), nil},
 	{tbAssist, i18n.M("toolbar_custom.assistant", "AI assistant"), i18n.M("toolbar_custom.assistant_desc", "Side panel ({key})"), assistShortcut},
 	{tbDownloads, i18n.M("toolbar_custom.downloads", "Downloads"), i18n.M("toolbar_custom.downloads_desc", "While downloading"), nil},
@@ -178,26 +175,10 @@ var toolbarSave struct {
 	latest atomic.Uint32
 }
 
-// toolbarOptionOffered reports whether the customise menu lists it (the
-// shield only with a content blocker, the pin only with the JavaScript
-// button).
-func (b *Browser) toolbarOptionOffered(it tbItem) bool {
-	switch it {
-	case tbShield:
-		return b.contentBlocker() != nil
-	case tbPin:
-		return b.jsShown()
-	}
-	return true
-}
-
 // toolbarItems are the rows of the customise popup.
 func (b *Browser) toolbarCustomItems() []popItem {
 	items := []popItem{{kind: itemHeader, label: i18n.T("toolbar_custom.show_in_toolbar", "Show in toolbar")}}
 	for _, o := range toolbarOptional {
-		if !b.toolbarOptionOffered(o.item) {
-			continue
-		}
 		it := o.item
 		on := b.tb.hidden&(1<<it) == 0
 		items = append(items, popItem{kind: itemToggle, id: "tb-" + tbNames[it], label: o.labelText(), hint: o.descText(), on: on,

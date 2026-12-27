@@ -1,0 +1,5 @@
+{
+  "sitecontrols.remember": {"en": "Remember JavaScript choice", "zh-CN": "记住 JavaScript 选择"},
+  "sitecontrols.leave": {"en": "Clear site data on leaving", "zh-CN": "离开时清除网站数据"},
+  "sitecontrols.devices": {"en": "Block local network devices", "zh-CN": "屏蔽局域网设备"}
+}

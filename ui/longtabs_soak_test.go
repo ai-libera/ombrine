@@ -27,7 +27,7 @@ func TestLongTabsSoak(t *testing.T) {
 	var base uint64
 	var g int
 	for hour := 0; hour <= 14*24; hour++ {
-		b := &Browser{prof: p, cfg: Config{DPR: 1}}
+		b := &Browser{prof: p, app: &app{prof: p}, cfg: Config{DPR: 1}}
 		b.set.prefs = p.Prefs()
 		b.restoreTabsInto(profile.SessionWindow{Session: p.LoadSession()})
 		if len(b.tabs) != 5000 {

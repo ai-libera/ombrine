@@ -36,21 +36,12 @@ func TestShieldBadgeAndPopup(t *testing.T) {
 		return
 	}
 	waitUntil(t, "3 requests blocked", func() bool { n, en, act := state(); return n == 3 && en && act })
-	var sr [2]int
 	onUI(t, b, func() {
-		if !b.shieldShown() {
-			t.Error("no shield with a content blocker")
-		}
-		r := b.shieldRect()
-		sr = [2]int{int(r.Min.X + r.W()/2), int(r.Min.Y + r.H()/2)}
-		if ar := b.addressRect(); ar.Max.X > r.Min.X || b.starRect().Max.X > r.Min.X || r.Max.X > b.menuButtonRect().Min.X {
-			t.Errorf("shield %v overlaps address %v / star %v / menu %v", r, ar, b.starRect(), b.menuButtonRect())
+		if b.shieldShown() {
+			t.Error("separate shield still in toolbar")
 		}
 	})
-	time.Sleep(150 * time.Millisecond)
-	saveShot(t, win, "shield.png")
-
-	click(win, sr[0], sr[1])
+	activateSiteControl(t, b, win, "blocking-tools")
 	var row [2]int
 	waitUntil(t, "shield popup", func() bool {
 		var ok bool

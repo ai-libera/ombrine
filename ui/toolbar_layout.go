@@ -14,8 +14,7 @@ import (
 // Toolbar layout: one place decides where every toolbar button goes.
 //
 // Left to right: back, forward, reload, the address bar, then the page
-// actions (bookmark star, content-blocking shield, JavaScript button and
-// its "remember" pin), a small gap, and the browser buttons (the
+// actions (bookmark star and split site controls button), a small gap, and the browser buttons (the
 // "Private" label of private windows, theme, AI assistant, downloads,
 // ☰ menu). Every icon button takes one 32 px slot and a 30x30 hit
 // target centred in it, so hover circles, focus rings and gaps match;
@@ -25,7 +24,7 @@ import (
 // the toolbar's context menu or about:settings (toolbar_custom.go). When
 // the window is too narrow for the address bar to keep its minimum width
 // (tbMinAddrW), visible optional buttons collapse into the ☰ menu in
-// tbOverflowOrder (least used first). The JavaScript button, its pin, the
+// tbOverflowOrder (least used first). The split site controls button, the
 // Private label and the menu never collapse.
 
 const (
@@ -45,7 +44,7 @@ const (
 	tbStar tbItem = iota
 	tbShield
 	tbJS
-	tbPin
+	tbControls
 	tbPrivate
 	tbTheme
 	tbAssist
@@ -55,16 +54,16 @@ const (
 )
 
 // tbNames are the items' names (Browser.hoverBtn, focus.go items).
-var tbNames = [tbCount]string{"star", "shield", "js", "jspin", "private", "theme", "assistant", "downloads", "menu"}
+var tbNames = [tbCount]string{"star", "shield", "js", "sitecontrols", "private", "theme", "assistant", "downloads", "menu"}
 
 // tbOverflowOrder is the order in which buttons collapse into the menu
 // when the window is narrow.
-var tbOverflowOrder = [...]tbItem{tbTheme, tbAssist, tbShield, tbStar, tbDownloads}
+var tbOverflowOrder = [...]tbItem{tbTheme, tbAssist, tbStar, tbDownloads}
 
 const (
-	tbPageGroup = 1<<tbStar | 1<<tbShield | 1<<tbJS | 1<<tbPin
+	tbPageGroup = 1<<tbStar | 1<<tbShield | 1<<tbJS | 1<<tbControls
 	// tbOptionalMask: the buttons the user may hide
-	tbOptionalMask = 1<<tbStar | 1<<tbShield | 1<<tbPin | 1<<tbTheme | 1<<tbAssist | 1<<tbDownloads
+	tbOptionalMask = 1<<tbStar | 1<<tbTheme | 1<<tbAssist | 1<<tbDownloads
 )
 
 func tbItemByName(name string) (tbItem, bool) {
@@ -96,11 +95,8 @@ func (b *Browser) tbPresent() uint16 {
 		// internal pages have no star: no empty slot, no phantom tooltip
 		p |= 1 << tbStar
 	}
-	if b.contentBlocker() != nil {
-		p |= 1 << tbShield
-	}
 	if b.jsShown() {
-		p |= 1<<tbJS | 1<<tbPin
+		p |= 1<<tbJS | 1<<tbControls
 	}
 	if b.privateLabelShown() {
 		p |= 1 << tbPrivate
@@ -179,7 +175,7 @@ func (b *Browser) toolbarLayout() tbLayout {
 	if vis&tbPageGroup != 0 {
 		x -= tbGroupGap
 	}
-	place(tbPin)
+	place(tbControls)
 	place(tbJS)
 	place(tbShield)
 	place(tbStar)
@@ -292,7 +288,7 @@ func (b *Browser) paintStarButton(p *painter) {
 // --- tooltips ---
 
 // toolbarTooltip is the tooltip of a toolbar button other than the
-// JavaScript, pin and theme buttons (jsbutton.go has those), with its
+// JavaScript, site information and theme buttons (jsbutton.go has those), with its
 // keyboard shortcut.
 func (b *Browser) toolbarTooltip(name string) string {
 	mac := runtime.GOOS == "darwin"

@@ -1,0 +1,5 @@
+{
+  "sitecontrols.remember": {"en": "Remember JavaScript choice", "pt-BR": "Lembrar opção de JavaScript"},
+  "sitecontrols.leave": {"en": "Clear site data on leaving", "pt-BR": "Limpar dados do site ao sair"},
+  "sitecontrols.devices": {"en": "Block local network devices", "pt-BR": "Bloquear dispositivos da rede local"}
+}

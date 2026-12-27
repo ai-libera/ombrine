@@ -700,8 +700,7 @@ func (b *Browser) gpuBarAXNodes(btn axBtnFunc, kids []a11y.NodeID, rest []a11y.N
 }
 
 // gpuSitePermItem is the site-info popup's "Use GPU for 3D graphics"
-// switch (siteinfo.go): shown in "Ask per site" mode when the site has a
-// decision or the page uses WebGL. On allows (the engine reloads the
+// switch (siteinfo.go): shown in "Ask per site" mode. On allows (the engine reloads the
 // site's WebGL tabs); off stores "don't use" (no hint either). ok false:
 // no row.
 func (b *Browser) gpuSitePermItem() (popItem, bool) {
@@ -715,16 +714,17 @@ func (b *Browser) gpuSitePermItem() (popItem, bool) {
 	}
 	ps := b.permPrefs(t)
 	v := engine.GPUPermission(ps, site)
-	if v == profile.ToggleDefault && (t.page == nil || !t.page.UsesWebGL()) {
-		return popItem{}, false
-	}
 	on := v == profile.ToggleAllow
 	hint := i18n.T("gpuinfobar.hint_off", "Off (software)")
 	next := profile.ToggleAllow
 	if on {
 		hint, next = i18n.T("gpuinfobar.hint_allowed", "Allowed"), profile.ToggleBlock
 	}
-	return popItem{kind: itemToggle, id: "perm-gpu", label: i18n.T("gpuinfobar.use_gpu", "Use GPU for 3D graphics"), on: on, hint: hint,
+	id := "gpu"
+	if v != profile.ToggleDefault {
+		id = "perm-" + id
+	}
+	return popItem{kind: itemToggle, id: id, label: i18n.T("gpuinfobar.use_gpu", "Use GPU for 3D graphics"), on: on, hint: hint,
 		act: func() {
 			_ = engine.SetGPUPermission(ps, site, next)
 			b.pop.dirty, b.dirtyCh = true, true

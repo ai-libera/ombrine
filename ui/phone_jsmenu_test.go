@@ -17,8 +17,7 @@ import (
 //     keeping >= 48 dp / 44 pt touch targets for tabs and menu;
 //   - JavaScript entry in the ⋮ menu showing current state and opening
 //     the full tier + Remember sheet;
-//   - compact in-bar JS indicator shown only when the site's JS tier
-//     differs from the global default, with hit-testing and tap-to-open;
+//   - compact in-bar JS indicator shown for all web pages, with hit-testing and tap-to-open;
 //   - keyboard navigation and accessibility tree coverage.
 
 func TestPhoneToolbarWidenedNoJSButton(t *testing.T) {
@@ -216,17 +215,17 @@ func TestPhoneJSAddressBarIndicatorRule(t *testing.T) {
 		return
 	}
 
-	// 1. Default state (global Allowed, site Allowed): NO indicator shown
+	// 1. Default state (global Allowed, site Allowed): indicator shown
 	pt, ar, textX := indPt()
-	if textX != ar.Min.X+32 {
-		t.Fatalf("default state: addrTextX = %v, want %v (no extra indicator)", textX, ar.Min.X+32)
+	if textX <= ar.Min.X+40 {
+		t.Fatalf("default state: addrTextX = %v, want greater than %v", textX, ar.Min.X+32)
 	}
 	h.call(func() {
-		if got := h.b.buttonAt(pt.X, pt.Y); got != "" {
-			t.Errorf("default state: buttonAt(indicator slot) = %q, want empty", got)
+		if got := h.b.buttonAt(pt.X, pt.Y); got != "js" {
+			t.Errorf("default state: buttonAt(indicator slot) = %q, want js", got)
 		}
-		if !h.b.inAddressBar(int(pt.X*h.b.scale), int(pt.Y*h.b.scale)) {
-			t.Error("default state: point right of padlock should be inAddressBar")
+		if h.b.inAddressBar(int(pt.X*h.b.scale), int(pt.Y*h.b.scale)) {
+			t.Error("default state: JS tap would edit address")
 		}
 	})
 
@@ -275,10 +274,10 @@ func TestPhoneJSAddressBarIndicatorRule(t *testing.T) {
 	// 4. Global Blocked (block-by-default):
 	prof.Prefs().Update(func(p *profile.Prefs) { p.JavaScript, p.JavaScriptFirstParty = false, false })
 	h.call(func() { h.b.cur().js.del(siteKey) })
-	// Site in default (Blocked) state: nothing extra shown
+	// Site in default (Blocked) state: indicator stays visible
 	_, ar, textX = indPt()
-	if textX != ar.Min.X+32 {
-		t.Errorf("blocked under block-default: indicator should be hidden (addrTextX=%v, want %v)", textX, ar.Min.X+32)
+	if textX <= ar.Min.X+40 {
+		t.Errorf("blocked under block-default: indicator missing (addrTextX=%v)", textX)
 	}
 	// Site Allowed under block-by-default: indicator IS shown
 	h.call(func() { h.b.cur().js.set(siteKey, profile.JSAllowed) })
@@ -294,12 +293,12 @@ func TestPhoneJSAddressBarIndicatorRule(t *testing.T) {
 		h.b.closePopup()
 	})
 
-	// 5. Global First-party only: default hidden, Allowed/Blocked shown
+	// 5. Global First-party only: all tiers shown
 	prof.Prefs().Update(func(p *profile.Prefs) { p.JavaScript, p.JavaScriptFirstParty = false, true })
 	h.call(func() { h.b.cur().js.del(siteKey) })
 	_, ar, textX = indPt()
-	if textX != ar.Min.X+32 {
-		t.Errorf("first-party under first-party default: indicator should be hidden (addrTextX=%v)", textX)
+	if textX <= ar.Min.X+40 {
+		t.Errorf("first-party under first-party default: indicator missing (addrTextX=%v)", textX)
 	}
 	h.call(func() { h.b.cur().js.set(siteKey, profile.JSBlocked) })
 	_, ar, textX = indPt()
@@ -313,7 +312,7 @@ func TestPhoneJSAddressBarIndicatorRule(t *testing.T) {
 		ar, textX = h.b.addressRect(), h.b.addrTextX()
 	})
 	if textX != ar.Min.X+32 {
-		t.Errorf("internal page: indicator should be hidden (addrTextX=%v)", textX)
+		t.Errorf("internal page: indicator missing (addrTextX=%v)", textX)
 	}
 }
 
@@ -329,19 +328,19 @@ func TestPhoneJSKeyboardAndAccessibility(t *testing.T) {
 	hub.SetActive(true)
 	defer hub.SetActive(false)
 
-	// Default state: toolbar accessibility tree has menu & addr, no axJS
+	// Default state: toolbar accessibility tree has menu, addr and axJS
 	h.call(func() { h.b.dirtyCh = true; h.b.a11ySync() })
 	waitTree(t, root, "phone toolbar default", func(v a11y.View) bool {
 		return v.Node(axMenuBtn) != nil && v.Node(axAddr) != nil
 	})
 	root.Read(func(v a11y.View) {
-		if n := v.Node(axJS); n != nil {
-			t.Errorf("default phone toolbar should not expose axJS: %+v", n)
+		if n := v.Node(axJS); n == nil {
+			t.Errorf("default phone toolbar should expose axJS: %+v", n)
 		}
 	})
 	h.call(func() {
-		if containsStr(h.b.toolbarItems(), "js") {
-			t.Errorf("default phone toolbarItems should not include js: %v", h.b.toolbarItems())
+		if !containsStr(h.b.toolbarItems(), "js") {
+			t.Errorf("default phone toolbarItems should include js: %v", h.b.toolbarItems())
 		}
 	})
 
@@ -499,34 +498,34 @@ func TestPhoneToolbarFocusNavigation(t *testing.T) {
 		}
 	}
 
-	// Phone layout has no tab strip; tabStops = [siteinfo addr tabs menu]
+	// Phone layout has no tab strip; tabStops = [siteinfo js addr tabs menu]
 	h.call(func() {
 		if items := h.b.tabStripItems(); len(items) != 0 {
 			t.Errorf("phone tabStripItems = %v, want empty", items)
 		}
-		if got := strings.Join(h.b.tabStops(), ","); got != "siteinfo,addr,tabs,menu" {
-			t.Fatalf("default phone tabStops = %q, want siteinfo,addr,tabs,menu", got)
+		if got := strings.Join(h.b.tabStops(), ","); got != "siteinfo,js,addr,tabs,menu" {
+			t.Fatalf("default phone tabStops = %q, want siteinfo,js,addr,tabs,menu", got)
 		}
 	})
 
 	// 1. Default state: forward Tab traverses all toolbar stops and enters page (no trap on "tabs")
 	h.call(func() { h.b.setChromeFocus("siteinfo") })
-	for _, want := range []string{"addr", "tabs", "menu", ""} {
+	for _, want := range []string{"js", "addr", "tabs", "menu", ""} {
 		checkStep("phone default forward Tab", "Tab", 0, want)
 	}
 
 	// 2. Default state: backward Shift+Tab traverses in exact reverse order
 	h.call(func() { h.b.setChromeFocus("menu") })
-	for _, want := range []string{"tabs", "addr", "siteinfo", ""} {
+	for _, want := range []string{"tabs", "addr", "js", "siteinfo", ""} {
 		checkStep("phone default Shift+Tab", "Tab", platform.ModShift, want)
 	}
 
-	// 3. Default state: roving ArrowRight, ArrowLeft, Home, End across [siteinfo tabs menu]
+	// 3. Default state: roving ArrowRight, ArrowLeft, Home, End across [siteinfo js tabs menu]
 	h.call(func() { h.b.setChromeFocus("siteinfo") })
-	for _, want := range []string{"tabs", "menu", "siteinfo"} {
+	for _, want := range []string{"js", "tabs", "menu", "siteinfo"} {
 		checkStep("phone default ArrowRight", "ArrowRight", 0, want)
 	}
-	for _, want := range []string{"menu", "tabs", "siteinfo"} {
+	for _, want := range []string{"menu", "tabs", "js", "siteinfo"} {
 		checkStep("phone default ArrowLeft", "ArrowLeft", 0, want)
 	}
 	checkStep("phone default End from siteinfo", "End", 0, "menu")

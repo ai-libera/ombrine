@@ -243,7 +243,7 @@ func (b *Browser) discard(t *tab, st discardState) {
 	old := t.page
 	t.x.pageGen.Add(1) // late frames of the old page are ignored
 	t.page = b.placeholderPage(t)
-	b.closePage(old)
+	b.closePage(old, nil)
 	t.loading, t.status, t.hung = false, "", false
 	t.x.audible = false
 	t.x.disc = &st
@@ -286,7 +286,7 @@ func (b *Browser) restoreDiscarded(t *tab) {
 	t.x.disc = nil
 	old := t.page
 	t.page = b.newEnginePage(t)
-	b.closePage(old)
+	b.closePage(old, nil)
 	b.clearTabReloadBars(t)
 	t.x.muteSent = 0
 	b.syncMute(t)

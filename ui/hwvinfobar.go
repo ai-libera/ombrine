@@ -66,9 +66,7 @@ func hwvBarMessages(site string) []string {
 }
 
 // hwvSitePermItem is the site-info popup's "Hardware video" switch
-// (siteinfo.go): shown in "Allowed sites" mode (without BROWSER_HWCODEC)
-// when the site has a decision, is on the built-in list, or the page
-// asked about video codecs. On stores allow, off stores block. ok false:
+// (siteinfo.go): shown in "Allowed sites" mode (without BROWSER_HWCODEC). On stores allow, off stores block. ok false:
 // no row.
 func (b *Browser) hwvSitePermItem() (popItem, bool) {
 	t := b.pop.tab
@@ -89,19 +87,20 @@ func (b *Browser) hwvSitePermItem() (popItem, bool) {
 	if u := parseURLHost(b.pop.url); u != "" {
 		builtin = engine.HWVideoBuiltinHost(global, u)
 	}
-	if v == profile.ToggleDefault && !builtin && (t.page == nil || !t.page.UsesHWVideo()) {
-		return popItem{}, false
-	}
 	on := engine.HWVideoAllowedForURL(global, ps, b.pop.url)
 	hint := i18n.T("gpuinfobar.hint_off", "Off (software)")
 	next := profile.ToggleAllow
 	if on {
 		hint, next = i18n.T("gpuinfobar.hint_allowed", "Allowed"), profile.ToggleBlock
-		if v == profile.ToggleDefault {
+		if v == profile.ToggleDefault && builtin {
 			hint = i18n.T("hwvinfobar.hint_builtin", "Allowed (built-in list)")
 		}
 	}
-	return popItem{kind: itemToggle, id: "perm-hwvideo", label: i18n.T("hwvinfobar.label", "Hardware video"), on: on, hint: hint,
+	id := "hwvideo"
+	if v != profile.ToggleDefault {
+		id = "perm-" + id
+	}
+	return popItem{kind: itemToggle, id: id, label: i18n.T("hwvinfobar.label", "Hardware video"), on: on, hint: hint,
 		act: func() {
 			_ = engine.SetHWVideoPermission(ps, site, next)
 			b.pop.dirty, b.dirtyCh = true, true

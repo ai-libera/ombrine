@@ -62,6 +62,26 @@ func clickJS(t *testing.T, b *Browser, win *fancyWindow, name string) {
 	click(win, x, y)
 }
 
+func activateSiteControl(t *testing.T, b *Browser, win *fancyWindow, id string) {
+	t.Helper()
+	clickJS(t, b, win, "sitecontrols")
+	waitUntil(t, "site controls", func() bool { return popKind(t, b) == popupSiteInfo })
+	onUI(t, b, func() {
+		items := b.popupItems()
+		for i, it := range items {
+			if it.id == id {
+				b.popupEnsureVisible(items, i)
+				b.activateItem(items, i, 1)
+				if b.pop.kind == popupSiteInfo {
+					b.closePopup()
+				}
+				return
+			}
+		}
+		t.Errorf("missing control %s", id)
+	})
+}
+
 func TestJSButtonStates(t *testing.T) {
 	srv := jsServer(t)
 	prof := guiProfile()
@@ -74,7 +94,7 @@ func TestJSButtonStates(t *testing.T) {
 		t.Fatalf("initial view %+v: want blocked, pin disabled", v)
 	}
 	onUI(t, b, func() {
-		js, pin, th := b.jsButtonRect("js"), b.jsButtonRect("jspin"), b.jsButtonRect("theme")
+		js, pin, th := b.jsButtonRect("js"), b.jsButtonRect("sitecontrols"), b.jsButtonRect("theme")
 		if sh := b.shieldRect(); b.shieldShown() && js.Min.X < sh.Max.X {
 			t.Errorf("JS button %v overlaps the shield %v", js, sh)
 		}
@@ -86,7 +106,7 @@ func TestJSButtonStates(t *testing.T) {
 			t.Error("first-run hint not shown on a blocked page")
 		}
 		items := b.toolbarItems()
-		if !containsStr(items, "js") || containsStr(items, "jspin") || !containsStr(items, "theme") {
+		if !containsStr(items, "js") || !containsStr(items, "sitecontrols") || !containsStr(items, "theme") {
 			t.Errorf("toolbar Tab order %v", items)
 		}
 		if n := b.jsName("js"); n != "JavaScript: blocked" {
@@ -150,7 +170,7 @@ func TestJSButtonStates(t *testing.T) {
 	saveShot(t, win, "js-light-temp.png")
 
 	// remember: the profile override, the same one site info writes
-	clickJS(t, b, win, "jspin")
+	activateSiteControl(t, b, win, "js-remember")
 	waitUntil(t, "remembered", func() bool { v := jsState(t, b); return v.remembered && !v.temp })
 	if ss, _ := prof.Prefs().Site("127.0.0.1"); ss.JavaScript != profile.ToggleAllow {
 		t.Fatalf("pin stored %+v", ss)
@@ -164,7 +184,7 @@ func TestJSButtonStates(t *testing.T) {
 	waitUntil(t, "second tab ran", func() bool { return strings.HasPrefix(win.Title(), "JS-RAN") })
 
 	// forget (pin again): the page keeps running for this tab only
-	clickJS(t, b, win, "jspin")
+	activateSiteControl(t, b, win, "js-remember")
 	waitUntil(t, "forgotten", func() bool { v := jsState(t, b); return !v.remembered && v.temp && v.on })
 	if ss, _ := prof.Prefs().Site("127.0.0.1"); ss.JavaScript != profile.ToggleDefault {
 		t.Fatalf("forget left %+v", ss)
@@ -201,7 +221,7 @@ func TestJSButtonStates(t *testing.T) {
 		win.Inject(platform.MouseEvent{X: 5, Y: 300, Kind: platform.MouseMove})
 		time.Sleep(250 * time.Millisecond)
 		saveShot(t, win, "js-dark-temp.png")
-		clickJS(t, b, win, "jspin")
+		activateSiteControl(t, b, win, "js-remember")
 		waitUntil(t, "dark remembered", func() bool { return jsState(t, b).remembered })
 		win.Inject(platform.MouseEvent{X: 5, Y: 300, Kind: platform.MouseMove})
 		time.Sleep(250 * time.Millisecond)
@@ -235,7 +255,7 @@ func TestJSButtonPrivateWindow(t *testing.T) {
 	}
 	pickJSTier(t, b, win, "js-allow") // jstier_test.go: the tier popup
 	waitUntil(t, "scripts ran", func() bool { return strings.HasPrefix(win.Title(), "JS-RAN") })
-	clickJS(t, b, win, "jspin") // disabled: nothing happens
+	activateSiteControl(t, b, win, "js-remember") // disabled: nothing happens
 	time.Sleep(150 * time.Millisecond)
 	if ss, ok := priv.Prefs().Site("127.0.0.1"); ok {
 		t.Errorf("private window saved %+v", ss)

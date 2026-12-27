@@ -95,8 +95,8 @@ func (b *Browser) toolbarItems() []string {
 	if b.chromeShown() { // jsbutton.go
 		if v := b.jsViewOf(t); b.jsShown() && v.usable {
 			out = append(out, "js")
-			if v.pinEnabled() && b.toolbarShows("jspin") {
-				out = append(out, "jspin")
+			if b.toolbarShows("sitecontrols") {
+				out = append(out, "sitecontrols")
 			}
 		}
 		if b.toolbarShows("theme") {
@@ -301,8 +301,12 @@ func (b *Browser) tabStripStop() string {
 
 // tabMove moves focus one Tab stop forward (dir 1) or back (-1).
 func (b *Browser) tabMove(dir int) {
-	stops := b.tabStops()
 	cur := b.focusedItem()
+	// Leaving the editor restores the phone's JS button before the address.
+	if cur == "addr" && dir < 0 && b.phoneLayout() {
+		b.blurAddress()
+	}
+	stops := b.tabStops()
 	if isStripItem(cur) {
 		cur = "tabstrip"
 	}
@@ -420,7 +424,7 @@ func (b *Browser) activateChrome(name string) {
 		b.openPopup(popupShield, true)
 	case name == "theme":
 		b.openPopup(popupTheme, true) // themebutton.go
-	case name == "js" || name == "jspin":
+	case name == "js" || name == "sitecontrols":
 		b.jsActivate(name) // jsbutton.go
 	case name == "downloads":
 		b.toggleDownloadsBubble() // downloads.go
@@ -712,7 +716,7 @@ func (b *Browser) chromeItemRect(name string) (geom.Rect, bool) {
 			return r, !r.Empty()
 		}
 		return b.jsButtonRect(name), b.jsShown()
-	case "jspin", "theme":
+	case "sitecontrols", "theme":
 		return b.jsButtonRect(name), name == "theme" || b.jsShown()
 	case "downloads":
 		return b.downloadsButtonRect(), b.downloadsButtonShown()

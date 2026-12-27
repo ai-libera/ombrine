@@ -161,6 +161,7 @@ func (b *Browser) newRestoredTab(st profile.SessionTab, zoom float64) *tab {
 		t.title = clipRunes(st.Title, maxTitleDisplay)
 	}
 	t.url = st.URL
+	b.app.visits.commit(t, t.x.pageGen.Load(), b.tabProfile(t), st.URL)
 	t.icon = b.iconFor(st.URL) // bookmarkbar.go: the favicon store
 	t.x.sess, t.x.sessIdx = sessionToEngine(st)
 	t.x.disc = &discardState{url: st.URL, title: t.title, at: time.Now(), restored: true}

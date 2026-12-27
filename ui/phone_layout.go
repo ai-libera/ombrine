@@ -16,7 +16,7 @@ import (
 // under phMaxSW dp) the chrome follows mobile Chrome and Firefox:
 //
 //   - one toolbar row phToolH tall: the address bar (site icon, optional
-//     compact JS indicator when a site differs from the default, URL), a
+//     compact JS indicator, URL), a
 //     tab-count button that opens the full-screen tab switcher
 //     (tabswitcher.go) and the ⋮ menu (which holds per-site JavaScript
 //     controls); no tab strip, no back/forward/reload buttons (the system
@@ -168,18 +168,13 @@ func (b *Browser) phoneToolbarLayout() tbLayout {
 // phoneTabsRect is the tab-count button.
 func (b *Browser) phoneTabsRect() geom.Rect { return b.phoneToolbarRects().tabs }
 
-// phoneJSIndShown reports whether the phone address bar shows the
-// compact JavaScript indicator: only in the phone layout, when
-// scripting is enabled for the run, the address bar is not being
-// edited, and the current site's JavaScript tier differs from the
-// profile's global default (e.g. blocked under allow-by-default, or
-// allowed under block-by-default).
+// Keep the script state visible even when the site uses the global default.
 func (b *Browser) phoneJSIndShown() bool {
 	if !b.ph.on || !b.chromeShown() || !b.jsShown() || b.addrFocus {
 		return false
 	}
 	v := b.jsViewOf(b.cur())
-	return v.usable && v.tier != v.def
+	return v.usable
 }
 
 // phoneJSIndRect is the compact JavaScript indicator inside the phone
@@ -202,7 +197,7 @@ func (b *Browser) phoneJSIndRect() geom.Rect {
 }
 
 // paintPhoneJSIndicator draws the compact JavaScript indicator inside
-// the phone address bar when JS is not in its default state.
+// the phone address bar for web pages.
 func (b *Browser) paintPhoneJSIndicator(p *painter) {
 	r := b.phoneJSIndRect()
 	if r.Empty() {

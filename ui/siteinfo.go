@@ -265,23 +265,44 @@ func (b *Browser) siteInfoItems() []popItem {
 		js.act = func() { b.setSiteToggle("js", !eff.JavaScript, g.JSTier() != profile.JSBlocked) }
 	}
 	items = append(items, popItem{kind: itemSep}, js,
-		popItem{kind: itemToggle, id: "images", label: i18n.T("siteinfo.images", "Images"), on: eff.Images, hint: state(eff.Images, i18n.T("siteinfo.allowed", "Allowed"), i18n.T("siteinfo.blocked", "Blocked")),
-			act: func() { b.setSiteToggle("images", !eff.Images, g.Images) }},
 		popItem{kind: itemToggle, id: "cb", label: i18n.T("siteinfo.content_blocking", "Content blocking"), on: eff.ContentBlocking,
 			hint: state(eff.ContentBlocking, i18n.T("siteinfo.cb_on", "Trackers and ads are blocked"), i18n.T("siteinfo.cb_off", "Off for this site")),
 			act:  func() { b.setSiteToggle("cb", !eff.ContentBlocking, g.ContentBlocking) }},
+		b.leaveItem(key), b.siteCookieToggle(key),
 		popItem{kind: itemToggle, id: "controls", label: i18n.T("siteinfo.controls", "Protect right-click, copy and paste"), on: eff.ProtectControls,
 			hint: state(eff.ProtectControls, i18n.T("siteinfo.allowed", "Allowed"), i18n.T("siteinfo.cb_off", "Off for this site")),
 			act:  func() { b.setSiteToggle("controls", !eff.ProtectControls, false) }},
-		b.siteCookieToggle(key), // siteinfo_privacy.go
 	)
-	items = append(items, b.sitePermItems()...) // permission.go: camera, microphone
-	if it, ok := b.gpuSitePermItem(); ok {      // gpuinfobar.go: Use GPU for 3D graphics
+	items = append(items, b.sitePermItems()...)
+	perms := b.permPrefs(b.pop.tab)
+	if it, ok := b.gpuSitePermItem(); ok {
 		items = append(items, it)
+		if engine.GPUPermission(perms, key) != profile.ToggleDefault {
+			items = append(items, b.resetItem("gpu", it.label, func() { _ = engine.ClearGPUPermissions(perms, key) }))
+		}
 	}
-	if it, ok := b.hwvSitePermItem(); ok { // hwvinfobar.go: Hardware video
+	if it, ok := b.hwvSitePermItem(); ok {
 		items = append(items, it)
+		if engine.HWVideoPermission(perms, key) != profile.ToggleDefault {
+			items = append(items, b.resetItem("hwvideo", it.label, func() { _ = engine.ClearHWVideoPermissions(perms, key) }))
+		}
 	}
+	if b.jsShown() && b.pop.tab == b.cur() && b.pop.tab != nil && b.pop.tab.url == raw {
+		tiers := b.jsTierItems()
+		if rem := tiers[len(tiers)-1]; rem.id == "js-remember" {
+			rem.label = i18n.T("sitecontrols.remember", "Remember JavaScript choice")
+			if b.jsViewOf(b.pop.tab).temp {
+				rem.hint = b.jsTooltip("jspin")
+			}
+			items = append(items, rem)
+		}
+	}
+	items = append(items,
+		popItem{kind: itemAction, id: "blocking-tools", label: i18n.T("toolbar_custom.content_blocking", "Content blocking…"), sub: true, act: func() { b.openPopup(popupShield, true) }},
+		b.popupChoice(ps, key), b.localDeviceItem(key),
+		popItem{kind: itemToggle, id: "images", label: i18n.T("siteinfo.images", "Images"), on: eff.Images, hint: state(eff.Images, i18n.T("siteinfo.allowed", "Allowed"), i18n.T("siteinfo.blocked", "Blocked")),
+			act: func() { b.setSiteToggle("images", !eff.Images, g.Images) }},
+	)
 	if it, ok := b.autoplaySiteItem(); ok { // autoplay.go: Autoplay
 		items = append(items, it)
 	}

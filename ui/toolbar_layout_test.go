@@ -97,14 +97,14 @@ func TestToolbarLayoutGeometry(t *testing.T) {
 				if L.addr.W() < tbMinAddrW(w)-1 && L.vis&collapsible != 0 {
 					t.Errorf("%s: address %v narrower than %v with %b still collapsible", name(), L.addr.W(), tbMinAddrW(w), L.vis&collapsible)
 				}
-				// the JavaScript button, its pin and the menu never collapse
-				for _, it := range []tbItem{tbJS, tbPin, tbMenu} {
+				// the JavaScript button, its arrow and the menu never collapse
+				for _, it := range []tbItem{tbJS, tbControls, tbMenu} {
 					if L.r[it].Empty() {
 						t.Errorf("%s: %s collapsed", name(), tbNames[it])
 					}
 				}
-				if L.r[tbPin].Min.X < L.r[tbJS].Max.X || L.r[tbPin].Min.X-L.r[tbJS].Max.X > tbSlotW-tbBtnS+1 {
-					t.Errorf("%s: pin %v not next to the JS button %v", name(), L.r[tbPin], L.r[tbJS])
+				if L.r[tbControls].Min.X < L.r[tbJS].Max.X || L.r[tbControls].Min.X-L.r[tbJS].Max.X > tbSlotW-tbBtnS+1 {
+					t.Errorf("%s: arrow %v not next to the JS button %v", name(), L.r[tbControls], L.r[tbJS])
 				}
 			}
 		}
@@ -118,7 +118,7 @@ func TestToolbarOverflowOrder(t *testing.T) {
 	if wide.over != 0 {
 		t.Fatalf("1400 px: %b collapsed", wide.over)
 	}
-	// shrinking the window collapses theme, assistant, shield, star,
+	// shrinking the window collapses theme, assistant, star,
 	// downloads in that order
 	var seen []tbItem
 	for w := 1400.0; w >= 240; w -= 4 {

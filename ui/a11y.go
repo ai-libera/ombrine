@@ -588,7 +588,7 @@ func (b *Browser) buildChrome() ([]a11y.Node, a11y.NodeID) {
 			menu.Children = append(menu.Children, id)
 			rowNodes = append(rowNodes, n)
 		}
-		if focus == axWebView || focus == axMenuBtn || focus == axSite || focus == axJS {
+		if focus == axWebView || focus == axMenuBtn || focus == axSite || focus == axJS || focus == axSiteControls {
 			focus = axMenu
 		}
 		if b.phoneLayout() {
@@ -894,6 +894,7 @@ func (b *Browser) chromeAction(a a11y.Action) {
 		case a11y.DoFocus:
 			if i >= 0 && i < len(items) && items[i].focusable() {
 				b.pop.focus = i
+				b.popupEnsureVisible(items, i)
 				b.pop.dirty, b.dirtyCh = true, true
 			}
 		}
