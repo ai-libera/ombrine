@@ -4,10 +4,12 @@ import (
 	"image/color"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
+	"browser/netload"
 	"browser/platform"
 	"browser/platform/headless"
 )
@@ -22,6 +24,9 @@ func TestInputToURL(t *testing.T) {
 		"/tmp/some file.html": "file:///tmp/some%20file.html",
 		"data:text/html,hi":   "data:text/html,hi",
 		"singleword":          "https://s.example/?q=singleword",
+	}
+	if runtime.GOOS == "windows" {
+		cases["/tmp/some file.html"] = netload.FilePathToURL("/tmp/some file.html")
 	}
 	for in, want := range cases {
 		if got := InputToURL(in, "https://s.example/?q="); got != want {

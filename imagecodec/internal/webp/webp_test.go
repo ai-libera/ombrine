@@ -357,11 +357,17 @@ func TestOrientation(t *testing.T) {
 
 // TestSystemFiles decodes WebP files found on the system (skipped if none).
 func TestSystemFiles(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix system directories")
+	}
 	var found []string
 	for _, root := range []string{"/usr/share", "/usr/lib/python3/dist-packages"} {
 		filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
-			if err != nil || len(found) >= 50 {
-				if d != nil && d.IsDir() && err != nil {
+			if len(found) >= 50 {
+				return filepath.SkipAll
+			}
+			if err != nil {
+				if d != nil && d.IsDir() {
 					return filepath.SkipDir
 				}
 				return nil

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -173,6 +174,9 @@ func TestSec3DownloadAttrCrossOrigin(t *testing.T) {
 // T-5: in a terminal whose locale is not UTF-8, no byte 0x80-0xff is
 // written (UTF-8 continuation bytes are C1 controls to such a terminal).
 func TestSec3NonUTF8LocaleASCII(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows consoles are switched to UTF-8 by platform/term")
+	}
 	srv := sec3Server(t, map[string]string{"/": "<!doctype html><title>t\u011b</title><p>\u011d52;c;QUJD\u011c \u011b31m end</p>"})
 	ft := newFakeTerm(80, 24)
 	r := &tuiRun{t: t, ft: ft, done: make(chan error, 1)}

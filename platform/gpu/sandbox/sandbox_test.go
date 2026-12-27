@@ -3,6 +3,7 @@ package sandbox
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -58,6 +59,11 @@ func fakeTree(t *testing.T, nvidia bool, drivers ...string) string {
 }
 
 func TestDetect(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		// Linux sysfs names contain ':' (e.g. pci0000:00) and POSIX symlinks,
+		// which are invalid on Windows NTFS.
+		t.Skip("Linux sysfs tree uses ':' and POSIX symlinks")
+	}
 	charDevCheck = func(os.FileInfo) bool { return true }
 	defer func() { charDevCheck = isCharDev }()
 

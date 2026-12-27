@@ -3,6 +3,7 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -762,7 +763,7 @@ func TestPasswordsPageImportExport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("export: %v %q", err, docText(tp))
 	}
-	if fi.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("export mode %v", fi.Mode())
 	}
 	data, _ := os.ReadFile(out)

@@ -1,6 +1,7 @@
 package webapi_test
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +42,10 @@ func illegal(t *testing.T, e *webapitest.Env, expr string) {
 }
 
 func TestWebGPUNoAdapter(t *testing.T) {
+	wantFormat := "rgba8unorm"
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		wantFormat = "bgra8unorm"
+	}
 	e := chromeSecureEnv(t)
 	e.Eval(settleJS)
 	check(t, e,
@@ -53,7 +58,7 @@ func TestWebGPUNoAdapter(t *testing.T) {
 		`bad`, "REJ:TypeError|TypeError|Failed to execute 'requestAdapter' on 'GPU': The provided value is not of type 'GPURequestAdapterOptions'.",
 		`badPP`, "REJ:TypeError|TypeError|Failed to execute 'requestAdapter' on 'GPU': Failed to read the 'powerPreference' property from 'GPURequestAdapterOptions': The provided value 'bogus' is not a valid enum value of type GPUPowerPreference.",
 		`settle('wrong', () => GPU.prototype.requestAdapter.call({})); 0`, "0",
-		`navigator.gpu.getPreferredCanvasFormat()`, "rgba8unorm",
+		`navigator.gpu.getPreferredCanvasFormat()`, wantFormat,
 		`var wf = navigator.gpu.wgslLanguageFeatures; [String(wf), wf === navigator.gpu.wgslLanguageFeatures, wf.size, wf.has('subgroup_id'), wf.has('nope')].join()`,
 		"[object WGSLLanguageFeatures],true,13,true,false",
 		`Array.from(wf).slice(0, 3).join() + '|' + [...wf.keys()].length + '|' + JSON.stringify([...wf.entries()][0])`,
@@ -79,7 +84,7 @@ func TestWebGPUNoAdapter(t *testing.T) {
 	if !e.WaitJS(5*time.Second, `wmsg !== ''`) {
 		t.Fatal("worker did not answer")
 	}
-	check(t, e, `wmsg`, "null,rgba8unorm,13,function")
+	check(t, e, `wmsg`, "null,"+wantFormat+",13,function")
 }
 
 func TestKeyboardMap(t *testing.T) {

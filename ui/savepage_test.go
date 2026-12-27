@@ -36,8 +36,12 @@ func TestWriteSavedFilesStaysInFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n != 1 {
-		t.Errorf("wrote %d resources, want 1", n)
+	want := 1
+	if runtime.GOOS == "windows" {
+		want = 2 // link.png is not a symlink on Windows
+	}
+	if n != want {
+		t.Errorf("wrote %d resources, want %d", n, want)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, folder, "a.png")); string(b) != "A" {
 		t.Error("a.png")

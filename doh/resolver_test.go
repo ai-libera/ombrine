@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -455,6 +456,9 @@ func TestSearchDomainsFromNetwork(t *testing.T) {
 	got := parseSearchDomains("search corp.example.com com # org net\ndomain bank.example ; comment\nsearch co.uk github.io corp\n")
 	if strings.Join(got, ",") != "corp.example.com,bank.example,corp" {
 		t.Fatalf("got %v", got)
+	}
+	if runtime.GOOS == "windows" {
+		return // systemSearchDomains only reads /etc/resolv.conf on Unix
 	}
 	conf := filepath.Join(t.TempDir(), "resolv.conf")
 	if err := os.WriteFile(conf, []byte("search corp.example.com com\n"), 0o600); err != nil {

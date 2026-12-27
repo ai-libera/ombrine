@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -194,7 +195,7 @@ func TestChatStore(t *testing.T) {
 	if !ok || len(got.Items) != 2 || got.Items[1].Text != "A test." {
 		t.Errorf("get %+v", got)
 	}
-	if st, err := os.Stat(filepath.Join(dir, chatFileName)); err != nil || st.Mode().Perm()&0o077 != 0 {
+	if st, err := os.Stat(filepath.Join(dir, chatFileName)); err != nil || (runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0) {
 		t.Errorf("file mode %v %v", st, err)
 	}
 	if err := cs.Delete(a.ID); err != nil || cs.Count() != 1 {

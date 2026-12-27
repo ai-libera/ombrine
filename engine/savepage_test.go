@@ -250,7 +250,7 @@ func TestOpenSavedMHTML(t *testing.T) {
 	_ = base
 	before := saveHits.Load()
 	tp2 := newTestPage(t, true)
-	fu := (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
+	fu := netload.FilePathToURL(path)
 	tp2.load(fu)
 	tp2.do(func(d *Doc) {
 		ds := d.ds
@@ -318,7 +318,7 @@ func TestOpenChromeMHTML(t *testing.T) {
 	path := filepath.Join(dir, "chrome.mht")
 	os.WriteFile(path, []byte(mh), 0o644)
 	tp := newTestPage(t, false)
-	fu := (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
+	fu := netload.FilePathToURL(path)
 	tp.load(fu)
 	tp.do(func(d *Doc) {
 		h := d.ds.doc.GetElementByID("h")

@@ -415,6 +415,9 @@ func TestDownloadsButtonKeyboardAndAX(t *testing.T) {
 // "Show in folder" without a file manager or portal shows the folder in a
 // new tab and says so.
 func TestShowInFolderFallback(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("fallback forced via DBUS_SESSION_BUS_ADDRESS on Linux")
+	}
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/browsergo-test-bus")
 	srv := downloadsTestServer(t, make(chan struct{}))
 	dir := t.TempDir()

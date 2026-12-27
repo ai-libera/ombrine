@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -53,7 +54,7 @@ func TestWriteUniversal(t *testing.T) {
 		t.Fatal(err)
 	}
 	fi, err := os.Stat(out)
-	if err != nil || fi.Mode().Perm() != 0o755 {
+	if err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o755) {
 		t.Fatalf("mode = %v, err = %v", fi, err)
 	}
 	f, err := macho.OpenFat(out)
@@ -121,7 +122,11 @@ func TestPackZip(t *testing.T) {
 		}
 		switch zf.Name {
 		case "wasmdemo":
-			if zf.Mode().Perm() != 0o755 || zf.Method != zip.Deflate {
+			wantMode := os.FileMode(0o755)
+			if runtime.GOOS == "windows" {
+				wantMode = 0o644 // Windows has no POSIX execute bit on extensionless files
+			}
+			if zf.Mode().Perm() != wantMode || zf.Method != zip.Deflate {
 				t.Errorf("wasmdemo mode=%o method=%d", zf.Mode().Perm(), zf.Method)
 			}
 		case "browser.wasm.gz":

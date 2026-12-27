@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"browser/dom"
+	"browser/netload"
 )
 
 func mustURL(t *testing.T, s string) *url.URL {
@@ -102,7 +103,7 @@ func secretFile(t *testing.T, name, content string) string {
 	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return (&url.URL{Scheme: "file", Path: p}).String()
+	return netload.FilePathToURL(p)
 }
 
 // stays asserts that the page is still at url suffix want after a while.

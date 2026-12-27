@@ -297,7 +297,7 @@ func TestMobileViewportDesktopSite(t *testing.T) {
 	tp.Reload()
 	tp.idle()
 	wantJS(t, tp, `innerWidth`, `980`)
-	wantJS(t, tp, `navigator.userAgent`, strconv.Quote(netload.DesktopSiteUA()))
+	wantJS(t, tp, `navigator.userAgent`, strconv.Quote(netload.UAIdentity{}.Resolve(true).UA))
 	wantJS(t, tp, `document.getElementById('b').offsetHeight`, `10`)
 	tp.SetDesktopSite(false)
 	tp.Reload()

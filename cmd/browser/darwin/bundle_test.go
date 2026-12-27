@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -66,7 +67,7 @@ func TestBuildUniversal(t *testing.T) {
 	}
 	exe := filepath.Join(app, "Contents", "MacOS", product.Executable)
 	fi, err := os.Stat(exe)
-	if err != nil || fi.Mode()&0o111 == 0 {
+	if err != nil || (runtime.GOOS != "windows" && fi.Mode()&0o111 == 0) {
 		t.Fatalf("executable: %v %v", fi, err)
 	}
 	f, err := macho.OpenFat(exe)

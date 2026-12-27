@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"browser/html"
-	"net/url"
+	"browser/netload"
 )
 
 // Saved "complete" pages are opened as file: documents: no DOM content
@@ -77,7 +77,7 @@ func writeArchive(t *testing.T, name, html string) string {
 	if err := os.WriteFile(path, []byte(mh), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
+	return netload.FilePathToURL(path)
 }
 
 // An opened archive ignores <meta http-equiv=refresh> (as Chromium): it
@@ -105,7 +105,7 @@ func TestMHTMLInFrameNotRendered(t *testing.T) {
 	top := filepath.Join(t.TempDir(), "top.html")
 	os.WriteFile(top, []byte(`<iframe src="`+fu+`"></iframe>`), 0o644)
 	tp := newTestPage(t, false)
-	tp.load((&url.URL{Scheme: "file", Path: filepath.ToSlash(top)}).String())
+	tp.load(netload.FilePathToURL(top))
 	time.Sleep(200 * time.Millisecond)
 	tp.do(func(d *Doc) {
 		for _, f := range d.ds.frames {
