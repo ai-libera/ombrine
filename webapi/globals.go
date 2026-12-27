@@ -743,7 +743,7 @@ func (w *Window) installNavigator(win *Class) {
 	// platform's touch digitizer count (Android, touch screens on
 	// desktops).
 	n.Getter("maxTouchPoints", func(c *Call) js.Value { return Int(0) })
-	n.Getter("webdriver", func(c *Call) js.Value { return Bool(false) })
+	n.Getter("webdriver", func(c *Call) js.Value { return Bool(w.opts.WebDriver) })
 	n.Getter("doNotTrack", func(c *Call) js.Value { return js.Null })
 	// Global Privacy Control: the same per-request setting as the
 	// Sec-GPC header the loader sends (netload.Loader.GPC)

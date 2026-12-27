@@ -22,6 +22,7 @@ import (
 
 // Options configures a Window.
 type Options struct {
+	WebDriver bool
 	// TimeLimit bounds each entry into JS (script, callback, microtask
 	// drain). A script exceeding it is terminated with a console warning
 	// and the page stays usable. 0 means the default (10s); negative

@@ -34,6 +34,7 @@ func newWebWindow(h *host) scriptWindow {
 	swReg, swClient := ds.swWindowOptions() // serviceworker.go
 	ua := ds.docUA()
 	opts := webapi.Options{
+		WebDriver:          p.cfg.WebDriver,
 		TimeLimit:          p.cfg.ScriptTimeLimit,
 		UserAgent:          ua,         // uaidentity.go: the site's browser identity, desktop site
 		DevicePixelRatio:   p.cssDPR(), // viewport.go: without the page scale

@@ -300,6 +300,7 @@ func agentPrimitiveString(rt *js.Runtime, v js.Value) string {
 // built-in objects their String(v) ("[object HTMLDivElement]"),
 // throwing getters "[error: ...]".
 type agentSer struct {
+	driver *driverClone
 	rt     *js.Runtime
 	w      *webWindow // nil: no DOM node detection
 	b      strings.Builder
@@ -437,7 +438,12 @@ func (s *agentSer) value(v js.Value, depth int) {
 		s.write(agentPrimitiveString(s.rt, v))
 		return
 	case v.IsString():
-		s.write(agentJSONQuote(v.StringValue()))
+		str := v.StringValue()
+		if s.driver != nil && len(str) > s.max-s.b.Len() {
+			s.full = true
+			return
+		}
+		s.write(agentJSONQuote(str))
 		return
 	case v.IsBigInt():
 		s.write(agentJSONQuote(agentPrimitiveString(s.rt, v) + "n"))
@@ -451,17 +457,29 @@ func (s *agentSer) value(v js.Value, depth int) {
 		s.write("null")
 		return
 	}
+	if s.driver != nil {
+		if n := s.w.NodeOf(v); n != nil {
+			s.write(s.driver.element(n))
+			return
+		}
+	}
 	if d, ok := s.describe(o, v); ok {
 		s.write(agentJSONQuote(d))
 		return
 	}
 	for _, x := range s.path {
 		if x == o {
+			if s.driver != nil {
+				s.full = true
+			}
 			s.write(`"[Circular]"`)
 			return
 		}
 	}
 	if depth >= agentSerMaxDepth {
+		if s.driver != nil {
+			s.full = true
+		}
 		s.write(`"[Object]"`)
 		return
 	}
@@ -515,6 +533,10 @@ func (s *agentSer) value(v js.Value, depth int) {
 			s.write(",")
 		}
 		first = false
+		if s.driver != nil && len(k) > s.max-s.b.Len() {
+			s.full = true
+			return
+		}
 		s.write(agentJSONQuote(k))
 		s.write(":")
 		if err != nil {

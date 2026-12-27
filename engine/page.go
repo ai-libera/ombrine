@@ -78,6 +78,7 @@ type Config struct {
 	Profile          *profile.Profile
 	Fonts            *text.FontDB // default text.NewFontDB()
 	ScriptingEnabled bool
+	WebDriver        bool // expose navigator.webdriver in automated contexts
 	UserAgent        string
 	// ScriptTimeLimit bounds every task's JS run time (default 30s; see
 	// hang.go for the unresponsive-page API).
