@@ -795,9 +795,16 @@ func (w *Window) formsCheckValidity(n *dom.Node, report bool) bool {
 	}
 	notCanceled := w.FireEvent(n, "invalid", false, true)
 	if report && notCanceled && n.IsConnected() {
-		w.Focus(n)
+		w.formsReportInvalid(n)
 	}
 	return false
+}
+
+func (w *Window) formsReportInvalid(n *dom.Node) {
+	w.Focus(n)
+	if h, ok := w.host.(interface{ ReportBadInput(*dom.Node, string) }); ok && n.BadInput() {
+		h.ReportBadInput(n, w.formsValidationMessage(n))
+	}
 }
 
 // formsValidate statically validates the form's controls (firing invalid
@@ -866,7 +873,7 @@ func (w *Window) installFormElement() {
 	f.Method("reportValidity", 0, func(c *Call) js.Value {
 		unhandled, ok := w.formsValidate(c.Node())
 		if !ok && len(unhandled) > 0 && unhandled[0].IsConnected() {
-			w.Focus(unhandled[0])
+			w.formsReportInvalid(unhandled[0])
 		}
 		return Bool(ok)
 	})
@@ -1039,7 +1046,7 @@ func (w *Window) formsSubmit(form, submitter *dom.Node, fromMethod bool) {
 			unhandled, ok := w.formsValidate(form)
 			if !ok {
 				if len(unhandled) > 0 && unhandled[0].IsConnected() {
-					w.Focus(unhandled[0])
+					w.formsReportInvalid(unhandled[0])
 				}
 				form.SetUserData(fkFiring, nil)
 				return

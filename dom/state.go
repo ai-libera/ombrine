@@ -508,7 +508,7 @@ func (n *Node) computedState(s ElementState) bool {
 	case StatePlaceholderShown:
 		if n.IsHTMLElement("input") || n.IsHTMLElement("textarea") {
 			_, has := n.getAttrNoNS("placeholder")
-			return has && n.Value() == ""
+			return has && n.EditText() == ""
 		}
 		return false
 	case StateIndeterminate:
@@ -572,7 +572,9 @@ func (n *Node) computedState(s ElementState) bool {
 					return !v
 				}
 			}
-			if n.HasAttribute("required") && !n.IsDisabled() {
+			if n.BadInput() && !n.IsReadOnly() {
+				valid = false
+			} else if n.HasAttribute("required") && !n.IsDisabled() {
 				if n.IsHTMLElement("input") && (n.InputType() == "checkbox" || n.InputType() == "radio") {
 					valid = n.Checked()
 				} else {

@@ -166,7 +166,7 @@ func (ds *docState) tcHistory(n *dom.Node, redo bool) {
 	if len(*from) == 0 {
 		return
 	}
-	v := n.Value()
+	v := n.EditText()
 	if v != st.tcAfter {
 		st.reset(n) // changed by script since
 		return
@@ -187,7 +187,7 @@ func (ds *docState) tcHistory(n *dom.Node, redo bool) {
 	if ds.in.execCmd == 0 && !ds.dispatch(n, bi) || !ds.current() || ds.in.editNode != n {
 		return
 	}
-	if n.Value() != v || st.node != n || len(*from) == 0 {
+	if n.EditText() != v || st.node != n || len(*from) == 0 {
 		st.reset(n)
 		return
 	}
@@ -195,8 +195,8 @@ func (ds *docState) tcHistory(n *dom.Node, redo bool) {
 	in := &ds.in
 	inv := tcStep{start: s.start, del: s.ins, ins: s.del, anchor: in.anchor, caret: in.caret}
 	nv := string(r[:s.start]) + string(s.del) + string(r[s.start+len(s.ins):])
-	_ = n.SetValue(nv)
-	nv = n.Value()
+	n.SetEditText(nv)
+	nv = n.EditText()
 	ds.afTyped(n, string(r), nv) // password manager (autofill.go)
 	in.editValue = nv
 	st.tcAfter = nv
@@ -428,7 +428,7 @@ func (ds *docState) historyTarget(redo bool) *dom.Node {
 		if redo {
 			l = st.tcRe
 		}
-		if len(l) == 0 || ds.doc.Focused() != n || ds.in.editNode != n || n.Value() != st.tcAfter ||
+		if len(l) == 0 || ds.doc.Focused() != n || ds.in.editNode != n || n.EditText() != st.tcAfter ||
 			n.IsReadOnly() || n.IsDisabled() {
 			return nil
 		}

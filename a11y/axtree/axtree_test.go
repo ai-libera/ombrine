@@ -292,3 +292,16 @@ func TestHostileBounded(t *testing.T) {
 		t.Fatalf("MaxNodes not enforced: %d", len(u.Nodes))
 	}
 }
+
+func TestNumberEditValue(t *testing.T) {
+	p := load(t, `<input id=i type=number>`)
+	n := p.doc.GetElementByID("i")
+	n.SetEditText("1e")
+	tr := New(Options{})
+	env := p.env()
+	env.Focus, env.FieldSelStart, env.FieldSelEnd = n, 2, 2
+	tr.Update(env)
+	if got, _ := tr.Node(tr.ID(n)); got.Value != "1e" || got.SelEnd != 2 {
+		t.Errorf("incomplete number value %q, selection end %d", got.Value, got.SelEnd)
+	}
+}

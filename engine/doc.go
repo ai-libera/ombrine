@@ -516,6 +516,9 @@ func (p *Page) newDocument(u *url.URL, parent *docState, el *dom.Node, sb sandbo
 	removeState := doc.AddStateObserver(func(n *dom.Node, changed dom.ElementState) {
 		if !ds.unloaded {
 			ds.res.NoteState(n, changed)
+			if n == ds.in.editNode && changed&dom.StateInvalid != 0 {
+				ds.in.validation = ""
+			}
 		}
 		ds.liveGen++
 	})

@@ -79,3 +79,20 @@ func TestDiscardRestoresScrollWithoutJS(t *testing.T) {
 	}
 	t.Fatalf("scrollY after restoring discarded tab with Scripting=false = %v, want > 800", gotY)
 }
+
+func TestDiscardIncompleteNumber(t *testing.T) {
+	srv := tabServer(t)
+	h := startTabs(t, Config{Home: srv.URL + "/text"}, false)
+	h.waitFor("text", func() bool { return tabTitle(h.b.cur()) == "Text" && !h.b.cur().loading })
+	var tab *tab
+	h.on(func() { tab = h.b.cur() })
+	doc(t, tab, func(d *engine.Doc) {
+		n := byID(d, "t")
+		n.SetAttribute("type", "number")
+		n.SetEditText("-")
+		n.CommitEdit()
+		if _, ok := captureDocState(d, false); ok {
+			t.Error("discard would lose incomplete number")
+		}
+	})
+}

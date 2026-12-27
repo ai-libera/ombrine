@@ -331,7 +331,7 @@ func (n *Node) InitAttrs(attrs []Attr) {
 	n.OwnerDocument.charge(0, attrsWeight(attrs)) // budget.go
 	for _, a := range attrs {
 		if a.Namespace == "" {
-			n.attributeChanged(a.Name, "", a.Value, false)
+			n.attributeChanged(a.Name, "", "", a.Value, false)
 			if a.Name == "is" && n.Namespace == NamespaceHTML && n.CEState() == CEUncustomized {
 				n.SetIsValue(a.Value)
 			}
@@ -357,7 +357,7 @@ func (n *Node) changeAttr(i int, value string) {
 		n.OwnerDocument.charge(0, int64(len(value)-len(old))) // budget.go
 	}
 	n.OwnerDocument.bump()
-	n.attributeChanged(name, ns, value, false)
+	n.attributeChanged(name, ns, old, value, false)
 	n.ceAttributeChanged(name, ns, old, true, value, true)
 	n.OwnerDocument.queueAttr(n, name, ns, old, true)
 }
@@ -366,7 +366,7 @@ func (n *Node) appendAttr(a Attr) {
 	n.Attrs = append(n.Attrs, a)
 	n.OwnerDocument.charge(0, BudgetAttrCost+int64(len(a.Name)+len(a.Value))) // budget.go
 	n.OwnerDocument.bump()
-	n.attributeChanged(a.Name, a.Namespace, a.Value, false)
+	n.attributeChanged(a.Name, a.Namespace, "", a.Value, false)
 	n.ceAttributeChanged(a.Name, a.Namespace, "", false, a.Value, true)
 	n.OwnerDocument.queueAttr(n, a.Name, a.Namespace, "", false)
 }
@@ -375,7 +375,7 @@ func (n *Node) removeAttrAt(i int) {
 	a := n.Attrs[i]
 	n.Attrs = append(n.Attrs[:i:i], n.Attrs[i+1:]...)
 	n.OwnerDocument.bump()
-	n.attributeChanged(a.Name, a.Namespace, "", true)
+	n.attributeChanged(a.Name, a.Namespace, a.Value, "", true)
 	n.ceAttributeChanged(a.Name, a.Namespace, a.Value, true, "", false)
 	n.OwnerDocument.queueAttr(n, a.Name, a.Namespace, a.Value, true)
 }
@@ -392,7 +392,7 @@ func (n *Node) ceAttributeChanged(local, ns, old string, hadOld bool, value stri
 }
 
 // attributeChanged runs the "attribute change steps".
-func (n *Node) attributeChanged(local, ns, value string, removed bool) {
+func (n *Node) attributeChanged(local, ns, old, value string, removed bool) {
 	if ns != "" {
 		return
 	}
@@ -412,6 +412,11 @@ func (n *Node) attributeChanged(local, ns, value string, removed bool) {
 		return
 	}
 	switch {
+	case local == "type" && n.LocalName == "input" && n.rare != nil && n.rare.form != nil:
+		if inputTypeState(old) != inputTypeState(value) {
+			n.rare.form.editText = ""
+			n.rare.form.edited = false
+		}
 	case local == "checked" && n.LocalName == "input":
 		f := n.formData()
 		if !f.checkedDirty {

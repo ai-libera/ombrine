@@ -8,6 +8,7 @@ import (
 
 	"browser/dom"
 	"browser/gfx"
+	"browser/gfx/text"
 	"browser/internal/geom"
 	"browser/layout"
 )
@@ -761,6 +762,27 @@ func fillWhite(img *image.RGBA) {
 	}
 }
 
+// validationRect uses document coordinates for both painting and damage.
+func (ds *docState) validationRect(n *dom.Node, field geom.Rect) geom.Rect {
+	if ds.in.validation == "" || !n.BadInput() || n.IsReadOnly() {
+		return geom.Rect{}
+	}
+	vp := ds.viewport()
+	visible := geom.RectXYWH(ds.scrollX, ds.scrollY, vp.W, vp.H)
+	if field.Intersect(visible).Empty() {
+		return geom.Rect{}
+	}
+	face := ds.p.fonts.Match([]string{"sans-serif"}, 400, text.StyleNormal, 100)
+	w := min(vp.W, text.Measure(face, 13, ds.in.validation, text.ShapeOptions{})+20)
+	const height = 28
+	x := max(visible.Min.X, min(field.Min.X, visible.Max.X-w))
+	y := field.Max.Y + 6
+	if y+height > visible.Max.Y {
+		y = max(visible.Min.Y, field.Min.Y-6-height)
+	}
+	return geom.RectXYWH(x, y, w, height)
+}
+
 // paintEditing paints the selection and caret of the focused text field
 // (and the spelling markers of checked fields).
 func (ds *docState) paintEditing(c *gfx.Canvas) {
@@ -775,6 +797,14 @@ func (ds *docState) paintEditing(c *gfx.Canvas) {
 	g, ok := ds.fieldGeometry(n)
 	if !ok {
 		return
+	}
+	if box := ds.validationRect(n, g.content); !box.Empty() {
+		c.Save()
+		c.ClipRect(box)
+		c.FillRect(box, gfx.SolidRGBA(44, 44, 44, 255))
+		face := ds.p.fonts.Match([]string{"sans-serif"}, 400, text.StyleNormal, 100)
+		drawString(c, face, 13, in.validation, box.Min.X+10, box.Min.Y+19, gfx.SolidRGBA(255, 255, 255, 255))
+		c.Restore()
 	}
 	r := ds.syncEdit(n)
 	c.Save()

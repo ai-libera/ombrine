@@ -237,6 +237,9 @@ func (st *discardState) captureControls(controls []*dom.Node, private bool) bool
 			if n.IsHTMLElement("input") && n.InputType() == "password" {
 				return false
 			}
+			if n.IsHTMLElement("input") && n.BadInput() {
+				return false // an incomplete edit ("-" in a number field) has no value to save
+			}
 			if private || !allowed {
 				return false
 			}

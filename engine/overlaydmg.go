@@ -127,11 +127,17 @@ func (ds *docState) overlayBounds(tree *layout.Tree) (rs []geom.Rect, ok bool) {
 			continue
 		}
 		if g, ok := ds.fieldGeometry(n); ok {
+			if box := ds.validationRect(n, g.content); !box.Empty() {
+				rs = append(rs, box)
+			}
 			rs = append(rs, g.content.Inset(-overlayInk, -overlayInk, -overlayInk, -overlayInk))
 		}
 	}
 	if n := in.editNode; n != nil && n.IsConnected() && ds.doc.Focused() == n {
 		if g, ok := ds.fieldGeometry(n); ok {
+			if box := ds.validationRect(n, g.content); !box.Empty() {
+				rs = append(rs, box)
+			}
 			rs = append(rs, g.content.Inset(-overlayInk, -overlayInk, -overlayInk, -overlayInk))
 		}
 	} else if in.ceHost != nil || in.cb {
@@ -173,7 +179,7 @@ type overlayState struct {
 	focused, edit, ce *dom.Node
 	cb, win           bool
 	caret, anchor     int
-	value             string
+	value, validation string
 	ime               bool
 	imeText           string
 	imeCursor         int
@@ -193,7 +199,8 @@ func (ds *docState) overlayState() overlayState {
 	st := overlayState{focused: ds.doc.Focused(), edit: in.editNode, ce: in.ceHost, cb: in.cb, win: in.winFocused,
 		caret: in.caret, anchor: in.anchor}
 	if n := in.editNode; n != nil {
-		st.value = n.Value()
+		st.value = n.EditText()
+		st.validation = in.validation
 	}
 	if im := &ds.p.plat.ime; im.active && im.ds == ds {
 		st.ime, st.imeText, st.imeCursor = true, im.text, im.cursor

@@ -10,6 +10,8 @@ import (
 // flag", checkedness, selectedness, ...).
 type formState struct {
 	value         string
+	editText      string // nonempty only while the displayed text differs from value
+	edited        bool
 	valueDirty    bool
 	checked       bool
 	checkedDirty  bool
@@ -45,7 +47,11 @@ var inputTypes = map[string]bool{
 // InputType returns the state of an <input>'s type attribute (lowercase,
 // "text" for missing/invalid values).
 func (n *Node) InputType() string {
-	t := asciiLower(n.GetAttr("type"))
+	return inputTypeState(n.GetAttr("type"))
+}
+
+func inputTypeState(value string) string {
+	t := asciiLower(value)
 	if inputTypes[t] {
 		return t
 	}
@@ -94,13 +100,22 @@ func (n *Node) sanitizeInputValue(t, v string) string {
 	case "text", "search", "tel", "password":
 		return stripNewlines(v)
 	case "url", "email":
-		return TrimASCIIWhitespace(stripNewlines(v))
+		v = stripNewlines(v)
+		if t == "email" && n.HasAttribute("multiple") && strings.Contains(v, ",") {
+			var b strings.Builder
+			for {
+				part, rest, more := strings.Cut(v, ",")
+				b.WriteString(TrimASCIIWhitespace(part))
+				if !more {
+					return b.String()
+				}
+				b.WriteByte(',')
+				v = rest
+			}
+		}
+		return TrimASCIIWhitespace(v)
 	case "number":
-		v = TrimASCIIWhitespace(v)
-		if _, err := strconv.ParseFloat(v, 64); err != nil || v == "" ||
-			strings.ContainsAny(v, "xXpP_") || strings.HasPrefix(v, "+") ||
-			strings.EqualFold(v, "inf") || strings.EqualFold(v, "infinity") || strings.EqualFold(v, "nan") ||
-			strings.EqualFold(v, "+inf") || strings.EqualFold(v, "-inf") {
+		if _, ok := ParseValidFloat(v); !ok {
 			return ""
 		}
 		return v
@@ -119,6 +134,55 @@ func (n *Node) sanitizeInputValue(t, v string) string {
 		return "#000000"
 	}
 	return v
+}
+
+// ParseValidFloat parses a valid floating-point number (HTML syntax).
+func ParseValidFloat(s string) (float64, bool) {
+	i := 0
+	if i < len(s) && s[i] == '-' {
+		i++
+	}
+	d1 := i
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i++
+	}
+	intDigits := i > d1
+	if i < len(s) && s[i] == '.' {
+		i++
+		d2 := i
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			i++
+		}
+		if i == d2 {
+			return 0, false
+		}
+	} else if !intDigits {
+		return 0, false
+	}
+	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
+		i++
+		if i < len(s) && (s[i] == '-' || s[i] == '+') {
+			i++
+		}
+		d3 := i
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			i++
+		}
+		if i == d3 {
+			return 0, false
+		}
+	}
+	if i != len(s) {
+		return 0, false
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsInf(f, 0) {
+		return 0, false
+	}
+	if f == 0 {
+		f = 0 // -0 → 0
+	}
+	return f, true
 }
 
 // parseHTMLFloat implements the rules for parsing floating-point number
@@ -321,6 +385,45 @@ func normalizeNewlines(s string) string {
 
 // SetValue implements the value IDL attribute setter.
 func (n *Node) SetValue(v string) error {
+	return n.setValue(v, false)
+}
+
+// EditText returns the text displayed by a text control, including
+// incomplete numbers and whitespace that Value omits.
+func (n *Node) EditText() string {
+	if n.rare != nil && n.rare.form != nil && n.rare.form.editText != "" {
+		return n.rare.form.editText
+	}
+	return n.Value()
+}
+
+// BadInput reports user input that cannot be converted to a number.
+func (n *Node) BadInput() bool {
+	return n.rare != nil && n.rare.form != nil && n.rare.form.editText != "" && n.InputType() == "number"
+}
+
+// SetEditText updates both representations before notifying observers.
+func (n *Node) SetEditText(v string) {
+	_ = n.setValue(v, true)
+}
+
+// CommitEdit trims email and URL whitespace and reports whether the user edited
+// a sanitized input since the last commit or script assignment.
+func (n *Node) CommitEdit() bool {
+	if n.rare == nil || n.rare.form == nil || !n.rare.form.edited {
+		return false
+	}
+	f := n.rare.form
+	f.edited = false
+	// Invalid numbers remain visible and block submission even after blur.
+	if f.editText != "" && n.InputType() != "number" {
+		f.editText = ""
+		n.OwnerDocument.formStateChanged(n, formValueStates)
+	}
+	return true
+}
+
+func (n *Node) setValue(v string, user bool) error {
 	if !n.IsHTML() {
 		n.SetAttribute("value", v)
 		return nil
@@ -338,7 +441,12 @@ func (n *Node) SetValue(v string) error {
 			n.formData().value = ""
 		default:
 			f := n.formData()
+			f.editText = ""
+			f.edited = user && (t == "number" || t == "url" || t == "email")
 			f.value = n.sanitizeInputValue(t, v)
+			if f.edited && v != f.value && len(v) <= 1<<20 {
+				f.editText = v
+			}
 			f.valueDirty = true
 			if n.State&StateAutofill != 0 {
 				n.SetState(StateAutofill, false)
@@ -406,6 +514,8 @@ func (n *Node) ResetFormControl() {
 	switch n.LocalName {
 	case "input", "textarea":
 		f := n.formData()
+		f.editText = ""
+		f.edited = false
 		f.valueDirty = false
 		f.checkedDirty = false
 		f.value = ""

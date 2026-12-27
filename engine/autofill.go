@@ -1562,7 +1562,7 @@ func (ds *docState) afFillAddress(field *dom.Node, a vault.Address) {
 		if !ok || !ds.afWritable(el) {
 			continue
 		}
-		if el != field && el.Value() != "" && !el.IsHTMLElement("select") {
+		if el != field && el.EditText() != "" && !el.IsHTMLElement("select") {
 			continue // never overwrite what the user typed elsewhere
 		}
 		val := a.Value(tok, max(fm.lines, 1))
@@ -1610,7 +1610,7 @@ func (ds *docState) afSetValue(n *dom.Node, v string) {
 	if _, ok := a.typed[n]; ok || len(a.typed) < afMaxTyped {
 		a.typed[n] = afTypedValue{v: v}
 	}
-	if n.Value() == v {
+	if n.EditText() == v {
 		return
 	}
 	_ = n.SetValue(v)

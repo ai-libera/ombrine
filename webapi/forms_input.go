@@ -133,37 +133,11 @@ func (w *Window) formsSetControlValue(c *Call, n *dom.Node, v string) {
 
 var formsEmailRe = regexp.MustCompile("^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$")
 
-func formsStripNewlines(s string) string {
-	if !strings.ContainsAny(s, "\r\n") {
-		return s
-	}
-	return strings.NewReplacer("\r", "", "\n", "").Replace(s)
-}
-
 // formsSanitize implements the value sanitization algorithms.
 func formsSanitize(n *dom.Node, t, v string) string {
 	switch t {
-	case "text", "search", "tel", "password":
-		return formsStripNewlines(v)
-	case "url":
-		return dom.TrimASCIIWhitespace(formsStripNewlines(v))
-	case "email":
-		v = formsStripNewlines(v)
-		if n.HasAttribute("multiple") {
-			parts := strings.Split(v, ",")
-			for i := range parts {
-				parts[i] = dom.TrimASCIIWhitespace(parts[i])
-			}
-			return strings.Join(parts, ",")
-		}
-		return dom.TrimASCIIWhitespace(v)
-	case "number":
-		if _, ok := formsParseFloat(v); !ok {
-			return ""
-		}
-		return v
-	case "range":
-		return n.SanitizeValue("range", v)
+	case "text", "search", "tel", "password", "url", "email", "number", "range":
+		return n.SanitizeValue(t, v)
 	case "color":
 		if len(v) == 7 && v[0] == '#' {
 			for i := 1; i < 7; i++ {
@@ -200,55 +174,6 @@ func formsNum(f float64) string {
 		return strconv.FormatFloat(f, 'f', -1, 64)
 	}
 	return formatJSNumber(f)
-}
-
-// formsParseFloat parses a valid floating-point number (HTML syntax).
-func formsParseFloat(s string) (float64, bool) {
-	i := 0
-	if i < len(s) && s[i] == '-' {
-		i++
-	}
-	d1 := i
-	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-		i++
-	}
-	intDigits := i > d1
-	if i < len(s) && s[i] == '.' {
-		i++
-		d2 := i
-		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-			i++
-		}
-		if i == d2 {
-			return 0, false
-		}
-	} else if !intDigits {
-		return 0, false
-	}
-	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
-		i++
-		if i < len(s) && (s[i] == '-' || s[i] == '+') {
-			i++
-		}
-		d3 := i
-		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-			i++
-		}
-		if i == d3 {
-			return 0, false
-		}
-	}
-	if i != len(s) {
-		return 0, false
-	}
-	f, err := strconv.ParseFloat(s, 64)
-	if err != nil || math.IsInf(f, 0) {
-		return 0, false
-	}
-	if f == 0 {
-		f = 0 // -0 → 0
-	}
-	return f, true
 }
 
 // ---------------------------------------------------------------------------
@@ -360,7 +285,7 @@ func formsDateMs(y, m, d int) float64 {
 func formsParseValue(t, s string) (float64, bool) {
 	switch t {
 	case "number", "range":
-		return formsParseFloat(s)
+		return dom.ParseValidFloat(s)
 	case "date":
 		y, m, d, rest, ok := formsParseDate(s)
 		if !ok || rest != "" {
@@ -734,6 +659,7 @@ func formsLengthValidity(n *dom.Node, val string, v *formsValidity) {
 func (w *Window) formsInputValidity(n *dom.Node, v *formsValidity) {
 	t := n.InputType()
 	val := w.formsInputValue(n)
+	v.badInput = n.BadInput()
 	required := n.HasAttribute("required")
 	switch t {
 	case "checkbox":
@@ -814,6 +740,9 @@ func (w *Window) formsInputValidity(n *dom.Node, v *formsValidity) {
 	}
 }
 
+// BadInputMessage is shared with form validation when scripting is disabled.
+const BadInputMessage = "Please enter a valid value."
+
 // formsValidationMessage implements validationMessage.
 func (w *Window) formsValidationMessage(n *dom.Node) string {
 	if formsBarred(n) {
@@ -829,6 +758,8 @@ func (w *Window) formsValidationMessage(n *dom.Node) string {
 		t = n.InputType()
 	}
 	switch {
+	case v.badInput:
+		return BadInputMessage
 	case v.valueMissing:
 		switch {
 		case t == "checkbox":
@@ -862,8 +793,6 @@ func (w *Window) formsValidationMessage(n *dom.Node) string {
 	case v.rangeOverflow:
 		return "Value must be less than or equal to " + n.GetAttr("max") + "."
 	case v.stepMismatch:
-		return "Please enter a valid value."
-	case v.badInput:
 		return "Please enter a valid value."
 	}
 	return ""
@@ -1021,11 +950,11 @@ func (w *Window) formsSelectionMixin(cl *Class) {
 	})
 	cl.Method("select", 0, func(c *Call) js.Value {
 		n := c.Node()
-		if !formsSelectionApplies(n) {
+		if !formsSelectionApplies(n) && n.InputType() != "number" && n.InputType() != "email" {
 			return js.Undefined
 		}
 		s := w.formsSelOf(n)
-		s.start, s.end, s.dir = 0, formsU16Len(w.formsControlValue(n)), "none"
+		s.start, s.end, s.dir = 0, formsU16Len(n.EditText()), "none"
 		w.noteScriptSelection(n) // execCommand('copy') source (clipboard.go)
 		w.formsPushSel(n, s)
 		w.formsQueueSelect(n)

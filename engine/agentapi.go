@@ -1061,6 +1061,7 @@ func (d *Doc) AgentSetValue(n *dom.Node, v string) (err error) {
 		if !ds.current() || !n.IsConnected() {
 			return nil
 		}
+		n.CommitEdit()
 		if n.Value() != ds.in.focusValue || !isTextControl(n) {
 			ds.in.focusValue = n.Value()
 			ds.dispatch(n, dom.NewEvent("change", true, false))

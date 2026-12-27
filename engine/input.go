@@ -52,6 +52,7 @@ type inputState struct {
 	anchor       int       // selection anchor (== caret when no selection)
 	editValue    string
 	focusValue   string
+	validation   string // reported bad input on the focused control
 	blinkStart   time.Time
 	selecting    bool
 	winFocused   bool
@@ -123,6 +124,7 @@ func (in *inputState) nodeRemoved(ds *docState, root *dom.Node) {
 	}
 	if in.editNode != nil && root.IsInclusiveAncestorOf(in.editNode) {
 		in.editNode = nil
+		in.validation = ""
 	}
 	if in.ceHost != nil && root.IsInclusiveAncestorOf(in.ceHost) {
 		in.ceHost = nil
@@ -748,7 +750,7 @@ func (ds *docState) mouseDownDefault(target *dom.Node) {
 			if ds.in.clickCount == 2 {
 				ds.selectWord()
 			} else if ds.in.clickCount >= 3 {
-				ds.in.anchor, ds.in.caret = 0, len([]rune(f.Value()))
+				ds.in.anchor, ds.in.caret = 0, len([]rune(f.EditText()))
 			}
 			ds.in.selecting = true
 			ds.in.blinkStart = time.Now()
@@ -807,6 +809,21 @@ func (p *Page) setStatus(s string) {
 // ---------------------------------------------------------------------------
 // Focus
 
+// commitField finishes sanitization before listeners can observe change.
+func (ds *docState) commitField(n *dom.Node, blur bool) {
+	if !isTextControl(n) {
+		return
+	}
+	edited := n.CommitEdit()
+	if edited {
+		ds.p.dirty = true
+	}
+	if (edited || blur) && n.Value() != ds.in.focusValue {
+		ds.in.focusValue = n.Value()
+		ds.dispatch(n, dom.NewEvent("change", true, false))
+	}
+}
+
 // focus moves focus to n (nil = none), firing blur/focusout/focus/focusin
 // and change for edited text fields.
 func (ds *docState) focus(n *dom.Node, keyboard bool) {
@@ -819,10 +836,7 @@ func (ds *docState) focus(n *dom.Node, keyboard bool) {
 	}
 	if old != nil {
 		ds.p.confirmComposition(ds, old) // compositionend before blur (ime.go)
-		if isTextControl(old) && old.Value() != ds.in.focusValue {
-			ch := dom.NewEvent("change", true, false)
-			ds.dispatch(old, ch)
-		}
+		ds.commitField(old, true)
 		ev := dom.NewEvent("blur", false, false)
 		ev.Interface = "FocusEvent"
 		ev.Composed = true
@@ -842,12 +856,13 @@ func (ds *docState) focus(n *dom.Node, keyboard bool) {
 	}
 	ds.doc.SetFocus(n, keyboard || (n != nil && isTextControl(n)))
 	ds.storeEditSelection()
+	ds.in.validation = ""
 	ds.in.editNode = nil
 	if n != nil && isTextControl(n) {
-		v := n.Value()
+		v := n.EditText()
 		ds.in.editNode = n
 		ds.in.editValue = v
-		ds.in.focusValue = v
+		ds.in.focusValue = n.Value()
 		l := len([]rune(v))
 		ds.in.caret = l
 		ds.in.anchor = l
@@ -879,13 +894,20 @@ func (ds *docState) focus(n *dom.Node, keyboard bool) {
 // focusChangedByScript updates editing state after script focus()/blur()
 // (events were fired by the script window).
 func (ds *docState) focusChangedByScript(n *dom.Node) {
+	if old := ds.in.editNode; old != nil && old != n {
+		ds.commitField(old, false)
+		if !ds.current() || ds.doc.Focused() != n {
+			return
+		}
+	}
 	ds.storeEditSelection()
+	ds.in.validation = ""
 	ds.in.editNode = nil
 	if n != nil && isTextControl(n) {
-		v := n.Value()
+		v := n.EditText()
 		ds.in.editNode = n
 		ds.in.editValue = v
-		ds.in.focusValue = v
+		ds.in.focusValue = n.Value()
 		l := len([]rune(v))
 		ds.in.caret, ds.in.anchor = l, l
 		ds.in.blinkStart = time.Now()
@@ -979,6 +1001,10 @@ func (ds *docState) focusNext(back bool) {
 
 func (ds *docState) handleKey(k platform.KeyEvent) {
 	in := &ds.in
+	if k.Down && k.Key == "Escape" && in.validation != "" {
+		in.validation = ""
+		ds.p.dirty = true
+	}
 	if in.popup != nil && k.Down {
 		if ds.popupKey(k) {
 			return

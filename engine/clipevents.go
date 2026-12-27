@@ -230,8 +230,8 @@ func (ds *docState) tcPaste(n *dom.Node) {
 		return // not editable: the command is disabled
 	}
 	d := ds.clipReadData()
-	before := n.Value()
-	if !ds.fireClipboardEvent("paste", n, d) && (!ds.current() || d.DataRead() || !ds.protectControls() || n.Value() != before) {
+	before := n.EditText()
+	if !ds.fireClipboardEvent("paste", n, d) && (!ds.current() || d.DataRead() || !ds.protectControls() || n.EditText() != before) {
 		return
 	}
 	if !ds.current() || ds.doc.Focused() != n || ds.in.editNode != n || !isTextControl(n) || !n.IsConnected() {

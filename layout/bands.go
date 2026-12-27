@@ -1547,7 +1547,7 @@ func (t *Tree) volatileSig(it *ditem, gen int) uint64 {
 	h.reset()
 	t.hashItem(&h, it, gen)
 	n := b.Node
-	h.ws(n.Value())
+	h.ws(n.EditText())
 	if n.Checked() {
 		h.wb(1)
 	}

@@ -394,8 +394,8 @@ func (ds *docState) compositionReplace(im *imeState, t string, cur int, inputTyp
 	r = ds.syncEdit(f) // a listener may have changed the value
 	s, e = compositionRange(im, in, r)
 	nv := string(r[:s]) + t + string(r[e:])
-	_ = f.SetValue(nv)
-	nv = f.Value()
+	f.SetEditText(nv)
+	nv = f.EditText()
 	if in.execCmd == 0 && nv != string(r) {
 		ds.userEdited = true
 	}

@@ -264,7 +264,7 @@ func (ds *docState) ctxUndoState(n *dom.Node) (undo, redo bool) {
 		return false, false
 	}
 	if isTextControl(n) {
-		if n.Value() != st.tcAfter {
+		if n.EditText() != st.tcAfter {
 			return false, false // changed by script: the history is dropped
 		}
 		return len(st.tc) > 0, len(st.tcRe) > 0

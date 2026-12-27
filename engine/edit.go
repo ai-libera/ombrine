@@ -36,7 +36,7 @@ func isTextControl(n *dom.Node) bool {
 
 func (ds *docState) syncEdit(n *dom.Node) []rune {
 	in := &ds.in
-	v := n.Value()
+	v := n.EditText()
 	r := []rune(v)
 	if v != in.editValue {
 		// changed by script: caret to end
@@ -82,7 +82,7 @@ func (ds *docState) edit(n *dom.Node, r []rune, s string, inputType string, delS
 		}, s)
 	}
 	ins := []rune(s)
-	if ml, ok := n.GetAttribute("maxlength"); ok && inputType == "insertText" || ok && inputType == "insertFromPaste" {
+	if ml, ok := n.GetAttribute("maxlength"); ok && (inputType == "insertText" || inputType == "insertFromPaste") && n.InputType() != "number" {
 		if m := atoiSafe(ml); m >= 0 {
 			room := m - (len(r) - (delEnd - delStart))
 			if room < 0 {
@@ -102,7 +102,10 @@ func (ds *docState) edit(n *dom.Node, r []rune, s string, inputType string, delS
 	if in.execCmd == 0 && !ds.dispatch(n, bi) || !ds.current() {
 		return
 	}
-	r = []rune(n.Value())
+	if in.editNode != n || !isTextControl(n) {
+		return
+	}
+	r = []rune(n.EditText())
 	if delEnd > len(r) {
 		delEnd = len(r)
 	}
@@ -110,8 +113,8 @@ func (ds *docState) edit(n *dom.Node, r []rune, s string, inputType string, delS
 		delStart = delEnd
 	}
 	nv := string(r[:delStart]) + string(ins) + string(r[delEnd:])
-	_ = n.SetValue(nv)
-	nv = n.Value()
+	n.SetEditText(nv)
+	nv = n.EditText()
 	if in.execCmd == 0 && nv != string(r) {
 		ds.userEdited = true
 	}
@@ -401,7 +404,10 @@ func (ds *docState) editKey(n *dom.Node, k platform.KeyEvent, isChar bool) bool 
 			ds.edit(n, r, "\n", "insertLineBreak", s0, s1)
 			return true
 		}
-		ds.implicitSubmit(n)
+		ds.commitField(n, false)
+		if ds.current() && ds.doc.Focused() == n {
+			ds.implicitSubmit(n)
+		}
 		return true
 	case "Tab", "Escape", "PageUp", "PageDown":
 		return false

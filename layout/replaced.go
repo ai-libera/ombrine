@@ -212,7 +212,7 @@ func controlLabel(n *dom.Node, k replKind) (string, bool) {
 		}
 		return v, false
 	case replTextInput:
-		v := n.Value()
+		v := n.EditText()
 		if v == "" {
 			if p, ok := n.GetAttribute("placeholder"); ok {
 				return strings.ReplaceAll(p, "\n", ""), true

@@ -220,7 +220,7 @@ func (c *nameCtx) embeddedValue(n *dom.Node, r a11y.Role) (string, bool) {
 			if n.InputType() == "password" {
 				return passwordMask(n.Value()), true
 			}
-			return n.Value(), true
+			return n.EditText(), true
 		}
 		return collapseRuns(n.TextContent()), true
 	case a11y.RoleComboBox, a11y.RoleListBox:
@@ -235,7 +235,7 @@ func (c *nameCtx) embeddedValue(n *dom.Node, r a11y.Role) (string, bool) {
 			return strings.Join(parts, " "), true
 		}
 		if n.IsHTMLElement("input") {
-			return n.Value(), true
+			return n.EditText(), true
 		}
 		// ARIA: the selected option(s) among descendants
 		var parts []string
@@ -259,7 +259,7 @@ func (c *nameCtx) embeddedValue(n *dom.Node, r a11y.Role) (string, bool) {
 			return v, true
 		}
 		if n.IsHTMLElement("input") {
-			return n.Value(), true
+			return n.EditText(), true
 		}
 		return "", true
 	}

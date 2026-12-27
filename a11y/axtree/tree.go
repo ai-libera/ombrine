@@ -1696,7 +1696,7 @@ func (b *builder) values(e *entry, role a11y.Role) {
 		case "password":
 			nd.Value = passwordMask(n.Value())
 		case "range", "number":
-			nd.Value = n.Value()
+			nd.Value = n.EditText()
 			nd.HasRange = true
 			if v, ok := parseNum(n.Value()); ok {
 				nd.ValueNow = v
@@ -1717,7 +1717,7 @@ func (b *builder) values(e *entry, role a11y.Role) {
 				nd.ValueStep = 1
 			}
 		default:
-			nd.Value = n.Value()
+			nd.Value = n.EditText()
 		}
 		if f := b.env.Focus; f == n && (role.IsTextField() || role == a11y.RoleComboBox || role == a11y.RoleSpinButton) {
 			nd.SelStart, nd.SelEnd = int32(b.env.FieldSelStart), int32(b.env.FieldSelEnd)

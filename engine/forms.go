@@ -385,6 +385,21 @@ func formURLEncodedByte(c byte) bool {
 	return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '*' || c == '-' || c == '.' || c == '_')
 }
 
+// ReportBadInput displays the first uncanceled error after interactive validation.
+func (h *host) ReportBadInput(n *dom.Node, message string) {
+	ds := h.ds
+	if !ds.current() || n != ds.in.editNode || n != ds.doc.Focused() || !n.BadInput() || n.IsReadOnly() {
+		return
+	}
+	// Custom validity messages come from the page. Bound shaping and retention.
+	if len(message) > 512 {
+		message = strings.Clone(message[:512])
+	}
+	ds.in.validation = message
+	ds.scrollIntoViewIfNeeded(n)
+	ds.p.dirty = true
+}
+
 // submitForm implements form submission (GET query, urlencoded / multipart
 // / text/plain POST) for documents without scripting (with scripting the
 // webapi form bindings submit). fromScript skips the submit event.
@@ -407,11 +422,15 @@ func (ds *docState) submitForm(form, submitter *dom.Node, fromScript bool) {
 	if !fromScript {
 		if !novalidate {
 			for _, el := range form.FormElements() {
-				if el.HasAttribute("required") && !el.IsDisabled() && (isTextControl(el) || el.IsHTMLElement("select")) && el.Value() == "" ||
+				if el.BadInput() && !el.IsReadOnly() ||
+					el.HasAttribute("required") && !el.IsDisabled() && (isTextControl(el) || el.IsHTMLElement("select")) && el.Value() == "" ||
 					el.HasAttribute("required") && el.IsHTMLElement("input") && el.InputType() == "checkbox" && !el.Checked() {
 					inv := dom.NewEvent("invalid", false, true)
 					if ds.dispatch(el, inv) {
 						ds.focus(el, true)
+						if el.BadInput() {
+							ds.h.ReportBadInput(el, webapi.BadInputMessage)
+						}
 					}
 					return
 				}
