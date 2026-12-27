@@ -844,7 +844,7 @@ func (b *Browser) printSave(t *tab) {
 	jobTitle := title
 	if b.isTabPrivate(t) || (b.prof != nil && b.prof.Private()) {
 		// Never leak a private tab's title to the OS/CUPS print spooler (PS-7).
-		jobTitle = "Document"
+		jobTitle = "Document" // i18n:ignore fixed spooler metadata keeps the locale private too
 	}
 	job := PrintJob{Title: jobTitle, Copies: 1, TwoSided: pp.twoSided && dest.Duplex, Color: dest.Color && !pp.mono, Settings: s}
 	if v, e := strconv.Atoi(pp.copies.String()); e == nil && v > 0 {

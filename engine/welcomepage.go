@@ -411,7 +411,7 @@ func welcomeDownloads(st postureState) map[string]string {
 			all = append(all, h)
 		}
 	}
-	dns := "Cloudflare"
+	dns := "Cloudflare" // i18n:ignore provider name
 	if st.dohMode != doh.ModeOff {
 		// Strict keeps a working secure DNS setup (ApplyPosture)
 		if srv, err := st.dp.Server(); err == nil && srv.Name != "" {
@@ -436,7 +436,7 @@ func appendHost(hosts []string, raw string) []string {
 	h := strings.ToLower(u.Hostname())
 	switch {
 	case h == "ublockorigin.github.io":
-		h = "GitHub (uBlock Origin)"
+		h = "GitHub (uBlock Origin)" // i18n:ignore service and project names
 	case h == "github.io" || strings.HasSuffix(h, ".github.io") || h == "raw.githubusercontent.com" || h == "github.com":
 		h = "GitHub"
 	case h == "gitlab.io" || strings.HasSuffix(h, ".gitlab.io") || h == "gitlab.com":

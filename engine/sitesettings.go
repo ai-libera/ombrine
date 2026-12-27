@@ -183,7 +183,7 @@ func (ds *docState) scriptResponseAdmitted(resp *netload.Response) bool {
 // fetch redirects off the page's site under the first-party-only tier.
 type fpScriptBlockedError struct{ u *url.URL }
 
-func (e *fpScriptBlockedError) Error() string { return "blocked by first-party-only JavaScript tier" }
+func (e *fpScriptBlockedError) Error() string { return "blocked by first-party-only JavaScript tier" } // i18n:ignore internal redirect error
 
 // fpScriptRedirectHook returns a CheckRedirect hook that refuses any
 // redirect hop of a script fetch leaving the top-level page's site under

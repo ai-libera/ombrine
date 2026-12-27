@@ -206,7 +206,7 @@ func (p *Page) versionRender(b buildinfo.Info, text bool) (string, string) {
 	if prof := p.cfg.Profile; prof == nil {
 		d.Build = append(d.Build, versionRow{"Profile", i18n.T("aboutversion.none", "none")})
 	} else if prof.Remote() {
-		d.Build = append(d.Build, versionRow{"Profile", i18n.T("aboutversion.remote", "encrypted remote profile")})
+		d.Build = append(d.Build, versionRow{"Profile", i18n.T("aboutversion.remote", "encrypted remote profile")}) // i18n:ignore Profile is a key translated by versionRow.Label
 	} else if prof.InMemory() {
 		d.Build = append(d.Build, versionRow{"Profile", i18n.T("aboutversion.in_memory", "in memory (private or temporary: nothing is saved)")})
 	} else {
