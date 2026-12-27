@@ -6,9 +6,11 @@ import (
 	"errors"
 	"io"
 	"net/http"
+
+	"browser/internal/brand"
 )
 
-const releaseURL = "https://ombrine.org/release.json"
+const releaseURL = brand.ReleaseManifestURL
 const ReleaseLimit = 64 << 10
 
 // releaseTransport builds an unpooled, single-use transport for update checks:

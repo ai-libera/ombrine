@@ -654,7 +654,7 @@ var welcomeTemplate = htmltemplate.Must(htmltemplate.New("welcome").Funcs(i18n.F
 {{if .NoProfile}}<p class="warn" role="note">{{T "welcomepage.no_profile" "No profile is open, so settings cannot be changed here."}}</p>{{end}}
 <section aria-labelledby="h-posture"><h2 id="h-posture">{{T "welcomepage.choose" "Choose a starting point"}}</h2>
 {{if .Now}}<p class="muted" id="now">{{.Now}}</p>{{end}}
-{{if .Weekly}}<form method="post" action="about:welcome">{{T "updates.welcome" "Ombrine checks ombrine.org weekly for security updates."}} <button name="op" value="weekly-off">{{T "updates.disable" "Turn off weekly checks"}}</button></form>{{end}}
+{{if .Weekly}}<form method="post" action="about:welcome">{{T "updates.welcome" "Ombrine checks {host} weekly for security updates." "host" "` + brand.Host + `"}} <button name="op" value="weekly-off">{{T "updates.disable" "Turn off weekly checks"}}</button></form>{{end}}
 <form action="about:welcome" method="post" class="cards" id="postures" aria-label="{{T "welcomepage.starting_point" "Starting point"}}"><input type="hidden" name="op" value="posture">
 {{range .Cards}}<div class="card{{if .Current}} cur{{end}}" id="p-{{.ID}}" role="group" aria-labelledby="p-{{.ID}}-h" aria-describedby="p-{{.ID}}-d">
 <h3 id="p-{{.ID}}-h">{{.Name}}{{if .Tag}} <span class="tag">{{.Tag}}</span>{{end}}{{if .Current}} <span class="tag on">{{T "welcomepage.current" "Current"}}</span>{{end}}</h3>

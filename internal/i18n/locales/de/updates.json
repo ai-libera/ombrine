@@ -2,7 +2,7 @@
   "updates.auto": {"en": "Check for security updates automatically", "de": "Automatisch nach Sicherheitsupdates suchen"},
   "updates.weekly": {"en": "Weekly", "de": "Wöchentlich"},
   "updates.check": {"en": "Check for updates now", "de": "Jetzt nach Updates suchen"},
-  "updates.welcome": {"en": "Ombrine checks ombrine.org weekly for security updates.", "de": "Ombrine sucht wöchentlich auf ombrine.org nach Sicherheitsupdates."},
+  "updates.welcome": {"en": "Ombrine checks {host} weekly for security updates.", "de": "Ombrine sucht wöchentlich auf {host} nach Sicherheitsupdates."},
   "updates.disable": {"en": "Turn off weekly checks", "de": "Wöchentliche Prüfung ausschalten"},
   "updates.error": {"en": "Update check failed.", "de": "Updateprüfung fehlgeschlagen."},
   "updates.busy": {"en": "Checking…", "de": "Prüfung läuft…"},

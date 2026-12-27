@@ -23,11 +23,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"browser/internal/brand"
 	"browser/netload"
 )
 
 const Domain = "Ombrine release manifest v1\n"
-const Download = "https://ombrine.org/download.html"
+const Download = brand.DownloadURL
 const RSA = "rsa-pss-sha384"
 const ML = "ml-dsa-87"
 const MaxFile = 1 << 30

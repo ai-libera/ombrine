@@ -41,6 +41,17 @@ const (
 	// Website is the project's home page.
 	Website = "https://ombrine.org"
 
+	// Host is the Website's host name, as the browser names it to users.
+	Host = "ombrine.org"
+
+	// ReleaseManifestURL is the signed security-update notice the weekly
+	// check reads (netload/release.go; its signature is release.json.sig).
+	// It only notifies: nothing is downloaded or installed.
+	ReleaseManifestURL = Website + "/release.json"
+
+	// DownloadURL is the download page the notice links to.
+	DownloadURL = Website + "/download.html"
+
 	// ReleasesURL is where new versions are published (GitHub Releases).
 	// The browser has no updater and never fetches it: about:version
 	// links to it, and people update by hand (docs/updates.md).

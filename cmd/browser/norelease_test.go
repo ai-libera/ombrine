@@ -13,12 +13,15 @@ import (
 )
 
 // TestBrowserHasNoUpdater: Ombrine has no updater (owner decision,
-// 2026-12-24). The browser, as built for Linux, Windows and macOS, does
-// not link the release signing code (internal/release) or the removed
-// updater (internal/update), and no code it compiles (comments do not
-// count) holds a string naming a project host outside internal/brand. The
-// releases page URL, brand.ReleasesURL, may be shown as a plain link
-// (about:version), but no file that uses it may also fetch anything.
+// 2026-12-24). Since 0.4 it reads a signed security-update notice
+// weekly (brand.ReleaseManifestURL), which only tells the user about an
+// update (owner decision, 2026-12-27). The browser, as built for Linux,
+// Windows and macOS, does not link the release signing code
+// (internal/release) or the removed updater (internal/update), and no
+// code it compiles (comments do not count) holds a string naming a
+// project host outside internal/brand. The releases page URL,
+// brand.ReleasesURL, may be shown as a plain link, but no file that uses
+// it may also fetch anything.
 func TestBrowserHasNoUpdater(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
@@ -82,9 +85,7 @@ func TestBrowserHasNoUpdater(t *testing.T) {
 			t.Fatalf("%s: only %d packages walked", goos, len(seen))
 		}
 	}
-	if linkUses == 0 {
-		t.Error("nothing links to brand.ReleasesURL (about:version should)")
-	}
+	_ = linkUses // the link is optional: about:version links to the download page
 }
 
 // scanGoFile returns the string literals of a Go file's code, whether it

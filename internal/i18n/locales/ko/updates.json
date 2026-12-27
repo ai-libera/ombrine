@@ -2,7 +2,7 @@
   "updates.auto": {"en": "Check for security updates automatically", "ko": "보안 업데이트 자동 확인"},
   "updates.weekly": {"en": "Weekly", "ko": "매주"},
   "updates.check": {"en": "Check for updates now", "ko": "지금 업데이트 확인"},
-  "updates.welcome": {"en": "Ombrine checks ombrine.org weekly for security updates.", "ko": "Ombrine은 매주 ombrine.org에서 보안 업데이트를 확인합니다."},
+  "updates.welcome": {"en": "Ombrine checks {host} weekly for security updates.", "ko": "Ombrine은 매주 {host}에서 보안 업데이트를 확인합니다."},
   "updates.disable": {"en": "Turn off weekly checks", "ko": "매주 확인 끄기"},
   "updates.error": {"en": "Update check failed.", "ko": "업데이트를 확인하지 못했습니다."},
   "updates.busy": {"en": "Checking…", "ko": "확인 중…"},

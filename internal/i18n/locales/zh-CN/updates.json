@@ -2,7 +2,7 @@
   "updates.auto": {"en": "Check for security updates automatically", "zh-CN": "自动检查安全更新"},
   "updates.weekly": {"en": "Weekly", "zh-CN": "每周"},
   "updates.check": {"en": "Check for updates now", "zh-CN": "立即检查更新"},
-  "updates.welcome": {"en": "Ombrine checks ombrine.org weekly for security updates.", "zh-CN": "Ombrine 每周在 ombrine.org 检查安全更新。"},
+  "updates.welcome": {"en": "Ombrine checks {host} weekly for security updates.", "zh-CN": "Ombrine 每周在 {host} 检查安全更新。"},
   "updates.disable": {"en": "Turn off weekly checks", "zh-CN": "关闭每周检查"},
   "updates.error": {"en": "Update check failed.", "zh-CN": "检查更新失败。"},
   "updates.busy": {"en": "Checking…", "zh-CN": "正在检查…"},
