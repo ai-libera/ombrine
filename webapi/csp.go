@@ -437,17 +437,17 @@ func (w *Window) inheritScriptOpts(child, referrer string) {
 }
 
 // cspAllowsModule checks a module script fetch (static import, import(),
-// import-map target) against script-src-elem with the options inherited
-// from its importer; report: report violations (false for the
+// import-map target) against the directive of its type (moduleCSPRequest);
+// report: report violations (false for the
 // speculative graph prefetch, which skips what the check would block and
 // leaves it to LoadModule). Loop goroutine.
-func (w *Window) cspAllowsModule(u *url.URL, report bool) bool {
+func (w *Window) cspAllowsModule(u *url.URL, json, report bool) bool {
 	l := w.CSPList()
 	if l.Empty() || u == nil {
 		return true
 	}
-	o := w.scriptOpts[u.String()]
-	r := csp.Request{Directive: csp.ScriptSrcElem, URL: u, Nonce: o.nonce, ParserInserted: o.parser}
+	r := w.moduleCSPRequest(u, json)
+	r.URL = u
 	if !report {
 		return l.CheckRequest(r).Allowed
 	}

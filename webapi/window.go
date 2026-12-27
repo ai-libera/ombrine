@@ -1250,15 +1250,32 @@ func (m *moduleLoader) ResolveModule(spec, referrer string) (string, error) {
 // import(), import-map target) in CORS mode with the strict MIME type
 // check (security.go).
 func (m *moduleLoader) LoadModule(u string) (string, error) {
-	src, err := m.w.loadModuleSource(u)
+	src, err := m.w.loadModuleSource(u, false)
 	if err == nil && m.w.OnScriptSource != nil {
 		m.w.OnScriptSource(u, src, false, true)
 	}
 	return src, err
 }
 
+// LoadJSONModule implements js.JSONModuleHost.
+func (m *moduleLoader) LoadJSONModule(u string) (string, error) {
+	return m.w.loadModuleSource(u, true)
+}
+
 // PrefetchModule implements js.AsyncModuleHost: import() fetches its
 // graph without blocking the event loop (modulegraph.go).
 func (m *moduleLoader) PrefetchModule(u string, done func()) bool {
-	return m.w.prefetchDynamic(u, done)
+	return m.w.prefetchDynamic(modKey{url: u}, done)
+}
+
+// UnsupportedModuleType implements js.UnsupportedModuleHost: text modules,
+// and CSS modules where CSSStyleSheet is exposed (a window, not a worker or
+// worklet), are not supported yet and fail like a failed fetch.
+func (m *moduleLoader) UnsupportedModuleType(typ string) bool {
+	return typ == "text" || typ == "css" && m.w.wk == nil
+}
+
+// PrefetchJSONModule implements js.JSONModuleHost.
+func (m *moduleLoader) PrefetchJSONModule(u string, done func()) bool {
+	return m.w.prefetchDynamic(modKey{u, true}, done)
 }
