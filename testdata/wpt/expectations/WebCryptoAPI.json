@@ -1447,12 +1447,6 @@
   },
   "/WebCryptoAPI/secure-curves/sign_verify/eddsa_curve448.https.any.worker.html": {
    "fail_others": true
-  },
-  "/WebCryptoAPI/sharedarraybuffer.https.any.html": {
-   "status": "ERROR"
-  },
-  "/WebCryptoAPI/sharedarraybuffer.https.any.worker.html": {
-   "status": "ERROR"
   }
  }
 }

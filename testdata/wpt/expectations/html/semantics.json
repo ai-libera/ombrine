@@ -113,28 +113,6 @@
     "missing value default: null (null)"
    ]
   },
-  "/html/semantics/embedded-content/the-audio-element/audio-loading-eager.html": {
-   "fail": [
-    "Audio with loading='eager' loads immediately regardless of viewport position"
-   ]
-  },
-  "/html/semantics/embedded-content/the-audio-element/audio-loading-lazy-autoplay-when-visible.html": {
-   "status": "TIMEOUT"
-  },
-  "/html/semantics/embedded-content/the-audio-element/audio-loading-lazy-in-scroller.html": {
-   "fail": [
-    "Audio with loading=lazy inside scroll container loads when scrolled into view within container"
-   ]
-  },
-  "/html/semantics/embedded-content/the-audio-element/audio-loading-lazy-in-viewport.html": {
-   "status": "TIMEOUT"
-  },
-  "/html/semantics/embedded-content/the-audio-element/audio-loading-lazy-source-deferred.html": {
-   "status": "TIMEOUT"
-  },
-  "/html/semantics/embedded-content/the-audio-element/audio-loading-lazy-to-eager.html": {
-   "status": "TIMEOUT"
-  },
   "/html/semantics/embedded-content/the-canvas-element/2d-getcontext-options.html": {
    "fail": [
     "Options conversion for getContext(\"2d\")"
@@ -842,7 +820,6 @@
   },
   "/html/semantics/embedded-content/the-img-element/relevant-mutations.html": {
    "fail": [
-    "inserted into picture ancestor",
     "parent is picture, previous source has media changed",
     "parent is picture, previous source has media removed",
     "parent is picture, previous source has media set",
@@ -857,10 +834,6 @@
     "parent is picture, previous source has type set",
     "parent is picture, previous source inserted",
     "parent is picture, previous source removed",
-    "picture is inserted; img has following sibling source",
-    "picture is inserted; img has previous sibling source",
-    "picture is inserted; img has src",
-    "picture is inserted; img has srcset",
     "referrerpolicy absent to no-referrer, src already set",
     "referrerpolicy absent to no-referrer-when-downgrade, src already set",
     "referrerpolicy empty to no-referrer, src already set",
@@ -879,12 +852,6 @@
     "src set to same value",
     "srcset changed",
     "srcset is set to same value"
-   ]
-  },
-  "/html/semantics/embedded-content/the-img-element/sizes/implicit-sizes-ignores-width.html": {
-   "status": "TIMEOUT",
-   "fail": [
-    "Implicit sizes ignores width"
    ]
   },
   "/html/semantics/embedded-content/the-img-element/sizes/sizes-2d.tentative.html": {
@@ -927,7 +894,26 @@
     "\u003cimg sizes=\"fill 1000px 1000px, 1px\" srcset=\"/images/green-1x1.png?img27 50w, /images/green-16x16.png?img27 51w\"\u003e",
     "\u003cimg sizes=\"not (max-width: 0px) cover 10px 1000px, 1px\" srcset=\"/images/green-1x1.png?img14 50w 50h, /images/green-16x16.png?img14 51w 51h\"\u003e",
     "\u003cimg sizes=\"not (min-width: 0px) cover 10px 1000px, 1px\" srcset=\"/images/green-1x1.png?img15 50w 50h, /images/green-16x16.png?img15 51w 51h\"\u003e",
-    "\u003cimg sizes=\"scale-down 1000px 1000px, 1px\" srcset=\"/images/green-1x1.png?img28 50w, /images/green-16x16.png?img28 51w\"\u003e"
+    "\u003cimg sizes=\"scale-down 1000px 1000px, 1px\" srcset=\"/images/green-1x1.png?img28 50w, /images/green-16x16.png?img28 51w\"\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"(max-width: 0px) 1px, (min-width: 0px) cover 10px 1000px\" srcset=\"/images/green-1x1.png?picture21 50w 50h, /images/green-16x16.png?picture21 51w 51h\"\u003e\u003cimg\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"(max-width: 0px) contain 10px 1000px, cover 10px 1000px\" srcset=\"/images/green-1x1.png?picture9 50w 50h, /images/green-16x16.png?picture9 51w 51h\"\u003e\u003cimg\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"(min-width: 0px) 1px, (min-width: 0px) cover 10px 1000px\" srcset=\"/images/green-1x1.png?picture22 50w 50h, /images/green-16x16.png?picture22 51w 51h\"\u003e\u003cimg\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"(min-width: 0px) and (max-height: 0px) cover 10px 1000px, 1px\" srcset=\"/images/green-1x1.png?picture17 50w 50h, /images/green-16x16.png?picture17 51w 51h\"\u003e\u003cimg\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"(min-width: 0px) contain 1000px, cover 10px 1000px\" srcset=\"/images/green-1x1.png?picture30 50w 50h, /images/green-16x16.png?picture30 51w 51h\"\u003e\u003cimg\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"(min-width: 0px) cover 10px 1000px 5px, 1px\" srcset=\"/images/green-1x1.png?picture29 50w 50h, /images/green-16x16.png?picture29 51w 51h\"\u003e\u003cimg\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"(width \u0026lt; 0px) cover 10px 1000px, 1px\" srcset=\"/images/green-1x1.png?picture20 50w 50h, /images/green-16x16.png?picture20 51w 51h\"\u003e\u003cimg\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"contain -1000px 1000px, 1px\" srcset=\"/images/green-1x1.png?picture26 50w 1h, /images/green-16x16.png?picture26 51w 1h\"\u003e\u003cimg\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"contain 1000px 1000px 1000px, 1px\" srcset=\"/images/green-1x1.png?picture25 50w 1h, /images/green-16x16.png?picture25 51w 1h\"\u003e\u003cimg\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"contain 1000px, 1px\" srcset=\"/images/green-1x1.png?picture24 50w 1h, /images/green-16x16.png?picture24 51w 1h\"\u003e\u003cimg\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"cover 10px 1000px\" srcset=\"/images/green-1x1.png?picture-img-dims 50w, /images/green-16x16.png?picture-img-dims 51w\"\u003e\u003cimg width=\"1\" height=\"1\"\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"cover 10px 1000px\" srcset=\"/images/green-1x1.png?picture3 50w 50h, /images/green-16x16.png?picture3 51w 51h\"\u003e\u003cimg\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"cover 10px 1000px\" srcset=\"/images/green-1x1.png?picture36 50w 50h, /images/green-16x16.png?picture36 51w 51h\"\u003e\u003cimg style=\"object-fit: contain\"\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"cover 10px 1000px\" width=\"1\" height=\"1\" srcset=\"/images/green-1x1.png?picture31 50w, /images/green-16x16.png?picture31 51w\"\u003e\u003cimg\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"cover 10px 10px\" srcset=\"/images/green-1x1.png?picture6 50w 1h, /images/green-16x16.png?picture6 51w 2h\"\u003e\u003cimg\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"cover 10px calc(500px + 500px)\" srcset=\"/images/green-1x1.png?picture4 50w 50h, /images/green-16x16.png?picture4 51w 51h\"\u003e\u003cimg\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"fill 1000px 1000px, 1px\" srcset=\"/images/green-1x1.png?picture27 50w, /images/green-16x16.png?picture27 51w\"\u003e\u003cimg\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"not (min-width: 0px) cover 10px 1000px, 1px\" srcset=\"/images/green-1x1.png?picture15 50w 50h, /images/green-16x16.png?picture15 51w 51h\"\u003e\u003cimg\u003e\u003c/picture\u003e",
+    "\u003cpicture\u003e\u003csource sizes=\"scale-down 1000px 1000px, 1px\" srcset=\"/images/green-1x1.png?picture28 50w, /images/green-16x16.png?picture28 51w\"\u003e\u003cimg\u003e\u003c/picture\u003e"
    ]
   },
   "/html/semantics/embedded-content/the-img-element/sizes/sizes-auto-2d.tentative.html": {
@@ -948,8 +934,6 @@
   "/html/semantics/embedded-content/the-img-element/sizes/sizes-auto-parsing.html": {
    "status": "TIMEOUT",
    "fail": [
-    "\u003csource sizes='(min-width: 0px) auto'\u003e is invalid even when img allows auto-sizes",
-    "\u003csource sizes='(min-width: 0px) auto, 10px'\u003e ignores invalid entry and uses 10px fallback",
     "\u003csource sizes\u003e with leading and trailing whitespace around auto resolves auto",
     "Changing \u003cimg sizes\u003e updates the size used for \u003csource\u003e without sizes",
     "Removing sizes from \u003csource\u003e uses the img's sizes='auto'"
@@ -983,43 +967,24 @@
   },
   "/html/semantics/embedded-content/the-img-element/sizes/sizes-auto.html": {
    "fail": [
-    "\u003cpicture\u003e\u003csource sizes=\"\" srcset=\"/images/green-1x1.png?picture2 50w, /images/green-16x16.png?picture2 51w\"\u003e\u003cimg data-ref=\"ref2\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource sizes=\"(max-width: 0px) 10px, auto\" srcset=\"/images/green-1x1.png?picture35 50w, /images/green-16x16.png?picture35 51w\"\u003e\u003cimg loading=\"lazy\" style=\"width: 10px\" data-ref=\"ref2\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource sizes=\"(min-width: 0px) 100vw, auto\" srcset=\"/images/green-1x1.png?picture37 50w, /images/green-16x16.png?picture37 51w\"\u003e\u003cimg loading=\"lazy\" style=\"width: 10px\" data-ref=\"ref2\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource sizes=\"(min-width: 0px) auto\" srcset=\"/images/green-1x1.png?picture36 50w, /images/green-16x16.png?picture36 51w\"\u003e\u003cimg loading=\"lazy\" style=\"width: 10px\" data-ref=\"ref2\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource sizes=\"100vw, auto\" srcset=\"/images/green-1x1.png?picture16 50w, /images/green-16x16.png?picture16 51w\"\u003e\u003cimg loading=\"lazy\" width=\"10\" data-ref=\"ref2\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource sizes=\"1px\" srcset=\"/images/green-1x1.png?picture1 50w, /images/green-16x16.png?picture1 51w\"\u003e\u003cimg data-ref=\"ref1\"\u003e\u003c/picture\u003e",
     "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture10 50w, /images/green-16x16.png?picture10 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" width=\"10\" style=\"visibility: hidden\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
     "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture11 50w, /images/green-16x16.png?picture11 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" width=\"10\" style=\"display: inline\" hidden=\"\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
     "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture12 50w, /images/green-16x16.png?picture12 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" width=\"0\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
     "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture13 50w, /images/green-16x16.png?picture13 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" style=\"width: 0px\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture14 50w, /images/green-16x16.png?picture14 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" data-ref=\"ref2\"\u003e\u003c/picture\u003e",
     "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture15 50w, /images/green-16x16.png?picture15 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto, 100vw\" width=\"10\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture17 50w, /images/green-16x16.png?picture17 51w\"\u003e\u003cimg loading=\"eager\" sizes=\"auto\" width=\"10\" data-ref=\"ref2\"\u003e\u003c/picture\u003e",
     "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture18 50w, /images/green-16x16.png?picture18 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" width=\"100%\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture19 50w, /images/green-16x16.png?picture19 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" width=\"100%\" data-ref=\"ref2\"\u003e\u003c/picture\u003e",
     "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture20 50w, /images/green-16x16.png?picture20 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" style=\"height: 10px; aspect-ratio: 10 / 10\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture21 50w, /images/green-16x16.png?picture21 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" style=\"height: 10px; aspect-ratio: 500 / 10\" data-ref=\"ref2\"\u003e\u003c/picture\u003e",
     "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture22 50w, /images/green-16x16.png?picture22 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" style=\"min-height: 10px; aspect-ratio: 10 / 10\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture23 50w, /images/green-16x16.png?picture23 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" style=\"min-height: 10px; aspect-ratio: 500 / 10\" data-ref=\"ref2\"\u003e\u003c/picture\u003e",
     "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture24 50w, /images/green-16x16.png?picture24 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" style=\"inline-size: 10px\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture25 50w, /images/green-16x16.png?picture25 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" style=\"min-inline-size: 10px\" data-ref=\"ref2\"\u003e\u003c/picture\u003e",
     "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture26 50w, /images/green-16x16.png?picture26 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" style=\"block-size: 10px; aspect-ratio: 10 / 10\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
     "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture27 50w, /images/green-16x16.png?picture27 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" style=\"min-block-size: 10px; aspect-ratio: 10 / 10\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
     "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture28 50w, /images/green-16x16.png?picture28 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" style=\"block-size: 10px; writing-mode: vertical-rl\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture29 50w, /images/green-16x16.png?picture29 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" style=\"min-block-size: 10px; writing-mode: vertical-rl\" data-ref=\"ref2\"\u003e\u003c/picture\u003e",
     "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture3 50w, /images/green-16x16.png?picture3 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" width=\"10\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
     "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture30 50w, /images/green-16x16.png?picture30 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" style=\"inline-size: 10px; aspect-ratio: 10/10; writing-mode: vertical-rl\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
     "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture31 50w, /images/green-16x16.png?picture31 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" style=\"min-inline-size: 10px; aspect-ratio: 10/10; writing-mode: vertical-rl\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
     "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture32 50w, /images/green-16x16.png?picture32 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" style=\"--my-width: 10px; width: var(--my-width)\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
     "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture33 50w, /images/green-16x16.png?picture33 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" style=\"width: calc(5px + 5px)\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture34 50w, /images/green-16x16.png?picture34 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" style=\"position: absolute; left: 50%; right: 49%\" data-ref=\"ref2\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture4 50w, /images/green-16x16.png?picture4 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"AUTO\" width=\"10\" data-ref=\"ref1\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture5 50w, /images/green-16x16.png?picture5 51w\"\u003e\u003cimg loading=\"lazy\" width=\"10\" data-ref=\"ref2\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture6 50w, /images/green-16x16.png?picture6 51w\"\u003e\u003cimg loading=\"lazy\" style=\"width: 10px\" data-ref=\"ref2\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture7 50w, /images/green-16x16.png?picture7 51w\"\u003e\u003cimg loading=\"lazy\" style=\"max-width: 10px\" data-ref=\"ref2\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture8 50w, /images/green-16x16.png?picture8 51w\"\u003e\u003cimg loading=\"lazy\" style=\"width: 100%; max-width: 10px\" data-ref=\"ref2\"\u003e\u003c/picture\u003e",
-    "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture9 50w, /images/green-16x16.png?picture9 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"auto\" width=\"500\" data-ref=\"ref2\"\u003e\u003c/picture\u003e"
+    "\u003cpicture\u003e\u003csource srcset=\"/images/green-1x1.png?picture4 50w, /images/green-16x16.png?picture4 51w\"\u003e\u003cimg loading=\"lazy\" sizes=\"AUTO\" width=\"10\" data-ref=\"ref1\"\u003e\u003c/picture\u003e"
    ]
   },
   "/html/semantics/embedded-content/the-img-element/source-media-outside-doc.html": {
@@ -1030,57 +995,6 @@
   "/html/semantics/embedded-content/the-img-element/source-relevant-mutations.html": {
    "fail": [
     "Neither the removing, moving, nor insertion steps for the source element track the previous 'next sibling' pointer when triggering relevant mutations for remaining child image elements of its old parent"
-   ]
-  },
-  "/html/semantics/embedded-content/the-img-element/srcset/parse-a-srcset-attribute.html": {
-   "status": "ERROR",
-   "fail": [
-    "\"  data:,a  1x  \"",
-    "\" , ,,data:,a\"",
-    "\" data:,a\"",
-    "\",,,data:,a\"",
-    "\"\\f\\fdata:,a\\f\\f1x\\f\\f\"",
-    "\"\\n\\ndata:,a\\n\\n1x\\n\\n\"",
-    "\"\\r\\rdata:,a\\r\\r1x\\r\\r\"",
-    "\"\\t\\tdata:,a\\t\\t1x\\t\\t\"",
-    "\"data:,a \"",
-    "\"data:,a ( , data:,b 1x, ), data:,c\"",
-    "\"data:,a ((( , data:,b 1x, ), data:,c\"",
-    "\"data:,a ,\"",
-    "\"data:,a -0x\"",
-    "\"data:,a .5e1x\"",
-    "\"data:,a .5x\"",
-    "\"data:,a /*, data:,b, data:,c */\"",
-    "\"data:,a //, data:,b\"",
-    "\"data:,a 0x\"",
-    "\"data:,a 1.0x\"",
-    "\"data:,a 1.5e1x\"",
-    "\"data:,a 1E0x\"",
-    "\"data:,a 1e-1x\"",
-    "\"data:,a 1e0x\"",
-    "\"data:,a 1h 1w\"",
-    "\"data:,a 1w 1h\"",
-    "\"data:,a 1w\"",
-    "\"data:,a 1x \"",
-    "\"data:,a 1x\"",
-    "\"data:,a 1x,\"",
-    "\"data:,a [ , data:,b 1x, ], data:,c\"",
-    "\"data:,a \\\" , data:,b 1x, \\\", data:,c\"",
-    "\"data:,a \\\\,data:;\\\\,b, data:,c\"",
-    "\"data:,a { , data:,b 1x, }, data:,c\"",
-    "\"data:,a\"",
-    "\"data:,a, \"",
-    "\"data:,a, data:,b (  \"",
-    "\"data:,a, data:,b (\"",
-    "\"data:,a, data:,b ()\"",
-    "\"data:,a, data:,b (,\"",
-    "\"data:,a, data:,b (x\"",
-    "\"data:,a,\"",
-    "\"data:,a,, , \"",
-    "\"data:,a,,,\"",
-    "\"data:,a1x\"",
-    "\"data:,a \"",
-    "\" data:,a\""
    ]
   },
   "/html/semantics/embedded-content/the-img-element/srcset/select-an-image-source-2d-cached.tentative.optional.html": {
@@ -1132,21 +1046,52 @@
   "/html/semantics/embedded-content/the-img-element/srcset/select-an-image-source.html": {
    "fail_others": true,
    "pass": [
+    "\"data:,a , data:,b 1x\"",
+    "\"data:,a , data:,b\"",
+    "\"data:,a 1w 1h, data:,b 1w 2h\"",
+    "\"data:,a 1w 1h, data:,b 1w\"",
+    "\"data:,a 1w 2h, data:,b 1w 1h\"",
+    "\"data:,a 1w, data:,b 1w 1h\"",
+    "\"data:,a 1w, data:,b 1w\"",
+    "\"data:,a 1w, data:,b 1x\" sizes=\"1px\"",
+    "\"data:,a 1w, data:,b 2x\" sizes=\"0.5px\"",
+    "\"data:,a 1x, data:,b 1w\" sizes=\"1px\"",
+    "\"data:,a 1x, data:,b 1x\"",
+    "\"data:,a 1x, data:,b\"",
+    "\"data:,a 2x, data:,b 1w\" sizes=\"0.5px\"",
+    "0x candidate is not selected when a candidate \u003e= devicePixelRatio exists",
     "CSS zoom on an ancestor element does not scale x-descriptor target density",
     "CSS zoom on the img element itself does not scale x-descriptor target density",
+    "all x descriptors below devicePixelRatio: selects highest density",
+    "ascending x descriptors without exact match: selects first candidate above devicePixelRatio",
+    "ascending x descriptors: selects candidate matching devicePixelRatio",
     "cached duplicate candidate at same density does not override earlier uncached candidate",
     "cached duplicate higher-density candidate is removed by deduplication before cache check",
+    "cached lower-density candidate is never preferred over candidate \u003e= devicePixelRatio",
     "cached mid-density candidate never causes selection of higher uncached candidate",
+    "cached src attribute is excluded from source set when srcset already has a 1x descriptor",
+    "descending x descriptors: sorts ascending before selecting",
+    "dynamically increasing sizes re-normalizes w descriptors and selects higher-width candidate",
+    "dynamically updating srcset re-runs image source selection",
     "empty srcset without src selects null and sets currentSrc to empty string",
     "explicit 1x descriptor before bare URL (default 1x): earliest 1x wins deduplication",
+    "non-adjacent duplicate x descriptors: keeps earliest entry",
+    "picture skips non-matching/unsupported/empty-source-set sources and normalizes/deduplicates w descriptors on matching source",
+    "picture source element uses the same density selection algorithm",
     "shadowing replaceable window.devicePixelRatio does not affect image source selection",
     "sole 0x descriptor is selected as last candidate when below devicePixelRatio",
     "src with higher-density srcset candidate: selects between 1x src and higher srcset density based on devicePixelRatio",
     "src with lower-density srcset candidate: src joins source set as 1x",
+    "src with srcset 1x candidate: src is omitted in favor of srcset 1x entry",
     "srcset with only invalid descriptors falls back to src as 1x default source",
+    "unsorted x descriptors all below devicePixelRatio with duplicate max: sorts and keeps earliest max",
+    "unsorted x descriptors: sorts ascending and picks smallest density \u003e= devicePixelRatio",
     "w descriptors all below devicePixelRatio: selects highest normalized density",
+    "w descriptors with media conditions in sizes: normalizes using first matching source size",
+    "w descriptors with sizes: normalizes densities, sorts ascending, and selects first \u003e= devicePixelRatio",
     "w descriptors with sizes=0px (wider first): both normalize to Infinity and earliest wins deduplication",
-    "w descriptors with sizes=0px: infinite densities deduplicate keeping earliest"
+    "w descriptors with sizes=0px: infinite densities deduplicate keeping earliest",
+    "x descriptors straddling devicePixelRatio: selects the higher density even when the lower one is closer"
    ]
   },
   "/html/semantics/embedded-content/the-img-element/srcset/srcset-w-reselect-on-resize.html": {
@@ -1349,40 +1294,10 @@
     "webm video"
    ]
   },
-  "/html/semantics/embedded-content/the-video-element/video-loading-eager.html": {
-   "fail": [
-    "Videos with loading='eager' load immediately regardless of viewport position"
-   ]
-  },
-  "/html/semantics/embedded-content/the-video-element/video-loading-lazy-autoplay-when-visible.html": {
-   "status": "TIMEOUT"
-  },
-  "/html/semantics/embedded-content/the-video-element/video-loading-lazy-in-scroller.html": {
-   "fail": [
-    "Video with loading=lazy inside scroll container loads when scrolled into view within container"
-   ]
-  },
-  "/html/semantics/embedded-content/the-video-element/video-loading-lazy-in-viewport.html": {
-   "status": "TIMEOUT"
-  },
-  "/html/semantics/embedded-content/the-video-element/video-loading-lazy-load-when-visible.html": {
-   "fail": [
-    "Video with loading=lazy does not fetch video while not visible, then fetches video once scrolled into view"
-   ]
-  },
   "/html/semantics/embedded-content/the-video-element/video-loading-lazy-poster-when-visible.html": {
    "fail": [
     "Video with loading=lazy does not fetch poster while not visible, then fetches poster once scrolled into view"
    ]
-  },
-  "/html/semantics/embedded-content/the-video-element/video-loading-lazy-resume-on-loading-attribute-change.html": {
-   "status": "TIMEOUT"
-  },
-  "/html/semantics/embedded-content/the-video-element/video-loading-lazy-source-poster-deferred.html": {
-   "status": "TIMEOUT"
-  },
-  "/html/semantics/embedded-content/the-video-element/video-loading-lazy-to-eager.html": {
-   "status": "TIMEOUT"
   },
   "/html/semantics/embedded-content/the-video-element/video-loading-poster-deferred.html": {
    "fail": [

@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Choose responsive images more accurately and wait to load lazy audio
+  and video until they come into view.
 - Show the correct connection error on Windows when a server refuses or
   resets a connection.
 - Prevent cleared site data from returning through pending connections

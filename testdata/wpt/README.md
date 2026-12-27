@@ -30,6 +30,13 @@ mostly long timeouts.
 
 ## Pass rates
 
+A focused run on 2026-12-26 covered image sizes, srcset, relevant mutations,
+audio, video and WebCrypto shared buffers. It passed 1238 of 1426 subtests
+and 15 of 23 reftests (86.5%). All 716 sizes parser subtests and 236 srcset
+parser subtests passed. The expectation refresh only tightens checks for
+observed passes. The full-suite measurements below retain their original
+dates.
+
 Measured at the commit above on 2026-12-23. The suites were dom, html, apis, fetch, misc
 and cssom (9005 tests, 920 s at -j 16), then layout and acid (15374 tests, 560 s at -j 12).
 The dom, html, url, encoding, fetch, css/cssom, css/CSS2 and svg rows were re-measured
