@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"browser/dom"
+	"browser/internal/whatwgurl"
 )
 
 // The output allowlist: element -> its allowed attributes (besides lang
@@ -40,8 +41,8 @@ var renames = map[string]string{
 // builder writes the sanitized output DOM.
 type builder struct {
 	doc   *dom.Document
-	base  *url.URL
-	page  string // base without fragment, for in-page links
+	base  *whatwgurl.URL
+	page  string // base without fragment or credentials, for in-page links
 	nodes int
 	max   int
 	imgs  int
@@ -53,11 +54,15 @@ type builder struct {
 const maxOutNodes = 200000
 
 func newBuilder(base *url.URL) *builder {
-	b := &builder{doc: dom.NewDocument(), base: base, max: maxOutNodes}
+	b := &builder{doc: dom.NewDocument(), max: maxOutNodes}
 	if base != nil {
-		u := *base
-		u.Fragment, u.RawFragment = "", ""
-		b.page = u.String()
+		if rec, ok := whatwgurl.Parse(base.String(), nil); ok {
+			rec.Username, rec.Password = "", ""
+			b.base = rec
+			if isValidHTTP(rec) {
+				b.page = rec.Serialize(true)
+			}
+		}
 	}
 	return b
 }
@@ -268,6 +273,23 @@ func (b *builder) element(s *node, tag string, names []string) *dom.Node {
 	return el
 }
 
+// isValidHTTP reports whether rec is an absolute http(s) URL with a host.
+func isValidHTTP(rec *whatwgurl.URL) bool {
+	return rec != nil && (rec.Scheme == "http" || rec.Scheme == "https") && !rec.Opaque && rec.HasHost && rec.Host != ""
+}
+
+// httpNetURL converts rec to an absolute http(s) *url.URL with a host, or nil.
+func httpNetURL(rec *whatwgurl.URL) *url.URL {
+	if !isValidHTTP(rec) {
+		return nil
+	}
+	u := rec.NetURL()
+	if u.Opaque != "" || u.OmitHost || u.Hostname() == "" {
+		return nil
+	}
+	return u
+}
+
 // href resolves a link; "" drops it (the link text stays).
 func (b *builder) href(v string) string {
 	v = strings.TrimSpace(v)
@@ -280,46 +302,43 @@ func (b *builder) href(v string) string {
 		}
 		return ""
 	}
-	u, err := b.resolve(v)
-	if err != nil {
+	rec, ok := b.resolve(v)
+	if !ok {
 		return ""
 	}
-	switch strings.ToLower(u.Scheme) {
+	switch rec.Scheme {
 	case "http", "https":
-		if u.Fragment != "" && b.page != "" {
-			p := *u
-			p.Fragment, p.RawFragment = "", ""
-			if p.String() == b.page {
-				if id := sanitizeID(u.Fragment); id != "" {
-					return "#" + id
-				}
+		u := httpNetURL(rec)
+		if u == nil {
+			return ""
+		}
+		if rec.HasFragment && u.Fragment != "" && b.page != "" && rec.Serialize(true) == b.page {
+			if id := sanitizeID(u.Fragment); id != "" {
+				return "#" + id
 			}
 		}
 		return u.String()
 	case "mailto":
-		return u.String()
+		return rec.NetURL().String()
 	}
 	return ""
 }
 
-func (b *builder) resolve(v string) (*url.URL, error) {
-	u, err := url.Parse(v)
-	if err != nil {
-		return nil, err
+// resolve parses v against the document's base URL with the browser's
+// WHATWG URL parser and strips credentials.
+func (b *builder) resolve(v string) (*whatwgurl.URL, bool) {
+	rec, ok := whatwgurl.Parse(v, b.base)
+	if !ok {
+		return nil, false
 	}
-	if b.base != nil {
-		u = b.base.ResolveReference(u)
-	}
-	if u.User != nil {
-		u.User = nil // no credentials in reader links
-	}
-	return u, nil
+	rec.Username, rec.Password = "", "" // no credentials in reader links
+	return rec, true
 }
 
 // imageURL resolves an image URL: http(s), or an inline raster image.
 func (b *builder) imageURL(v string) string {
 	v = strings.TrimSpace(v)
-	if v == "" {
+	if v == "" || v[0] == '#' {
 		return ""
 	}
 	if isDataURL(v) {
@@ -336,12 +355,11 @@ func (b *builder) imageURL(v string) string {
 	if len(v) > 4096 {
 		return ""
 	}
-	u, err := b.resolve(v)
-	if err != nil {
+	rec, ok := b.resolve(v)
+	if !ok {
 		return ""
 	}
-	switch strings.ToLower(u.Scheme) {
-	case "http", "https":
+	if u := httpNetURL(rec); u != nil {
 		return u.String()
 	}
 	return ""
@@ -475,8 +493,8 @@ func (b *builder) videoLink(s *node) *dom.Node {
 	a := b.doc.CreateElement("a")
 	a.SetAttribute("href", h)
 	label := "Video"
-	if u, err := url.Parse(h); err == nil {
-		label += " (" + strings.TrimPrefix(u.Hostname(), "www.") + ")"
+	if rec, ok := whatwgurl.Parse(h, nil); ok && rec.Host != "" {
+		label += " (" + strings.TrimPrefix(rec.Host, "www.") + ")"
 	}
 	a.AppendChild(b.doc.CreateTextNode("▶ " + label))
 	p.AppendChild(a)

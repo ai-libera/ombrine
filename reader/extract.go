@@ -5,12 +5,13 @@ package reader
 import (
 	"errors"
 	"math"
-	"net/url"
 	"regexp"
 	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"browser/internal/whatwgurl"
 )
 
 // The scoring follows Mozilla Readability (Apache-2.0): paragraphs score
@@ -1740,15 +1741,15 @@ func isVideoURL(v string) bool {
 	if strings.HasPrefix(v, "//") {
 		v = "https:" + v
 	}
-	u, err := url.Parse(v)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+	rec, ok := whatwgurl.Parse(v, nil)
+	if !ok || !isValidHTTP(rec) {
 		return false
 	}
-	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	host := strings.TrimPrefix(strings.ToLower(rec.Host), "www.")
 	if reVideoHosts.MatchString(host) {
 		return true
 	}
-	return strings.Contains(host, "peertube") && strings.HasPrefix(u.Path, "/videos/embed/")
+	return strings.Contains(host, "peertube") && strings.HasPrefix(rec.PathString(), "/videos/embed/")
 }
 
 // isPlaceholder reports tiny inline images and common placeholder names.

@@ -1,12 +1,24 @@
 package reader
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 
 	"browser/dom"
 	htmlp "browser/html"
 )
+
+func validReaderHTTPURL(s string) bool {
+	u, err := url.Parse(s)
+	if err != nil {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	return u.Opaque == "" && !u.OmitHost && u.Hostname() != "" && u.User == nil
+}
 
 // FuzzExtract runs the extractor, the page builder and the text
 // renderers on arbitrary HTML: no panics, no hangs, and the reader page
@@ -78,11 +90,25 @@ func FuzzExtract(f *testing.F) {
 				if strings.HasPrefix(at.Name, "on") || at.Name == "style" || at.Name == "srcdoc" || at.Name == "formaction" {
 					t.Fatalf("reader page has %s on <%s>", at.Name, n.LocalName)
 				}
-				if at.Name == "href" || at.Name == "src" || at.Name == "srcset" {
-					v := strings.ToLower(strings.TrimSpace(at.Value))
-					if !(strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://") || strings.HasPrefix(v, "mailto:") || strings.HasPrefix(v, "#") ||
-						strings.HasPrefix(v, "data:image/")) {
+				switch at.Name {
+				case "href":
+					v := strings.TrimSpace(at.Value)
+					lv := strings.ToLower(v)
+					if !(strings.HasPrefix(lv, "mailto:") || strings.HasPrefix(lv, "#") || validReaderHTTPURL(v)) {
 						t.Fatalf("reader page has %s=%q", at.Name, at.Value)
+					}
+				case "src":
+					v := strings.TrimSpace(at.Value)
+					lv := strings.ToLower(v)
+					if !(strings.HasPrefix(lv, "data:image/") || validReaderHTTPURL(v)) {
+						t.Fatalf("reader page has %s=%q", at.Name, at.Value)
+					}
+				case "srcset":
+					for _, cand := range strings.Split(at.Value, ",") {
+						f := strings.Fields(cand)
+						if len(f) == 0 || !validReaderHTTPURL(f[0]) {
+							t.Fatalf("reader page has %s=%q", at.Name, at.Value)
+						}
 					}
 				}
 			}
