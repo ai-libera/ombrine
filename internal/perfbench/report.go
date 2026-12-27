@@ -14,20 +14,21 @@ import (
 
 // agg is the aggregate of one browser's runs of a scenario.
 type agg struct {
-	n       int
-	errs    []string
-	fp, fcp float64
-	load    float64
-	rss     float64
-	steps   []aggStep
-	phases  map[string]float64 // instrumented run, all steps
-	files   []string
-	misses  float64
-	reqs    float64
-	spans   map[string]float64
-	spanPh  map[string]float64 // ours: span/phase, instrumented run, all steps
-	cover   []float64          // ours: profile coverage per step (before scaling)
-	trunc   float64            // ours: max share of truncated stacks
+	n          int
+	errs       []string
+	fp, fcp    float64
+	load       float64
+	rss        float64
+	steps      []aggStep
+	phases     map[string]float64 // instrumented run, all steps
+	files      []string
+	misses     float64
+	reqs       float64
+	spans      map[string]float64
+	spanPh     map[string]float64 // ours: span/phase, instrumented run, all steps
+	cover      []float64          // ours: profile coverage per step (before scaling)
+	trunc      float64            // ours: max share of truncated stacks
+	compScroll float64            // ours: median share of wheel events scrolled by the compositor (-1: none)
 }
 
 type aggStep struct {
@@ -63,8 +64,8 @@ func aggregate(runs []RunResult, browser string) *agg {
 	if len(timing) == 0 {
 		return nil
 	}
-	a := &agg{n: len(timing), phases: map[string]float64{}}
-	var fp, fcp, load, rss, miss, reqs []float64
+	a := &agg{n: len(timing), phases: map[string]float64{}, compScroll: -1}
+	var fp, fcp, load, rss, miss, reqs, cs []float64
 	nsteps := 0
 	for _, r := range timing {
 		if r.Error != "" {
@@ -76,9 +77,15 @@ func aggregate(runs []RunResult, browser string) *agg {
 		rss = append(rss, float64(r.PeakRSSKB)/1024)
 		miss = append(miss, float64(r.Server.Misses))
 		reqs = append(reqs, float64(r.Server.Requests))
+		if tot := r.CompScrolls + r.DeclinedScrolls; tot > 0 {
+			cs = append(cs, float64(r.CompScrolls)/float64(tot))
+		}
 		nsteps = max(nsteps, len(r.Steps))
 	}
 	a.fp, a.fcp, a.load, a.rss, a.misses, a.reqs = median(fp), median(fcp), median(load), median(rss), median(miss), median(reqs)
+	if len(cs) > 0 {
+		a.compScroll = median(cs)
+	}
 	for i := 0; i < nsteps; i++ {
 		var st aggStep
 		var q, mc, pc, wl, im, ip []float64
@@ -179,6 +186,13 @@ func fmtRate(v float64) string {
 	return fmt.Sprintf("%.0f", v)
 }
 
+func fmtPct(v float64) string {
+	if v < 0 || math.IsNaN(v) {
+		return "–"
+	}
+	return fmt.Sprintf("%.0f%%", v*100)
+}
+
 func ratio(a, b float64) string {
 	if a < 0 || b <= 0 || math.IsNaN(a) || math.IsNaN(b) {
 		return "–"
@@ -259,8 +273,8 @@ func WriteScoreboard(c *Config, res *Results) error {
 	}
 	if len(pages) > 0 {
 		w("## Recorded pages: summary\n\n")
-		w("| page | cat | load-quiet ours | Chr | ratio | main CPU ours | Chr | ratio | proc CPU ours | Chr | ratio | FCP ours | Chr | mem MB ours | Chr | idle main ms/s ours | Chr | idle proc ms/s ours | Chr | scroll p95 ours | Chr | hover p50 ours | Chr | click p50 ours | Chr | type p50 ours | Chr | misses o/c |\n")
-		w("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+		w("| page | cat | load-quiet ours | Chr | ratio | main CPU ours | Chr | ratio | proc CPU ours | Chr | ratio | FCP ours | Chr | mem MB ours | Chr | idle main ms/s ours | Chr | idle proc ms/s ours | Chr | scroll p95 ours | Chr | comp scroll | hover p50 ours | Chr | click p50 ours | Chr | type p50 ours | Chr | misses o/c |\n")
+		w("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 		for _, sr := range pages {
 			o, ch := aggregate(sr.Runs, "ours"), aggregate(sr.Runs, "chromium")
 			if sr.Error != "" || o == nil || ch == nil {
@@ -286,12 +300,12 @@ func WriteScoreboard(c *Config, res *Results) error {
 				}
 				return -1
 			}
-			w("| %s | %s | %s%s | %s%s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %.0f | %.0f | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %.0f/%.0f |\n",
+			w("| %s | %s | %s%s | %s%s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %.0f | %.0f | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %.0f/%.0f |\n",
 				sr.Scenario, sr.Category, fmtMS(lo.quiet), capMark(lo), fmtMS(lc.quiet), capMark(lc), ratio(lo.quiet, lc.quiet),
 				fmtMS(lo.main), fmtMS(lc.main), ratio(lo.main, lc.main), fmtMS(lo.proc), fmtMS(lc.proc), ratio(lo.proc, lc.proc),
 				fmtMS(o.fcp), fmtMS(ch.fcp), o.rss, ch.rss,
 				fmtRate(lo.idleMain), fmtRate(lc.idleMain), fmtRate(lo.idleProc), fmtRate(lc.idleProc),
-				fmtMS(lat(o, "wheel", 95)), fmtMS(lat(ch, "wheel", 95)), fmtMS(lat(o, "hover", 50)), fmtMS(lat(ch, "hover", 50)),
+				fmtMS(lat(o, "wheel", 95)), fmtMS(lat(ch, "wheel", 95)), fmtPct(o.compScroll), fmtMS(lat(o, "hover", 50)), fmtMS(lat(ch, "hover", 50)),
 				fmtMS(lat(o, "click", 50)), fmtMS(lat(ch, "click", 50)), fmtMS(lat(o, "type", 50)), fmtMS(lat(ch, "type", 50)),
 				o.misses, ch.misses)
 		}
@@ -454,8 +468,12 @@ func writeScenarioDetail(b *strings.Builder, sr ScenarioResult, base *Results, f
 	cm, cp := sumCPU(ch)
 	w("| **total** | %s | %s | %s | | | | | | %s | %s | %s | %s | %s | %s |\n\n", fmtMS(sumQuiet(o)), fmtMS(sumQuiet(ch)), ratio(sumQuiet(o), sumQuiet(ch)),
 		fmtMS(om), fmtMS(cm), ratio(om, cm), fmtMS(op), fmtMS(cp), ratio(op, cp))
-	w("First load: FP %s / %s, FCP %s / %s, load event %s / %s (ours / Chromium). Peak memory: ours %.0f MB RSS, Chromium %.0f MB PSS. Requests ours %.0f (%.0f not in archive), Chromium %.0f (%.0f).\n\n",
+	w("First load: FP %s / %s, FCP %s / %s, load event %s / %s (ours / Chromium). Peak memory: ours %.0f MB RSS, Chromium %.0f MB PSS. Requests ours %.0f (%.0f not in archive), Chromium %.0f (%.0f).",
 		fmtMS(o.fp), fmtMS(ch.fp), fmtMS(o.fcp), fmtMS(ch.fcp), fmtMS(o.load), fmtMS(ch.load), o.rss, ch.rss, o.reqs, o.misses, ch.reqs, ch.misses)
+	if o.compScroll >= 0 {
+		w(" Compositor scroll: %s.", fmtPct(o.compScroll))
+	}
+	w("\n\n")
 	w("CPU rates (ms of CPU per s of wall time; median over runs). \"step\" is the step until quiet; \"idle\" is the %s window after quiet (or after the cap): the background cost of the page (Chromium ticks animations too).\n\n", defaultRunOpts().IdleWindow)
 	w("| step | main ms/s ours | Chr | proc ms/s ours | Chr | idle main ms/s ours | Chr | idle proc ms/s ours | Chr |\n|---|---|---|---|---|---|---|---|---|\n")
 	rate := func(cpu, wall float64) float64 {

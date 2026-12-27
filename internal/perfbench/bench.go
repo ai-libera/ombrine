@@ -305,40 +305,113 @@ func runJetStream(ctx context.Context, c *Config, bs *benchServer, outDir string
 	return out
 }
 
+const motionMarkStartJS = `(function(){` +
+	`var bc=benchmarkController;bc.benchmarkDefaultParameters['test-interval']=10;window.__mmErr='';` +
+	`function recErr(e){if(!window.__mmErr)window.__mmErr=String(e&&e.message!==undefined?e.message:e);}` +
+	`if(typeof ScoreCalculator==='function'&&ScoreCalculator.prototype&&typeof ScoreCalculator.prototype._processData==='function'){` +
+	`var origPD=ScoreCalculator.prototype._processData;` +
+	`ScoreCalculator.prototype._processData=function(){try{return origPD.apply(this,arguments);}catch(e){recErr(e);throw e;}};}` +
+	`var o=bc.showResults.bind(bc);` +
+	`bc.showResults=function(){window.__mmDone=true;try{return o();}catch(e){recErr(e);throw e;}};` +
+	`bc.startBenchmark();return true;})()`
+
+const motionMarkResultJS = `(function(){` +
+	`var out={score:0,error:window.__mmErr||'',tests:{}};` +
+	`function rec(e){if(!out.error)out.error=window.__mmErr||String(e&&e.message!==undefined?e.message:e);}` +
+	`var s;` +
+	`try{s=benchmarkController.runnerClient&&benchmarkController.runnerClient.scoreCalculator;` +
+	`var sc=s&&s.score;if(typeof sc==='number'&&isFinite(sc))out.score=sc;}catch(e){rec(e);}` +
+	`try{var tk=typeof Strings!=='undefined'&&Strings&&Strings.json&&Strings.json.results&&Strings.json.results.tests||'testsResults';` +
+	`var sk=typeof Strings!=='undefined'&&Strings&&Strings.json&&Strings.json.score||'score';` +
+	`var r0=s&&s.results&&s.results[0];var suites=r0&&r0[tk];` +
+	`if(suites&&typeof suites==='object'){var sNames=Object.keys(suites);` +
+	`for(var i=0;i<sNames.length;i++){var sn=sNames[i],st=suites[sn];if(!st||typeof st!=='object')continue;` +
+	`var tNames=Object.keys(st);for(var j=0;j<tNames.length;j++){var tn=tNames[j],tv=st[tn];` +
+	`if(tv&&typeof tv[sk]==='number'&&isFinite(tv[sk])){out.tests[sNames.length>1?sn+'/'+tn:tn]=tv[sk];}}}}}catch(e){rec(e);}` +
+	`return out;})()`
+
+type motionMarkOutput struct {
+	Score float64            `json:"score"`
+	Error string             `json:"error"`
+	Tests map[string]float64 `json:"tests"`
+}
+
+func parseMotionMarkResult(raw json.RawMessage, errS string) (score float64, tests map[string]float64, outErr string) {
+	if errS != "" {
+		return -1, nil, errS
+	}
+	var m motionMarkOutput
+	if json.Unmarshal(raw, &m) != nil {
+		return -1, nil, "no score"
+	}
+	if m.Score > 0 && !math.IsNaN(m.Score) && !math.IsInf(m.Score, 0) {
+		return m.Score, m.Tests, ""
+	}
+	if m.Error != "" {
+		return -1, m.Tests, "no score: " + m.Error
+	}
+	return -1, m.Tests, "no score"
+}
+
+func motionMarkRows(oursScore, chromScore float64, oursErr, chromErr string, oursTests, chromTests map[string]float64) []BenchResult {
+	out := []BenchResult{{
+		Group: "motionmark", Name: "score (10 s per test)", Unit: "score",
+		Ours: oursScore, Chromium: chromScore, OursErr: oursErr, ChromErr: chromErr,
+	}}
+	seen := map[string]bool{}
+	var names []string
+	for k := range oursTests {
+		if !seen[k] {
+			seen[k] = true
+			names = append(names, k)
+		}
+	}
+	for k := range chromTests {
+		if !seen[k] {
+			seen[k] = true
+			names = append(names, k)
+		}
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		ov, cv := -1.0, -1.0
+		if v, ok := oursTests[n]; ok && v > 0 {
+			ov = v
+		}
+		if v, ok := chromTests[n]; ok && v > 0 {
+			cv = v
+		}
+		out = append(out, BenchResult{Group: "motionmark", Name: n, Unit: "score", Ours: ov, Chromium: cv})
+	}
+	return out
+}
+
 // runMotionMark runs the MotionMark suite with 10 s per test.
 func runMotionMark(ctx context.Context, c *Config, bs *benchServer, outDir string) []BenchResult {
 	sc := Scenario{Name: "motionmark", Steps: []Step{
 		{Name: "load", Do: "load", URL: bs.url("motionmark/MotionMark/index.html"), NoQuiet: true},
 		{Name: "ready", Do: "waitjs", Text: `window.benchmarkController&&document.getElementById('start-button')&&!document.getElementById('start-button').disabled`, Timeout: 2 * time.Minute},
-		{Name: "start", Do: "evaljs", Text: `(function(){var bc=benchmarkController;bc.benchmarkDefaultParameters['test-interval']=10;var o=bc.showResults.bind(bc);bc.showResults=function(){window.__mmDone=true;return o();};bc.startBenchmark();return true;})()`},
+		{Name: "start", Do: "evaljs", Text: motionMarkStartJS},
 		{Name: "run", Do: "waitjs", Text: `window.__mmDone===true`, Timeout: 15 * time.Minute},
-		{Name: "result", Do: "evaljs", Text: `(function(){var s=benchmarkController.runnerClient.scoreCalculator;return {score:s.score};})()`},
+		{Name: "result", Do: "evaljs", Text: motionMarkResultJS},
 	}}
-	r := BenchResult{Group: "motionmark", Name: "score (10 s per test)", Unit: "score", Ours: -1, Chromium: -1}
+	oursScore, chromScore := -1.0, -1.0
+	var oursErr, chromErr string
+	var oursTests, chromTests map[string]float64
 	for _, b := range []string{"chromium", "ours"} {
 		if !c.has(b) {
 			continue
 		}
 		v, errS := benchRun(ctx, c, b, sc, outDir)
-		val := -1.0
-		if errS == "" {
-			var m struct {
-				Score float64 `json:"score"`
-			}
-			if json.Unmarshal(v, &m) == nil && m.Score > 0 {
-				val = m.Score
-			} else {
-				errS = "no score"
-			}
-		}
+		val, tests, e := parseMotionMarkResult(v, errS)
 		if b == "ours" {
-			r.Ours, r.OursErr = val, errS
+			oursScore, oursTests, oursErr = val, tests, e
 		} else {
-			r.Chromium, r.ChromErr = val, errS
+			chromScore, chromTests, chromErr = val, tests, e
 		}
 	}
-	c.logf("motionmark: ours %.2f (%s), chromium %.2f (%s)", r.Ours, r.OursErr, r.Chromium, r.ChromErr)
-	return []BenchResult{r}
+	c.logf("motionmark: ours %.2f (%s), chromium %.2f (%s)", oursScore, oursErr, chromScore, chromErr)
+	return motionMarkRows(oursScore, chromScore, oursErr, chromErr, oursTests, chromTests)
 }
 
 func writeBench(b *strings.Builder, res []BenchResult) {

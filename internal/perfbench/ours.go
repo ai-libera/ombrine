@@ -29,6 +29,7 @@ import (
 	"syscall"
 	"time"
 
+	"browser/contentblock"
 	"browser/engine"
 	"browser/internal/oracle"
 	"browser/netload"
@@ -414,6 +415,15 @@ func ChildMain() int {
 	return 0
 }
 
+// openContentBlocker opens a read-only contentblock directory and waits for
+// any background rebuild (when engine.bin is missing or stale) before timing
+// begins; Close waits for background work and leaves the Service usable.
+func openContentBlocker(dir string) *contentblock.Service {
+	cb := contentblock.New(contentblock.Options{ReadOnlyDir: dir})
+	cb.Close()
+	return cb
+}
+
 func childRun(cfg childConfig) (res RunResult) {
 	res = RunResult{Browser: "ours", Scenario: cfg.Scenario.Name, Run: cfg.Run, Instrumented: cfg.Instrumented}
 	start := time.Now()
@@ -451,6 +461,11 @@ func childRun(cfg childConfig) (res RunResult) {
 	loader := netload.NewLoader()
 	loader.Client = &http.Client{Transport: ct}
 	loader.HSTS = nil
+	if d := os.Getenv("PERFBENCH_CONTENTBLOCK"); d != "" {
+		cb := openContentBlocker(d)
+		defer cb.Close()
+		loader.Blocker = cb
+	}
 	var tok [8]byte
 	for i := range tok {
 		tok[i] = byte(rand.IntN(256))
@@ -505,8 +520,15 @@ func childRun(cfg childConfig) (res RunResult) {
 	defer cancel()
 	runScenario(ctx, od, cfg.Scenario, o, &res)
 	// why the page scrolled on the loop (no tile cache, declined wheel
-	// events): engine ScrollStats, in the run's stderr log
-	od.p.Do(ctx, func(d *engine.Doc) { fmt.Fprintf(os.Stderr, "scroll-stats: %s\n", d.ScrollStats()) })
+	// events): engine ScrollStats, in the run's stderr log and RunResult
+	od.p.Do(ctx, func(d *engine.Doc) {
+		st := d.ScrollStats()
+		res.CompScrolls = st.CompositorScrolls
+		for _, n := range st.Declined {
+			res.DeclinedScrolls += n
+		}
+		fmt.Fprintf(os.Stderr, "scroll-stats: %s\n", st)
+	})
 	if ff, ns := od.firstFrame.Load(), od.navStart.Load(); ff != 0 && ns != 0 {
 		res.FirstFrame = ms(time.Duration(ff - ns))
 	}

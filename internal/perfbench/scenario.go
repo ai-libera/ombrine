@@ -220,11 +220,15 @@ type RunResult struct {
 	// ProcByKind is Chromium's CPU by process type for the whole run.
 	ProcByKind map[string]float64 `json:"proc_by_kind_ms,omitempty"`
 	// Spans is ours' exclusive main-thread wall time by span (ms).
-	Spans    map[string]float64 `json:"spans_ms,omitempty"`
-	Server   ServerStats        `json:"server"`
-	JSErrors []string           `json:"js_errors,omitempty"` // first uncaught errors
-	Files    []string           `json:"files,omitempty"`     // profiles, traces
-	WallSecs float64            `json:"wall_s"`
+	Spans map[string]float64 `json:"spans_ms,omitempty"`
+	// CompScrolls and DeclinedScrolls are ours' compositor-handled vs
+	// loop-declined wheel events (engine Doc.ScrollStats).
+	CompScrolls     int         `json:"comp_scrolls,omitempty"`
+	DeclinedScrolls int         `json:"declined_scrolls,omitempty"`
+	Server          ServerStats `json:"server"`
+	JSErrors        []string    `json:"js_errors,omitempty"` // first uncaught errors
+	Files           []string    `json:"files,omitempty"`     // profiles, traces
+	WallSecs        float64     `json:"wall_s"`
 }
 
 // Run options shared by both browsers.

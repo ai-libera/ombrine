@@ -40,6 +40,9 @@
   (s.results is already the iterations array), and (2) wrap
   ScoreCalculator.prototype._processData in the start step to record any
   exception, so a run without a score says why.
+  (2026-12-25) Done: bench.go now reports per-test MotionMark scores and
+  wraps ScoreCalculator.prototype._processData and showResults to record
+  exceptions.
 - style (HEAD 66e7aef): in amazon-search "scroll results during load",
   Resolver.NoteMutation -> childListChanged -> hasAnchors (the :has()
   invalidation on each DOM insert) takes 2.8 s, 17% of the window. Most
@@ -48,6 +51,8 @@
   Profile: runs/2026-12-23-66e7aef-amazon/amazon-search/ours-cpu-0-step04.pprof.
 - layout (HEAD 66e7aef): layout.hashReflect with reflect.Value.Field and
   NumField costs about 1.2 s in the same window.
+  (2026-12-25) Done (stale): layout/stylehash_gen.go already replaced
+  reflection with generated hashing.
 
 ## Harness
 
@@ -112,6 +117,9 @@
   when `PERFBENCH_CONTENTBLOCK=d` names a directory prepared like a
   profile's `contentblock/` (lists.json, lists/*.txt, engine.bin). An
   opt-in flag like that would let the scoreboard show blocking on/off.
+  (2026-12-25) Done: ours.go now enables contentblock.New(Options{ReadOnlyDir: d})
+  when PERFBENCH_CONTENTBLOCK is set (waiting for any background rebuild if
+  engine.bin is missing or stale before timing begins).
 
 ## From the engine compositor round (2026-12-23)
 - ours.go sets Config.NoSmoothScroll: Chromium does not animate CDP wheel events (precise pixel
@@ -120,3 +128,5 @@
 - ours.go writes `scroll-stats: ...` (engine Doc.ScrollStats: frames not tiled by reason, wheel
   events declined by reason, checkerboard frames) to each run's stderr log. A scoreboard column
   for "fraction of wheel events scrolled by the compositor" would make fallbacks visible.
+  (2026-12-25) Done: ours.go/scenario.go/report.go now record ScrollStats
+  counts and show a "comp scroll" column in scoreboard.md.
