@@ -857,6 +857,15 @@ outer:
 						continue outer
 					}
 					if fo.flags&ofCallable != 0 {
+						if fd := fo.fn; fd != nil && fd.fast >= fastMathPow && fd.fast <= fastMathHypot && rt.callDepth < rt.maxCallDepth && rt.interruptFlag.Load() == 0 {
+							if v, ok := directMath(fd.fast, stack[fnIdx+1], stack[fnIdx+2:sp]); ok {
+								stack[fnIdx+1] = Value{} // all arguments are Numbers
+								stack[fnIdx] = v
+								sp = fnIdx + 1
+								pc += 2
+								continue
+							}
+						}
 						vm.sp = sp
 						f.pc = int32(pc)
 						if fd := fo.fn; fd != nil && (fd.fast != 0 || fd.kind == fkBound) {
@@ -1503,6 +1512,20 @@ outer:
 				}
 			}
 
+			// Numeric exponentiation needs no frame publication. Keep the
+			// cold opcode out of the contiguous dispatcher jump table.
+			if op == opExp {
+				if a, b := stack[sp-2], stack[sp-1]; a.kind == KindNumber && b.kind == KindNumber {
+					if b.num == 2 {
+						stack[sp-2].num = a.num * a.num
+					} else {
+						stack[sp-2].num = jsPow(a.num, b.num)
+					}
+					sp--
+					pc++
+					continue
+				}
+			}
 			vm.sp = sp
 			f.pc = int32(pc)
 			if v, done, err := vm.runSlow(nil); done {

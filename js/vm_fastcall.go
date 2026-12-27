@@ -42,6 +42,9 @@ const (
 	fastMathRound
 	fastMathSin
 	fastMathCos
+	fastMathPow
+	fastMathAtan2
+	fastMathHypot
 	fastStrCharAt
 	fastStrIndexOf
 	fastStrSlice
@@ -149,6 +152,9 @@ func (rt *Runtime) markFastNatives() {
 				mark(m, "round", fastMathRound)
 				mark(m, "sin", fastMathSin)
 				mark(m, "cos", fastMathCos)
+				mark(m, "pow", fastMathPow)
+				mark(m, "atan2", fastMathAtan2)
+				mark(m, "hypot", fastMathHypot)
 			}
 		}
 	}
@@ -969,4 +975,41 @@ func (ta *typedArray) fastPut(i int, v float64) bool {
 		return false // Uint8Clamped, Float16, BigInt kinds
 	}
 	return true
+}
+
+// directMath handles only ordinary calls. Calls through call, apply
+// and bind still use generic dispatch for the new native IDs.
+func directMath(id uint8, this Value, args []Value) (Value, bool) {
+	// Native calls on host receivers can be forwarded to host hooks.
+	if this.kind == KindObject {
+		if _, host := this.obj().ex.(*hostExotic); host {
+			return Value{}, false
+		}
+	}
+	argc := len(args)
+	switch id {
+	case fastMathPow, fastMathAtan2:
+		if argc == 2 && args[0].kind == KindNumber && args[1].kind == KindNumber {
+			x, y := args[0].num, args[1].num
+			if id == fastMathAtan2 {
+				return Number(jsmath.Atan2(x, y)), true
+			}
+			if y == 2 {
+				return Number(x * x), true
+			}
+			return Number(jsPow(x, y)), true
+		}
+	case fastMathHypot:
+		var xs [4]float64
+		if argc <= len(xs) {
+			for i, a := range args {
+				if a.kind != KindNumber {
+					return Value{}, false
+				}
+				xs[i] = a.num
+			}
+			return Number(jsmath.Hypot(xs[:argc])), true
+		}
+	}
+	return Value{}, false
 }
