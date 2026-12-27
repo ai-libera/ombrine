@@ -10,7 +10,7 @@ supports a subset of their syntax: see
 
 ## Use the content blocking menu
 
-![The content blocking menu](images/blocker-shield-menu.png)
+![The site controls menu](images/site-controls-menu.png)
 
 Open the site controls (the **˅** half of the JavaScript and site
 controls button, or the icon left of the address) and choose **Content
