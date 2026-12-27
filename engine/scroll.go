@@ -127,10 +127,10 @@ func scrollableStyle(o css.Overflow) bool {
 // in the requested direction, else the viewport. It reports whether
 // anything scrolled.
 func (ds *docState) scrollBy(start *dom.Node, dx, dy float64) bool {
-	return ds.scrollByOpts(start, dx, dy, false)
+	return ds.scrollByOpts(start, dx, dy, 0)
 }
 
-func (ds *docState) scrollByOpts(start *dom.Node, dx, dy float64, fromWheel bool) bool {
+func (ds *docState) scrollByOpts(start *dom.Node, dx, dy float64, source scrollInput) bool {
 	ds.cancelRestoreScroll() // the user scrolls: a pending restoration would jump
 	t := ds.layoutTree()
 	if t == nil {
@@ -156,6 +156,7 @@ func (ds *docState) scrollByOpts(start *dom.Node, dx, dy float64, fromWheel bool
 		canX := scrollableStyle(cs.OverflowX) && sw > cw+0.5 && (dx > 0 && x < sw-cw-0.5 || dx < 0 && x > 0.5)
 		if canY || canX {
 			ds.setElementScroll(n, x+dx, y+dy)
+			ds.tagScrollEnd(n, source)
 			ds.noteUserScroll(n) // touchind.go: overlay scroll indicators
 			return true
 		}
@@ -190,7 +191,7 @@ func (ds *docState) scrollByOpts(start *dom.Node, dx, dy float64, fromWheel bool
 	}
 	baseY := ds.scrollY
 	hadWheelAnim := false
-	if fromWheel && ds.parent == nil && ds == ds.p.cur {
+	if source == scrollWheel && ds.parent == nil && ds == ds.p.cur {
 		// If a compositor wheel smooth scroll or pending wheel offset is
 		// in flight, add to its target instead of cancelling it mid-flight
 		// and losing its remaining distance.
@@ -205,6 +206,7 @@ func (ds *docState) scrollByOpts(start *dom.Node, dx, dy float64, fromWheel bool
 	ox, oy := ds.scrollX, ds.scrollY
 	ds.applyViewportScroll(t, ds.scrollX+dx, baseY+dy, true, progMoved || hadWheelAnim)
 	if ds.scrollX != ox || ds.scrollY != oy {
+		ds.tagScrollEnd(nil, source)
 		ds.noteUserScroll(nil) // touchind.go
 		return true
 	}
@@ -275,7 +277,7 @@ func (ds *docState) handleWheel(e platform.WheelEvent) bool {
 		// containers, then this viewport, take the delta (no wheel event
 		// is dispatched in this document, as in browsers)
 		dx, dy := ds.wheelDelta(e)
-		moved := ds.scrollByOpts(el, dx, dy, true)
+		moved := ds.scrollByOpts(el, dx, dy, scrollWheel)
 		ds.updateCursorStatus()
 		return moved
 	}
@@ -296,7 +298,7 @@ func (ds *docState) handleWheel(e platform.WheelEvent) bool {
 		ds.updateCursorStatus()
 		return true
 	}
-	moved := ds.scrollByOpts(target, dx, dy, true)
+	moved := ds.scrollByOpts(target, dx, dy, scrollWheel)
 	ds.updateCursorStatus()
 	return moved
 }

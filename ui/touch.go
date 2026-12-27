@@ -67,13 +67,14 @@ type touchUI struct {
 
 // touchSeq is one touch sequence (first finger down to last finger up).
 type touchSeq struct {
-	pull     pullGesture
-	firstCh  <-chan engine.TouchAck
-	firstRes *engine.TouchAck
-	gen      int
-	t        *tab        // nil: the chrome has the sequence
-	origin   image.Point // page origin at the start (window device px)
-	mods     platform.Mods
+	endScroll func()
+	pull      pullGesture
+	firstCh   <-chan engine.TouchAck
+	firstRes  *engine.TouchAck
+	gen       int
+	t         *tab        // nil: the chrome has the sequence
+	origin    image.Point // page origin at the start (window device px)
+	mods      platform.Mods
 
 	startAt   time.Time
 	startTime int64 // the touch events' clock at the start
@@ -177,6 +178,7 @@ func (b *Browser) handleTouch(e platform.TouchEvent) {
 			b.touchPinchEnd(s.t)
 			s.pinchOn = false
 		}
+		s.finishScroll()
 		tc.seq = nil
 	}
 }
@@ -366,11 +368,18 @@ func (b *Browser) touchGesture(s *touchSeq, g gesture) {
 	}
 }
 
+func (s *touchSeq) finishScroll() {
+	if s.endScroll != nil {
+		s.endScroll()
+		s.endScroll = nil
+	}
+}
+
 // touchFling flings the page on from a pan's release velocity.
 func (b *Browser) touchFling(s *touchSeq, px, py, vx, vy float64) {
 	vx, vy = s.filter(vx, vy)
 	page := s.t.page
-	b.startFling(vx, vy, func(dx, dy float64) {
+	b.startFlingDone(vx, vy, page.HoldTouchScroll(), func(dx, dy float64) {
 		page.TouchScroll(int(px), int(py), dx, dy) // goroutine-safe
 	})
 }
@@ -393,6 +402,9 @@ func (b *Browser) touchScroll(s *touchSeq, x, y, dx, dy float64) {
 	dx, dy = s.filter(dx, dy)
 	if dx == 0 && dy == 0 {
 		return
+	}
+	if s.endScroll == nil {
+		s.endScroll = s.t.page.HoldTouchScroll()
 	}
 	s.t.page.TouchScroll(int(x)-s.origin.X, int(y)-s.origin.Y, dx, dy)
 }
@@ -478,6 +490,9 @@ func (b *Browser) touchConsent(s *touchSeq) {
 // touchDecide settles pending consents from the answers received (a
 // missing answer timed out: allowed).
 func (b *Browser) touchDecide(s *touchSeq) {
+	if b.tch.seq == nil { // consent arrived after release
+		defer s.finishScroll()
+	}
 	start := engine.TouchAck{Allow: engine.TouchAllowAll}
 	if s.startRes != nil && !s.startRes.Dropped {
 		start = *s.startRes
@@ -673,12 +688,19 @@ func (b *Browser) flingTargetInterval() time.Duration {
 // floor and a fallback timer when no frame is produced (e.g. at document
 // bounds). The next touch stops it.
 func (b *Browser) startFling(vx, vy float64, scroll func(dx, dy float64)) {
+	b.startFlingDone(vx, vy, nil, scroll)
+}
+
+func (b *Browser) startFlingDone(vx, vy float64, done func(), scroll func(dx, dy float64)) {
 	b.stopFling()
 	sc := b.scale
 	if !(sc > 0) {
 		sc = 1
 	}
 	if sp := math.Hypot(vx, vy); sp < flingMinDP*sc || math.IsNaN(sp) {
+		if done != nil {
+			done()
+		}
 		return
 	} else if lim := maxFlingDP * sc; sp > lim {
 		vx, vy = vx*lim/sp, vy*lim/sp
@@ -691,6 +713,9 @@ func (b *Browser) startFling(vx, vy float64, scroll func(dx, dy float64)) {
 	stop := make(chan struct{})
 	b.tch.flingStop = stop
 	go func() {
+		if done != nil {
+			defer done()
+		}
 		start := time.Now()
 		last := start
 		var accX, accY float64

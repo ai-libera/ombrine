@@ -112,6 +112,7 @@ type touchState struct {
 	mu         sync.Mutex
 	pendMove   *touchSlot
 	pendScroll *scrollSlot
+	holds      int
 	syncQueued bool // a task to sync a compositor touch scroll is queued
 
 	// loop goroutine
@@ -835,6 +836,31 @@ func (p *Page) LongPress(x, y int, mods platform.Mods) <-chan bool {
 	return ch
 }
 
+// HoldTouchScroll delays touch scrollend through a drag or fling. Release
+// once, after the last input. Holds overlap at handoff and when a new
+// finger interrupts a fling whose goroutine is still exiting.
+func (p *Page) HoldTouchScroll() func() {
+	t := &p.tch
+	t.mu.Lock()
+	t.holds++
+	t.mu.Unlock()
+	return func() {
+		// Queue behind touchend and the final scroll task.
+		p.post("user-interaction", func() {
+			t.mu.Lock()
+			t.holds--
+			t.mu.Unlock()
+		})
+	}
+}
+
+func (p *Page) touchScrolling() bool {
+	t := &p.tch
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.holds > 0 || t.pendScroll != nil || len(t.pts) > 0
+}
+
 // TouchScroll scrolls by dx, dy (device px, positive: content moves up
 // or left, as a wheel delta) the scroller under x, y (page-area device
 // px): the innermost scroll container that can move, chaining up to
@@ -976,10 +1002,10 @@ func (ds *docState) touchScrollBy(vx, vy, dx, dy float64, depth int) bool {
 		if child.touchScrollBy(vx-r.Min.X, vy-r.Min.Y, dx, dy, depth+1) || !ds.current() || el == nil || !el.IsConnected() {
 			return true
 		}
-		return ds.scrollBy(el, dx, dy)
+		return ds.scrollByOpts(el, dx, dy, scrollTouch)
 	}
 	target, _ := ds.hit(vx, vy)
-	return ds.scrollBy(target, dx, dy)
+	return ds.scrollByOpts(target, dx, dy, scrollTouch)
 }
 
 // touchScroll scrolls the root scroller vertically by dy device px if

@@ -201,6 +201,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Fire `scrollend` once after a scroll gesture and any momentum finish
+  (reported by drewwells).
+
 - Android: the screen no longer stays black after the app is updated.
 - About 150 smaller fixes across layout, graphics, fonts, PDF, media
   and hardware video, WebRTC (lip sync, keyframe requests, statistics),

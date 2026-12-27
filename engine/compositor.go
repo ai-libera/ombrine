@@ -110,6 +110,7 @@ type compositor struct {
 	// a compositor scroll finishes (scrollend event).
 	pend, infl float64
 	pendDS     *docState // document pend belongs to
+	endInput   scrollInput
 	endDS      *docState // document whose compositor scroll finished
 	has        atomic.Bool
 
@@ -619,6 +620,10 @@ func (cp *compositor) scrollWheelLocked(c *compCommit, e platform.WheelEvent, ac
 	}
 	if ny != cur {
 		cp.scrollLocked(c, ny-cur)
+		cp.endInput = scrollWheel
+		if fromTouch {
+			cp.endInput = scrollTouch
+		}
 	} else if animOn {
 		cp.endDS = c.ds
 		cp.has.Store(true)
@@ -767,6 +772,7 @@ func (cp *compositor) animateLocked(c *compCommit, cur, to float64) {
 	}
 	*a = scrollAnim{on: true, ds: c.ds, from: cur, to: to, start: now, dur: smoothDuration(to - cur), slope: slope}
 	cp.endDS = nil
+	cp.endInput = 0
 	cp.stats.animated++
 	cp.compAnims, cp.compAnimsGen = nil, 0
 	cp.want = true
@@ -864,6 +870,7 @@ func (cp *compositor) takeWheelAnimTarget(ds *docState, curY float64) (baseY flo
 		}
 		if cp.endDS == ds {
 			cp.endDS = nil
+			cp.endInput = 0
 		}
 		cp.has.Store(cp.pendDS != nil || cp.endDS != nil)
 		return baseY, true
@@ -875,6 +882,7 @@ func (cp *compositor) takeWheelAnimTarget(ds *docState, curY float64) (baseY flo
 		cp.pendDS = nil
 		if cp.endDS == ds {
 			cp.endDS = nil
+			cp.endInput = 0
 		}
 		cp.has.Store(cp.endDS != nil)
 		return baseY, true
@@ -909,6 +917,7 @@ func (cp *compositor) cancelAnimFor(ds *docState) (pendY float64, hadEnd bool) {
 	if ds != nil && cp.endDS == ds {
 		hadEnd = true
 		cp.endDS = nil
+		cp.endInput = 0
 	}
 	cp.has.Store(cp.pendDS != nil || cp.endDS != nil)
 	cp.mu.Unlock()
@@ -1102,6 +1111,8 @@ func (p *Page) syncCompositorScroll() {
 	}
 	cp.mu.Lock()
 	d, ds, endDS := cp.pend, cp.pendDS, cp.endDS
+	source := cp.endInput
+	cp.endInput = 0
 	cp.pend, cp.pendDS, cp.endDS = 0, nil, nil
 	cp.has.Store(false)
 	if ds == p.cur && ds != nil {
@@ -1113,6 +1124,7 @@ func (p *Page) syncCompositorScroll() {
 	}
 	if endDS != nil && endDS == p.cur && !endDS.unloaded {
 		endDS.pendingScrollEnd(nil)
+		endDS.tagScrollEnd(nil, source)
 	}
 }
 

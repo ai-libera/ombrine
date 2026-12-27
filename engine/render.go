@@ -198,7 +198,7 @@ func (p *Page) wantsFrame() bool {
 		if ds.renderThrottled {
 			// a hidden cross-origin frame asks for no rendering
 			// (framethrottle.go); scroll events still fire
-			if len(ds.in.scrollEvents) > 0 || len(ds.in.scrollEndEvents) > 0 || ds.hasSmoothScrolls() {
+			if len(ds.in.scrollEvents) > 0 || ds.scrollEndReady() || ds.hasSmoothScrolls() {
 				return true
 			}
 			continue
@@ -208,7 +208,7 @@ func (p *Page) wantsFrame() bool {
 		}
 		// (a hidden page runs no animation frame callbacks: hiddentrim.go)
 		if !p.hidden && ds.win.HasAnimationFrameCallbacks() || ds.renderVer() != ds.frameVer || ds.resGen != ds.frameRes ||
-			len(ds.in.scrollEvents) > 0 || len(ds.in.scrollEndEvents) > 0 || ds.hasSmoothScrolls() ||
+			len(ds.in.scrollEvents) > 0 || ds.scrollEndReady() || ds.hasSmoothScrolls() ||
 			ds.animPending || ds.animFull || ds.animationsRunning() || ds.smilDue() ||
 			(!p.hidden && ds.game != nil && ds.game.due(time.Now())) {
 			return true
@@ -840,7 +840,8 @@ func (p *Page) WaitIdle(ctx context.Context) error {
 			idle = ds != nil && nav == nil && (ds.loadFired || ds.aborted) && p.fetch.inflight.Load() == 0 &&
 				time.Since(p.busyUntil) > 30*time.Millisecond && !p.comp.animating()
 			for _, d := range p.allDocs() {
-				if d.hasSmoothScrolls() || len(d.in.scrollEvents) > 0 || len(d.in.scrollEndEvents) > 0 {
+				// Waiting for input release or wheel idle needs no frame.
+				if d.hasSmoothScrolls() || len(d.in.scrollEvents) > 0 || d.scrollEndReady() {
 					idle = false
 				}
 				if d.lazyCheckDue() {

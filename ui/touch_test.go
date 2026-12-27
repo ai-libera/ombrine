@@ -197,3 +197,57 @@ func TestTouchUIDoubleTapZoom(t *testing.T) {
 	h.touch(platform.TouchEnd, 1050, 0, gp(0, x, y))
 	waitTitleHas(h, "click")
 }
+
+func TestTouchScrollEnd(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		x     int
+		fling bool
+	}{{"page", 500, false}, {"box", 100, false}, {"page-fling", 500, true}, {"box-fling", 100, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, _ := startTouchUI(t, `<!doctype html><title>ready</title><body style="margin:0;height:6000px">
+<div id="box" style="width:300px;height:420px;overflow:auto"><div style="height:6000px"></div></div>
+<script>
+var down=false, moves=0, ends=0, early=0;
+document.addEventListener("touchstart",function(){down=true},{passive:true});
+document.addEventListener("touchend",function(){down=false},{passive:true});
+function show(){document.title=[moves,ends,early,scrollY+box.scrollTop].join(",")}
+function watch(t){
+ t.addEventListener("scroll",function(){moves++;show()});
+ t.addEventListener("scrollend",function(){ends++;if(down)early++;show()});
+}
+watch(document);watch(box)
+</script>`)
+			x, y := h.pagePt(tc.x, 350)
+			read := func() (moves, ends, early int, pos float64) {
+				_, title, _ := h.shown()
+				fmt.Sscanf(title, "%d,%d,%d,%f", &moves, &ends, &early, &pos)
+				return
+			}
+			h.touch(platform.TouchStart, 0, 0, gp(0, x, y))
+			for i := 1; i <= 5; i++ {
+				h.touch(platform.TouchMove, int64(i*16), -1, gp(0, x, y-float64(i*20)))
+				waitUntil(t, "scroll step", func() bool { m, _, _, _ := read(); return m >= i })
+			}
+			time.Sleep(180 * time.Millisecond)
+			if m, e, d, _ := read(); e != 0 {
+				t.Errorf("before release: %d scroll, %d scrollend (%d down)", m, e, d)
+			}
+			ms := int64(400)
+			if tc.fling {
+				ms = 85
+			}
+			h.touch(platform.TouchEnd, ms, 0, gp(0, x, y-100))
+			waitUntil(t, "scrollend", func() bool { _, e, _, _ := read(); return e > 0 })
+			m, e, d, p := read()
+			if e != 1 || d != 0 || tc.fling && p < 400 {
+				t.Fatalf("at end: %d scroll, %d scrollend (%d down), offset %g", m, e, d, p)
+			}
+			// A premature end can arrive after substantial momentum already.
+			time.Sleep(120 * time.Millisecond)
+			if moves, ends, _, _ := read(); moves != m || ends != 1 {
+				t.Fatalf("after scrollend: %d more scroll events, %d ends", moves-m, ends)
+			}
+		})
+	}
+}

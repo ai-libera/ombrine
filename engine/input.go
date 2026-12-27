@@ -59,7 +59,9 @@ type inputState struct {
 
 	drag            *scrollDrag
 	scrollEvents    map[*dom.Node]bool
-	scrollEndEvents map[*dom.Node]bool
+	scrollEndEvents map[*dom.Node]scrollInput
+	scrollKey       string
+	wheelUntil      time.Time
 	popup           *selectPopup
 
 	captureFrame *docState // frame receiving the pointer while a button is held
@@ -163,6 +165,13 @@ func (p *Page) handleInput(ev platform.Event) {
 		}
 		ds.handleWheel(e)
 	case platform.KeyEvent:
+		if !e.Down {
+			for _, d := range p.allDocs() {
+				if d.in.scrollKey == e.Key {
+					d.in.scrollKey = ""
+				}
+			}
+		}
 		kd := p.keyTarget()
 		kd.in.mods = e.Mods
 		kd.handleKey(e)
@@ -170,6 +179,9 @@ func (p *Page) handleInput(ev platform.Event) {
 		p.handleTouch(e) // touch.go
 	case platform.FocusEvent:
 		for _, d := range p.allDocs() {
+			if !e.Focused {
+				d.in.scrollKey = ""
+			}
 			d.in.winFocused = e.Focused
 			d.in.blinkStart = time.Now()
 		}
@@ -1286,15 +1298,20 @@ func (ds *docState) keyScroll(f *dom.Node, k platform.KeyEvent) {
 		if k.Mods.Shift() {
 			dy = -dy
 		}
-	case "Home":
-		if !k.Mods.Ctrl() || true {
-			ds.scrollTo(ds.scrollX, 0)
+	case "Home", "End":
+		var y float64
+		if key == "End" {
+			t := ds.layoutTree()
+			if t == nil {
+				return
+			}
+			_, y = t.DocumentSize()
 		}
-		return
-	case "End":
-		if t := ds.layoutTree(); t != nil {
-			_, h := t.DocumentSize()
-			ds.scrollTo(ds.scrollX, h)
+		oldY := ds.scrollY
+		ds.scrollTo(ds.scrollX, y)
+		if ds.scrollY != oldY {
+			ds.in.scrollKey = k.Key
+			ds.tagScrollEnd(nil, scrollKeyboard)
 		}
 		return
 	default:
@@ -1304,5 +1321,6 @@ func (ds *docState) keyScroll(f *dom.Node, k platform.KeyEvent) {
 	if start == nil {
 		start = ds.in.hover
 	}
-	ds.scrollBy(start, dx, dy)
+	ds.in.scrollKey = k.Key
+	ds.scrollByOpts(start, dx, dy, scrollKeyboard)
 }

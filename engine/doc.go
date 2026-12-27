@@ -1109,6 +1109,11 @@ func (ds *docState) checkLoad() {
 // an external event (none currently; timers come from the window).
 func (ds *docState) nextWake() (time.Duration, bool) {
 	d, ok := ds.smilWake()
+	if !ds.in.wheelUntil.IsZero() {
+		if w := time.Until(ds.in.wheelUntil); w > 0 && (!ok || w < d) {
+			d, ok = w, true
+		}
+	}
 	if f, fok := ds.fontWake(); fok && (!ok || f < d) {
 		d, ok = f, true // a font-display period ends (webfonts.go)
 	}

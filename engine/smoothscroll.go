@@ -467,11 +467,57 @@ func (ds *docState) scrollOngoing(n *dom.Node) bool {
 	return false
 }
 
+type scrollInput uint8
+
+const (
+	scrollTouch scrollInput = iota + 1
+	scrollWheel
+	scrollKeyboard
+)
+
+// Only the scrollers moved by the gesture wait for its completion.
+func (ds *docState) tagScrollEnd(n *dom.Node, source scrollInput) {
+	in := &ds.in
+	if _, ok := in.scrollEndEvents[n]; !ok || source == 0 {
+		return
+	}
+	in.scrollEndEvents[n] = source
+	if source == scrollWheel {
+		// Wheel and touchpad deltas have no explicit release phase.
+		const idle = 120 * time.Millisecond
+		in.wheelUntil = time.Now().Add(idle)
+	}
+}
+
+func (ds *docState) inputScrolling(source scrollInput) bool {
+	switch source {
+	case scrollTouch:
+		return ds.p.touchScrolling()
+	case scrollKeyboard:
+		return ds.in.scrollKey != ""
+	case scrollWheel:
+		return time.Now().Before(ds.in.wheelUntil)
+	}
+	return false
+}
+
+// A stationary finger or held key must not keep requesting frames.
+func (ds *docState) scrollEndReady() bool {
+	for _, source := range ds.in.scrollEndEvents {
+		if !ds.inputScrolling(source) {
+			return true
+		}
+	}
+	return false
+}
+
 func (ds *docState) pendingScrollEnd(n *dom.Node) {
 	if ds.in.scrollEndEvents == nil {
-		ds.in.scrollEndEvents = map[*dom.Node]bool{}
+		ds.in.scrollEndEvents = map[*dom.Node]scrollInput{}
 	}
-	ds.in.scrollEndEvents[n] = true
+	if _, ok := ds.in.scrollEndEvents[n]; !ok {
+		ds.in.scrollEndEvents[n] = 0
+	}
 }
 
 // fireScrollEndEvents dispatches pending scrollend events whose scroller
@@ -479,17 +525,20 @@ func (ds *docState) pendingScrollEnd(n *dom.Node) {
 // snapshot bounds each rendering step against reentrant listeners that
 // queue new scrollend events.
 func (ds *docState) fireScrollEndEvents() {
-	if len(ds.in.scrollEndEvents) == 0 || ds.unloaded || ds.p.closing.Load() {
+	if ds.unloaded || ds.p.closing.Load() || !ds.scrollEndReady() {
 		return
 	}
 	evs := ds.in.scrollEndEvents
 	ds.in.scrollEndEvents = nil
-	for n := range evs {
+	for n, source := range evs {
 		if ds.unloaded || ds.p.closing.Load() {
 			return
 		}
-		if ds.in.scrollEvents[n] || ds.scrollOngoing(n) {
-			ds.pendingScrollEnd(n)
+		if ds.in.scrollEvents[n] || ds.scrollOngoing(n) || ds.inputScrolling(source) {
+			if _, ok := ds.in.scrollEndEvents[n]; !ok {
+				ds.pendingScrollEnd(n)
+				ds.in.scrollEndEvents[n] = source
+			}
 			continue
 		}
 		if n == nil {

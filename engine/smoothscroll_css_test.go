@@ -933,3 +933,40 @@ func TestSmoothScrollLowFindings(t *testing.T) {
 		}
 	})
 }
+
+func TestScrollEndInputBurst(t *testing.T) {
+	for _, kind := range []string{"wheel", "box", "key"} {
+		t.Run(kind, func(t *testing.T) {
+			tp := newCompPage(t, stripesPage("", `<div id="box" style="position:fixed;top:0;left:0;width:200px;height:200px;overflow:auto"><div style="height:3000px"></div></div>`), &frameLog{})
+			tp.Eval(`var moves=0,ends=0;
+function watch(t){
+ t.addEventListener('scroll',function(){console.log('move:'+ ++moves)});
+ t.addEventListener('scrollend',function(){console.log('end:'+ ++ends)})
+}
+watch(document);watch(box)`)
+			tp.idle()
+			for i := 1; i <= 3; i++ {
+				if kind == "key" {
+					tp.SendInput(platform.KeyEvent{Key: "ArrowDown", Down: true})
+				} else {
+					x := 400
+					if kind == "box" {
+						x = 50
+					}
+					tp.SendInput(platform.WheelEvent{X: x, Y: 50, DY: 12, DeltaMode: platform.DeltaPixel})
+				}
+				tp.waitFor("scroll", func(*Doc) bool { return len(tp.logs.get("log move:"+strconv.Itoa(i))) > 0 })
+			}
+			if len(tp.logs.get("log end:")) > 0 {
+				t.Error("scrollend before release or idle")
+			}
+			if kind == "key" {
+				tp.SendInput(platform.KeyEvent{Key: "ArrowDown"})
+			}
+			tp.waitFor("scrollend", func(*Doc) bool { return len(tp.logs.get("log end:")) > 0 })
+			if got := evalJS(tp, "[moves,ends]"); got != "[3,1]" {
+				t.Errorf("scroll, scrollend = %s", got)
+			}
+		})
+	}
+}
