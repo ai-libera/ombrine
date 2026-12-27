@@ -427,7 +427,7 @@ func (l *lctx) layoutAbsBox(c *Box, cb *Box, ap *anchorPlace) {
 	} else if fcStatic {
 		srw, srh = c.Parent.contentW(), c.Parent.contentH()
 		if !okL && !okR {
-			left = sx + fax*(srw-c.W-mh)
+			left = safeFlexStatic(c, true, sx+fax*(srw-c.W-mh), cbW-c.W-mh)
 		}
 	}
 
@@ -479,6 +479,9 @@ func (l *lctx) layoutAbsBox(c *Box, cb *Box, ap *anchorPlace) {
 		top = sy
 		if fcStatic {
 			top = sy + fay*(srh-h-mv)
+			if !gridStatic {
+				top = safeFlexStatic(c, false, top, cbH-h-mv)
+			}
 		}
 		if gridStatic && aSafe && ry+top < pry {
 			top = pry - ry
@@ -513,6 +516,34 @@ func (l *lctx) layoutAbsBox(c *Box, cb *Box, ap *anchorPlace) {
 	}
 	c.X = rx + left + c.margin.Left - px
 	c.Y = ry + top + c.margin.Top - py
+}
+
+// Flexbox §4.1 and CSS Align §4.4: safe static alignment must not
+// overflow the start of the actual containing block, which may be
+// outside the flex container. The main and cross axes are independent.
+func safeFlexStatic(c *Box, horizontal bool, offset, free float64) float64 {
+	ps := c.Parent.Style
+	column := ps.FlexDirection == css.FlexDirectionColumn || ps.FlexDirection == css.FlexDirectionColumnReverse
+	vk := vertKind(ps.WritingMode)
+	inline := horizontal == (vk == vertNone)
+	a := ps.JustifyContent
+	if inline == column {
+		a = c.Style.AlignSelf
+		if a.Keyword == css.AlignKeywordAuto {
+			a = ps.AlignItems
+		}
+	}
+	if !a.Safe {
+		return offset
+	}
+	reversed := vk == vertRL
+	if inline {
+		reversed = (ps.Direction == css.DirectionRtl) != (vk == vertSLR)
+	}
+	if reversed {
+		return math.Min(offset, free)
+	}
+	return math.Max(offset, 0)
 }
 
 // flexStaticAlign returns where the static position of abspos box c,
