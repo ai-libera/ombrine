@@ -3783,10 +3783,32 @@ func (vm *vm) doObjectLit(code *FuncCode, pc, sp int) int {
 		}
 		ic.shape = sh
 	}
-	o := newObjectSlots(sh, rt.objectProto, n)
-	o.slots = append(o.slots, vm.stack[sp-n:sp]...)
-	vm.stack[sp-n] = objVal(o)
-	clear(vm.stack[sp-n+1 : sp])
+	vals := vm.stack[sp-n : sp]
+	// The common cases fit in the object allocation. Fixed-size stores
+	// avoid a variable-length slice copy and a second pass over the stack.
+	var o *Object
+	switch n {
+	case 2:
+		x := &objInline2{a: [2]Value{vals[0], vals[1]}}
+		o = &x.o
+		o.slots, o.flags = x.a[:], ofInline2
+		vals[1] = Value{}
+	case 3, 4:
+		x := &objInline4{a: [4]Value{vals[0], vals[1], vals[2]}}
+		o = &x.o
+		o.slots, o.flags = x.a[:n], ofInline4
+		vals[1], vals[2] = Value{}, Value{}
+		if n == 4 {
+			x.a[3] = vals[3]
+			vals[3] = Value{}
+		}
+	default:
+		o = &Object{slots: make([]Value, n)}
+		copy(o.slots, vals)
+		clear(vals[1:])
+	}
+	o.shape, o.proto = sh, rt.objectProto
+	vals[0] = objVal(o)
 	return sp - n + 1
 }
 

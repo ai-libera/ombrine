@@ -27,3 +27,24 @@ func TestPlainLiteralTemplate(t *testing.T) {
 		t.Fatalf("%v %v", v, err)
 	}
 }
+
+func TestLiteralSlotWidths(t *testing.T) {
+	rt := New()
+	fields := []string{"a:1", "b:2", "c:3", "d:4", "e:5", "f:6", "g:7", "h:8", "i:9"}
+	for n := 2; n <= len(fields); n++ {
+		src := "(function(){function f(){return {" + strings.Join(fields[:n], ",") + "}} let a=f();a.a=0;return f()})()"
+		v, err := rt.RunScript("width", src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		o := v.Object()
+		if o == nil || len(o.slots) != n {
+			t.Fatalf("wrong layout for %d fields", n)
+		}
+		for i, x := range o.slots {
+			if x != Int(i+1) {
+				t.Fatalf("width %d slot %d: %v", n, i, x)
+			}
+		}
+	}
+}
