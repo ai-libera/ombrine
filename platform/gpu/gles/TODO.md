@@ -12,5 +12,8 @@
 - CopyTexImage2D/CopyTexSubImage* outside the read framebuffer: GL leaves
   those texels undefined; WebGL wants zeros. The mirror must clip and
   zero the outside region (or ask for a helper-side fix).
+  (2026-12-25) Done: webgl/gpu_res.go copyTex already clips to the read
+  buffer and leaves outside texels zero/untouched (TestGPUE2ECopyTexImage);
+  exec.go now also validates targets, levels and destination offsets.
 - GL errors are attributed to OpReply (FailedOp) except in TestMode, which
   checks glGetError after every command.

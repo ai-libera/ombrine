@@ -522,3 +522,43 @@ func BenchmarkExecutorDraw(b *testing.B) {
 	}
 	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N*draws), "ns/draw")
 }
+
+func TestCopyTexValidation(t *testing.T) {
+	h := newHarness(t)
+	h.ok(create)
+	// Valid calls (including negative read framebuffer x, y) must succeed.
+	h.ok(func(e *proto.Encoder) {
+		e.Op(proto.OpGen, uint32(proto.KindTexture), 1)
+		e.Op(proto.OpBindTexture, glTexture2D, 1)
+		e.Op(proto.OpCopyTexImage2D, glTexture2D, 0, glRGBA8, 0xFFFFFFF8, 0xFFFFFFF8, 8, 8)
+		e.Op(proto.OpCopyTexSubImage2D, glTexture2D, 0, 0, 0, 0xFFFFFFFC, 0xFFFFFFFC, 4, 4)
+		e.Op(proto.OpCopyTexSubImage3D, glTexture3D, 0, 0, 0, 0, 0xFFFFFFFC, 0xFFFFFFFC, 4, 4)
+	})
+	// Invalid target for CopyTexImage2D (3D target not allowed).
+	h.want(proto.StatusBadValue, proto.OpCopyTexImage2D, func(e *proto.Encoder) {
+		e.Op(proto.OpCopyTexImage2D, glTexture3D, 0, glRGBA8, 0, 0, 4, 4)
+	})
+	// Invalid target, level, and negative destination offsets for CopyTexSubImage2D.
+	h.want(proto.StatusBadValue, proto.OpCopyTexSubImage2D, func(e *proto.Encoder) {
+		e.Op(proto.OpCopyTexSubImage2D, glTexture3D, 0, 0, 0, 0, 0, 4, 4)
+	})
+	h.want(proto.StatusBadValue, proto.OpCopyTexSubImage2D, func(e *proto.Encoder) {
+		e.Op(proto.OpCopyTexSubImage2D, glTexture2D, maxTexLevels, 0, 0, 0, 0, 4, 4)
+	})
+	h.want(proto.StatusBadValue, proto.OpCopyTexSubImage2D, func(e *proto.Encoder) {
+		e.Op(proto.OpCopyTexSubImage2D, glTexture2D, 0, 0xFFFFFFFF, 0, 0, 0, 4, 4)
+	})
+	h.want(proto.StatusBadValue, proto.OpCopyTexSubImage2D, func(e *proto.Encoder) {
+		e.Op(proto.OpCopyTexSubImage2D, glTexture2D, 0, 0, 0xFFFFFFFF, 0, 0, 4, 4)
+	})
+	// Invalid target, level, and negative destination offsets for CopyTexSubImage3D.
+	h.want(proto.StatusBadValue, proto.OpCopyTexSubImage3D, func(e *proto.Encoder) {
+		e.Op(proto.OpCopyTexSubImage3D, glTexture2D, 0, 0, 0, 0, 0, 0, 4, 4)
+	})
+	h.want(proto.StatusBadValue, proto.OpCopyTexSubImage3D, func(e *proto.Encoder) {
+		e.Op(proto.OpCopyTexSubImage3D, glTexture3D, maxTexLevels, 0, 0, 0, 0, 0, 4, 4)
+	})
+	h.want(proto.StatusBadValue, proto.OpCopyTexSubImage3D, func(e *proto.Encoder) {
+		e.Op(proto.OpCopyTexSubImage3D, glTexture3D, 0, 0, 0, 0xFFFFFFFF, 0, 0, 4, 4)
+	})
+}

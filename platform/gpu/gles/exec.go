@@ -618,21 +618,24 @@ func (e *executor) exec(op proto.Op, a []uint32) proto.Status {
 	case proto.OpTexStorage3D:
 		return e.opTexStorage(a[0], a[1], a[2], a[3], a[4], a[5], true)
 	case proto.OpCopyTexImage2D:
-		if a[1] >= maxTexLevels || a[5] > proto.MaxDim || a[6] > proto.MaxDim {
+		if a[1] >= maxTexLevels || a[5] > proto.MaxDim || a[6] > proto.MaxDim ||
+			a[0] != glTexture2D && !isCubeFace(a[0]) {
 			return proto.StatusBadValue
 		}
 		e.withResolvedRead(func() {
 			g.CopyTexImage2D(a[0], i32(a[1]), a[2], i32(a[3]), i32(a[4]), i32(a[5]), i32(a[6]))
 		})
 	case proto.OpCopyTexSubImage2D:
-		if a[6] > proto.MaxDim || a[7] > proto.MaxDim {
+		if a[1] >= maxTexLevels || i32(a[2]) < 0 || i32(a[3]) < 0 || a[6] > proto.MaxDim || a[7] > proto.MaxDim ||
+			a[0] != glTexture2D && !isCubeFace(a[0]) {
 			return proto.StatusBadValue
 		}
 		e.withResolvedRead(func() {
 			g.CopyTexSubImage2D(a[0], i32(a[1]), i32(a[2]), i32(a[3]), i32(a[4]), i32(a[5]), i32(a[6]), i32(a[7]))
 		})
 	case proto.OpCopyTexSubImage3D:
-		if a[7] > proto.MaxDim || a[8] > proto.MaxDim {
+		if a[1] >= maxTexLevels || i32(a[2]) < 0 || i32(a[3]) < 0 || i32(a[4]) < 0 || a[7] > proto.MaxDim || a[8] > proto.MaxDim ||
+			a[0] != glTexture3D && a[0] != glTexture2DArray {
 			return proto.StatusBadValue
 		}
 		e.withResolvedRead(func() {
