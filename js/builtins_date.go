@@ -1143,14 +1143,14 @@ func (rt *Runtime) initDate() {
 	rt.defineMethod(ctor, "now", 0, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		return Number(rt.now()), nil
 	})
-	rt.defineMethod(ctor, "parse", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(ctor, "parse", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		s, err := rt.toString(arg(args, 0))
 		if err != nil {
 			return Undefined, err
 		}
 		return Number(rt.parseDate(s.GoString())), nil
 	})
-	rt.defineMethod(ctor, "UTC", 7, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(ctor, "UTC", 7, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		f, err := rt.dateArgs(args, 0)
 		if err != nil {
 			return Undefined, err
@@ -1185,7 +1185,7 @@ func (rt *Runtime) initDate() {
 	}
 	for _, g := range getters {
 		g := g
-		rt.defineMethod(proto, g.name, 0, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+		rt.defineLazyBuiltin(proto, g.name, 0, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 			o, tv, err := rt.thisTime(this, g.name)
 			if err != nil {
 				return Undefined, err
@@ -1209,9 +1209,9 @@ func (rt *Runtime) initDate() {
 		}
 		return Number(tv), nil
 	}
-	rt.defineMethod(proto, "getTime", 0, timeGetter)
-	rt.defineMethod(proto, "valueOf", 0, timeGetter)
-	rt.defineMethod(proto, "getTimezoneOffset", 0, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "getTime", 0, timeGetter)
+	rt.defineLazyBuiltin(proto, "valueOf", 0, timeGetter)
+	rt.defineLazyBuiltin(proto, "getTimezoneOffset", 0, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		o, tv, err := rt.thisTime(this, "getTimezoneOffset")
 		if err != nil {
 			return Undefined, err
@@ -1225,7 +1225,7 @@ func (rt *Runtime) initDate() {
 		}
 		return Number(-off / msPerMinute), nil
 	})
-	rt.defineMethod(proto, "setTime", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "setTime", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		o, _, err := rt.thisTime(this, "setTime")
 		if err != nil {
 			return Undefined, err
@@ -1257,7 +1257,7 @@ func (rt *Runtime) initDate() {
 	}
 	for _, s := range setters {
 		s := s
-		rt.defineMethod(proto, s.name, s.max, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+		rt.defineLazyBuiltin(proto, s.name, s.max, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 			o, tv, err := rt.thisTime(this, s.name)
 			if err != nil {
 				return Undefined, err
@@ -1300,7 +1300,7 @@ func (rt *Runtime) initDate() {
 			return Number(nt), nil
 		})
 	}
-	rt.defineMethod(proto, "setYear", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "setYear", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		o, tv, err := rt.thisTime(this, "setYear")
 		if err != nil {
 			return Undefined, err
@@ -1360,7 +1360,7 @@ func (rt *Runtime) initDate() {
 	proto.setOwn(wkey("toGMTString"), utcFn.Value(), pWritable|pConfigurable)
 	strMethod("toISOString", func(rt *Runtime, tv float64) (string, error) { return dateIsoString(tv), nil })
 	localeMethod := func(name, required, defaults string) {
-		rt.defineMethod(proto, name, 0, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+		rt.defineLazyBuiltin(proto, name, 0, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 			_, tv, err := rt.thisTime(this, name)
 			if err != nil {
 				return Undefined, err
@@ -1378,7 +1378,7 @@ func (rt *Runtime) initDate() {
 	localeMethod("toLocaleString", "any", "all")
 	localeMethod("toLocaleDateString", "date", "date")
 	localeMethod("toLocaleTimeString", "time", "time")
-	rt.defineMethod(proto, "toJSON", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "toJSON", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		o, err := rt.ToObject(this)
 		if err != nil {
 			return Undefined, err

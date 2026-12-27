@@ -157,6 +157,11 @@ func (o *Object) forceLazy(s int) *accessor {
 		v = fn.Value()
 	}
 	o.setLazyData(s, v)
+	if _, ok := lp.(*lazyBuiltin); ok {
+		// Invalidate the accessor lookup so the next call can cache
+		// the resolved method as a direct prototype data property.
+		o.shape.version++
+	}
 	return nil
 }
 

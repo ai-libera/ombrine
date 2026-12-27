@@ -855,7 +855,7 @@ func (rt *Runtime) initIntl() {
 	rt.setGlobal("Intl", intl.Value())
 	rt.intlObj = intl
 
-	rt.defineMethod(intl, "getCanonicalLocales", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(intl, "getCanonicalLocales", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		l, err := rt.canonicalizeLocaleList(arg(args, 0))
 		if err != nil {
 			return Undefined, err
@@ -866,7 +866,7 @@ func (rt *Runtime) initIntl() {
 		}
 		return rt.NewArray(vals...).Value(), nil
 	})
-	rt.defineMethod(intl, "supportedValuesOf", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(intl, "supportedValuesOf", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		ks, err := rt.toString(arg(args, 0))
 		if err != nil {
 			return Undefined, err
@@ -918,7 +918,7 @@ func (rt *Runtime) intlCtor(intl *Object, name string, length int, fn nativeFn) 
 	ctor := rt.newNativeCtor(name, length, fn, proto)
 	intl.setOwn(wkey(name), ctor.Value(), pWritable|pConfigurable)
 	proto.setOwn(SymKey(SymToStringTag), wstr("Intl."+name), pConfigurable)
-	rt.defineMethod(ctor, "supportedLocalesOf", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(ctor, "supportedLocalesOf", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		return rt.supportedLocalesOf(arg(args, 0), arg(args, 1))
 	})
 	return ctor, proto
@@ -1112,14 +1112,14 @@ func (rt *Runtime) initIntlLocale(intl *Object) {
 		}
 		return nil, rt.typeError("Method Intl.Locale.prototype.%s called on incompatible receiver %s", m, rt.v8Str(v))
 	}
-	rt.defineMethod(proto, "toString", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "toString", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		l, err := this(tv, "toString")
 		if err != nil {
 			return Undefined, err
 		}
 		return String(l.tag), nil
 	})
-	rt.defineMethod(proto, "toJSON", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "toJSON", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		l, err := this(tv, "toJSON")
 		if err != nil {
 			return Undefined, err
@@ -1131,7 +1131,7 @@ func (rt *Runtime) initIntlLocale(intl *Object) {
 		o.internal = &intlLocaleObj{tag: tag}
 		return o.Value()
 	}
-	rt.defineMethod(proto, "maximize", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "maximize", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		l, err := this(tv, "maximize")
 		if err != nil {
 			return Undefined, err
@@ -1147,7 +1147,7 @@ func (rt *Runtime) initIntlLocale(intl *Object) {
 		}
 		return mk(rejoinExt(max, l.tag, kw)), nil
 	})
-	rt.defineMethod(proto, "minimize", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "minimize", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		l, err := this(tv, "minimize")
 		if err != nil {
 			return Undefined, err
@@ -1231,7 +1231,7 @@ func (rt *Runtime) initIntlLocale(intl *Object) {
 		return Undefined
 	})
 	listMethod := func(name string, f func(l *intlLocaleObj) []string) {
-		rt.defineMethod(proto, name, 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+		rt.defineLazyBuiltin(proto, name, 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 			l, err := this(tv, name)
 			if err != nil {
 				return Undefined, err
@@ -1267,7 +1267,7 @@ func (rt *Runtime) initIntlLocale(intl *Object) {
 		d, _, _ := localeData(l.tag)
 		return []string{d.nu}
 	})
-	rt.defineMethod(proto, "getTimeZones", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "getTimeZones", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		l, err := this(tv, "getTimeZones")
 		if err != nil {
 			return Undefined, err
@@ -1282,7 +1282,7 @@ func (rt *Runtime) initIntlLocale(intl *Object) {
 		}
 		return rt.NewArray(vals...).Value(), nil
 	})
-	rt.defineMethod(proto, "getTextInfo", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "getTextInfo", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		l, err := this(tv, "getTextInfo")
 		if err != nil {
 			return Undefined, err
@@ -1295,7 +1295,7 @@ func (rt *Runtime) initIntlLocale(intl *Object) {
 		}
 		return rt.createDataProps("direction", dir).Value(), nil
 	})
-	rt.defineMethod(proto, "getWeekInfo", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "getWeekInfo", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		l, err := this(tv, "getWeekInfo")
 		if err != nil {
 			return Undefined, err

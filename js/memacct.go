@@ -965,6 +965,8 @@ func (w *memWalker) val(v Value) {
 			w.obj(r.get)
 			w.obj(r.set)
 		}
+	case *lazyBuiltin:
+		// Runtime.lazyBuiltins already roots these records for cross-realm calls.
 	case LazyProperty:
 		// a lazy property's placeholder: the host's record is not walked
 		w.total += lazySlotBytes

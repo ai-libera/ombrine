@@ -1681,7 +1681,7 @@ func (rt *Runtime) initIntlNumberFormat(intl *Object) {
 		}
 		return nf.boundFormat.Value(), nil
 	})
-	rt.defineMethod(proto, "formatToParts", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "formatToParts", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		nf, err := rt.thisNumberFormat(this, "formatToParts")
 		if err != nil {
 			return Undefined, err
@@ -1717,14 +1717,14 @@ func (rt *Runtime) initIntlNumberFormat(intl *Object) {
 		}
 		return nf, x, y, nil
 	}
-	rt.defineMethod(proto, "formatRange", 2, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "formatRange", 2, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		nf, x, y, err := rangeArgs(rt, this, args, "formatRange")
 		if err != nil {
 			return Undefined, err
 		}
 		return String(joinParts(nf.rangeParts(x, y))), nil
 	})
-	rt.defineMethod(proto, "formatRangeToParts", 2, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "formatRangeToParts", 2, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		nf, x, y, err := rangeArgs(rt, this, args, "formatRangeToParts")
 		if err != nil {
 			return Undefined, err
@@ -1733,7 +1733,7 @@ func (rt *Runtime) initIntlNumberFormat(intl *Object) {
 			o.setOwn(wkey("source"), String(p.src), pDefault)
 		})
 	})
-	rt.defineMethod(proto, "resolvedOptions", 0, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "resolvedOptions", 0, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		nf, err := rt.thisNumberFormat(this, "resolvedOptions")
 		if err != nil {
 			return Undefined, err
@@ -1845,7 +1845,7 @@ func (rt *Runtime) initIntlPluralRules(intl *Object) {
 		_, ip, fp := pr.nf.roundDigits(x)
 		return pluralCategory(pr.nf.base, ip, fp, pr.ordinal)
 	}
-	rt.defineMethod(proto, "select", 1, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "select", 1, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		pr, err := this(tv, "select")
 		if err != nil {
 			return Undefined, err
@@ -1856,7 +1856,7 @@ func (rt *Runtime) initIntlPluralRules(intl *Object) {
 		}
 		return String(sel(pr, f)), nil
 	})
-	rt.defineMethod(proto, "selectRange", 2, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "selectRange", 2, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		pr, err := this(tv, "selectRange")
 		if err != nil {
 			return Undefined, err
@@ -1877,7 +1877,7 @@ func (rt *Runtime) initIntlPluralRules(intl *Object) {
 		}
 		return String(sel(pr, y)), nil
 	})
-	rt.defineMethod(proto, "resolvedOptions", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "resolvedOptions", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		pr, err := this(tv, "resolvedOptions")
 		if err != nil {
 			return Undefined, err

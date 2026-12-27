@@ -1135,7 +1135,7 @@ func (rt *Runtime) initArrayBuffer() {
 	ctor := rt.newNativeCtor("ArrayBuffer", 1, rt.abConstructor(false), proto)
 	rt.arrayBufferCtor = ctor
 	rt.taSpeciesGetter(ctor)
-	rt.defineMethod(ctor, "isView", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(ctor, "isView", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		a := arg(args, 0)
 		if a.kind == KindObject && (a.obj().class == classTypedArray || a.obj().class == classDataView) {
 			return valTrue, nil
@@ -1176,10 +1176,10 @@ func (rt *Runtime) initArrayBuffer() {
 		}
 		return Bool(ab.detached), nil
 	})
-	rt.defineMethod(proto, "slice", 2, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "slice", 2, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		return rt.abSlice(this, args, false)
 	})
-	rt.defineMethod(proto, "resize", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "resize", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		_, ab, err := rt.thisAB(this, "resize", false)
 		if err != nil {
 			return Undefined, err
@@ -1268,8 +1268,8 @@ func (rt *Runtime) initArrayBuffer() {
 			return (&Object{shape: rt.emptyShape, proto: rt.arrayBufferProto, class: classArrayBuffer, internal: nab}).Value(), nil
 		}
 	}
-	rt.defineMethod(proto, "transfer", 0, transfer(true))
-	rt.defineMethod(proto, "transferToFixedLength", 0, transfer(false))
+	rt.defineLazyBuiltin(proto, "transfer", 0, transfer(true))
+	rt.defineLazyBuiltin(proto, "transferToFixedLength", 0, transfer(false))
 	proto.setOwn(SymKey(SymToStringTag), String("ArrayBuffer"), pConfigurable)
 	rt.global.setOwn(wkey("ArrayBuffer"), ctor.Value(), pWritable|pConfigurable)
 }
@@ -1326,7 +1326,7 @@ func (rt *Runtime) initSharedArrayBuffer() {
 		}
 		return Int(len(ab.data)), nil
 	})
-	rt.defineMethod(proto, "grow", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "grow", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		_, ab, err := rt.thisAB(this, "grow", true)
 		if err != nil {
 			return Undefined, err
@@ -1343,7 +1343,7 @@ func (rt *Runtime) initSharedArrayBuffer() {
 		}
 		return Undefined, rt.sabGrow(ab, int(n))
 	})
-	rt.defineMethod(proto, "slice", 2, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "slice", 2, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		return rt.abSlice(this, args, true)
 	})
 	proto.setOwn(SymKey(SymToStringTag), String("SharedArrayBuffer"), pConfigurable)
@@ -2428,7 +2428,7 @@ func (rt *Runtime) initDataView() {
 	for _, t := range types {
 		t := t
 		sz := taInfos[t.kind].size
-		rt.defineMethod(proto, "get"+t.name, 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+		rt.defineLazyBuiltin(proto, "get"+t.name, 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 			dv, err := rt.thisDV(this, "get"+t.name)
 			if err != nil {
 				return Undefined, err
@@ -2447,7 +2447,7 @@ func (rt *Runtime) initDataView() {
 			p := dv.offset + int(idx)
 			return taRawGet(t.kind, dv.ab.data[p:p+sz], little), nil
 		})
-		rt.defineMethod(proto, "set"+t.name, 2, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+		rt.defineLazyBuiltin(proto, "set"+t.name, 2, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 			dv, err := rt.thisDV(this, "set"+t.name)
 			if err != nil {
 				return Undefined, err

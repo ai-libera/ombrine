@@ -20,6 +20,7 @@ type funcData struct {
 	instSlots uint8  // constructors: named properties instances end up with (slots presizing)
 	fast      uint8  // natives: a builtin opCall runs directly (vm_fastcall.go)
 	noFrame   bool   // natives: not shown in stack traces (stacktrace.go)
+	lazyID    uint8  // 1-based index in Runtime.lazyBuiltins
 	builtinID uint16 // 1-based index in Runtime.builtins for initRealm built-ins
 	native    nativeFn
 	code      *FuncCode

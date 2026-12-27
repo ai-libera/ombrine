@@ -82,7 +82,14 @@ func (rt *Runtime) markFastNatives() {
 		if o == nil {
 			return
 		}
-		if s := o.shape.lookup(wkey(name)); s >= 0 && o.shape.props[s].flags&pAccessor == 0 {
+		if s := o.shape.lookup(wkey(name)); s >= 0 {
+			if m, ok := o.slots[s].ref.(*lazyBuiltin); ok {
+				m.fast = id
+				return
+			}
+			if o.shape.props[s].flags&pAccessor != 0 {
+				return
+			}
 			if v := o.slots[s]; v.kind == KindObject {
 				if fd := v.obj().fn; fd != nil && fd.kind == fkNative {
 					fd.fast = id

@@ -1009,7 +1009,7 @@ func (rt *Runtime) initIntlDateTimeFormat(intl *Object) {
 		}
 		return f.boundFormat.Value(), nil
 	})
-	rt.defineMethod(proto, "formatToParts", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "formatToParts", 1, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		f, err := rt.thisDTF(this, "formatToParts")
 		if err != nil {
 			return Undefined, err
@@ -1038,14 +1038,14 @@ func (rt *Runtime) initIntlDateTimeFormat(intl *Object) {
 		}
 		return f, x, y, nil
 	}
-	rt.defineMethod(proto, "formatRange", 2, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "formatRange", 2, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		f, x, y, err := rangeArgs(rt, this, args, "formatRange")
 		if err != nil {
 			return Undefined, err
 		}
 		return String(joinParts(f.rangeParts(x, y))), nil
 	})
-	rt.defineMethod(proto, "formatRangeToParts", 2, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "formatRangeToParts", 2, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		f, x, y, err := rangeArgs(rt, this, args, "formatRangeToParts")
 		if err != nil {
 			return Undefined, err
@@ -1054,7 +1054,7 @@ func (rt *Runtime) initIntlDateTimeFormat(intl *Object) {
 			o.setOwn(wkey("source"), String(p.src), pDefault)
 		})
 	})
-	rt.defineMethod(proto, "resolvedOptions", 0, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "resolvedOptions", 0, func(rt *Runtime, this Value, args []Value, _ *Object) (Value, error) {
 		f, err := rt.thisDTF(this, "resolvedOptions")
 		if err != nil {
 			return Undefined, err
@@ -1271,7 +1271,7 @@ func (rt *Runtime) initIntlRelativeTimeFormat(intl *Object) {
 		}
 		return v, u, nil
 	}
-	rt.defineMethod(proto, "format", 2, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "format", 2, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		r, err := this(tv, "format")
 		if err != nil {
 			return Undefined, err
@@ -1282,7 +1282,7 @@ func (rt *Runtime) initIntlRelativeTimeFormat(intl *Object) {
 		}
 		return String(joinParts(r.parts(v, u))), nil
 	})
-	rt.defineMethod(proto, "formatToParts", 2, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "formatToParts", 2, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		r, err := this(tv, "formatToParts")
 		if err != nil {
 			return Undefined, err
@@ -1297,7 +1297,7 @@ func (rt *Runtime) initIntlRelativeTimeFormat(intl *Object) {
 			}
 		})
 	})
-	rt.defineMethod(proto, "resolvedOptions", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "resolvedOptions", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		r, err := this(tv, "resolvedOptions")
 		if err != nil {
 			return Undefined, err

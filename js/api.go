@@ -601,6 +601,14 @@ func (rt *Runtime) MatchingBuiltin(other *Runtime, fn *Object) *Object {
 	if rt == nil || other == nil || fn == nil || fn.fn == nil {
 		return nil
 	}
+	if id := int(fn.fn.lazyID); id != 0 {
+		if len(rt.lazyBuiltins) != len(other.lazyBuiltins) || id > len(other.lazyBuiltins) ||
+			other.lazyBuiltins[id-1].obj != fn {
+			return nil
+		}
+		f, _ := rt.lazyBuiltins[id-1].ResolveLazy()
+		return f
+	}
 	id := int(fn.fn.builtinID)
 	if id <= 0 || id > len(other.builtins) || other.builtins[id-1] != fn {
 		return nil

@@ -52,6 +52,7 @@ type Runtime struct {
 	nNative        int            // native function objects created (NativeFunctionCount)
 	natives        []nativeRec    // builtins being run, outermost first (stacktrace.go)
 	builtins       []*Object      // pristine native functions created in initRealm (MatchingBuiltin)
+	lazyBuiltins   []*lazyBuiltin // pristine deferred methods in definition order
 	inInit         bool           // true while initRealm is creating intrinsics
 	ctorProto      ctorProtoCache // ctorPrototype (function.go)
 	global         *Object

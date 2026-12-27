@@ -191,7 +191,7 @@ func (rt *Runtime) initIntlCollator(intl *Object) {
 		}
 		return c.bound.Value(), nil
 	})
-	rt.defineMethod(proto, "resolvedOptions", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "resolvedOptions", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		c, err := this(tv, "resolvedOptions")
 		if err != nil {
 			return Undefined, err
@@ -310,7 +310,7 @@ func (rt *Runtime) initIntlListFormat(intl *Object) {
 		}
 		return nil, rt.typeError("Method Intl.ListFormat.prototype.%s called on incompatible receiver %s", m, rt.v8Str(v))
 	}
-	rt.defineMethod(proto, "format", 1, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "format", 1, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		l, err := this(tv, "format")
 		if err != nil {
 			return Undefined, err
@@ -346,7 +346,7 @@ func (rt *Runtime) initIntlListFormat(intl *Object) {
 		}
 		return String(joinParts(parts)), nil
 	})
-	rt.defineMethod(proto, "formatToParts", 1, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "formatToParts", 1, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		l, err := this(tv, "formatToParts")
 		if err != nil {
 			return Undefined, err
@@ -357,7 +357,7 @@ func (rt *Runtime) initIntlListFormat(intl *Object) {
 		}
 		return rt.partsArray(l.parts(items), nil)
 	})
-	rt.defineMethod(proto, "resolvedOptions", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "resolvedOptions", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		l, err := this(tv, "resolvedOptions")
 		if err != nil {
 			return Undefined, err
@@ -525,7 +525,7 @@ func (rt *Runtime) initIntlSegmenter(intl *Object) {
 		}
 		return nil, rt.typeError("Method Intl.Segmenter.prototype.%s called on incompatible receiver %s", m, rt.v8Str(v))
 	}
-	rt.defineMethod(proto, "segment", 1, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "segment", 1, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		s, err := this(tv, "segment")
 		if err != nil {
 			return Undefined, err
@@ -538,7 +538,7 @@ func (rt *Runtime) initIntlSegmenter(intl *Object) {
 		o.internal = &segmentsObj{seg: s, str: str}
 		return o.Value(), nil
 	})
-	rt.defineMethod(proto, "resolvedOptions", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "resolvedOptions", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		s, err := this(tv, "resolvedOptions")
 		if err != nil {
 			return Undefined, err
@@ -560,7 +560,7 @@ func (rt *Runtime) initIntlSegmenter(intl *Object) {
 		}
 		return nil, rt.typeError("Method %%Segments.prototype%%.%s called on incompatible receiver %s", m, rt.v8Str(v))
 	}
-	rt.defineMethod(segsProto, "containing", 1, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(segsProto, "containing", 1, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		segs, err := thisSegs(tv, "containing")
 		if err != nil {
 			return Undefined, err
@@ -593,7 +593,7 @@ func (rt *Runtime) initIntlSegmenter(intl *Object) {
 		o.internal = &segIterObj{segs: segs}
 		return o.Value(), nil
 	})
-	rt.defineMethod(iterProto, "next", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(iterProto, "next", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		var it *segIterObj
 		if tv.kind == KindObject {
 			it, _ = tv.obj().internal.(*segIterObj)
@@ -672,7 +672,7 @@ func (rt *Runtime) initIntlDisplayNames(intl *Object) {
 		return obj.Value(), nil
 	})
 	// DisplayNames has data for more languages than the other services.
-	rt.defineMethod(ctor, "supportedLocalesOf", 1, func(rt *Runtime, _ Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(ctor, "supportedLocalesOf", 1, func(rt *Runtime, _ Value, args []Value, _ *Object) (Value, error) {
 		req, err := rt.canonicalizeLocaleList(arg(args, 0))
 		if err != nil {
 			return Undefined, err
@@ -705,7 +705,7 @@ func (rt *Runtime) initIntlDisplayNames(intl *Object) {
 		}
 		return nil, rt.typeError("Method Intl.DisplayNames.prototype.%s called on incompatible receiver %s", m, rt.v8Str(v))
 	}
-	rt.defineMethod(proto, "of", 1, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "of", 1, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		dn, err := this(tv, "of")
 		if err != nil {
 			return Undefined, err
@@ -786,7 +786,7 @@ func (rt *Runtime) initIntlDisplayNames(intl *Object) {
 		}
 		return String(name), nil
 	})
-	rt.defineMethod(proto, "resolvedOptions", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
+	rt.defineLazyBuiltin(proto, "resolvedOptions", 0, func(rt *Runtime, tv Value, args []Value, _ *Object) (Value, error) {
 		dn, err := this(tv, "resolvedOptions")
 		if err != nil {
 			return Undefined, err
