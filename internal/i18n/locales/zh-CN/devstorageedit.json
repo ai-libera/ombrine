@@ -1,0 +1,12 @@
+{
+  "inspectstore.cancel": {"en": "Cancel", "zh-CN": "取消"},
+  "inspectstore.edit": {"en": "Edit", "zh-CN": "编辑"},
+  "inspectstore.failed": {"en": "Could not save this value. Check the site’s storage limit.", "zh-CN": "无法保存此值。请检查网站的存储空间上限。"},
+  "inspectstore.invalid": {"en": "Enter a nonempty line of plain text up to 1024 bytes.", "zh-CN": "请输入一行非空的纯文本，最多 1024 字节。"},
+  "inspectstore.local": {"en": "Saving changes site data. localStorage persists across visits, even after you close Developer Tools.", "zh-CN": "保存会更改网站数据。即使关闭开发者工具，localStorage 中的数据也会保留到下次访问。"},
+  "inspectstore.new": {"en": "New value", "zh-CN": "新值"},
+  "inspectstore.save": {"en": "Save", "zh-CN": "保存"},
+  "inspectstore.session": {"en": "Saving changes site data in this tab.", "zh-CN": "保存会更改此标签页中的网站数据。"},
+  "inspectstore.stale": {"en": "The entry changed or is no longer available.", "zh-CN": "该条目已更改或不再可用。"},
+  "inspectstore.undo": {"en": "Undo", "zh-CN": "撤销"}
+}

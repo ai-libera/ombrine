@@ -1,0 +1,22 @@
+{
+  "inspectmap.apply": {"en": "Apply source map", "ko": "소스 맵 적용"},
+  "inspectmap.attach": {"en": "Add source map", "ko": "소스 맵 추가"},
+  "inspectmap.breakpoint": {"en": "Breakpoint", "ko": "중단점"},
+  "inspectmap.cancel": {"en": "Cancel", "ko": "취소"},
+  "inspectmap.full": {"en": "Source map limit reached. Try a smaller map or remove a pasted map.", "ko": "소스 맵 한도에 도달했습니다. 더 작은 맵을 사용하거나 붙여넣은 맵을 제거하세요."},
+  "inspectmap.generated": {"en": "Generated source", "ko": "생성된 소스"},
+  "inspectmap.input": {"en": "Paste a version 3 JSON source map with sourcesContent, up to 512 KiB. No URLs are loaded.", "ko": "sourcesContent가 포함된 버전 3 JSON 소스 맵을 붙여넣으세요(최대 512 KiB). URL은 불러오지 않습니다."},
+  "inspectmap.invalid": {"en": "Cannot read this map. Check the generated script and embedded sources.", "ko": "맵을 읽을 수 없습니다. 생성된 스크립트와 포함된 소스를 확인하세요."},
+  "inspectmap.line": {"en": "Line {n}", "ko": "{n}행"},
+  "inspectmap.original": {"en": "Original source", "ko": "원본 소스"},
+  "inspectmap.pretty": {"en": "Pretty-print", "ko": "코드 정리"},
+  "inspectmap.pretty_failed": {"en": "Formatting unavailable for this script. Showing the unmodified source.", "ko": "이 스크립트는 정리할 수 없습니다. 소스를 그대로 표시합니다."},
+  "inspectmap.pretty_shared": {"en": "Breakpoints apply to the entire generated line, including other formatted lines.", "ko": "중단점은 정리 과정에서 분리된 다른 행을 포함해 생성된 행 전체에 적용됩니다."},
+  "inspectmap.raw": {"en": "Show unformatted", "ko": "정리 전 소스 표시"},
+  "inspectmap.reference": {"en": "Map reference", "ko": "맵 참조"},
+  "inspectmap.remove": {"en": "Remove pasted map", "ko": "붙여넣은 맵 제거"},
+  "inspectmap.replace": {"en": "Replace source map", "ko": "소스 맵 교체"},
+  "inspectmap.shared": {"en": "Several original lines share this breakpoint. Execution can stop on another statement.", "ko": "원본의 여러 행에서 이 중단점을 공유합니다. 다른 구문에서 실행이 멈출 수 있습니다."},
+  "inspectmap.split": {"en": "Using the first of several generated lines.", "ko": "생성된 여러 행 중 첫 번째 행을 사용합니다."},
+  "inspectmap.unmapped": {"en": "No generated code is mapped to this line.", "ko": "이 행에 해당하는 생성 코드가 없습니다."}
+}

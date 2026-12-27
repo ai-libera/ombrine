@@ -1,0 +1,5 @@
+{
+  "inspectperformance.calls": {"en": "Calls", "zh-CN": "调用次数"},
+  "inspectperformance.top": {"en": "Top JavaScript callbacks", "zh-CN": "主要 JavaScript 回调"},
+  "inspectperformance.total": {"en": "Total time", "zh-CN": "总时间"}
+}

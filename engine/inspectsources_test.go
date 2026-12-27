@@ -83,6 +83,13 @@ func TestInspectSourcesClassicAndModule(t *testing.T) {
 		if !classic.Found || !module.Found || slices.Equal(classic.Rows, module.Rows) {
 			t.Errorf("expected listings for both script goals: classic=%+v module=%+v", classic, module)
 		}
+		st := inspectDoc{snap: inspectSnap{
+			Sources: entries,
+			Steps:   []js.DebugStep{{SourceID: entries[1].SourceID, Line: 2}},
+		}}
+		if id := st.traceScript(); id != 2 {
+			t.Errorf("module trace selected source %d, want 2", id)
+		}
 	})
 }
 
@@ -100,7 +107,7 @@ func TestInspectNoHost(t *testing.T) {
 		// Also exercise the path for precompiled scripts, where the engine
 		// calls rememberSource directly instead of passing text to the VM.
 		ds.rememberSource("precompiled.js", "1 + 1", false, false)
-		if ds.sources.entries != nil || ds.sources.bytes != 0 {
+		if ds.sources.entries != nil || ds.sources.bytes != 0 || ds.inspectPaint != nil {
 			t.Error("recorded inspector data without an inspection host")
 		}
 		if rt := scriptRuntime(ds); rt == nil || rt.DebugBytecodeBytes() != 0 {

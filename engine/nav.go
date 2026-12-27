@@ -35,12 +35,15 @@ type navRequest struct {
 	// navigations: address bar, history traversal, reload). Its
 	// effective origin authorizes javascript: URLs and is inherited by
 	// about:blank documents (navsec.go).
-	source     *docState
-	srcdoc     *string // iframe srcdoc navigation
-	userTyped  bool
-	reload     bool
-	viewSource bool
-	reader     *readerReq // the reader view of the URL (reader.go)
+	source    *docState
+	srcdoc    *string // iframe srcdoc navigation
+	userTyped bool
+	reload    bool
+	// Set only for a browser Reload command. Never inherited by a new
+	// page navigation, a history traversal or location.reload().
+	reloadDebug *inspectDebug
+	viewSource  bool
+	reader      *readerReq // the reader view of the URL (reader.go)
 	// pageInit marks a page-initiated navigation without a source
 	// document (history.back(), location.reload() of the top level).
 	pageInit bool
@@ -290,8 +293,16 @@ func (p *Page) loadBlank() {
 // install makes ds the current document.
 func (p *Page) install(ds *docState) {
 	p.comp.invalidate()
+	if p.responsive.touch && p.cur != ds {
+		// A cached document can return later, after its preview ended.
+		p.responsiveTouchChanged(false)
+	}
 	p.cur = ds
+	// A back/forward cache restoration reuses ds.gen. Invalidate queued
+	// inspector actions from the previous visit before publishing ds.
+	p.inspectEpoch.Add(1)
 	p.running.Store(ds)
+	p.restoreResponsive()
 	p.pdfSyncTop()                          // pdfzoom.go: restore page DPR / PDF viewer state on document swap
 	p.unloadHint.Store(ds.stickyActivation) // beforeunload.go
 	p.clearReloadNotices()                  // reloadpolicy.go: old document's reload notices no longer apply
@@ -544,7 +555,7 @@ func (p *Page) navigate(req navRequest) {
 	}()
 }
 
-func (p *Page) cancelNav() {
+func (p *Page) cancelNav() *pendingNav {
 	p.endRestore()
 	p.mu.Lock()
 	nav := p.nav
@@ -554,6 +565,7 @@ func (p *Page) cancelNav() {
 		nav.cancel()
 		p.notifyURL(false) // back to the committed URL
 	}
+	return nav
 }
 
 func (p *Page) navDone(nav *pendingNav, resp *netload.Response, err error) {
@@ -572,6 +584,7 @@ func (p *Page) navDone(nav *pendingNav, resp *netload.Response, err error) {
 	if errors.Is(err, context.Canceled) {
 		p.notifyURL(false)
 		p.setLoading(false)
+		p.restoreReloadDebugger(nav.req.reloadDebug)
 		return
 	}
 	if errors.Is(err, errCSPBlocked) || err == nil && !cspFormRedirectsAllowed(nav.req, resp) {
@@ -584,6 +597,7 @@ func (p *Page) navDone(nav *pendingNav, resp *netload.Response, err error) {
 		nav.cancel()
 		p.notifyURL(false)
 		p.setLoading(false)
+		p.restoreReloadDebugger(nav.req.reloadDebug)
 		return
 	}
 	p.commit(nav, resp, err)
@@ -643,6 +657,9 @@ func (p *Page) commit(nav *pendingNav, resp *netload.Response, err error) {
 		c.User = nil
 		finalURL = &c
 	}
+	if previous := req.reloadDebug; previous != nil && (p.cur == nil || p.cur.gen != previous.gen || !previous.canReload(p.cur)) {
+		req.reloadDebug = nil
+	}
 	if old := p.cur; old != nil {
 		p.saveScroll()
 		p.whileLeaving(func() { // req.histIdx stays valid (bfcache.go)
@@ -700,6 +717,11 @@ func (p *Page) commit(nav *pendingNav, resp *netload.Response, err error) {
 	ds.rd.req = req.reader     // reader.go
 	p.relCommit(ds, resp, err) // popup.go: Cross-Origin-Opener-Policy
 	p.install(ds)
+	if previous := req.reloadDebug; previous != nil && req.reload && !req.pageInit &&
+		!req.traversal && !req.viewSource && req.reader == nil && req.method == "" &&
+		err == nil && resp != nil && !resp.Redirected {
+		previous.rebind(ds)
+	}
 	entry := &histEntry{url: finalURL, docGen: ds.gen, reader: req.reader != nil, refPolicy: req.referrerPolicy()}
 	if resp != nil {
 		entry.referrer = resp.Referrer
@@ -953,6 +975,10 @@ func (p *Page) reload() { p.reloadFrom(false) }
 
 // reloadFrom reloads the current entry; pageInit marks location.reload().
 func (p *Page) reloadFrom(pageInit bool) {
+	p.reloadWithDebugger(pageInit, nil)
+}
+
+func (p *Page) reloadWithDebugger(pageInit bool, debug *inspectDebug) {
 	if p.histIdx < 0 || p.histIdx >= len(p.hist) {
 		return
 	}
@@ -990,21 +1016,27 @@ func (p *Page) reloadFrom(pageInit bool) {
 	if e.referrer != "" {
 		histRef, _ = netload.ParseURL(e.referrer)
 	}
+	if debug != nil && (p.cur == nil || debug.gen != p.cur.gen || !debug.canReload(p.cur) || u != debug.url) {
+		debug = nil
+	}
 	// Preserve the entry's original Referer when present (and on browser
 	// reload); location.reload() on a direct/typed entry (no original
 	// Referer) sends the document itself as Referer (Chromium).
 	hasHistRef := histRef != nil || !pageInit
-	p.navigate(navRequest{url: u, method: method, body: body, contentType: e.contentType, reload: true, pageInit: pageInit,
+	p.navigate(navRequest{url: u, method: method, body: body, contentType: e.contentType, reload: true, pageInit: pageInit, reloadDebug: debug,
 		initiator: init, hasHistRef: hasHistRef, histRef: histRef, refPolicy: e.refPolicy, reader: readerReqFor(e)})
 }
 
 func (p *Page) stop() {
-	p.cancelNav()
+	nav := p.cancelNav()
 	if ds := p.cur; ds != nil {
 		ds.stopLoading()
 		ds.abortParsing()
 	}
 	p.setLoading(false)
+	if nav != nil {
+		p.restoreReloadDebugger(nav.req.reloadDebug)
+	}
 }
 
 // pushState implements history.pushState/replaceState.

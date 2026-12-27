@@ -1,0 +1,22 @@
+{
+  "inspectmap.apply": {"en": "Apply source map", "ru": "Применить карту исходного кода"},
+  "inspectmap.attach": {"en": "Add source map", "ru": "Добавить карту исходного кода"},
+  "inspectmap.breakpoint": {"en": "Breakpoint", "ru": "Точка останова"},
+  "inspectmap.cancel": {"en": "Cancel", "ru": "Отмена"},
+  "inspectmap.full": {"en": "Source map limit reached. Try a smaller map or remove a pasted map.", "ru": "Достигнут лимит карт исходного кода. Выберите карту меньшего размера или удалите вставленную карту."},
+  "inspectmap.generated": {"en": "Generated source", "ru": "Сгенерированный код"},
+  "inspectmap.input": {"en": "Paste a version 3 JSON source map with sourcesContent, up to 512 KiB. No URLs are loaded.", "ru": "Вставьте карту исходного кода версии 3 в формате JSON с полем sourcesContent, не более 512 КиБ. Данные по URL не загружаются."},
+  "inspectmap.invalid": {"en": "Cannot read this map. Check the generated script and embedded sources.", "ru": "Не удалось прочитать карту. Проверьте сгенерированный скрипт и встроенные исходные файлы."},
+  "inspectmap.line": {"en": "Line {n}", "ru": "Строка {n}"},
+  "inspectmap.original": {"en": "Original source", "ru": "Исходный код"},
+  "inspectmap.pretty": {"en": "Pretty-print", "ru": "Форматировать"},
+  "inspectmap.pretty_failed": {"en": "Formatting unavailable for this script. Showing the unmodified source.", "ru": "Форматирование для этого скрипта недоступно. Исходный текст показан без изменений."},
+  "inspectmap.pretty_shared": {"en": "Breakpoints apply to the entire generated line, including other formatted lines.", "ru": "Точки останова действуют на всю сгенерированную строку, включая другие строки после форматирования."},
+  "inspectmap.raw": {"en": "Show unformatted", "ru": "Показать без форматирования"},
+  "inspectmap.reference": {"en": "Map reference", "ru": "Ссылка на карту"},
+  "inspectmap.remove": {"en": "Remove pasted map", "ru": "Удалить вставленную карту"},
+  "inspectmap.replace": {"en": "Replace source map", "ru": "Заменить карту исходного кода"},
+  "inspectmap.shared": {"en": "Several original lines share this breakpoint. Execution can stop on another statement.", "ru": "Эта точка останова относится к нескольким строкам исходного кода. Выполнение может остановиться на другой инструкции."},
+  "inspectmap.split": {"en": "Using the first of several generated lines.", "ru": "Используется первая из нескольких сгенерированных строк."},
+  "inspectmap.unmapped": {"en": "No generated code is mapped to this line.", "ru": "Этой строке не соответствует ни одна строка сгенерированного кода."}
+}

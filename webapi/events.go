@@ -629,13 +629,18 @@ func (cl *Class) Handlers(names ...string) *Class {
 		if lenientThisHandlers[typ] && (typ != "readystatechange" || cl.Name == "Document") {
 			def = cl.LenientProp
 		}
-		def("on"+typ, func(c *Call) js.Value {
+		get, set := w.eventHandlerAccessors(typ)
+		def("on"+typ, get, set)
+	}
+	return cl
+}
+
+func (w *Window) eventHandlerAccessors(typ string) (Fn, SetFn) {
+	return func(c *Call) js.Value {
 			return w.EventHandler(w.handlerTarget(c, typ), typ)
 		}, func(c *Call, v js.Value) {
 			w.SetEventHandler(w.handlerTarget(c, typ), typ, v)
-		})
-	}
-	return cl
+		}
 }
 
 // lenientThisHandlers are the [LegacyLenientThis] event handler

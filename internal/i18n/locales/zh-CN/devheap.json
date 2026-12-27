@@ -1,0 +1,5 @@
+{
+  "inspectheap.paths": {"en": "Buffer paths", "zh-CN": "缓冲区路径"},
+  "inspectheap.sample": {"en": "Sample from selected globals. Other references are omitted. Sizes may overlap and do not measure total retained memory.", "zh-CN": "仅对部分全局变量采样，已省略其他引用。内存范围可能重叠，所列大小不代表保留的内存总量。"},
+  "inspectheap.none": {"en": "No buffers in this sample.", "zh-CN": "此样本中没有缓冲区。"}
+}

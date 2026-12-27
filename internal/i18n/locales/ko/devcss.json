@@ -1,0 +1,15 @@
+{
+  "inspectpage.css_enable": {"en": "Enable", "ko": "사용"},
+  "inspectpage.css_disable": {"en": "Disable", "ko": "사용 안 함"},
+  "inspectpage.css_layout": {"en": "Hover to highlight items and spacing", "ko": "마우스를 올려 항목 및 간격 강조 표시"},
+  "inspectpage.css_matched": {"en": "Matched CSS rules", "ko": "일치하는 CSS 규칙"},
+  "inspectpage.css_ancestor": {"en": "Inheritable properties on", "ko": "상속 가능한 속성이 있는 요소"},
+  "inspectpage.css_specificity": {"en": "Specificity", "ko": "명시도"},
+  "inspectpage.css_limited": {"en": "Some CSS rules or ancestors are omitted.", "ko": "일부 CSS 규칙 또는 상위 요소가 생략되었습니다."},
+  "inspectedit.edit": {"en": "Edit rule", "ko": "규칙 수정"},
+  "inspectedit.apply": {"en": "Apply rule", "ko": "규칙 적용"},
+  "inspectedit.undo": {"en": "Undo rule edit", "ko": "규칙 수정 실행 취소"},
+  "inspectedit.invalid": {"en": "Enter CSS declarations without the surrounding selector and braces.", "ko": "선택자와 바깥쪽 중괄호를 제외한 CSS 선언을 입력하세요."},
+  "inspectedit.policy": {"en": "The page’s content security policy blocks this change.", "ko": "페이지의 콘텐츠 보안 정책이 이 변경을 차단합니다."},
+  "inspectedit.stale": {"en": "The stylesheet changed or is no longer available.", "ko": "스타일시트가 변경되었거나 더 이상 사용할 수 없습니다."}
+}

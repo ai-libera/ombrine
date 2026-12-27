@@ -1,0 +1,7 @@
+{
+  "inspectlabel.apply": {"en": "Apply", "pt-BR": "Aplicar"},
+  "inspectlabel.invalid": {"en": "Enter a single line of plain text up to 1024 bytes without control characters.", "pt-BR": "Digite uma linha de texto simples de até 1024 bytes, sem caracteres de controle."},
+  "inspectlabel.stale": {"en": "The label changed or is no longer available.", "pt-BR": "O rótulo mudou ou não está mais disponível."},
+  "inspectlabel.text": {"en": "Label text", "pt-BR": "Texto do rótulo"},
+  "inspectlabel.undo": {"en": "Undo label edit", "pt-BR": "Desfazer edição do rótulo"}
+}

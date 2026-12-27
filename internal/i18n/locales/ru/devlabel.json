@@ -1,0 +1,7 @@
+{
+  "inspectlabel.apply": {"en": "Apply", "ru": "Применить"},
+  "inspectlabel.invalid": {"en": "Enter a single line of plain text up to 1024 bytes without control characters.", "ru": "Введите одну строку обычного текста длиной до 1024 байт без управляющих символов."},
+  "inspectlabel.stale": {"en": "The label changed or is no longer available.", "ru": "Подпись изменилась или больше недоступна."},
+  "inspectlabel.text": {"en": "Label text", "ru": "Текст подписи"},
+  "inspectlabel.undo": {"en": "Undo label edit", "ru": "Отменить правку подписи"}
+}

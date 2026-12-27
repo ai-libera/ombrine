@@ -406,8 +406,12 @@ func (p *Page) lightStep() {
 			d.updateWebAnimations() // waapi.go: before animation frame callbacks
 			if d.win.HasAnimationFrameCallbacks() && !d.scriptRenderBlocked() && !p.hidden {
 				ts := float64(time.Since(d.start).Microseconds()) / 1000
+				end := p.inspectSpan("animation frame")
 				d.win.RunAnimationFrameCallbacks(ts)
 				d.checkpoint()
+				if end != nil {
+					end()
+				}
 			}
 			d.commitWebAnimations() // waapi.go: pending play/pause tasks
 			d.updateAnimations()
@@ -455,8 +459,12 @@ func (p *Page) renderStep() {
 			if d.win.HasAnimationFrameCallbacks() && !d.scriptRenderBlocked() && !p.hidden {
 				cbStart := time.Now()
 				ts := float64(cbStart.Sub(d.start).Microseconds()) / 1000
+				end := p.inspectSpan("animation frame")
 				d.win.RunAnimationFrameCallbacks(ts)
 				d.checkpoint()
+				if end != nil {
+					end()
+				}
 				p.sched.cb += time.Since(cbStart)
 			}
 			d.commitWebAnimations() // waapi.go: pending play/pause tasks
@@ -586,12 +594,16 @@ func (p *Page) renderStep() {
 		p.direct.valid = false
 		return
 	}
+	if end := p.inspectSpan("paint"); end != nil {
+		defer end()
+	}
 	if t := p.cfg.Tracer; t != nil {
 		t.Begin("paint")
 		defer t.End("paint")
 	}
 	p.frameDmgOK = false // (set by the partial paths below)
 	p.paintSeq++
+	ds.beginInspectPaint()
 	if sx, sy, ok := p.snapScroll(ds, tree); ok {
 		// a fractional root scroll offset is painted at the nearest
 		// whole device pixel (as Chromium snaps the scroll translation),
@@ -632,7 +644,8 @@ func (p *Page) renderStep() {
 	}
 	if animOnly && p.frame != nil && p.frame.Rect.Dx() == p.devW && p.frame.Rect.Dy() == p.devH {
 		p.direct.valid = false
-		if _, ok := p.paintRegion(ds, tree, animRect); ok {
+		if dev, ok := p.paintRegion(ds, tree, animRect); ok {
+			ds.inspectPaint.regions([]image.Rectangle{dev}, 0)
 			p.deliver()
 		}
 		return
@@ -654,6 +667,7 @@ func (p *Page) deliver() {
 		return
 	}
 	if ds := p.cur; ds != nil {
+		ds.inspectPaint.present(p.devW, p.devH)
 		p.syncCompAnims(ds, ds.tree, frameGen) // companim.go
 	}
 }
@@ -786,6 +800,7 @@ func (ds *docState) validationRect(n *dom.Node, field geom.Rect) geom.Rect {
 // paintEditing paints the selection and caret of the focused text field
 // (and the spelling markers of checked fields).
 func (ds *docState) paintEditing(c *gfx.Canvas) {
+	ds.paintInspectMark(c)
 	ds.paintSpelling(c) // spellcheck.go
 	in := &ds.in
 	n := in.editNode

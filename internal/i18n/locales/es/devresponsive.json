@@ -1,0 +1,15 @@
+{
+  "inspectpage.responsive": {"en": "Responsive", "es": "Adaptable"},
+  "inspectpage.phone": {"en": "Phone", "es": "Teléfono"},
+  "inspectpage.tablet": {"en": "Tablet", "es": "Tableta"},
+  "inspectpage.laptop": {"en": "Laptop", "es": "Portátil"},
+  "inspectpage.rotate": {"en": "Rotate", "es": "Girar"},
+  "inspectpage.mouse": {"en": "Use mouse", "es": "Usar ratón"},
+  "inspectpage.touch": {"en": "Simulate touch", "es": "Simular toque"},
+  "inspectpage.restore_view": {"en": "Restore window size", "es": "Restaurar tamaño de ventana"},
+  "inspectpage.vw": {"en": "Width", "es": "Ancho"},
+  "inspectpage.vh": {"en": "Height", "es": "Alto"},
+  "inspectpage.resize": {"en": "Resize", "es": "Cambiar tamaño"},
+  "inspectpage.fit_hint": {"en": "Choose 160–2560 CSS pixels per side. The preview fits the window and resets on navigation.", "es": "Elige entre 160 y 2560 píxeles CSS por lado. La vista previa se ajusta a la ventana y se restablece al navegar."},
+  "inspectpage.preview_off": {"en": "Preview is available for web pages in desktop windows.", "es": "La vista previa está disponible para páginas web en ventanas de escritorio."}
+}

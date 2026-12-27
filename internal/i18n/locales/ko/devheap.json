@@ -1,0 +1,5 @@
+{
+  "inspectheap.paths": {"en": "Buffer paths", "ko": "버퍼 경로"},
+  "inspectheap.sample": {"en": "Sample from selected globals. Other references are omitted. Sizes may overlap and do not measure total retained memory.", "ko": "일부 전역 변수에서 추출한 표본입니다. 다른 참조는 생략됩니다. 크기가 중복될 수 있어 전체 보유 메모리양을 나타내지 않습니다."},
+  "inspectheap.none": {"en": "No buffers in this sample.", "ko": "이 표본에는 버퍼가 없습니다."}
+}

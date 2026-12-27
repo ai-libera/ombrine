@@ -31,6 +31,8 @@ type inspectSourceLine struct {
 	Selected, Breakpoint bool
 }
 
+func (l inspectSourceLine) OriginalScript() int { return inspectOriginalScript(l.ID) }
+
 func inspectSourceQuery(query string) string {
 	if len(query) > inspectSourceQueryBytes {
 		query = strings.TrimSuffix(truncateUTF8(query, inspectSourceQueryBytes), "…")

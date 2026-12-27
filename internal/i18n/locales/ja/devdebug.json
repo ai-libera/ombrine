@@ -1,0 +1,22 @@
+{
+  "inspectdebug.bad_condition": {"en": "Use a variable name, !name, a strict comparison such as name === 'blue', or a number test such as count >= 3.", "ja": "変数名、!name、name === 'blue' のような厳密な比較、または count >= 3 のような数値の比較を使用してください。"},
+  "inspectdebug.condition": {"en": "Condition (optional)", "ja": "条件（任意）"},
+  "inspectdebug.exception": {"en": "Exception", "ja": "例外"},
+  "inspectdebug.exceptions": {"en": "Pause on exceptions", "ja": "例外発生時に一時停止"},
+  "inspectdebug.forget": {"en": "Stop watching {name}", "ja": "{name} のウォッチを解除"},
+  "inspectdebug.formatted": {"en": "Formatted source", "ja": "整形したソース"},
+  "inspectdebug.full": {"en": "Remove a breakpoint before adding another. The limit is {n}.", "ja": "追加する前にブレークポイントを削除してください。上限は {n} 個です。"},
+  "inspectdebug.keep_condition": {"en": "Conditions apply to persistent line breakpoints.", "ja": "条件は行に設定した継続的なブレークポイントに適用されます。"},
+  "inspectdebug.keep_first": {"en": "Remove active breakpoints before starting a separate recording or a one-time pause.", "ja": "別の記録を開始したり、1 回だけ一時停止したりするには、先に有効なブレークポイントを削除してください。"},
+  "inspectdebug.local_hint": {"en": "While paused, enter a name to read its saved value. Resume to run JavaScript.", "ja": "一時停止中は名前を入力すると保存された値が表示されます。JavaScript を実行するには再開してください。"},
+  "inspectdebug.local_name": {"en": "Variable name in the selected frame", "ja": "選択中のフレームの変数名"},
+  "inspectdebug.lookup": {"en": "Look up", "ja": "値を表示"},
+  "inspectdebug.no_binding": {"en": "No preview for this name in the selected frame.", "ja": "選択中のフレームにはこの名前のプレビューがありません。"},
+  "inspectdebug.pending": {"en": "Waiting for a matching script", "ja": "一致するスクリプトを待機中"},
+  "inspectdebug.points": {"en": "Breakpoints", "ja": "ブレークポイント"},
+  "inspectdebug.remove_all": {"en": "Remove all breakpoints", "ja": "すべてのブレークポイントを削除"},
+  "inspectdebug.resume_clear": {"en": "Remove all and resume", "ja": "すべて削除して再開"},
+  "inspectdebug.resume_first": {"en": "Resume JavaScript to use this tool.", "ja": "このツールを使用するには JavaScript の実行を再開してください。"},
+  "inspectdebug.update": {"en": "Update breakpoint on line {n}", "ja": "{n} 行目のブレークポイントを更新"},
+  "inspectdebug.watch_limit": {"en": "Remove a watched name before adding another. The limit is 16.", "ja": "追加する前にウォッチ中の名前を削除してください。上限は 16 個です。"}
+}

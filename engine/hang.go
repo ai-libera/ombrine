@@ -24,6 +24,16 @@ const (
 // Busy reports how long the event loop has been running its current task
 // (0 when it is idle). Goroutine-safe.
 func (p *Page) Busy() time.Duration {
+	if p.inspectClock().resumed != nil {
+		return 0
+	}
+	if d := p.debugPause.Load(); d != nil && d.session.IsPaused() {
+		return 0
+	}
+	return p.busyElapsed()
+}
+
+func (p *Page) busyElapsed() time.Duration {
 	if p.sec.inDialog.Load() {
 		return 0 // waiting for the user to answer a dialog, not hung
 	}
@@ -39,8 +49,27 @@ func (p *Page) Busy() time.Duration {
 // uncatchable termination at the next VM check. Goroutine-safe; it does
 // nothing while the loop is idle.
 func (p *Page) StopScript() {
+	p.stopScript(0)
+}
+
+// Return the detached definitions only for a session that was still
+// armed. Only Reload uses them. Take the pointer in the same operation
+// that disarms it so a concurrent commit cannot replace it in between.
+func (p *Page) stopScript(after time.Duration) (debug *inspectDebug) {
+	if d := p.debugPause.Swap(nil); d != nil {
+		defer d.session.Stop()
+		if d.armedForReload() {
+			debug = d
+		}
+	}
+	// Keep the interpreter suspended until any interrupt is visible
+	// at the next VM check. A deliberate Stop also works during a pause.
+	busy := p.busyElapsed()
+	if busy < after {
+		return
+	}
 	p.sec.stops.Add(1)
-	if p.Busy() == 0 {
+	if busy == 0 {
 		return
 	}
 	ds := p.taskDoc.Load()
@@ -50,14 +79,13 @@ func (p *Page) StopScript() {
 	if ds != nil {
 		ds.interrupt("script stopped by the user")
 	}
+	return
 }
 
 // stopHungScript runs StopScript when the current task has been running
 // for at least hungStop.
 func (p *Page) stopHungScript() {
-	if p.Busy() >= hungStop {
-		p.StopScript()
-	}
+	p.stopScript(hungStop)
 }
 
 // markBusy and markIdle bracket the work of one event-loop iteration.
@@ -82,8 +110,8 @@ func (p *Page) Abandon() {
 	p.mu.Lock()
 	p.queue.freeze()
 	p.mu.Unlock()
-	p.Stop()
 	p.StopScript()
+	p.Stop()
 }
 
 // aborting reports whether the page is closing outside its bounded closeUnload

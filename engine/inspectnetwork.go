@@ -3,10 +3,13 @@ package engine
 import (
 	"context"
 	"net/url"
+	"path"
+	"strconv"
 	"strings"
 	"time"
 	"weak"
 
+	"browser/internal/i18n"
 	"browser/internal/origin"
 	"browser/js"
 	"browser/netload"
@@ -167,4 +170,155 @@ func InspectFetchTiming(ctx context.Context, start, end time.Time) *InspectTimin
 		TLS:     duration(t.SecureConnectionStart, t.ConnectEnd),
 		Request: t.RequestStart.Sub(start), FirstByte: t.ResponseStart.Sub(start),
 	}
+}
+
+type inspectNetworkState struct {
+	id    int64
+	panel string
+	raw   bool
+	page  int
+}
+
+func (p *Page) inspectNetworkAction(st *inspectDoc, tgt InspectTarget, q, view url.Values) string {
+	if st == nil || tgt == nil || !st.snap.Answered || st.snap.Internal ||
+		st.snap.page != tgt.Page() || !st.snap.network.current(tgt.Page()) ||
+		inspectViewName(view) != "network" || q.Get("document") != strconv.FormatUint(st.document, 10) {
+		return ""
+	}
+	if lastValue(q["op"]) == "nethar" {
+		return p.copyInspectHAR(st, tgt, view)
+	}
+	n, err := strconv.ParseInt(view.Get("req"), 10, 64)
+	if err != nil || n <= 0 || q.Get("request") != strconv.FormatInt(n, 10) {
+		return ""
+	}
+	state := &st.network
+	if state.id != n {
+		*state = inspectNetworkState{id: n}
+	}
+	switch lastValue(q["cmd"]) {
+	case "source":
+		// Resolve the call site from this request again. No script
+		// name, URL or position is accepted from a form.
+		r, ok := tgt.Request(n)
+		c := r.Source.caller
+		if ok && st.snap.Scripting && st.snap.network.Allows(tgt.Page(), r.Source) && st.openSource(c.SourceID, c.Line, c.Column) {
+			q.Set("view", "sources")
+			q.Del("req")
+		}
+	case "headers":
+		state.panel = ""
+	case "response", "timing":
+		state.panel = lastValue(q["cmd"])
+	case "pretty", "raw":
+		if state.panel == "response" {
+			state.raw = lastValue(q["cmd"]) == "raw"
+			state.page = 0
+		}
+	case "previous":
+		state.page = max(0, state.page-1)
+	case "next":
+		state.page = min(state.page+1, inspectBodyLimit)
+	case "seek":
+		if page, err := strconv.Atoi(q.Get("bodypage")); err == nil && state.panel == "response" && page > 0 && page <= inspectBodyLimit {
+			state.page = page - 1
+		}
+	}
+	return ""
+}
+
+// Compact labels shared by Network and Performance. Resolve the exact
+// registered script first. A name is only ever used for display.
+func (st *inspectDoc) locationLabel(c js.DebugLocation) string {
+	i := st.scriptIndex(c.SourceID)
+	if c.Line < 1 || c.Column < 1 || i == 0 {
+		return ""
+	}
+	src := st.snap.Sources[i-1]
+	name, line, col := src.Name, c.Line, c.Column
+	// No snippet is needed here, even for hundreds of profile entries.
+	if m := st.sourceMap(src).decoded; m != nil {
+		if p, ok := m.original(line, col); ok {
+			name, line, col = m.files[p.file].Name, p.srcLine, p.srcColumn
+		}
+	}
+	// Leave credentials, queries and opaque URLs out of this label.
+	label := "#" + strconv.Itoa(i)
+	if u, err := url.Parse(name); err == nil && u.Opaque == "" {
+		if base := path.Base(u.EscapedPath()); base != "." && base != "/" {
+			label = agentClean(base, 128)
+		}
+	}
+	return label + ":" + strconv.Itoa(line) + ":" + strconv.Itoa(col)
+}
+
+func (st *inspectDoc) networkDetail(d *inspectPageData, tgt InspectTarget, snap inspectSnap) {
+	s := &st.network
+	dt := d.Detail
+	if !snap.Answered || snap.Internal || !snap.network.current(tgt.Page()) {
+		return
+	}
+	dt.Views = true
+	if snap.Scripting && snap.network.Allows(tgt.Page(), dt.source) {
+		dt.Caller = st.locationLabel(dt.source.caller)
+	}
+	if s.id != dt.N {
+		return
+	}
+	dt.Panel = s.panel
+	if s.panel == "timing" && !snap.network.Allows(tgt.Page(), dt.source) {
+		dt.Timings = dt.Timings[:min(1, len(dt.Timings))] // total only
+		dt.TimingNote = i18n.T("inspectnetwork.no_phases", "No phase measurements are available for this request.")
+	}
+	if s.panel != "response" {
+		return
+	}
+	if dt.pending {
+		dt.Response.Note = i18n.T("inspectnetwork.pending", "Waiting for the complete response…")
+		return
+	}
+	if dt.Error != "" {
+		dt.Response.Note = dt.Error
+		return
+	}
+	r, ok := tgt.(inspectResponseTarget)
+	if ok && snap.network.Allows(tgt.Page(), dt.source) {
+		v, allowed := r.InspectResponse(dt.N, snap.network)
+		if allowed && snap.network.current(tgt.Page()) {
+			dt.Response = s.response(v, dt.mime)
+			return
+		}
+	}
+	dt.Response.Note = i18n.T("inspectnetwork.scope", "Only same-origin responses of the current top document are available.")
+}
+
+// Timings up to the final connection include redirects and queueing. DNS,
+// connection and TLS are nested measurements, not additional durations.
+func inspectPhaseRows(r InspectRequest, now time.Time) ([]inspectKV, string) {
+	dur := r.elapsed(now)
+	ms := func(d time.Duration) string {
+		return strconv.FormatFloat(float64(d)/float64(time.Millisecond), 'f', 2, 64) + " ms"
+	}
+	rows := []inspectKV{{i18n.T("inspectpage.k_duration", "Duration"), ms(dur)}}
+	if r.FromCache {
+		return rows, i18n.T("inspectpage.from_cache", "served from the HTTP cache")
+	}
+	t := r.Timing
+	if t == nil || t.Request < 0 || t.FirstByte < t.Request || t.FirstByte > dur {
+		return rows, i18n.T("inspectnetwork.no_phases", "No phase measurements are available for this request.")
+	}
+	rows = append(rows,
+		inspectKV{i18n.T("inspectnetwork.setup", "Setup and redirects"), ms(t.Request)},
+		inspectKV{i18n.T("inspectnetwork.wait", "Request to first byte"), ms(t.FirstByte - t.Request)},
+		inspectKV{i18n.T("inspectnetwork.receive", "Receiving response"), ms(dur - t.FirstByte)})
+	if t.DNS > 0 {
+		rows = append(rows, inspectKV{i18n.T("inspectnetwork.dns", "DNS lookup (in setup)"), ms(t.DNS)})
+	}
+	if t.Connect > 0 {
+		rows = append(rows, inspectKV{i18n.T("inspectnetwork.connect", "Connection (in setup)"), ms(t.Connect)})
+	}
+	if t.TLS > 0 {
+		rows = append(rows, inspectKV{i18n.T("inspectnetwork.tls", "TLS (in connection)"), ms(t.TLS)})
+	}
+	return rows, ""
 }

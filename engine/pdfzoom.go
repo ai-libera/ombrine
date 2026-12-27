@@ -108,6 +108,10 @@ func (p *Page) effectiveDPR() float64 {
 // applyEffectiveDPR switches p.dpr (or the mobile viewport's base DPR)
 // to effectiveDPR() if it differs (loop goroutine).
 func (p *Page) applyEffectiveDPR() {
+	if p.responsive.owner != nil {
+		p.fitResponsive()
+		return
+	}
 	dpr := p.effectiveDPR()
 	if !(dpr > 0) {
 		return

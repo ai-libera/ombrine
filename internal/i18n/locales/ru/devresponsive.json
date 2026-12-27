@@ -1,0 +1,15 @@
+{
+  "inspectpage.responsive": {"en": "Responsive", "ru": "Адаптивность"},
+  "inspectpage.phone": {"en": "Phone", "ru": "Телефон"},
+  "inspectpage.tablet": {"en": "Tablet", "ru": "Планшет"},
+  "inspectpage.laptop": {"en": "Laptop", "ru": "Ноутбук"},
+  "inspectpage.rotate": {"en": "Rotate", "ru": "Повернуть"},
+  "inspectpage.mouse": {"en": "Use mouse", "ru": "Использовать мышь"},
+  "inspectpage.touch": {"en": "Simulate touch", "ru": "Имитировать касания"},
+  "inspectpage.restore_view": {"en": "Restore window size", "ru": "Вернуть размер окна"},
+  "inspectpage.vw": {"en": "Width", "ru": "Ширина"},
+  "inspectpage.vh": {"en": "Height", "ru": "Высота"},
+  "inspectpage.resize": {"en": "Resize", "ru": "Изменить размер"},
+  "inspectpage.fit_hint": {"en": "Choose 160–2560 CSS pixels per side. The preview fits the window and resets on navigation.", "ru": "Выберите от 160 до 2560 CSS-пикселей для каждой стороны. Предпросмотр подстраивается под окно и сбрасывается при переходе на другую страницу."},
+  "inspectpage.preview_off": {"en": "Preview is available for web pages in desktop windows.", "ru": "Предпросмотр доступен для веб-страниц в окнах на компьютере."}
+}

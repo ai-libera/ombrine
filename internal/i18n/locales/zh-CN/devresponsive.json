@@ -1,0 +1,15 @@
+{
+  "inspectpage.responsive": {"en": "Responsive", "zh-CN": "响应式"},
+  "inspectpage.phone": {"en": "Phone", "zh-CN": "手机"},
+  "inspectpage.tablet": {"en": "Tablet", "zh-CN": "平板电脑"},
+  "inspectpage.laptop": {"en": "Laptop", "zh-CN": "笔记本电脑"},
+  "inspectpage.rotate": {"en": "Rotate", "zh-CN": "旋转"},
+  "inspectpage.mouse": {"en": "Use mouse", "zh-CN": "使用鼠标"},
+  "inspectpage.touch": {"en": "Simulate touch", "zh-CN": "模拟触摸"},
+  "inspectpage.restore_view": {"en": "Restore window size", "zh-CN": "恢复窗口大小"},
+  "inspectpage.vw": {"en": "Width", "zh-CN": "宽度"},
+  "inspectpage.vh": {"en": "Height", "zh-CN": "高度"},
+  "inspectpage.resize": {"en": "Resize", "zh-CN": "调整大小"},
+  "inspectpage.fit_hint": {"en": "Choose 160–2560 CSS pixels per side. The preview fits the window and resets on navigation.", "zh-CN": "每边可设为 160–2560 个 CSS 像素。预览会适应窗口大小，并在导航时重置。"},
+  "inspectpage.preview_off": {"en": "Preview is available for web pages in desktop windows.", "zh-CN": "可在桌面窗口中预览网页。"}
+}

@@ -1,0 +1,7 @@
+{
+  "inspectlabel.apply": {"en": "Apply", "zh-CN": "应用"},
+  "inspectlabel.invalid": {"en": "Enter a single line of plain text up to 1024 bytes without control characters.", "zh-CN": "请输入一行不含控制字符的纯文本，最多 1024 字节。"},
+  "inspectlabel.stale": {"en": "The label changed or is no longer available.", "zh-CN": "标签已更改或不再可用。"},
+  "inspectlabel.text": {"en": "Label text", "zh-CN": "标签文本"},
+  "inspectlabel.undo": {"en": "Undo label edit", "zh-CN": "撤销标签编辑"}
+}

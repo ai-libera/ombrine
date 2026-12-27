@@ -1,0 +1,7 @@
+{
+  "inspectlabel.apply": {"en": "Apply", "es": "Aplicar"},
+  "inspectlabel.invalid": {"en": "Enter a single line of plain text up to 1024 bytes without control characters.", "es": "Escribe una línea de texto sin formato de hasta 1024 bytes, sin caracteres de control."},
+  "inspectlabel.stale": {"en": "The label changed or is no longer available.", "es": "La etiqueta cambió o ya no está disponible."},
+  "inspectlabel.text": {"en": "Label text", "es": "Texto de la etiqueta"},
+  "inspectlabel.undo": {"en": "Undo label edit", "es": "Deshacer la edición de la etiqueta"}
+}

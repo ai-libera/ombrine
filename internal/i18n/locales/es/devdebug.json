@@ -1,0 +1,22 @@
+{
+  "inspectdebug.bad_condition": {"en": "Use a variable name, !name, a strict comparison such as name === 'blue', or a number test such as count >= 3.", "es": "Usa una variable, !nombre, una comparación estricta como nombre === 'azul' o una prueba numérica como contador >= 3."},
+  "inspectdebug.condition": {"en": "Condition (optional)", "es": "Condición (opcional)"},
+  "inspectdebug.exception": {"en": "Exception", "es": "Excepción"},
+  "inspectdebug.exceptions": {"en": "Pause on exceptions", "es": "Pausar en excepciones"},
+  "inspectdebug.forget": {"en": "Stop watching {name}", "es": "Dejar de observar {name}"},
+  "inspectdebug.formatted": {"en": "Formatted source", "es": "Código con formato"},
+  "inspectdebug.full": {"en": "Remove a breakpoint before adding another. The limit is {n}.", "es": "Elimina un punto de interrupción antes de añadir otro. El límite es {n}."},
+  "inspectdebug.keep_condition": {"en": "Conditions apply to persistent line breakpoints.", "es": "Las condiciones se aplican a puntos de interrupción de línea persistentes."},
+  "inspectdebug.keep_first": {"en": "Remove active breakpoints before starting a separate recording or a one-time pause.", "es": "Elimina los puntos de interrupción activos antes de iniciar una grabación independiente o una pausa única."},
+  "inspectdebug.local_hint": {"en": "While paused, enter a name to read its saved value. Resume to run JavaScript.", "es": "Durante la pausa, escribe un nombre para ver su valor guardado. Reanuda la ejecución para ejecutar JavaScript."},
+  "inspectdebug.local_name": {"en": "Variable name in the selected frame", "es": "Nombre de variable en el marco seleccionado"},
+  "inspectdebug.lookup": {"en": "Look up", "es": "Consultar"},
+  "inspectdebug.no_binding": {"en": "No preview for this name in the selected frame.", "es": "No hay vista previa para este nombre en el marco seleccionado."},
+  "inspectdebug.pending": {"en": "Waiting for a matching script", "es": "Esperando un script que coincida"},
+  "inspectdebug.points": {"en": "Breakpoints", "es": "Puntos de interrupción"},
+  "inspectdebug.remove_all": {"en": "Remove all breakpoints", "es": "Eliminar todos los puntos de interrupción"},
+  "inspectdebug.resume_clear": {"en": "Remove all and resume", "es": "Eliminar todos y reanudar"},
+  "inspectdebug.resume_first": {"en": "Resume JavaScript to use this tool.", "es": "Reanuda JavaScript para usar esta herramienta."},
+  "inspectdebug.update": {"en": "Update breakpoint on line {n}", "es": "Actualizar punto de interrupción de la línea {n}"},
+  "inspectdebug.watch_limit": {"en": "Remove a watched name before adding another. The limit is 16.", "es": "Elimina un nombre observado antes de añadir otro. El límite es 16."}
+}

@@ -114,6 +114,9 @@ func (ds *docState) overlayBounds(tree *layout.Tree) (rs []geom.Rect, ok bool) {
 	if im := &ds.p.plat.ime; im.active && (im.ds != ds || im.target == nil || im.target != in.editNode) {
 		return nil, false
 	}
+	if r := ds.inspectMarkRect(); !r.Empty() {
+		rs = append(rs, r.Inset(-overlayInk, -overlayInk, -overlayInk, -overlayInk))
+	}
 	for n, f := range ds.spell.fields {
 		if len(f.ranges) == 0 || !n.IsConnected() || n.OwnerDocument != ds.doc {
 			continue
@@ -176,6 +179,8 @@ func (ds *docState) overlayBounds(tree *layout.Tree) (rs []geom.Rect, ok bool) {
 // display item or its bounds, which repaints its box; web font arrivals
 // repaint whole frames).
 type overlayState struct {
+	inspectMark       *inspectMark
+	inspectItems      uint64
 	focused, edit, ce *dom.Node
 	cb, win           bool
 	caret, anchor     int
@@ -197,7 +202,7 @@ type overlayState struct {
 func (ds *docState) overlayState() overlayState {
 	in := &ds.in
 	st := overlayState{focused: ds.doc.Focused(), edit: in.editNode, ce: in.ceHost, cb: in.cb, win: in.winFocused,
-		caret: in.caret, anchor: in.anchor}
+		caret: in.caret, anchor: in.anchor, inspectMark: ds.inspectMark, inspectItems: ds.inspectItemSignature()}
 	if n := in.editNode; n != nil {
 		st.value = n.EditText()
 		st.validation = in.validation

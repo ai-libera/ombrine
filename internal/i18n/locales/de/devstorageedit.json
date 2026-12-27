@@ -1,0 +1,12 @@
+{
+  "inspectstore.cancel": {"en": "Cancel", "de": "Abbrechen"},
+  "inspectstore.edit": {"en": "Edit", "de": "Bearbeiten"},
+  "inspectstore.failed": {"en": "Could not save this value. Check the site’s storage limit.", "de": "Der Wert konnte nicht gespeichert werden. Prüfen Sie das Speicherlimit der Website."},
+  "inspectstore.invalid": {"en": "Enter a nonempty line of plain text up to 1024 bytes.", "de": "Geben Sie eine nicht leere Zeile Klartext mit höchstens 1024 Byte ein."},
+  "inspectstore.local": {"en": "Saving changes site data. localStorage persists across visits, even after you close Developer Tools.", "de": "Beim Speichern ändern sich die Websitedaten. Einträge in localStorage bleiben bei späteren Besuchen erhalten, auch wenn Sie die Entwicklerwerkzeuge schließen."},
+  "inspectstore.new": {"en": "New value", "de": "Neuer Wert"},
+  "inspectstore.save": {"en": "Save", "de": "Speichern"},
+  "inspectstore.session": {"en": "Saving changes site data in this tab.", "de": "Beim Speichern ändern sich die Websitedaten in diesem Tab."},
+  "inspectstore.stale": {"en": "The entry changed or is no longer available.", "de": "Der Eintrag hat sich geändert oder ist nicht mehr verfügbar."},
+  "inspectstore.undo": {"en": "Undo", "de": "Rückgängig"}
+}

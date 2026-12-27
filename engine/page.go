@@ -229,8 +229,9 @@ type Config struct {
 	// OnContextMenu asks the UI to show the context menu for a right
 	// click the page did not cancel (contextmenu.go); nil: no menu.
 	OnContextMenu func(m ContextMenu)
-	// Inspect connects about:inspect (the console for people) to the
-	// browser's tabs (inspectpage.go); nil: the console is not available.
+	// Inspect connects about:inspect to the browser's tabs (inspectpage.go).
+	// Set it on both the inspector and its targets. With no host, a page
+	// keeps no inspector copies of scripts, bytecode or repaint history.
 	Inspect InspectHost
 	// WebProfile connects about:webprofile to the optional encrypted
 	// remote profile controller (webprofilepage.go); nil when disabled.
@@ -370,8 +371,13 @@ type Config struct {
 
 // Page is one browsing context (a tab).
 type Page struct {
-	cfg    Config
-	loader *netload.Loader
+	inspectProfiler atomic.Pointer[inspectProfile]
+	debugPause      atomic.Pointer[inspectDebug]
+	debugClock      atomic.Pointer[inspectDebugClock]
+	queuedReloads   atomic.Int32  // browser reloads awaiting their turn on the loop
+	inspectEpoch    atomic.Uint64 // increments on each top-level commit and live pause
+	cfg             Config
+	loader          *netload.Loader
 	// ownLoader: the page made its loader (no Config.Loader): its
 	// connections close with the page
 	ownLoader bool
@@ -464,6 +470,7 @@ type Page struct {
 	histIdx    int
 	histSnap   histSnapshot // copy of hist for the UI (sessionhist.go)
 	nav        *pendingNav
+	responsive responsiveViewport // inspectresponsive.go
 	devW       int
 	devH       int
 	dpr        float64
@@ -708,13 +715,24 @@ func (p *Page) Navigate(u string) {
 }
 
 // Back goes one step back in session history.
-func (p *Page) Back() { p.post("navigation", func() { p.historyGo(-1) }) }
+func (p *Page) Back() { p.releaseDebugger(); p.post("navigation", func() { p.historyGo(-1) }) }
 
 // Forward goes one step forward in session history.
-func (p *Page) Forward() { p.post("navigation", func() { p.historyGo(1) }) }
+func (p *Page) Forward() { p.releaseDebugger(); p.post("navigation", func() { p.historyGo(1) }) }
 
-// Reload reloads the current entry.
-func (p *Page) Reload() { p.stopHungScript(); p.post("navigation", func() { p.reload() }) }
+// Reload reloads the current entry. Only this browser command may carry
+// breakpoint definitions into a matching replacement document. Stop the
+// old interpreter before queuing the navigation, even if it is paused.
+func (p *Page) Reload() {
+	p.queuedReloads.Add(1)
+	debug := p.stopScript(hungStop)
+	if !p.post("navigation", func() {
+		p.queuedReloads.Add(-1)
+		p.browserReload(debug)
+	}) {
+		p.queuedReloads.Add(-1)
+	}
+}
 
 // Stop aborts loading: pending fetches are cancelled and parser-blocking
 // waits return immediately.
@@ -722,13 +740,15 @@ func (p *Page) Stop() {
 	p.mu.Lock()
 	nav := p.nav
 	p.mu.Unlock()
+	// Disarm any live pause before cancellation can rebind the debugger
+	// to a document retained by a stopped browser reload.
+	p.stopHungScript()
 	if nav != nil {
 		nav.cancel()
 	}
 	if ds := p.running.Load(); ds != nil && !ds.loadFiredAtomic.Load() {
 		ds.stopLoading()
 	}
-	p.stopHungScript()
 	p.post("navigation", func() { p.stop() })
 }
 
@@ -771,6 +791,7 @@ func (p *Page) SetVisible(visible bool) {
 			if visible {
 				ds.resumeAnimations()
 			} else {
+				ds.clearInspectHover()
 				ds.releaseAnimCanvases() // animdec.go: a paused animation holds one frame
 			}
 			if ds.game != nil {
@@ -781,6 +802,9 @@ func (p *Page) SetVisible(visible bool) {
 			p.dirty = true
 		} else {
 			if ds := p.cur; ds != nil {
+				if ds.ipage != nil && ds.ipage.insp != nil {
+					ds.ipage.insp.gc.last = time.Time{} // exclude collections while hidden
+				}
 				// the interstitial input delay counts again from the next
 				// rendering step that shows the page (render.go): a click
 				// right after a script brings the tab back is not the user's
@@ -1097,6 +1121,7 @@ func (p *Page) signalClose(deadline time.Time, exit bool) {
 		ds.interrupt("page closed")
 		ds.cancel()
 	}
+	p.releaseDebugger()
 }
 
 // postClose releases page-owned resources after the event loop exits.
@@ -1346,6 +1371,11 @@ var ErrPageCrashed = errors.New("This page stopped working due to an internal er
 // the active document panics repeatedly, its potentially corrupted state
 // is discarded and replaced with a static opaque error page (RES-04).
 func (p *Page) safely(what string, fn func()) {
+	if p.inspectProfiler.Load() != nil {
+		if end := p.inspectSpan(what); end != nil {
+			defer end()
+		}
+	}
 	if t := p.cfg.Tracer; t != nil {
 		t.Begin(what)
 		defer t.End(what)
@@ -1400,6 +1430,7 @@ func trimStack(b []byte) string {
 
 // shutdown runs on the loop goroutine when the page closes.
 func (p *Page) shutdown() {
+	p.leaveInspectProfile()
 	p.relShutdown() // popup.go
 	p.swShutdown()  // serviceworker.go
 	p.bfFlush("masked")

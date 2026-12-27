@@ -1,0 +1,19 @@
+{
+  "inspectax.attribute": {"en": "Attribute", "ru": "Атрибут"},
+  "inspectax.content": {"en": "Contents", "ru": "Содержимое"},
+  "inspectax.description": {"en": "Description", "ru": "Описание"},
+  "inspectax.empty": {"en": "No matching nodes.", "ru": "Нет подходящих узлов."},
+  "inspectax.excluded": {"en": "This element has no separate node in the captured accessibility tree.", "ru": "У этого элемента нет отдельного узла в полученном дереве доступности."},
+  "inspectax.from": {"en": "Name source", "ru": "Источник имени"},
+  "inspectax.limited": {"en": "Partial list. The inspector reached its page or display limit.", "ru": "Неполный список. Достигнут предел проверки или отображения."},
+  "inspectax.missing": {"en": "The selected element is outside the current document.", "ru": "Выбранный элемент находится вне текущего документа."},
+  "inspectax.name": {"en": "Accessible name", "ru": "Доступное имя"},
+  "inspectax.order": {"en": "Tab order", "ru": "Порядок обхода Tab"},
+  "inspectax.prohibited": {"en": "Naming is prohibited for this role", "ru": "Эта роль не допускает присвоения имени"},
+  "inspectax.related": {"en": "Related element", "ru": "Связанный элемент"},
+  "inspectax.role": {"en": "Role", "ru": "Роль"},
+  "inspectax.scope": {"en": "Top document only. Select an element to see how its name was computed.", "ru": "Только основной документ. Выберите элемент, чтобы узнать, как вычислено его имя."},
+  "inspectax.states": {"en": "States", "ru": "Состояния"},
+  "inspectax.title": {"en": "Accessibility", "ru": "Специальные возможности"},
+  "inspectax.tree": {"en": "Accessibility tree", "ru": "Дерево доступности"}
+}

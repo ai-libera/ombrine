@@ -274,6 +274,8 @@ type docState struct {
 	lastPrintReq     time.Time               // last window.print() request (printjob.go)
 	printPrev        *printPreviewJob        // the laid-out job of the session's last preview (printjob.go)
 	sources          inspectSourceLog        // JS delivered to the main window (inspectsources.go)
+	inspectMark      *inspectMark            // element highlighted by about:inspect
+	inspectPaint     *inspectPaintLog        // bounded loop-frame damage and fallback history
 	ipage            *internalDoc            // action channel of a top-level internal page (internalchannel.go)
 	imedia           *internalMedia          // script-free audio controls on internal pages (internalmedia.go)
 
@@ -719,6 +721,12 @@ func (ds *docState) destroy() {
 	if ds.unloaded {
 		return
 	}
+	ds.clearInspectHover()
+	if ds.ipage != nil && ds.ipage.insp != nil {
+		ds.ipage.insp.clearDebug()
+		ds.ipage.insp.clearProfile()
+		ds.ipage.insp.clearResponsive()
+	}
 	ds.unloaded = true
 	if ds.unwatchSite != nil {
 		defer ds.unwatchSite()
@@ -728,6 +736,7 @@ func (ds *docState) destroy() {
 	ds.in.scrollEvents = nil
 	ds.in.scrollEndEvents = nil
 	ds.sources = inspectSourceLog{}
+	ds.inspectPaint = nil
 	docGone(ds) // livecount.go
 	ds.saveBook()
 	if ds.gallery != nil {
@@ -1552,7 +1561,12 @@ func (ds *docState) viewport() layout.Viewport {
 	// on scroll containers (and in frames, above). Headless / full-page
 	// capture also hides the viewport scrollbar (NoScrollbars).
 	noSB := p.vv.on || p.cfg.NoScrollbars || p.captureNoScrollbars
-	return layout.Viewport{W: float64(p.devW) / p.dpr, H: float64(p.devH) / p.dpr, DPR: p.dpr, ClassicScrollbars: p.cfg.ClassicScrollbars, NoScrollbars: noSB, OverlayScrollbars: p.vv.on}
+	w, h := float64(p.devW)/p.dpr, float64(p.devH)/p.dpr
+	if v := &p.responsive; v.owner != nil && ds.gen == v.owner.gen {
+		// Keep the requested CSS size exact despite device-pixel rounding.
+		w, h = float64(v.width), float64(v.height)
+	}
+	return layout.Viewport{W: w, H: h, DPR: p.dpr, ClassicScrollbars: p.cfg.ClassicScrollbars, NoScrollbars: noSB, OverlayScrollbars: p.vv.on}
 }
 
 func (ds *docState) mediaEnv() css.MediaEnv {

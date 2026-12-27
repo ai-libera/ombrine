@@ -1,0 +1,15 @@
+{
+  "inspectpage.responsive": {"en": "Responsive", "pt-BR": "Responsivo"},
+  "inspectpage.phone": {"en": "Phone", "pt-BR": "Celular"},
+  "inspectpage.tablet": {"en": "Tablet", "pt-BR": "Tablet"},
+  "inspectpage.laptop": {"en": "Laptop", "pt-BR": "Notebook"},
+  "inspectpage.rotate": {"en": "Rotate", "pt-BR": "Girar"},
+  "inspectpage.mouse": {"en": "Use mouse", "pt-BR": "Usar mouse"},
+  "inspectpage.touch": {"en": "Simulate touch", "pt-BR": "Simular toque"},
+  "inspectpage.restore_view": {"en": "Restore window size", "pt-BR": "Restaurar tamanho da janela"},
+  "inspectpage.vw": {"en": "Width", "pt-BR": "Largura"},
+  "inspectpage.vh": {"en": "Height", "pt-BR": "Altura"},
+  "inspectpage.resize": {"en": "Resize", "pt-BR": "Redimensionar"},
+  "inspectpage.fit_hint": {"en": "Choose 160–2560 CSS pixels per side. The preview fits the window and resets on navigation.", "pt-BR": "Escolha entre 160 e 2560 pixels CSS por lado. A prévia se ajusta à janela e é redefinida ao navegar."},
+  "inspectpage.preview_off": {"en": "Preview is available for web pages in desktop windows.", "pt-BR": "A prévia está disponível para páginas da Web em janelas de computador."}
+}

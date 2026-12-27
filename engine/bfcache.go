@@ -997,6 +997,10 @@ func (p *Page) bfRestore(idx int, pageInit bool) bool {
 // whileLeaving runs fn, which hides or unloads the outgoing document of a
 // navigation, with history mutations ignored (bfState.leaving).
 func (p *Page) whileLeaving(fn func()) {
+	// Page-initiated navigations also pass here. Disarm before pagehide
+	// and before a runtime can enter the back/forward cache.
+	p.releaseDebugger()
+	p.leaveInspectProfile()
 	p.bf.leaving++
 	defer func() { p.bf.leaving-- }()
 	fn()

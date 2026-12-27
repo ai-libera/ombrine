@@ -1,0 +1,13 @@
+{
+  "inspectsamples.cap": {"en": "Up to 512 samples, 512 events or 60 seconds. Parent times include nested work.", "ja": "最大 512 サンプル、512 イベント、または 60 秒間。親の時間には入れ子の処理も含まれます。"},
+  "inspectsamples.clipped": {"en": "Some stacks are incomplete.", "ja": "一部のスタックは不完全です。"},
+  "inspectsamples.hint": {"en": "Sampled by instruction count. Self counts the active function. Total counts each stack containing it once.", "ja": "命令数に基づいてサンプリングします。「自身」は関数が実行中だった回数、「合計」はその関数を含むスタックを 1 回ずつ数えたものです。"},
+  "inspectsamples.limit": {"en": "Sample limit reached.", "ja": "サンプル数の上限に達しました。"},
+  "inspectsamples.missing": {"en": "Unavailable samples", "ja": "利用できないサンプル"},
+  "inspectsamples.record": {"en": "Record with JS samples", "ja": "JS サンプリングを含めて記録"},
+  "inspectsamples.select": {"en": "Select a function to see a sampled stack", "ja": "関数を選択するとサンプルのスタックが表示されます"},
+  "inspectsamples.self": {"en": "Self", "ja": "自身"},
+  "inspectsamples.stack": {"en": "Sampled stack · active function first", "ja": "サンプルのスタック · 実行中の関数が先頭"},
+  "inspectsamples.total": {"en": "Total", "ja": "合計"},
+  "inspectsamples.work": {"en": "JS interpreter samples", "ja": "JS インタープリターのサンプル"}
+}

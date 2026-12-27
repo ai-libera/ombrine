@@ -134,12 +134,13 @@ const DefaultTimeLimit = 10 * time.Second
 
 // Window is a browsing context's global object (window) and its JS runtime.
 type Window struct {
-	host    Host
-	opts    Options
-	rt      *js.Runtime
-	global  *js.Object
-	doc     *dom.Document
-	classes map[string]*Class
+	previewTouchHandlers []previewTouchHandler // IDL properties owned by a responsive preview
+	host                 Host
+	opts                 Options
+	rt                   *js.Runtime
+	global               *js.Object
+	doc                  *dom.Document
+	classes              map[string]*Class
 	// lazyArena holds the lazy member records of every class, in blocks
 	// (binding.go newLazyMember): the pristine members forwardForeign runs.
 	lazyArena [][]lazyMember

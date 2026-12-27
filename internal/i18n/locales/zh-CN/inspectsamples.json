@@ -1,0 +1,13 @@
+{
+  "inspectsamples.cap": {"en": "Up to 512 samples, 512 events or 60 seconds. Parent times include nested work.", "zh-CN": "最多 512 个样本、512 个事件或 60 秒。父级耗时包含嵌套操作。"},
+  "inspectsamples.clipped": {"en": "Some stacks are incomplete.", "zh-CN": "部分堆栈不完整。"},
+  "inspectsamples.hint": {"en": "Sampled by instruction count. Self counts the active function. Total counts each stack containing it once.", "zh-CN": "按指令数采样。“自身”统计函数处于活动状态的次数。“总计”对包含该函数的每个堆栈只计一次。"},
+  "inspectsamples.limit": {"en": "Sample limit reached.", "zh-CN": "已达到样本上限。"},
+  "inspectsamples.missing": {"en": "Unavailable samples", "zh-CN": "不可用的样本"},
+  "inspectsamples.record": {"en": "Record with JS samples", "zh-CN": "录制并采集 JS 样本"},
+  "inspectsamples.select": {"en": "Select a function to see a sampled stack", "zh-CN": "选择函数以查看采样堆栈"},
+  "inspectsamples.self": {"en": "Self", "zh-CN": "自身"},
+  "inspectsamples.stack": {"en": "Sampled stack · active function first", "zh-CN": "采样堆栈 · 活动函数在前"},
+  "inspectsamples.total": {"en": "Total", "zh-CN": "总计"},
+  "inspectsamples.work": {"en": "JS interpreter samples", "zh-CN": "JS 解释器样本"}
+}

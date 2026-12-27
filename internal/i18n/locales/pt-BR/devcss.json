@@ -1,0 +1,15 @@
+{
+  "inspectpage.css_enable": {"en": "Enable", "pt-BR": "Ativar"},
+  "inspectpage.css_disable": {"en": "Disable", "pt-BR": "Desativar"},
+  "inspectpage.css_layout": {"en": "Hover to highlight items and spacing", "pt-BR": "Passe o cursor para destacar os itens e o espaçamento"},
+  "inspectpage.css_matched": {"en": "Matched CSS rules", "pt-BR": "Regras CSS correspondentes"},
+  "inspectpage.css_ancestor": {"en": "Inheritable properties on", "pt-BR": "Propriedades herdáveis de"},
+  "inspectpage.css_specificity": {"en": "Specificity", "pt-BR": "Especificidade"},
+  "inspectpage.css_limited": {"en": "Some CSS rules or ancestors are omitted.", "pt-BR": "Algumas regras CSS ou elementos ancestrais foram omitidos."},
+  "inspectedit.edit": {"en": "Edit rule", "pt-BR": "Editar regra"},
+  "inspectedit.apply": {"en": "Apply rule", "pt-BR": "Aplicar regra"},
+  "inspectedit.undo": {"en": "Undo rule edit", "pt-BR": "Desfazer edição da regra"},
+  "inspectedit.invalid": {"en": "Enter CSS declarations without the surrounding selector and braces.", "pt-BR": "Insira as declarações CSS sem o seletor e sem as chaves que as delimitam."},
+  "inspectedit.policy": {"en": "The page’s content security policy blocks this change.", "pt-BR": "A política de segurança de conteúdo da página bloqueia esta alteração."},
+  "inspectedit.stale": {"en": "The stylesheet changed or is no longer available.", "pt-BR": "A folha de estilos foi alterada ou não está mais disponível."}
+}

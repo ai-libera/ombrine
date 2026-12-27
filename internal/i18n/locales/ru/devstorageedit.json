@@ -1,0 +1,12 @@
+{
+  "inspectstore.cancel": {"en": "Cancel", "ru": "Отмена"},
+  "inspectstore.edit": {"en": "Edit", "ru": "Изменить"},
+  "inspectstore.failed": {"en": "Could not save this value. Check the site’s storage limit.", "ru": "Не удалось сохранить значение. Проверьте лимит хранилища сайта."},
+  "inspectstore.invalid": {"en": "Enter a nonempty line of plain text up to 1024 bytes.", "ru": "Введите непустую строку обычного текста длиной до 1024 байт."},
+  "inspectstore.local": {"en": "Saving changes site data. localStorage persists across visits, even after you close Developer Tools.", "ru": "При сохранении изменятся данные сайта. Данные localStorage сохраняются между посещениями, даже после закрытия инструментов разработчика."},
+  "inspectstore.new": {"en": "New value", "ru": "Новое значение"},
+  "inspectstore.save": {"en": "Save", "ru": "Сохранить"},
+  "inspectstore.session": {"en": "Saving changes site data in this tab.", "ru": "При сохранении изменятся данные сайта в этой вкладке."},
+  "inspectstore.stale": {"en": "The entry changed or is no longer available.", "ru": "Запись изменилась или больше недоступна."},
+  "inspectstore.undo": {"en": "Undo", "ru": "Отменить"}
+}

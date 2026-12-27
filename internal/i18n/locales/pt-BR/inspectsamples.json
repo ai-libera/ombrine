@@ -1,0 +1,13 @@
+{
+  "inspectsamples.cap": {"en": "Up to 512 samples, 512 events or 60 seconds. Parent times include nested work.", "pt-BR": "Até 512 amostras, 512 eventos ou 60 segundos. Os tempos incluem as tarefas aninhadas."},
+  "inspectsamples.clipped": {"en": "Some stacks are incomplete.", "pt-BR": "Algumas pilhas estão incompletas."},
+  "inspectsamples.hint": {"en": "Sampled by instruction count. Self counts the active function. Total counts each stack containing it once.", "pt-BR": "A amostragem se baseia na contagem de instruções. Próprias conta as amostras em que a função está ativa. Total conta uma vez cada pilha que a contém."},
+  "inspectsamples.limit": {"en": "Sample limit reached.", "pt-BR": "Limite de amostras atingido."},
+  "inspectsamples.missing": {"en": "Unavailable samples", "pt-BR": "Amostras indisponíveis"},
+  "inspectsamples.record": {"en": "Record with JS samples", "pt-BR": "Gravar com amostragem de JS"},
+  "inspectsamples.select": {"en": "Select a function to see a sampled stack", "pt-BR": "Selecione uma função para ver uma pilha de amostra"},
+  "inspectsamples.self": {"en": "Self", "pt-BR": "Próprias"},
+  "inspectsamples.stack": {"en": "Sampled stack · active function first", "pt-BR": "Pilha de amostra · função ativa primeiro"},
+  "inspectsamples.total": {"en": "Total", "pt-BR": "Total"},
+  "inspectsamples.work": {"en": "JS interpreter samples", "pt-BR": "Amostras do interpretador JS"}
+}

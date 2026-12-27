@@ -133,7 +133,7 @@ func (p *Page) WebDriverScript(ctx context.Context, prefix, body string, args []
 		}
 		fn, err := w.EvalPrivileged("(function(){\n" + body + "\n})")
 		if err != nil {
-			fail(agentJSError(rt, err))
+			fail(agentJSError(rt, err, false))
 			return
 		}
 		// Promise resolution also assimilates thenables and ignores repeated calls.
@@ -152,7 +152,7 @@ func (p *Page) WebDriverScript(ctx context.Context, prefix, body string, args []
 			return
 		}
 		if _, err = w.CallPrivileged(wrapper, js.Undefined, fn, values, callback(false), callback(true)); err != nil {
-			fail(agentJSError(rt, err))
+			fail(agentJSError(rt, err, false))
 		}
 	})
 	if !ok && ctx.Err() == nil {

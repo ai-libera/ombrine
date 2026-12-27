@@ -1,0 +1,15 @@
+{
+  "inspectpage.responsive": {"en": "Responsive", "fr": "Adaptatif"},
+  "inspectpage.phone": {"en": "Phone", "fr": "Téléphone"},
+  "inspectpage.tablet": {"en": "Tablet", "fr": "Tablette"},
+  "inspectpage.laptop": {"en": "Laptop", "fr": "Ordinateur portable"},
+  "inspectpage.rotate": {"en": "Rotate", "fr": "Pivoter"},
+  "inspectpage.mouse": {"en": "Use mouse", "fr": "Utiliser la souris"},
+  "inspectpage.touch": {"en": "Simulate touch", "fr": "Simuler le toucher"},
+  "inspectpage.restore_view": {"en": "Restore window size", "fr": "Rétablir la taille de la fenêtre"},
+  "inspectpage.vw": {"en": "Width", "fr": "Largeur"},
+  "inspectpage.vh": {"en": "Height", "fr": "Hauteur"},
+  "inspectpage.resize": {"en": "Resize", "fr": "Redimensionner"},
+  "inspectpage.fit_hint": {"en": "Choose 160–2560 CSS pixels per side. The preview fits the window and resets on navigation.", "fr": "Choisissez entre 160 et 2560 pixels CSS par côté. L’aperçu s’adapte à la fenêtre et se réinitialise à la navigation."},
+  "inspectpage.preview_off": {"en": "Preview is available for web pages in desktop windows.", "fr": "L’aperçu est disponible pour les pages web dans les fenêtres de bureau."}
+}

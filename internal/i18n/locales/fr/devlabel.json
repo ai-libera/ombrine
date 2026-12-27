@@ -1,0 +1,7 @@
+{
+  "inspectlabel.apply": {"en": "Apply", "fr": "Appliquer"},
+  "inspectlabel.invalid": {"en": "Enter a single line of plain text up to 1024 bytes without control characters.", "fr": "Saisissez une ligne de texte brut de 1 024 octets maximum, sans caractères de contrôle."},
+  "inspectlabel.stale": {"en": "The label changed or is no longer available.", "fr": "Le libellé a changé ou n’est plus disponible."},
+  "inspectlabel.text": {"en": "Label text", "fr": "Texte du libellé"},
+  "inspectlabel.undo": {"en": "Undo label edit", "fr": "Annuler la modification du libellé"}
+}

@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"browser/dom"
+	"browser/platform"
 )
 
 // Tests of about:inspect, the console for people (inspectpage.go).
@@ -207,13 +209,51 @@ func TestInspectEvalJavaScriptOff(t *testing.T) {
 	if !disabled {
 		t.Error("console input enabled with JavaScript off")
 	}
-	// forced through anyway: the engine refuses
+	// Force a submission with the displayed document and pause revision.
+	// The engine must refuse it even if the UI's disabled check is skipped.
 	tp.do(func(d *Doc) {
 		pastInputDelay(d)
 		d.ds.notifyActivation()
-		d.ds.ipageRun(url.Values{"op": {"eval"}, "src": {"1+1"}}, false, nil)
+		st := d.ds.ipage.insp
+		d.ds.ipageRun(url.Values{"op": {"eval"}, "src": {"1+1"},
+			"document": {strconv.FormatUint(st.document, 10)},
+			"visits":   {strconv.FormatUint(st.snap.inspectEpoch, 10)}}, false, nil)
 	})
 	waitText(t, tp, "refusal", "JavaScript is disabled for this page")
+}
+
+func TestInspectWaterfall(t *testing.T) {
+	start := time.Unix(100, 0)
+	reqs := []InspectRequest{
+		{ID: 1, Dest: "script", Start: start.Add(50 * time.Millisecond), Done: true, Duration: 50 * time.Millisecond},
+		{ID: 2, Dest: "document", Start: start, Done: true, Duration: 200 * time.Millisecond},
+		{ID: 3, Dest: "image", Start: start.Add(150 * time.Millisecond), Done: true, Blocked: true},
+	}
+	view := func(dest string) inspectPageData {
+		var d inspectPageData
+		new(Page).inspectNetwork(&d, &fakeInspect{}, reqs, url.Values{"type": {dest}})
+		return d
+	}
+	d := view("")
+	if d.Span != "200 ms" || d.Reqs[0].BarLeft != "25.000" || d.Reqs[0].BarWidth != "25.000" ||
+		d.Reqs[1].BarWidth != "100.000" || d.Reqs[2].BarLeft != "75.000" {
+		t.Errorf("overlapping requests: %s %+v", d.Span, d.Reqs)
+	}
+	d = view("script")
+	if d.Span != "50 ms" || len(d.Reqs) != 1 || d.Reqs[0].BarLeft != "0.000" || d.Reqs[0].BarWidth != "100.000" {
+		t.Errorf("filtered timeline: %s %+v", d.Span, d.Reqs)
+	}
+	d = view("image")
+	if d.Span != "0 ms" || d.Reqs[0].BarWidth != "0.000" || d.Reqs[0].BarLabel == "" {
+		t.Errorf("instantaneous request: %s %+v", d.Span, d.Reqs)
+	}
+	for _, streaming := range []bool{false, true} {
+		reqs[0].Done, reqs[0].Streaming = streaming, streaming
+		first, span := inspectWaterfall(reqs, start.Add(time.Second))
+		if !first.Equal(start) || span != time.Second {
+			t.Errorf("live timeline (streaming %t): %v %v", streaming, first, span)
+		}
+	}
 }
 
 func TestInspectNetwork(t *testing.T) {
@@ -231,10 +271,15 @@ func TestInspectNetwork(t *testing.T) {
 	ipAct(tp, formWith("op", "view"), nil, "view=network")
 	waitText(t, tp, "network view", "4 requests")
 	text := docText(tp)
-	for _, want := range []string{"https://ads.test/ad.js", "Blocked by the content blocker", "1 blocked", "1 failed", "pending", "2.0 kB", "120 ms", "500"} {
+	for _, want := range []string{"https://ads.test/ad.js", "Blocked by the content blocker", "1 blocked", "1 failed", "pending", "Waterfall", "2.0 KiB", "120 ms", "500"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("network view lacks %q:\n%s", want, text)
 		}
+	}
+	if !hasElement(tp, func(n *dom.Node) bool {
+		return n.GetAttr("class") == "span live" && strings.HasPrefix(n.GetAttr("style"), "left:0.000%;width:")
+	}) {
+		t.Error("missing live waterfall bar")
 	}
 	// failed-only filter
 	ipChange(tp, formWith("op", "filter"), "failed", "on")
@@ -410,7 +455,15 @@ func TestInspectScreenshots(t *testing.T) {
 	if dir == "" {
 		t.Skip("BROWSERGO_PAGES_SHOT not set")
 	}
-	target := loadPage(t, `<title>Example shop</title><main id=main class="page wide"><h1 style="margin:12px;padding:4px 8px;border:1px solid">Deals</h1><p>x</p></main>`)
+	target := inspectEngineTarget(t, `<title>Example shop</title>
+<style>main{width:450px;overflow:hidden;border-radius:8px} .price{background:#ffde88;opacity:.85}
+@optional effects; .offer{image-mode:letterbox;width:auto-fit;zoom:1}</style>
+<main id=main class="page wide"><h1 style="margin:12px;padding:4px 8px;border:1px solid">Deals</h1><p class=price>Summer sale</p></main>
+<script>function discount(price) {
+  if (price > 20) return price * 0.8;
+  return price;
+}
+window.offer = discount(25);</script>`)
 	var ref string
 	target.do(func(d *Doc) { ref = d.AgentRef(d.Document().GetElementByID("main").FirstChild) })
 	now := time.Now()
@@ -461,5 +514,58 @@ func TestInspectScreenshots(t *testing.T) {
 		tp.load("about:inspect?tab=t1&view=element&el=" + ref)
 		waitText(t, tp, "element", "Box model")
 		shot("inspect-element")
+		for _, tool := range []string{"layout", "paint", "bytecode", "gc", "budgets", "diagnostics"} {
+			tp.load("about:inspect?tab=t1&view=engine&tool=" + tool)
+			tp.waitFor(tool, func(d *Doc) bool {
+				st := d.ds.ipage.insp
+				return st != nil && st.snap.Engine != nil && st.snap.Engine.Tool == tool
+			})
+			if tool == "layout" {
+				waitText(t, tp, "heading box", "h1")
+				ipAct(tp, formWith("op", "enginerow"), nil, "row=4")
+				waitText(t, tp, "box model", "padding")
+			}
+			if tool == "bytecode" {
+				// A snapshot can arrive before parsing finishes. Wait for
+				// the view to be rendered before changing its selector.
+				waitText(t, tp, "function selector", "Script body")
+				ipChange(tp, formWith("op", "codefunction"), "function", "1")
+				waitText(t, tp, "source location", "price * 0.8")
+			}
+			if tool == "gc" {
+				// Give the screenshot fixture a repeatable history with
+				// several intervals containing more than one collection.
+				waitText(t, tp, "collector", "Peak JS estimate")
+				tp.do(func(d *Doc) {
+					m := &d.ds.ipage.insp.gc
+					m.action("clear")
+					var cycles int64
+					var paused time.Duration
+					for i := range 48 {
+						js := int64(768+i*8+i%9*70) << 10
+						var pauses []time.Duration
+						if i%6 == 3 {
+							pauses = append(pauses, time.Duration(45+i%5*21)*time.Microsecond)
+						}
+						if i%13 == 2 {
+							pauses = append(pauses, 90*time.Microsecond)
+						}
+						for _, p := range pauses {
+							paused += p
+							cycles++
+						}
+						m.appendSample(now.Add(time.Duration(i)*time.Second), js, cycles, paused, pauses...)
+					}
+					m.action("stop")
+					d.ds.inspectRender(true)
+				})
+			}
+			shot("inspect-" + tool)
+			if !dark {
+				tp.SendInput(platform.ResizeEvent{W: 420, H: 720})
+				shot("inspect-" + tool + "-narrow")
+				tp.SendInput(platform.ResizeEvent{W: 1000, H: 640})
+			}
+		}
 	}
 }

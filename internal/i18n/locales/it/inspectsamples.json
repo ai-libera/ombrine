@@ -1,0 +1,13 @@
+{
+  "inspectsamples.cap": {"en": "Up to 512 samples, 512 events or 60 seconds. Parent times include nested work.", "it": "Fino a 512 campioni, 512 eventi o 60 secondi. I tempi includono le attività annidate."},
+  "inspectsamples.clipped": {"en": "Some stacks are incomplete.", "it": "Alcuni stack sono incompleti."},
+  "inspectsamples.hint": {"en": "Sampled by instruction count. Self counts the active function. Total counts each stack containing it once.", "it": "Il campionamento si basa sul numero di istruzioni. Propri conta i campioni in cui la funzione è attiva. Totale conta una volta ogni stack che la contiene."},
+  "inspectsamples.limit": {"en": "Sample limit reached.", "it": "Limite di campioni raggiunto."},
+  "inspectsamples.missing": {"en": "Unavailable samples", "it": "Campioni non disponibili"},
+  "inspectsamples.record": {"en": "Record with JS samples", "it": "Registra con campionamento JS"},
+  "inspectsamples.select": {"en": "Select a function to see a sampled stack", "it": "Seleziona una funzione per vedere uno stack campionato"},
+  "inspectsamples.self": {"en": "Self", "it": "Propri"},
+  "inspectsamples.stack": {"en": "Sampled stack · active function first", "it": "Stack campionato · prima la funzione attiva"},
+  "inspectsamples.total": {"en": "Total", "it": "Totale"},
+  "inspectsamples.work": {"en": "JS interpreter samples", "it": "Campioni dell’interprete JS"}
+}

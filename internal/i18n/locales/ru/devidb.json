@@ -1,0 +1,11 @@
+{
+  "inspectdb.busy": {"en": "Database busy. Refresh after the transaction finishes.", "ru": "База данных занята. Обновите снимок после завершения транзакции."},
+  "inspectdb.close": {"en": "Close snapshot", "ru": "Закрыть снимок"},
+  "inspectdb.key": {"en": "Key unavailable", "ru": "Ключ недоступен"},
+  "inspectdb.limited": {"en": "Partial snapshot. The viewer limits store names, record sizes and the number of records.", "ru": "Неполный снимок. Действуют ограничения на имена хранилищ, размер и количество записей."},
+  "inspectdb.omitted": {"en": "No preview · {size}", "ru": "Нет предпросмотра · {size}"},
+  "inspectdb.refresh": {"en": "Refresh snapshot", "ru": "Обновить снимок"},
+  "inspectdb.snapshot": {"en": "Read-only snapshot of committed records. Refresh to see changes.", "ru": "Снимок подтверждённых записей только для чтения. Обновите его, чтобы увидеть изменения."},
+  "inspectdb.stores": {"en": "Object stores", "ru": "Хранилища объектов"},
+  "inspectdb.unavailable": {"en": "This database or store is no longer available. Refresh the list and try again.", "ru": "База данных или хранилище больше не доступны. Обновите список и повторите попытку."}
+}

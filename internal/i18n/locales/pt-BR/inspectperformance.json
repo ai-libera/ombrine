@@ -1,0 +1,5 @@
+{
+  "inspectperformance.calls": {"en": "Calls", "pt-BR": "Chamadas"},
+  "inspectperformance.top": {"en": "Top JavaScript callbacks", "pt-BR": "Principais callbacks JavaScript"},
+  "inspectperformance.total": {"en": "Total time", "pt-BR": "Tempo total"}
+}

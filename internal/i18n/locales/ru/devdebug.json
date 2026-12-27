@@ -1,0 +1,22 @@
+{
+  "inspectdebug.bad_condition": {"en": "Use a variable name, !name, a strict comparison such as name === 'blue', or a number test such as count >= 3.", "ru": "Используйте имя переменной, !name, строгое сравнение вроде name === 'blue' или числовое условие вроде count >= 3."},
+  "inspectdebug.condition": {"en": "Condition (optional)", "ru": "Условие (необязательно)"},
+  "inspectdebug.exception": {"en": "Exception", "ru": "Исключение"},
+  "inspectdebug.exceptions": {"en": "Pause on exceptions", "ru": "Остановиться при исключении"},
+  "inspectdebug.forget": {"en": "Stop watching {name}", "ru": "Прекратить наблюдение за {name}"},
+  "inspectdebug.formatted": {"en": "Formatted source", "ru": "Отформатированный код"},
+  "inspectdebug.full": {"en": "Remove a breakpoint before adding another. The limit is {n}.", "ru": "Удалите одну точку останова, прежде чем добавлять другую. Максимум — {n}."},
+  "inspectdebug.keep_condition": {"en": "Conditions apply to persistent line breakpoints.", "ru": "Условия применяются к постоянным точкам останова на строках."},
+  "inspectdebug.keep_first": {"en": "Remove active breakpoints before starting a separate recording or a one-time pause.", "ru": "Перед началом отдельной записи или однократной приостановкой удалите активные точки останова."},
+  "inspectdebug.local_hint": {"en": "While paused, enter a name to read its saved value. Resume to run JavaScript.", "ru": "Во время паузы введите имя, чтобы посмотреть сохранённое значение. Для запуска JavaScript возобновите выполнение."},
+  "inspectdebug.local_name": {"en": "Variable name in the selected frame", "ru": "Имя переменной в выбранном кадре стека"},
+  "inspectdebug.lookup": {"en": "Look up", "ru": "Показать значение"},
+  "inspectdebug.no_binding": {"en": "No preview for this name in the selected frame.", "ru": "Нет данных для этого имени в выбранном кадре стека."},
+  "inspectdebug.pending": {"en": "Waiting for a matching script", "ru": "Ожидание подходящего скрипта"},
+  "inspectdebug.points": {"en": "Breakpoints", "ru": "Точки останова"},
+  "inspectdebug.remove_all": {"en": "Remove all breakpoints", "ru": "Удалить все точки останова"},
+  "inspectdebug.resume_clear": {"en": "Remove all and resume", "ru": "Удалить все и продолжить"},
+  "inspectdebug.resume_first": {"en": "Resume JavaScript to use this tool.", "ru": "Для работы с этим инструментом возобновите выполнение JavaScript."},
+  "inspectdebug.update": {"en": "Update breakpoint on line {n}", "ru": "Обновить точку останова в строке {n}"},
+  "inspectdebug.watch_limit": {"en": "Remove a watched name before adding another. The limit is 16.", "ru": "Прежде чем добавить новое имя, удалите одно из отслеживаемых. Максимум — 16."}
+}

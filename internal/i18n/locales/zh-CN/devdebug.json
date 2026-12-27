@@ -1,0 +1,22 @@
+{
+  "inspectdebug.bad_condition": {"en": "Use a variable name, !name, a strict comparison such as name === 'blue', or a number test such as count >= 3.", "zh-CN": "请使用变量名、!name、严格比较（如 name === 'blue'）或数值比较（如 count >= 3）。"},
+  "inspectdebug.condition": {"en": "Condition (optional)", "zh-CN": "条件（可选）"},
+  "inspectdebug.exception": {"en": "Exception", "zh-CN": "异常"},
+  "inspectdebug.exceptions": {"en": "Pause on exceptions", "zh-CN": "发生异常时暂停"},
+  "inspectdebug.forget": {"en": "Stop watching {name}", "zh-CN": "停止监视 {name}"},
+  "inspectdebug.formatted": {"en": "Formatted source", "zh-CN": "格式化的源码"},
+  "inspectdebug.full": {"en": "Remove a breakpoint before adding another. The limit is {n}.", "zh-CN": "请先移除一个断点，再添加其他断点。最多可设置 {n} 个断点。"},
+  "inspectdebug.keep_condition": {"en": "Conditions apply to persistent line breakpoints.", "zh-CN": "条件适用于持续生效的行断点。"},
+  "inspectdebug.keep_first": {"en": "Remove active breakpoints before starting a separate recording or a one-time pause.", "zh-CN": "请先移除活动断点，再开始单独录制或设置单次暂停。"},
+  "inspectdebug.local_hint": {"en": "While paused, enter a name to read its saved value. Resume to run JavaScript.", "zh-CN": "暂停时，输入名称即可查看已保存的值。请恢复执行后再运行 JavaScript。"},
+  "inspectdebug.local_name": {"en": "Variable name in the selected frame", "zh-CN": "所选调用帧中的变量名"},
+  "inspectdebug.lookup": {"en": "Look up", "zh-CN": "查看值"},
+  "inspectdebug.no_binding": {"en": "No preview for this name in the selected frame.", "zh-CN": "所选调用帧中没有此名称的预览。"},
+  "inspectdebug.pending": {"en": "Waiting for a matching script", "zh-CN": "正在等待匹配的脚本"},
+  "inspectdebug.points": {"en": "Breakpoints", "zh-CN": "断点"},
+  "inspectdebug.remove_all": {"en": "Remove all breakpoints", "zh-CN": "移除所有断点"},
+  "inspectdebug.resume_clear": {"en": "Remove all and resume", "zh-CN": "全部移除并恢复执行"},
+  "inspectdebug.resume_first": {"en": "Resume JavaScript to use this tool.", "zh-CN": "请恢复执行 JavaScript 以使用此工具。"},
+  "inspectdebug.update": {"en": "Update breakpoint on line {n}", "zh-CN": "更新第 {n} 行的断点"},
+  "inspectdebug.watch_limit": {"en": "Remove a watched name before adding another. The limit is 16.", "zh-CN": "请先移除一个正在监视的名称，再添加其他名称。最多可监视 16 个名称。"}
+}

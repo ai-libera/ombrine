@@ -1,0 +1,22 @@
+{
+  "inspectmap.apply": {"en": "Apply source map", "ja": "ソースマップを適用"},
+  "inspectmap.attach": {"en": "Add source map", "ja": "ソースマップを追加"},
+  "inspectmap.breakpoint": {"en": "Breakpoint", "ja": "ブレークポイント"},
+  "inspectmap.cancel": {"en": "Cancel", "ja": "キャンセル"},
+  "inspectmap.full": {"en": "Source map limit reached. Try a smaller map or remove a pasted map.", "ja": "ソースマップの上限に達しました。小さいマップを試すか、貼り付けたマップを削除してください。"},
+  "inspectmap.generated": {"en": "Generated source", "ja": "生成されたソース"},
+  "inspectmap.input": {"en": "Paste a version 3 JSON source map with sourcesContent, up to 512 KiB. No URLs are loaded.", "ja": "sourcesContent を含むバージョン 3 の JSON ソースマップ（最大 512 KiB）を貼り付けてください。URL の読み込みは行いません。"},
+  "inspectmap.invalid": {"en": "Cannot read this map. Check the generated script and embedded sources.", "ja": "マップを読み取れません。生成されたスクリプトと埋め込まれたソースを確認してください。"},
+  "inspectmap.line": {"en": "Line {n}", "ja": "{n} 行目"},
+  "inspectmap.original": {"en": "Original source", "ja": "元のソース"},
+  "inspectmap.pretty": {"en": "Pretty-print", "ja": "整形"},
+  "inspectmap.pretty_failed": {"en": "Formatting unavailable for this script. Showing the unmodified source.", "ja": "このスクリプトは整形できません。ソースをそのまま表示します。"},
+  "inspectmap.pretty_shared": {"en": "Breakpoints apply to the entire generated line, including other formatted lines.", "ja": "ブレークポイントは、整形で分割された他の行も含め、生成された行全体に適用されます。"},
+  "inspectmap.raw": {"en": "Show unformatted", "ja": "整形前のソースを表示"},
+  "inspectmap.reference": {"en": "Map reference", "ja": "マップの参照先"},
+  "inspectmap.remove": {"en": "Remove pasted map", "ja": "貼り付けたマップを削除"},
+  "inspectmap.replace": {"en": "Replace source map", "ja": "ソースマップを置換"},
+  "inspectmap.shared": {"en": "Several original lines share this breakpoint. Execution can stop on another statement.", "ja": "元のソースの複数行がこのブレークポイントを共有しています。別の文で実行が停止することがあります。"},
+  "inspectmap.split": {"en": "Using the first of several generated lines.", "ja": "生成された複数の行のうち、最初の行を使用します。"},
+  "inspectmap.unmapped": {"en": "No generated code is mapped to this line.", "ja": "この行に対応する生成コードはありません。"}
+}

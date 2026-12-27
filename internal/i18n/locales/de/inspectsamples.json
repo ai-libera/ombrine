@@ -1,0 +1,13 @@
+{
+  "inspectsamples.cap": {"en": "Up to 512 samples, 512 events or 60 seconds. Parent times include nested work.", "de": "Bis zu 512 Stichproben, 512 Ereignisse oder 60 Sekunden. Übergeordnete Zeiten schließen verschachtelte Arbeit ein."},
+  "inspectsamples.clipped": {"en": "Some stacks are incomplete.", "de": "Einige Aufruflisten sind unvollständig."},
+  "inspectsamples.hint": {"en": "Sampled by instruction count. Self counts the active function. Total counts each stack containing it once.", "de": "Die Stichproben richten sich nach der Anzahl der Anweisungen. Eigen zählt die aktive Funktion. Gesamt zählt jede Aufrufliste, die sie enthält, einmal."},
+  "inspectsamples.limit": {"en": "Sample limit reached.", "de": "Stichprobenlimit erreicht."},
+  "inspectsamples.missing": {"en": "Unavailable samples", "de": "Nicht verfügbare Stichproben"},
+  "inspectsamples.record": {"en": "Record with JS samples", "de": "Mit JS-Stichproben aufzeichnen"},
+  "inspectsamples.select": {"en": "Select a function to see a sampled stack", "de": "Funktion auswählen, um eine erfasste Aufrufliste zu sehen"},
+  "inspectsamples.self": {"en": "Self", "de": "Eigen"},
+  "inspectsamples.stack": {"en": "Sampled stack · active function first", "de": "Erfasste Aufrufliste · aktive Funktion zuerst"},
+  "inspectsamples.total": {"en": "Total", "de": "Gesamt"},
+  "inspectsamples.work": {"en": "JS interpreter samples", "de": "Stichproben des JS-Interpreters"}
+}

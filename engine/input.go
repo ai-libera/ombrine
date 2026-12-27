@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"cmp"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -111,6 +113,7 @@ func (in *inputState) caretVisible() bool {
 
 func (in *inputState) nodeRemoved(ds *docState, root *dom.Node) {
 	if in.hover != nil && root.IsInclusiveAncestorOf(in.hover) {
+		ds.clearInspectHover()
 		in.hover = nil
 	}
 	if in.pressed != nil && root.IsInclusiveAncestorOf(in.pressed) {
@@ -193,6 +196,13 @@ func (p *Page) handleInput(ev platform.Event) {
 
 func (p *Page) resize(w, h int) {
 	if w <= 0 || h <= 0 || w > 16384 || h > 16384 {
+		return
+	}
+	if v := &p.responsive; v.owner != nil {
+		if v.winW != w || v.winH != h {
+			v.winW, v.winH = w, h
+			p.fitResponsive()
+		}
 		return
 	}
 	if p.vv.on {
@@ -919,16 +929,25 @@ func (ds *docState) focusChangedByScript(n *dom.Node) {
 
 // tabOrder returns the sequential focus navigation order.
 func (ds *docState) tabOrder() []*dom.Node {
+	nodes, _ := ds.tabOrderWithin(100001)
+	return nodes
+}
+
+// Use the browser's own focus traversal for Accessibility, with a
+// smaller inspection budget. A partial list cannot establish positions.
+func (ds *docState) tabOrderWithin(limit int) ([]*dom.Node, bool) {
 	t := ds.layoutTree()
 	var pos, zero []*dom.Node
 	count := 0
+	limited := false
 	// sequential focus navigation walks the flat tree (shadow trees in
 	// place of their hosts' children, slotted nodes at their slots);
 	// delegatesFocus hosts are skipped in favour of their delegates, which
 	// the walk reaches inside the shadow tree
 	var walk func(n *dom.Node, depth int)
 	walk = func(n *dom.Node, depth int) {
-		if count > 100000 || depth > 4096 {
+		if count >= limit || depth > 4096 {
+			limited = true
 			return
 		}
 		count++
@@ -953,17 +972,18 @@ func (ds *docState) tabOrder() []*dom.Node {
 			return
 		}
 		for c := range dom.FlatTreeChildren(n) {
+			if count >= limit {
+				limited = true
+				break
+			}
 			walk(c, depth+1)
 		}
 	}
 	walk(&ds.doc.Node, 0)
-	// stable sort positive tabindex
-	for i := 1; i < len(pos); i++ {
-		for j := i; j > 0 && pos[j].TabIndex() < pos[j-1].TabIndex(); j-- {
-			pos[j], pos[j-1] = pos[j-1], pos[j]
-		}
-	}
-	return append(pos, zero...)
+	slices.SortStableFunc(pos, func(a, b *dom.Node) int {
+		return cmp.Compare(a.TabIndex(), b.TabIndex())
+	})
+	return append(pos, zero...), limited
 }
 
 func (ds *docState) focusNext(back bool) {

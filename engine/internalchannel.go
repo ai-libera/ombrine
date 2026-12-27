@@ -307,6 +307,20 @@ func (ds *docState) ipageEvent(target *dom.Node, ev *dom.Event, key string) {
 	if target == nil || !ds.channelOK() {
 		return
 	}
+	if ds.ipage.insp != nil {
+		switch ev.Type {
+		case "input":
+			if target.HasAttribute("data-inline") {
+				if form := target.FormOwner(); form != nil {
+					ds.ipageSubmit(form, nil)
+				}
+			}
+		case "mouseover":
+			ds.inspectHover(target)
+		case "mouseout":
+			ds.clearInspectHover()
+		}
+	}
 	switch ev.Type {
 	case "keydown":
 		if key != "Escape" || ev.DefaultPrevented() {

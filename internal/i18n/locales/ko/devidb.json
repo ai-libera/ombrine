@@ -1,0 +1,11 @@
+{
+  "inspectdb.busy": {"en": "Database busy. Refresh after the transaction finishes.", "ko": "데이터베이스가 사용 중입니다. 트랜잭션이 끝나면 새로고침하세요."},
+  "inspectdb.close": {"en": "Close snapshot", "ko": "스냅샷 닫기"},
+  "inspectdb.key": {"en": "Key unavailable", "ko": "키를 표시할 수 없음"},
+  "inspectdb.limited": {"en": "Partial snapshot. The viewer limits store names, record sizes and the number of records.", "ko": "일부만 표시된 스냅샷입니다. 저장소 이름, 레코드 크기 및 개수에 제한이 있습니다."},
+  "inspectdb.omitted": {"en": "No preview · {size}", "ko": "미리보기 없음 · {size}"},
+  "inspectdb.refresh": {"en": "Refresh snapshot", "ko": "스냅샷 새로고침"},
+  "inspectdb.snapshot": {"en": "Read-only snapshot of committed records. Refresh to see changes.", "ko": "커밋된 레코드의 읽기 전용 스냅샷입니다. 변경 내용을 확인하려면 새로고침하세요."},
+  "inspectdb.stores": {"en": "Object stores", "ko": "객체 저장소"},
+  "inspectdb.unavailable": {"en": "This database or store is no longer available. Refresh the list and try again.", "ko": "이 데이터베이스 또는 저장소를 더 이상 사용할 수 없습니다. 목록을 새로고침한 후 다시 시도하세요."}
+}

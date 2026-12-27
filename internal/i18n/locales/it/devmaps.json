@@ -1,0 +1,22 @@
+{
+  "inspectmap.apply": {"en": "Apply source map", "it": "Applica mappa sorgente"},
+  "inspectmap.attach": {"en": "Add source map", "it": "Aggiungi mappa sorgente"},
+  "inspectmap.breakpoint": {"en": "Breakpoint", "it": "Punto di interruzione"},
+  "inspectmap.cancel": {"en": "Cancel", "it": "Annulla"},
+  "inspectmap.full": {"en": "Source map limit reached. Try a smaller map or remove a pasted map.", "it": "Limite delle mappe sorgente raggiunto. Prova una mappa più piccola o rimuovi una mappa incollata."},
+  "inspectmap.generated": {"en": "Generated source", "it": "Sorgente generato"},
+  "inspectmap.input": {"en": "Paste a version 3 JSON source map with sourcesContent, up to 512 KiB. No URLs are loaded.", "it": "Incolla una mappa sorgente JSON di versione 3 con sourcesContent, fino a 512 KiB. Non viene caricato alcun URL."},
+  "inspectmap.invalid": {"en": "Cannot read this map. Check the generated script and embedded sources.", "it": "Impossibile leggere la mappa. Controlla lo script generato e i sorgenti incorporati."},
+  "inspectmap.line": {"en": "Line {n}", "it": "Riga {n}"},
+  "inspectmap.original": {"en": "Original source", "it": "Sorgente originale"},
+  "inspectmap.pretty": {"en": "Pretty-print", "it": "Formatta"},
+  "inspectmap.pretty_failed": {"en": "Formatting unavailable for this script. Showing the unmodified source.", "it": "Formattazione non disponibile per questo script. Il codice sorgente viene mostrato senza modifiche."},
+  "inspectmap.pretty_shared": {"en": "Breakpoints apply to the entire generated line, including other formatted lines.", "it": "I punti di interruzione si applicano all’intera riga generata, incluse le altre righe formattate."},
+  "inspectmap.raw": {"en": "Show unformatted", "it": "Mostra senza formattazione"},
+  "inspectmap.reference": {"en": "Map reference", "it": "Riferimento alla mappa"},
+  "inspectmap.remove": {"en": "Remove pasted map", "it": "Rimuovi mappa incollata"},
+  "inspectmap.replace": {"en": "Replace source map", "it": "Sostituisci mappa sorgente"},
+  "inspectmap.shared": {"en": "Several original lines share this breakpoint. Execution can stop on another statement.", "it": "Più righe originali condividono questo punto di interruzione. L’esecuzione potrebbe fermarsi su un’altra istruzione."},
+  "inspectmap.split": {"en": "Using the first of several generated lines.", "it": "Viene utilizzata la prima delle righe generate."},
+  "inspectmap.unmapped": {"en": "No generated code is mapped to this line.", "it": "Nessun codice generato corrisponde a questa riga."}
+}

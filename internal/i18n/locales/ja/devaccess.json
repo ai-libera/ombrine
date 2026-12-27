@@ -1,0 +1,19 @@
+{
+  "inspectax.attribute": {"en": "Attribute", "ja": "属性"},
+  "inspectax.content": {"en": "Contents", "ja": "コンテンツ"},
+  "inspectax.description": {"en": "Description", "ja": "説明"},
+  "inspectax.empty": {"en": "No matching nodes.", "ja": "一致するノードがありません。"},
+  "inspectax.excluded": {"en": "This element has no separate node in the captured accessibility tree.", "ja": "この要素には、取得したアクセシビリティツリー内に個別のノードがありません。"},
+  "inspectax.from": {"en": "Name source", "ja": "名前の取得元"},
+  "inspectax.limited": {"en": "Partial list. The inspector reached its page or display limit.", "ja": "解析または表示の上限に達したため、一部のみ表示しています。"},
+  "inspectax.missing": {"en": "The selected element is outside the current document.", "ja": "選択した要素は現在のドキュメントの外部にあります。"},
+  "inspectax.name": {"en": "Accessible name", "ja": "アクセシブルな名前"},
+  "inspectax.order": {"en": "Tab order", "ja": "タブ順序"},
+  "inspectax.prohibited": {"en": "Naming is prohibited for this role", "ja": "このロールには名前を付けられません"},
+  "inspectax.related": {"en": "Related element", "ja": "関連要素"},
+  "inspectax.role": {"en": "Role", "ja": "ロール"},
+  "inspectax.scope": {"en": "Top document only. Select an element to see how its name was computed.", "ja": "最上位のドキュメントのみが対象です。要素を選択すると、名前の算出方法を確認できます。"},
+  "inspectax.states": {"en": "States", "ja": "状態"},
+  "inspectax.title": {"en": "Accessibility", "ja": "アクセシビリティ"},
+  "inspectax.tree": {"en": "Accessibility tree", "ja": "アクセシビリティツリー"}
+}

@@ -1,0 +1,22 @@
+{
+  "inspectmap.apply": {"en": "Apply source map", "de": "Source Map anwenden"},
+  "inspectmap.attach": {"en": "Add source map", "de": "Source Map hinzufügen"},
+  "inspectmap.breakpoint": {"en": "Breakpoint", "de": "Haltepunkt"},
+  "inspectmap.cancel": {"en": "Cancel", "de": "Abbrechen"},
+  "inspectmap.full": {"en": "Source map limit reached. Try a smaller map or remove a pasted map.", "de": "Limit für Source Maps erreicht. Versuchen Sie eine kleinere Source Map oder entfernen Sie eine eingefügte Source Map."},
+  "inspectmap.generated": {"en": "Generated source", "de": "Generierter Quellcode"},
+  "inspectmap.input": {"en": "Paste a version 3 JSON source map with sourcesContent, up to 512 KiB. No URLs are loaded.", "de": "Fügen Sie eine JSON-Source-Map der Version 3 mit sourcesContent ein (maximal 512 KiB). Es werden keine URLs geladen."},
+  "inspectmap.invalid": {"en": "Cannot read this map. Check the generated script and embedded sources.", "de": "Die Source Map kann nicht gelesen werden. Prüfen Sie das generierte Skript und die eingebetteten Quelldateien."},
+  "inspectmap.line": {"en": "Line {n}", "de": "Zeile {n}"},
+  "inspectmap.original": {"en": "Original source", "de": "Originalquellcode"},
+  "inspectmap.pretty": {"en": "Pretty-print", "de": "Formatieren"},
+  "inspectmap.pretty_failed": {"en": "Formatting unavailable for this script. Showing the unmodified source.", "de": "Die Formatierung ist für dieses Skript nicht verfügbar. Der unveränderte Quellcode wird angezeigt."},
+  "inspectmap.pretty_shared": {"en": "Breakpoints apply to the entire generated line, including other formatted lines.", "de": "Haltepunkte gelten für die gesamte generierte Zeile einschließlich der anderen formatierten Zeilen."},
+  "inspectmap.raw": {"en": "Show unformatted", "de": "Unformatiert anzeigen"},
+  "inspectmap.reference": {"en": "Map reference", "de": "Verweis auf Source Map"},
+  "inspectmap.remove": {"en": "Remove pasted map", "de": "Eingefügte Source Map entfernen"},
+  "inspectmap.replace": {"en": "Replace source map", "de": "Source Map ersetzen"},
+  "inspectmap.shared": {"en": "Several original lines share this breakpoint. Execution can stop on another statement.", "de": "Mehrere Originalzeilen teilen sich diesen Haltepunkt. Die Ausführung kann bei einer anderen Anweisung anhalten."},
+  "inspectmap.split": {"en": "Using the first of several generated lines.", "de": "Die erste von mehreren generierten Zeilen wird verwendet."},
+  "inspectmap.unmapped": {"en": "No generated code is mapped to this line.", "de": "Dieser Zeile ist kein generierter Code zugeordnet."}
+}

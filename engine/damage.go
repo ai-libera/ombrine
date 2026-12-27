@@ -69,7 +69,7 @@ var forceDirectPaint atomic.Bool
 // preedit, contenteditable caret, select popup).
 func (ds *docState) overlaysActive() bool {
 	in := &ds.in
-	return in.editNode != nil || in.ceHost != nil || in.cb || in.popup != nil || ds.p.plat.ime.active || ds.spellMarkersActive()
+	return ds.inspectMark != nil || in.editNode != nil || in.ceHost != nil || in.cb || in.popup != nil || ds.p.plat.ime.active || ds.spellMarkersActive()
 }
 
 // directView is the document rectangle a direct paint culls with (as
@@ -198,6 +198,7 @@ func (p *Page) paintDamaged(ds *docState, tree *layout.Tree, content bool, animR
 	if dyDev == 0 {
 		p.setFrameDamage(devs)
 	}
+	ds.inspectPaint.regions(devs, dyDev)
 	dc.sy = ds.scrollY
 	dc.tree, dc.dgen, dc.escGen = tree, tree.DisplayGen(), ds.elemScrollGen
 	dc.items, dc.fragile, dc.sel, dc.ovl, dc.ovlPh = items, fragile, sel, ovl, ds.in.blinkPhase()

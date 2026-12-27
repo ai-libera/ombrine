@@ -1,0 +1,15 @@
+{
+  "inspectpage.css_enable": {"en": "Enable", "ja": "有効にする"},
+  "inspectpage.css_disable": {"en": "Disable", "ja": "無効にする"},
+  "inspectpage.css_layout": {"en": "Hover to highlight items and spacing", "ja": "ポインターを合わせて項目と間隔を強調表示"},
+  "inspectpage.css_matched": {"en": "Matched CSS rules", "ja": "一致する CSS ルール"},
+  "inspectpage.css_ancestor": {"en": "Inheritable properties on", "ja": "継承可能なプロパティ"},
+  "inspectpage.css_specificity": {"en": "Specificity", "ja": "詳細度"},
+  "inspectpage.css_limited": {"en": "Some CSS rules or ancestors are omitted.", "ja": "一部の CSS ルールまたは祖先要素は省略されています。"},
+  "inspectedit.edit": {"en": "Edit rule", "ja": "ルールを編集"},
+  "inspectedit.apply": {"en": "Apply rule", "ja": "ルールを適用"},
+  "inspectedit.undo": {"en": "Undo rule edit", "ja": "ルールの編集を元に戻す"},
+  "inspectedit.invalid": {"en": "Enter CSS declarations without the surrounding selector and braces.", "ja": "セレクターと外側の波括弧を除いた CSS 宣言を入力してください。"},
+  "inspectedit.policy": {"en": "The page’s content security policy blocks this change.", "ja": "ページのコンテンツセキュリティポリシーにより、この変更はブロックされています。"},
+  "inspectedit.stale": {"en": "The stylesheet changed or is no longer available.", "ja": "スタイルシートが変更されたか、利用できなくなりました。"}
+}

@@ -19,8 +19,9 @@ import (
 
 // agentEvalResult is the outcome of an evaluation.
 type agentEvalResult struct {
-	s   string
-	err error
+	values []js.DebugPreview // F12 only, detached on the target loop
+	s      string
+	err    error
 }
 
 // agentEvalRun lets ctx cancellation interrupt the evaluation's script
@@ -73,14 +74,26 @@ func (r *agentEvalRun) interrupt() {
 // with the page's normal script time limit; ctx cancellation interrupts
 // it. Goroutine-safe.
 func (p *Page) AgentEval(ctx context.Context, src string, el *dom.Node, maxBytes int) (string, error) {
+	return p.agentEvalForDocument(ctx, src, el, maxBytes, 0)
+}
+
+// The console pins a command to the document displayed at submission.
+// Check on the target loop immediately before entering JavaScript. Other
+// AgentEval callers intentionally operate on the current document.
+func (p *Page) agentEvalForDocument(ctx context.Context, src string, el *dom.Node, maxBytes int, gen uint64) (string, error) {
+	r := p.evalResultForDocument(ctx, src, el, maxBytes, gen, p.inspectEpoch.Load())
+	return r.s, r.err
+}
+
+func (p *Page) evalResultForDocument(ctx context.Context, src string, el *dom.Node, maxBytes int, gen, visits uint64) agentEvalResult {
 	if maxBytes <= 0 {
 		maxBytes = 256 << 10
 	}
 	if len(src) > 1<<20 {
-		return "", errors.New("script too long (at most 1 MiB)")
+		return agentEvalResult{err: errors.New("script too long (at most 1 MiB)")}
 	}
 	if strings.TrimSpace(src) == "" {
-		return "", errors.New("empty script")
+		return agentEvalResult{err: errors.New("empty script")}
 	}
 	ch := make(chan agentEvalResult, 1)
 	send := func(r agentEvalResult) {
@@ -102,26 +115,34 @@ func (p *Page) AgentEval(ctx context.Context, src string, el *dom.Node, maxBytes
 				send(agentEvalResult{err: fmt.Errorf("internal error: %v", r)})
 			}
 		}()
-		d.agentEval(run, src, el, maxBytes, send)
+		if gen != 0 && (d.ds == nil || d.ds.gen != gen) {
+			send(agentEvalResult{err: errors.New("the inspected page changed before evaluation")})
+			return
+		}
+		if gen != 0 && p.inspectEpoch.Load() != visits {
+			send(agentEvalResult{err: errors.New("the inspected page changed or paused before evaluation")})
+			return
+		}
+		d.agentEval(run, src, el, maxBytes, gen != 0, send)
 	})
 	if !ok {
 		if ctx.Err() != nil {
 			select {
 			case r := <-ch:
-				return r.s, r.err
+				return r
 			default:
 			}
-			return "", fmt.Errorf("evaluation did not finish: %w", ctx.Err())
+			return agentEvalResult{err: fmt.Errorf("evaluation did not finish: %w", ctx.Err())}
 		}
-		return "", ErrClosed
+		return agentEvalResult{err: ErrClosed}
 	}
 	select {
 	case r := <-ch:
-		return r.s, r.err
+		return r
 	case <-ctx.Done():
-		return "", fmt.Errorf("timed out waiting for the promise to settle: %w", ctx.Err())
+		return agentEvalResult{err: fmt.Errorf("timed out waiting for the promise to settle: %w", ctx.Err())}
 	case <-p.done:
-		return "", ErrClosed
+		return agentEvalResult{err: ErrClosed}
 	}
 }
 
@@ -130,7 +151,7 @@ func (p *Page) AgentEval(ctx context.Context, src string, el *dom.Node, maxBytes
 var agentFuncSrc = regexp.MustCompile(`^\s*(async\s+)?(function\b|\([^()]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)`)
 
 // agentEval runs on the loop.
-func (d *Doc) agentEval(run *agentEvalRun, src string, el *dom.Node, maxBytes int, send func(agentEvalResult)) {
+func (d *Doc) agentEval(run *agentEvalRun, src string, el *dom.Node, maxBytes int, console bool, send func(agentEvalResult)) {
 	ds := d.ds
 	if el != nil {
 		ds = d.agentDocOf(el)
@@ -169,7 +190,7 @@ func (d *Doc) agentEval(run *agentEvalRun, src string, el *dom.Node, maxBytes in
 		}
 	}
 	if err != nil {
-		send(agentEvalResult{err: agentJSError(rt, err)})
+		send(agentEvalResult{err: agentJSError(rt, err, console)})
 		return
 	}
 	switch {
@@ -183,7 +204,11 @@ func (d *Doc) agentEval(run *agentEvalRun, src string, el *dom.Node, maxBytes in
 		v, err = w.CallPrivileged(v, js.Undefined)
 	}
 	if err != nil {
-		send(agentEvalResult{err: agentJSError(rt, err)})
+		send(agentEvalResult{err: agentJSError(rt, err, console)})
+		return
+	}
+	if console {
+		inspectEvalValue(rt, v, maxBytes, send)
 		return
 	}
 	ser := &agentSer{rt: rt, w: w, max: maxBytes}
@@ -202,7 +227,7 @@ func (d *Doc) agentEval(run *agentEvalRun, src string, el *dom.Node, maxBytes in
 			})
 			if state == "pending" {
 				if _, err := rt.Call(then, v, onFul.Value(), onRej.Value()); err != nil {
-					send(agentEvalResult{err: agentJSError(rt, err)})
+					send(agentEvalResult{err: agentJSError(rt, err, false)})
 				}
 				return
 			}
@@ -232,7 +257,7 @@ func agentArg(args []js.Value) js.Value {
 const agentMaxErrBytes = 16 << 10
 
 // agentJSError formats a script error: "Name: message" and the stack.
-func agentJSError(rt *js.Runtime, err error) error {
+func agentJSError(rt *js.Runtime, err error, console bool) error {
 	if js.IsInterrupted(err) {
 		var ie *js.InterruptedError
 		if errors.As(err, &ie) {
@@ -254,7 +279,9 @@ func agentJSError(rt *js.Runtime, err error) error {
 		if s == "" {
 			s = ex.Error()
 		}
-		if !strings.Contains(s, ":") && !ex.Value.IsUndefined() {
+		// In the inspector use the interpreter's captured description.
+		// Stringifying a thrown object can call the page's toString.
+		if (!console || ex.Value.Object() == nil) && !strings.Contains(s, ":") && !ex.Value.IsUndefined() {
 			s = "Uncaught " + agentPrimitiveString(rt, ex.Value)
 		}
 		return errors.New(agentCutBytes(s, agentMaxErrBytes))

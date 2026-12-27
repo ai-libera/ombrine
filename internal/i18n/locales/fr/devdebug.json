@@ -1,0 +1,22 @@
+{
+  "inspectdebug.bad_condition": {"en": "Use a variable name, !name, a strict comparison such as name === 'blue', or a number test such as count >= 3.", "fr": "Utilisez une variable, !nom, une comparaison stricte comme nom === 'bleu' ou un test numérique comme compteur >= 3."},
+  "inspectdebug.condition": {"en": "Condition (optional)", "fr": "Condition (facultative)"},
+  "inspectdebug.exception": {"en": "Exception", "fr": "Exception"},
+  "inspectdebug.exceptions": {"en": "Pause on exceptions", "fr": "Suspendre lors des exceptions"},
+  "inspectdebug.forget": {"en": "Stop watching {name}", "fr": "Ne plus surveiller {name}"},
+  "inspectdebug.formatted": {"en": "Formatted source", "fr": "Source mise en forme"},
+  "inspectdebug.full": {"en": "Remove a breakpoint before adding another. The limit is {n}.", "fr": "Supprimez un point d’arrêt avant d’en ajouter un autre. La limite est de {n}."},
+  "inspectdebug.keep_condition": {"en": "Conditions apply to persistent line breakpoints.", "fr": "Les conditions s’appliquent aux points d’arrêt de ligne persistants."},
+  "inspectdebug.keep_first": {"en": "Remove active breakpoints before starting a separate recording or a one-time pause.", "fr": "Supprimez les points d’arrêt actifs avant de lancer un enregistrement distinct ou une pause unique."},
+  "inspectdebug.local_hint": {"en": "While paused, enter a name to read its saved value. Resume to run JavaScript.", "fr": "Pendant la pause, saisissez un nom pour lire sa valeur enregistrée. Reprenez l’exécution pour lancer du JavaScript."},
+  "inspectdebug.local_name": {"en": "Variable name in the selected frame", "fr": "Nom de la variable dans l’appel sélectionné"},
+  "inspectdebug.lookup": {"en": "Look up", "fr": "Afficher la valeur"},
+  "inspectdebug.no_binding": {"en": "No preview for this name in the selected frame.", "fr": "Aucun aperçu pour ce nom dans l’appel sélectionné."},
+  "inspectdebug.pending": {"en": "Waiting for a matching script", "fr": "En attente d’un script correspondant"},
+  "inspectdebug.points": {"en": "Breakpoints", "fr": "Points d’arrêt"},
+  "inspectdebug.remove_all": {"en": "Remove all breakpoints", "fr": "Supprimer tous les points d’arrêt"},
+  "inspectdebug.resume_clear": {"en": "Remove all and resume", "fr": "Tout supprimer et reprendre"},
+  "inspectdebug.resume_first": {"en": "Resume JavaScript to use this tool.", "fr": "Reprenez l’exécution de JavaScript pour utiliser cet outil."},
+  "inspectdebug.update": {"en": "Update breakpoint on line {n}", "fr": "Mettre à jour le point d’arrêt de la ligne {n}"},
+  "inspectdebug.watch_limit": {"en": "Remove a watched name before adding another. The limit is 16.", "fr": "Supprimez un nom surveillé avant d’en ajouter un autre. La limite est de 16."}
+}

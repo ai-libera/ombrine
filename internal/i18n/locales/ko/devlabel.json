@@ -1,0 +1,7 @@
+{
+  "inspectlabel.apply": {"en": "Apply", "ko": "적용"},
+  "inspectlabel.invalid": {"en": "Enter a single line of plain text up to 1024 bytes without control characters.", "ko": "제어 문자 없이 1024바이트 이하의 일반 텍스트를 한 줄로 입력하세요."},
+  "inspectlabel.stale": {"en": "The label changed or is no longer available.", "ko": "레이블이 변경되었거나 더 이상 사용할 수 없습니다."},
+  "inspectlabel.text": {"en": "Label text", "ko": "레이블 텍스트"},
+  "inspectlabel.undo": {"en": "Undo label edit", "ko": "레이블 편집 실행 취소"}
+}

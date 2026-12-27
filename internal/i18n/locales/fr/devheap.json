@@ -1,0 +1,5 @@
+{
+  "inspectheap.paths": {"en": "Buffer paths", "fr": "Chemins vers les tampons"},
+  "inspectheap.sample": {"en": "Sample from selected globals. Other references are omitted. Sizes may overlap and do not measure total retained memory.", "fr": "Échantillon de variables globales sélectionnées. Les autres références sont omises. Les tailles peuvent se recouper et ne mesurent pas la mémoire totale retenue."},
+  "inspectheap.none": {"en": "No buffers in this sample.", "fr": "Aucun tampon dans cet échantillon."}
+}

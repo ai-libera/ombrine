@@ -19,6 +19,7 @@ import (
 	"browser/dom"
 	"browser/internal/geom"
 	"browser/internal/i18n"
+	"browser/js"
 )
 
 // about:inspect, the console for people (suggestion #18).
@@ -28,7 +29,7 @@ import (
 // stacks), the network log (status, type, size, timing, requests refused
 // by the content blocker with the deciding rule, CSP refusals), the
 // element chosen with "Inspect" in the page's context menu (path,
-// attributes, box model, computed style) and a JavaScript input that
+// attributes, box model, computed style), Web Storage and a JavaScript input that
 // evaluates in the inspected page.
 //
 // The page is an internal page of its own tab, bound to the inspected tab
@@ -40,9 +41,9 @@ import (
 // by html/template after control and bidi characters are removed. The
 // inspected page is never touched synchronously: snapshots and
 // evaluations run on its own loop and come back as tasks of this page, so
-// a hung or hostile page cannot stall the console. Evaluation is the MCP
-// tool's (Page.AgentEval): it refuses internal pages and pages whose
-// JavaScript is off.
+// a hung or hostile page cannot stall the console. Console evaluation
+// shares the agent execution path, with an additional document and pause
+// check and detached previews in place of the agent JSON serializer.
 
 // InspectHost connects about:inspect to the browser's tabs (Config.Inspect,
 // set by the UI). Called on the about:inspect page's loop goroutine: it
@@ -123,7 +124,7 @@ type InspectCurl struct {
 func init() {
 	channelPages["inspect"] = (*Page).inspectPage
 	viewKeys["inspect"] = map[string]bool{"tab": true, "view": true, "level": true, "q": true, "type": true,
-		"nq": true, "failed": true, "el": true, "req": true, "all": true, "sq": true}
+		"nq": true, "failed": true, "el": true, "req": true, "all": true, "sq": true, "tool": true}
 }
 
 // Bounds of about:inspect.
@@ -147,19 +148,53 @@ const (
 // inspectDoc is the state of an about:inspect document (internalDoc.insp;
 // loop goroutine only).
 type inspectDoc struct {
-	evals    []inspectEval
-	evalSeq  int64
-	pending  int
-	snap     inspectSnap
-	snapped  bool // snap holds an answer for the current view
-	snapBusy bool
-	snapWant bool   // another snapshot was asked for while one ran
-	snapUser bool   // ... by the user's action
-	sig      uint64 // inspectSignature of the last build
+	storageEdit   inspectStorageEditor
+	databases     inspectDBPanel
+	labelEdit     inspectLabelEditor
+	ruleEdit      inspectRuleEditor
+	accessOrder   bool
+	values        inspectValueState
+	network       inspectNetworkState
+	engineTool    string
+	engine        inspectEngineQuery
+	gc            inspectGCMonitor
+	heap          *js.HeapSummary
+	heapBusy      bool
+	heapRequest   uint64
+	baseline      *inspectMemory
+	pause         *js.DebugStep
+	pauseID       uint64 // identifies a displayed pause across sessions
+	frame         int    // frame selected in the current pause
+	pointNames    map[[32]byte]string
+	points        []js.DebugBreakpoint
+	watches       []string
+	pointRevision uint64
+	debugError    string
+	profile       *inspectProfile
+	responsive    *inspectResponsiveSession
+	document      uint64 // inspector-local revision of the displayed document
+	source        inspectSourceState
+	maps          inspectSourceMaps
+	debug         *inspectDebug
+	step          int
+	evals         []inspectEval
+	evalSeq       int64
+	pending       int
+	command       string // unsent Console input while its form is absent
+	find          *inspectFindRequest
+	snap          inspectSnap
+	snapped       bool // a snapshot attempt has finished
+	snapBusy      bool
+	snapWant      bool          // another snapshot was asked for while one ran
+	snapUser      bool          // ... by the user's action
+	sig           uint64        // inspectSignature of the last build
+	draft         *inspectDraft // latest inline edit awaiting a fresh snapshot
+	mark          *inspectMark  // highlight requested by hovering an element link
 }
 
 // inspectEval is one evaluation typed in the console.
 type inspectEval struct {
+	values  []js.DebugPreview
 	Seq     int64
 	Time    time.Time
 	Src     string
@@ -170,16 +205,37 @@ type inspectEval struct {
 
 // inspectSnap is what the inspected page reported (on its own loop).
 type inspectSnap struct {
-	Answered  bool // false: no page, or it did not answer in time
-	URL       string
-	Title     string
-	Internal  bool
-	Scripting bool
-	Loading   bool
-	ElRef     string // the element view asked about
-	El        *inspectElem
-	ElErr     string
-	ElAll     bool
+	inspectEpoch   uint64
+	Access         *inspectAXPanel
+	network        InspectNetworkScope
+	Engine         *inspectEngineView
+	Memory         *inspectMemory
+	Profiling      bool
+	Spans          []inspectSpan
+	Sampled        bool
+	Samples        []js.DebugSample
+	Responsive     inspectResponsive
+	SourcesReady   bool
+	DebugReady     bool
+	Sources        []inspectSource
+	SourcesLimited bool
+	page           *Page
+	gen            uint64
+	commit         uint64 // changes even when Back restores the same docState
+	Steps          []js.DebugStep
+	Recording      bool
+	Answered       bool // false: any data is from the last successful answer
+	View           string
+	URL            string
+	Title          string
+	Internal       bool
+	Scripting      bool
+	Loading        bool
+	Storage        []inspectStorageArea // only for Storage and Application
+	ElRef          string               // the element view asked about
+	El             *inspectElem
+	ElErr          string
+	ElAll          bool
 }
 
 type inspectNodeLink struct {
@@ -192,6 +248,8 @@ type inspectAttr struct{ Name, Value string }
 type inspectProp struct{ Name, Value string }
 
 type inspectElem struct {
+	LabelText    inspectLabelSnapshot
+	Rules        inspectRuleView
 	Ref, Label   string
 	Path         []inspectNodeLink
 	InFrame      bool
@@ -202,6 +260,9 @@ type inspectElem struct {
 	Rendered     bool
 	Box          AgentBox
 	Style        []inspectProp
+	Inline       string
+	ReadOnly     bool
+	page         *Page // refs belong to this particular Page
 }
 
 // inspectInit sets up a new about:inspect document: its state, the first
@@ -218,7 +279,7 @@ func (ds *docState) inspectInit() {
 			if ds.unloaded || ds.ipage == nil || ds.ipage.insp == nil {
 				return
 			}
-			if ds.channelOK() && !ds.p.hidden && time.Since(ds.lastActivation) >= inspectQuietAfter {
+			if ds.channelOK() && !ds.inspectPause() && !ds.p.hidden && time.Since(ds.lastActivation) >= inspectQuietAfter {
 				ds.inspectSnapshot(false)
 			}
 			time.AfterFunc(inspectTickEvery, tick)
@@ -263,36 +324,109 @@ func (p *Page) inspectTarget(q url.Values) InspectTarget {
 // snapshot the user's own action asked for (its answer does not hold
 // input as a live refresh that moved rows does).
 func (ds *docState) inspectSnapshot(user bool) {
+	if ds.inspectPause() {
+		return
+	}
 	st := ds.ipage.insp
+	q := ds.inspectView()
+	ref := ""
+	view := inspectViewName(q)
+	if view == "element" {
+		ref = q.Get("el")
+	}
+	st.keepInspectDraft(ref)
+	st.labelEdit.selectRef(ref)
 	if st.snapBusy {
 		st.snapWant = true
 		st.snapUser = st.snapUser || user
 		return
 	}
-	q := ds.inspectView()
 	tgt := ds.p.inspectTarget(q)
 	var tp *Page
 	if tgt != nil {
 		tp = tgt.Page()
 	}
-	ref := ""
-	if inspectViewName(q) == "element" {
-		ref = q.Get("el")
-	}
 	all := q.Get("all") == "1"
+	// Only a snapshot started after the page applied this edit may
+	// release the textarea's dirty value.
+	draft := st.draft
+	if draft != nil && !draft.applied {
+		draft = nil
+	}
+	profile := st.profile
+	debug := st.debug
+	dbRequest := st.databases.pending
+	accessOrder := st.accessOrder
+	engine, prevPage, prevGen, prevCommit := st.engine, st.snap.page, st.snap.gen, st.snap.commit
+	var lastCode *inspectCodeView
+	if st.snap.Engine != nil {
+		lastCode = st.snap.Engine.Code
+	}
 	st.snapBusy = true
 	go func() {
 		var s inspectSnap
+		var dbResponse *inspectDBResult
 		if tp != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), inspectSnapTimeout)
+			// A timeout can leave the task running. Only publish its
+			// result after Do confirms the callback has returned.
+			var result inspectSnap
+			var storage *inspectAppStorage
 			done := tp.Do(ctx, func(d *Doc) {
 				defer func() { _ = recover() }()
-				s = inspectTake(d, ref, all)
-				s.Answered = true
+				result = inspectTake(d, ref, all)
+				sameDocument := prevPage == tp && prevGen == result.gen && prevCommit == result.commit
+				if view == "accessibility" && !result.Internal {
+					result.Access = inspectAccess(d, q.Get("el"), accessOrder)
+				}
+				if view == "engine" && !result.Internal {
+					if !sameDocument {
+						engine = inspectEngineQuery{}
+						lastCode = nil
+					}
+					result.Engine = inspectEngineTake(d, inspectTool(q), engine, &result, lastCode)
+				}
+				if view == "performance" {
+					profile.snapshot(&result)
+				}
+				if debug != nil && debug.page == tp && debug.gen == result.gen && !result.Internal && result.Scripting &&
+					(sameDocument || !debug.session.Stopped()) {
+					if rt := scriptRuntime(d.ds); rt != nil {
+						result.Steps, result.Recording = rt.DebugTrace(&debug.session)
+						result.DebugReady = true
+					}
+				}
+				if (view == "sources" || view == "debug" || view == "console" || view == "performance" && (len(result.Spans) > 0 || len(result.Samples) > 0) ||
+					view == "network" && q.Get("req") != "" || debug != nil && debug.keep) && !result.Internal {
+					result.SourcesReady = true
+					result.Sources, result.SourcesLimited = inspectSources(d)
+				}
+				if view == "memory" && !result.Internal && d.ds != nil {
+					m := inspectMemoryUsage(d.ds)
+					result.Memory = &m
+				}
+				if view == "application" && !result.Internal {
+					storage = inspectApplication(d, &result)
+				}
+				if view == "storage" && !result.Internal {
+					result.Storage = []inspectStorageArea{
+						inspectStorage(d, false), inspectStorage(d, true),
+					}
+				}
+				result.Answered = true
 			})
 			cancel()
-			if !done {
-				s = inspectSnap{}
+			if done && result.Answered {
+				s = result
+				if v := s.Engine; v != nil && v.Code != nil && v.Code != lastCode && v.Code.ID >= 1 && v.Code.ID <= len(s.Sources) {
+					v.Code.snippets(s.Sources[v.Code.ID-1].Text)
+				}
+				if storage != nil {
+					s.Storage = append(s.Storage, storage.snapshot()...)
+					if dbRequest != nil && dbRequest.page == tp && dbRequest.gen == s.gen && prevCommit == s.commit && s.currentDocument() {
+						dbResponse = storage.readDB(dbRequest)
+					}
+				}
 			}
 		}
 		ds.post("internal-page", func() {
@@ -300,7 +434,64 @@ func (ds *docState) inspectSnapshot(user bool) {
 			if ds.unloaded || ds.ipage == nil || ds.ipage.insp != st {
 				return
 			}
+			if ds.channelOK() && ds.inspectPause() {
+				st.snapWant, st.snapUser = false, false
+				return
+			}
+			var current *Page
+			if tgt := ds.p.inspectTarget(ds.inspectView()); tgt != nil {
+				current = tgt.Page()
+			}
+			targetChanged := st.snap.page != nil && st.snap.page != current
+			if s.page != current || current != nil && s.Answered && !s.currentDocument() {
+				s = inspectSnap{}
+			}
+			documentChanged := targetChanged || s.Answered && s.page != nil &&
+				(st.snap.page != s.page || st.snap.gen != s.gen || st.snap.commit != s.commit)
+			// A failed refresh says nothing about navigation. Keep the last
+			// confirmed state and refuse commands until the target answers.
+			if !s.Answered || s.page == nil {
+				if targetChanged {
+					s = inspectSnap{}
+				} else {
+					s = st.snap
+					s.Answered = false
+				}
+			} else {
+				s.View = view
+			}
+			if s.Answered && profile != st.profile {
+				s.Spans = nil
+				s.Profiling = false
+				s.Samples = nil
+				s.Sampled = false
+			}
+			if s.Answered && debug != st.debug {
+				s.Steps = nil
+				s.DebugReady = false
+				s.Recording = false
+			} else if s.Answered && debug != nil && debug.keep && len(s.Steps) != 0 {
+				// Follow new pauses without disturbing manual history browsing.
+				n := len(st.snap.Steps)
+				if n == 0 || st.snap.Steps[n-1].Sequence != s.Steps[len(s.Steps)-1].Sequence {
+					st.step = len(s.Steps) - 1
+				}
+			}
+			if documentChanged {
+				ds.resetInspectDocument(s)
+			} else if len(st.snap.Sources) != len(s.Sources) {
+				st.source.view = nil
+			}
 			st.snap, st.snapped = s, true
+			if s.Answered && view == "application" && inspectViewName(ds.inspectView()) == view {
+				st.databases.publish(s, dbResponse)
+			}
+			if s.Engine != nil && s.Engine.Tool == inspectTool(ds.inspectView()) {
+				st.engineTool = s.Engine.Tool
+			}
+			if s.Answered && ds.channelOK() && !ds.p.hidden && s.Engine != nil && s.Engine.Tool == "gc" && inspectTool(ds.inspectView()) == "gc" {
+				st.gc.sample(s.Engine.jsBytes)
+			}
 			if st.snapWant {
 				again := st.snapUser
 				st.snapWant, st.snapUser = false, false
@@ -315,8 +506,57 @@ func (ds *docState) inspectSnapshot(user bool) {
 			if sig := ds.inspectSignature(); sig != st.sig {
 				ds.inspectRender(user)
 			}
+			if s.Answered && draft != nil && draft == st.draft && s.ElRef == draft.ref {
+				st.draft = nil
+				ds.finishInspectDraft(draft)
+			}
 		})
 	}()
+}
+
+func (s *inspectSnap) currentDocument() bool {
+	if s.page == nil {
+		return false
+	}
+	ds := s.page.running.Load()
+	return ds != nil && ds.gen == s.gen && s.page.AgentGeneration() == s.commit
+}
+
+// The ordinary snapshot and a pause in the first script of a reload must
+// retire exactly the same document-bound state. The new runtime may have
+// stopped before the inspector could observe it by any other route.
+func (ds *docState) resetInspectDocument(s inspectSnap) {
+	st := ds.ipage.insp
+	st.cancelFind()
+	st.values = inspectValueState{}
+	st.command = ""
+	st.databases = inspectDBPanel{}
+	st.storageEdit.reset()
+	st.accessOrder = false
+	st.ruleEdit = inspectRuleEditor{}
+	st.labelEdit = inspectLabelEditor{}
+	for i := range st.evals {
+		st.evals[i].values = nil
+	}
+	st.network = inspectNetworkState{}
+	st.clearProfile()
+	st.trackDebugger()
+	if d := st.debug; d == nil || d.owner == nil || d.page != s.page || d.gen != s.gen || !d.current() || d.session.Stopped() {
+		st.clearDebug()
+		st.maps = inspectSourceMaps{}
+	}
+	st.frame = 0
+	st.document++
+	st.baseline = nil
+	st.heap, st.heapBusy = nil, false
+	st.watches = nil
+	st.source = inspectSourceState{}
+	st.engineTool = ""
+	st.engine = inspectEngineQuery{}
+	st.gc = inspectGCMonitor{}
+	st.draft = nil
+	ds.clearInspectHover()
+	st.clearResponsive()
 }
 
 // inspectSignature summarizes what the page would show (the recorder's
@@ -327,26 +567,80 @@ func (ds *docState) inspectSignature() uint64 {
 	h := newFNV()
 	q := ds.inspectView()
 	h.str(q.Encode())
+	st.snap.Access.signature(h)
+	st.ruleEdit.signature(h)
+	st.labelEdit.signature(h)
+	st.storageEdit.signature(h)
+	h.int(int64(st.databases.Revision))
+	st.snap.Engine.signature(h, &st.gc)
+	if m := st.snap.Memory; m != nil {
+		h.str(fmt.Sprint(*m))
+	}
+	h.bool(st.snap.Profiling, st.snap.Sampled)
+	h.int(int64(len(st.snap.Spans)))
+	h.int(int64(len(st.snap.Samples)))
+	st.snap.Responsive.signature(h)
+	h.int(int64(len(st.snap.Steps)))
+	if n := len(st.snap.Steps); n > 0 {
+		h.int(int64(st.snap.Steps[n-1].Sequence))
+	}
+	h.bool(st.snap.Recording, st.snap.SourcesLimited, st.snap.SourcesReady, st.snap.DebugReady)
+	h.int(int64(len(st.snap.Sources)))
+	h.int(int64(st.snap.gen))
+	h.int(int64(st.snap.commit))
+	h.int(int64(st.document))
+	h.int(int64(st.snap.inspectEpoch))
+	h.int(int64(st.pointRevision))
+	h.bool(st.debug != nil && st.debug.session.Stopped())
 	if tgt := ds.p.inspectTarget(q); tgt != nil {
 		h.int(1)
-		for _, e := range tgt.Console(0, 1) {
-			h.int(e.Seq)
+		last, errors := inspectConsoleSummary(tgt)
+		h.int(int64(errors))
+		if inspectViewName(q) == "console" {
+			h.int(last)
 		}
 		if inspectViewName(q) == "network" {
+			live := false
 			for _, r := range tgt.Network() {
 				h.int(r.ID)
-				if r.Done {
-					h.int(1)
-				}
+				h.bool(r.Done, r.Streaming, r.Settling, r.Incomplete, r.Source != (InspectResponseSource{}))
+				h.int(int64(r.Duration))
+				h.int(r.Size)
+				live = live || !r.Done || r.Streaming
+			}
+			if live {
+				h.int(time.Now().Unix()) // keep unfinished waterfall bars moving
 			}
 		}
 	}
 	s := st.snap
 	h.str(s.URL)
 	h.str(s.Title)
+	h.str(s.View)
 	h.bool(s.Answered, s.Internal, s.Scripting, s.Loading)
+	for _, area := range s.Storage {
+		area.editableSignature(h)
+		h.str(area.Name)
+		h.bool(area.Available)
+		h.int(int64(area.Count))
+		h.int(int64(len(area.Rows)))
+		for _, row := range area.Rows {
+			h.str(row.K)
+			h.str(row.V)
+		}
+	}
 	h.str(s.ElErr)
 	if e := s.El; e != nil {
+		h.str(e.Inline)
+		e.Rules.signature(h)
+		e.LabelText.signature(h)
+		h.bool(e.ReadOnly)
+		for _, links := range [][]inspectNodeLink{e.Path, e.Children} {
+			for _, link := range links {
+				h.str(link.Ref)
+				h.str(link.Label)
+			}
+		}
 		h.str(fmt.Sprint(e.Box, e.Rendered, len(e.Children), e.MoreChildren, len(e.Path)))
 		for _, a := range e.Attrs {
 			h.str(a.Name)
@@ -401,6 +695,10 @@ func inspectTake(d *Doc, ref string, all bool) (s inspectSnap) {
 		return s
 	}
 	p := ds.p
+	s.page, s.gen, s.commit = p, ds.gen, p.AgentGeneration()
+	s.inspectEpoch = p.inspectEpoch.Load()
+	s.network = inspectNetworkScope(ds)
+	s.Responsive = ds.inspectResponsiveSnapshot()
 	s.URL = ds.urlString()
 	if ds.viewSource {
 		s.URL = "view-source:" + s.URL
@@ -428,7 +726,14 @@ func inspectTake(d *Doc, ref string, all bool) (s inspectSnap) {
 
 // inspectElement describes n for the element view (on its page's loop).
 func inspectElement(d *Doc, n *dom.Node, all bool) *inspectElem {
-	e := &inspectElem{Ref: d.AgentRef(n), Label: inspectLabel(n)}
+	e := &inspectElem{Ref: d.AgentRef(n), Label: inspectLabel(n), page: d.ds.p}
+	e.LabelText = inspectLabelText(d, n)
+	// Never write a truncated or sanitized copy back over the real style.
+	raw := n.GetAttr("style")
+	e.ReadOnly = len(raw) > inspectInlineMax || inspectText(raw, inspectInlineMax) != raw
+	if !e.ReadOnly {
+		e.Inline = raw
+	}
 	// path: ancestors through shadow roots and frames, root first
 	var path []inspectNodeLink
 	ds := d.agentDocOf(n)
@@ -509,17 +814,30 @@ func inspectElement(d *Doc, n *dom.Node, all bool) *inspectElem {
 		}
 		e.Style = append(e.Style, inspectProp{Name: k, Value: vals[k]})
 	}
+	e.Rules = inspectRules(d, n, e)
 	return e
 }
 
 // inspectLabel is a CSS-like label of element n: tag#id.class1.class2.
 func inspectLabel(n *dom.Node) string {
 	var b strings.Builder
-	b.WriteString(strings.ToLower(n.LocalName))
-	if id := strings.TrimSpace(n.GetAttr("id")); id != "" {
+	b.WriteString(strings.ToLower(truncateUTF8(n.LocalName, 256)))
+	var id, class string
+	for _, a := range n.Attrs[:min(len(n.Attrs), inspectMaxAttrs)] {
+		if a.Namespace != "" || a.Prefix != "" {
+			continue
+		}
+		switch a.Name {
+		case "id":
+			id = strings.TrimSpace(truncateUTF8(a.Value, 256))
+		case "class":
+			class = truncateUTF8(a.Value, 256)
+		}
+	}
+	if id != "" {
 		b.WriteString("#" + id)
 	}
-	if cls := strings.Fields(n.GetAttr("class")); len(cls) > 0 {
+	if cls := strings.Fields(class); len(cls) > 0 {
 		for i, c := range cls {
 			if i == 3 {
 				b.WriteString("…")
@@ -574,7 +892,7 @@ func inspectText(s string, max int) string {
 // inspectViewName normalizes the view parameter.
 func inspectViewName(q url.Values) string {
 	switch v := q.Get("view"); v {
-	case "network", "element":
+	case "network", "element", "accessibility", "storage", "debug", "sources", "responsive", "performance", "application", "memory", "engine":
 		return v
 	}
 	return "console"
@@ -584,8 +902,11 @@ func inspectViewName(q url.Values) string {
 // a fixed order, empty ones left out).
 func inspectURL(q url.Values) string {
 	var parts []string
-	for _, k := range []string{"tab", "view", "level", "q", "type", "nq", "failed", "el", "req", "all", "sq"} {
+	for _, k := range []string{"tab", "view", "tool", "level", "q", "type", "nq", "failed", "el", "req", "all", "sq"} {
 		v := lastValue(q[k])
+		if k == "tool" && (inspectViewName(q) != "engine" || inspectTool(q) != v) {
+			continue
+		}
 		if k == "view" && v == "console" {
 			v = ""
 		}
@@ -613,6 +934,8 @@ func lastValue(vs []string) string {
 // The page
 
 type inspectRow struct {
+	Values                       []inspectValueRow
+	Location                     string
 	ID, Class, Time, Level, Text string
 	Multi                        bool
 	Eval                         bool
@@ -622,13 +945,69 @@ type inspectRow struct {
 
 type inspectReqRow struct {
 	ID, Class, Status, Method, Type, Size, Time, URL, Note string
+	BarLeft, BarWidth, BarLabel                            string
+	Live                                                   bool
 	N                                                      int64
 	Copy                                                   bool // "Copy as cURL" offered (inspectcurl.go)
 }
 
 type inspectKV struct{ K, V string }
 
+type inspectStorageArea struct {
+	editable  []bool
+	Edits     []*inspectStorageEditView
+	Databases []inspectDBName
+	Name      string
+	Available bool
+	Count     int
+	Rows      []inspectKV
+}
+
+// inspectStorage reads only the top document's partition, through the
+// same origin checks as AgentStorage. Bound work on the page loop as
+// well as the size of the inspector's DOM on every live refresh.
+func inspectStorage(d *Doc, session bool) inspectStorageArea {
+	a := inspectStorageArea{Name: "localStorage"}
+	if session {
+		a.Name = "sessionStorage"
+	}
+	area, err := d.agentStorageArea(session)
+	if err != nil {
+		return a
+	}
+	a.Available = true
+	a.Count = area.Len()
+	budget := 128 << 10
+	for i := 0; i < min(a.Count, inspectMaxRows) && budget > 0; i++ {
+		k, ok := area.Key(i)
+		if !ok {
+			break
+		}
+		v, ok := area.Get(k)
+		if !ok {
+			continue // another tab removed this key
+		}
+		row := inspectKV{inspectText(k, inspectTextMax), inspectText(v, inspectTextMax)}
+		budget -= len(row.K) + len(row.V)
+		a.Rows = append(a.Rows, row)
+		a.noteEditable(k, v, row)
+	}
+	if !d.inspectStorageWritable() {
+		clear(a.editable)
+	}
+	return a
+}
+
 type inspectReqDetail struct {
+	Panel                 string
+	Caller                string
+	Views                 bool
+	Response              inspectResponseView
+	Timings               []inspectKV
+	TimingNote            string
+	pending               bool
+	mime                  string
+	source                InspectResponseSource
 	N                     int64
 	Copy                  bool // "Copy as cURL" offered (inspectcurl.go)
 	URL                   string
@@ -646,22 +1025,47 @@ type inspectBoxView struct {
 }
 
 type inspectPageData struct {
-	Title     string
-	Problem   string
-	HasTab    bool
-	URL       string
-	PageTitle string
-	Origin    string
-	Busy      bool
-	Loading   bool
-	View      string
-	ErrN      int
-	ReqN      int
-	JS        bool
-	PhoneUI   bool
-	Msg       string
+	Access *inspectAXPanel
+	inspectDebuggerData
+	Engine        *inspectEngineView
+	Tool          string
+	GC            inspectGCPanel
+	Heap          *js.HeapSummary
+	HeapSize      string
+	Memory        []inspectMemoryRow
+	Paused        bool
+	Breakpoint    bool
+	PauseID, Hits uint64
+	Locals        []inspectBindingRow
+	Performance   inspectPerformanceData
+	Responsive    inspectResponsive
+	Document      uint64
+	Sources       *inspectSourcePanel
+	CanOpenSource bool
+	TraceLine     int
+	Recording     bool
+	Step, Total   int
+	Trace         js.DebugStep
+	Title         string
+	Problem       string
+	HasTab        bool
+	URL           string
+	PageTitle     string
+	Origin        string
+	Busy          bool
+	Loading       bool
+	View          string
+	ErrN          int
+	JS            bool
+	PhoneUI       bool
+	Msg           string
+
+	Storage   []inspectStorageArea
+	Databases *inspectDBPanel
 
 	// console
+	Command   string
+	Visits    uint64
 	Level, Q  string
 	Rows      []inspectRow
 	RowsNote  string
@@ -672,24 +1076,37 @@ type inspectPageData struct {
 	Failed   bool
 	Reqs     []inspectReqRow
 	ReqsNote string
+	Span     string
 	Detail   *inspectReqDetail
+	CanHAR   bool
 
 	// element
-	El      string
-	Elem    *inspectElem
-	ElErr   string
-	ElWait  bool
-	All     bool
-	SQ      string
-	Style   []inspectProp
-	BoxView *inspectBoxView
-	Hidden  int
+	El        string
+	Elem      *inspectElem
+	EditLabel *inspectLabelView
+	ElErr     string
+	ElWait    bool
+	All       bool
+	SQ        string
+	Style     []inspectProp
+	BoxView   *inspectBoxView
+	Hidden    int
 }
 
-// inspectPage builds about:inspect?tab=ID[&view=console|network|element]...
+// inspectPage builds about:inspect?tab=ID[&view=...].
 func (p *Page) inspectPage(q url.Values, ic *ipCtx) string {
 	st := p.inspectState()
-	d := inspectPageData{Title: i18n.T("inspectpage.console", "Console"), View: inspectViewName(q), PhoneUI: p.cfg.PhoneUI}
+	d := inspectPageData{Title: i18n.T("inspectpage.tools", "Developer tools"), View: inspectViewName(q), PhoneUI: p.cfg.PhoneUI}
+	// Channel forms may change the view, never the bound tab. Use the
+	// document URL's tab even when rendering a rejected action.
+	if ic.Action {
+		tab := ic.View.Get("tab")
+		if st == nil || tab == "" || q.Get("tab") != tab || (q.Has("document") && q.Get("document") != strconv.FormatUint(st.document, 10)) {
+			q = ic.View
+			d.View = inspectViewName(q)
+			ic.Action = false
+		}
+	}
 	tgt := p.inspectTarget(q)
 	if ic.Action {
 		d.Msg = p.inspectAction(st, tgt, q, ic)
@@ -710,8 +1127,14 @@ func (p *Page) inspectPage(q url.Values, ic *ipCtx) string {
 	var snap inspectSnap
 	if st != nil {
 		snap = st.snap
+		if snap.page != tgt.Page() {
+			snap = inspectSnap{}
+		}
+		d.Document = st.document
+		d.Responsive = snap.Responsive
+		d.Busy = st.snapped && !snap.Answered && st.pause == nil
 	}
-	if snap.Answered {
+	if snap.page != nil {
 		d.URL, d.PageTitle = inspectText(snap.URL, 2048), agentClean(snap.Title, 200)
 		d.Loading, d.JS = snap.Loading, snap.Scripting
 		if u, err := url.Parse(snap.URL); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
@@ -723,32 +1146,118 @@ func (p *Page) inspectPage(q url.Values, ic *ipCtx) string {
 			d.Problem = i18n.T("inspectpage.internal", "Internal browser pages cannot be inspected.")
 		}
 		if d.PageTitle != "" {
-			d.Title = i18n.T("inspectpage.console_title", "Console: {title}", "title", d.PageTitle)
+			d.Title = i18n.T("inspectpage.console_title", "Developer tools — {title}", "title", d.PageTitle)
 		}
-	} else {
-		d.Busy = st != nil && st.snapped
 	}
 	if d.Problem != "" {
 		return renderInspect(d)
 	}
-	console := tgt.Console(0, maxInspectConsole)
-	for _, e := range console {
-		if e.Level == "error" {
-			d.ErrN++
+	if st != nil && snap.page != nil {
+		st.values.begin()
+		st.breakpointData(&d)
+		if st.pause != nil {
+			st.pauseData(&d)
+		}
+		if d.Paused || d.View != "console" {
+			st.saveConsoleInput(p.cur)
+		} else {
+			d.Command, d.Visits = st.command, snap.inspectEpoch
+		}
+		if d.View != "sources" || !snap.SourcesReady {
+			st.saveMapInput(p.cur)
 		}
 	}
-	reqs := tgt.Network()
-	d.ReqN = len(reqs)
+	if st != nil {
+		// Take the signature before reading the logs. If a request ends
+		// mid-render, the next tick must still replace its live bar.
+		st.sig = p.cur.inspectSignature()
+	}
+	var console []InspectConsoleEntry
+	if d.View == "console" {
+		console = tgt.Console(0, maxInspectConsole)
+		_, d.ErrN = inspectLogSummary(console)
+	} else {
+		_, d.ErrN = inspectConsoleSummary(tgt)
+	}
 	switch d.View {
+	case "engine":
+		d.Tool = inspectTool(q)
+		if snap.Engine != nil && snap.Engine.Tool == d.Tool && snap.page == tgt.Page() {
+			d.Engine = snap.Engine
+			if d.Tool == "gc" {
+				d.GC = st.gc.panel()
+			}
+		}
+	case "memory":
+		if st != nil && snap.Memory != nil {
+			d.Memory = snap.Memory.rows(st.baseline)
+			d.Heap = st.heap
+			if d.Heap != nil {
+				d.HeapSize = inspectSize(d.Heap.Bytes)
+			}
+		}
+	case "application":
+		if snap.View == d.View {
+			d.Storage = snap.Storage
+			if st != nil && snap.Answered && snap.currentDocument() {
+				d.Databases = &st.databases
+			}
+			if len(d.Storage) == 0 {
+				d.Storage = []inspectStorageArea{{Name: "IndexedDB"}}
+			}
+		}
+	case "performance":
+		d.Performance = st.inspectPerformance(snap)
+	case "responsive":
+	case "sources":
+		if st != nil && snap.SourcesReady {
+			panel := st.sourcePanel()
+			d.Sources = &panel
+			if script, line, _ := st.generatedSource(st.source.id, st.source.line, st.source.column); script > 0 && line > 0 {
+				for _, pt := range st.points {
+					if pt.SourceID == snap.Sources[script-1].SourceID && pt.Line == line && d.Breakpoint {
+						d.SelectedPoint = true
+						d.SelectedCondition = inspectText(pt.Condition, 256)
+						break
+					}
+				}
+			}
+		}
+	case "debug":
+		if d.Paused {
+			break
+		}
+		if st != nil && st.debug != nil && !st.debug.keep {
+			d.TraceLine = st.debug.line
+		}
+		d.Recording = snap.Recording
+		d.Total = len(snap.Steps)
+		if st != nil && st.step < d.Total {
+			d.Step = st.step + 1
+			d.Trace = snap.Steps[st.step]
+			st.traceData(&d)
+		}
+	case "storage":
+		if snap.View == d.View {
+			d.Storage = snap.Storage
+			if st != nil {
+				d.Storage = st.storageEdit.panel(snap)
+			}
+		}
 	case "network":
-		p.inspectNetwork(&d, tgt, reqs, q)
+		p.inspectNetwork(&d, tgt, tgt.Network(), q)
+		d.CanHAR = len(d.Reqs) > 0 && snap.Answered && !snap.Internal && snap.network.current(tgt.Page())
+		if st != nil && d.Detail != nil {
+			st.networkDetail(&d, tgt, snap)
+		}
 	case "element":
 		inspectElementView(&d, st, snap, q)
+	case "accessibility":
+		if v := snap.Access; st != nil && v != nil && v.Ref == q.Get("el") && v.Order == st.accessOrder {
+			d.Access = v
+		}
 	default:
 		inspectConsoleView(&d, st, console, q)
-	}
-	if st != nil {
-		st.sig = p.cur.inspectSignature() // live refreshes rebuild only on changes
 	}
 	return renderInspect(d)
 }
@@ -757,19 +1266,140 @@ func (p *Page) inspectPage(q url.Values, ic *ipCtx) string {
 // recorder keeps at most 1000).
 const maxInspectConsole = 1000
 
+// Keep recorder traffic out of the samples themselves. Existing embedders
+// that supply only InspectTarget still get the same header and refreshes.
+func inspectConsoleSummary(tgt InspectTarget) (int64, int) {
+	if s, ok := tgt.(interface{ ConsoleSummary() (int64, int) }); ok {
+		return s.ConsoleSummary()
+	}
+	return inspectLogSummary(tgt.Console(0, maxInspectConsole))
+}
+
+func inspectLogSummary(entries []InspectConsoleEntry) (last int64, errors int) {
+	if n := len(entries); n > 0 {
+		last = entries[n-1].Seq
+	}
+	for i := range entries {
+		if entries[i].Level == "error" {
+			errors++
+		}
+	}
+	return
+}
+
+// Both inspector controls and the browser's Inspect command can switch
+// views. Release state that belongs only to the view being left.
+func (st *inspectDoc) syncInspectView(q url.Values) {
+	if st == nil {
+		return
+	}
+	view := inspectViewName(q)
+	if inspectTool(q) != "gc" {
+		st.gc = inspectGCMonitor{}
+	}
+	if view != "engine" {
+		st.engine.held = nil
+	}
+	if view != "network" || !q.Has("req") {
+		st.network = inspectNetworkState{}
+	}
+	if view != "application" {
+		st.databases.leave()
+	}
+	if view != "storage" {
+		st.storageEdit.leave()
+	}
+	if st.find != nil && (view != "element" || q.Get("el") != st.find.ref) {
+		st.cancelFind()
+	}
+	ref := ""
+	if view == "element" {
+		ref = q.Get("el")
+	}
+	st.keepInspectDraft(ref)
+	st.labelEdit.selectRef(ref)
+}
+
 // inspectAction applies a channel action; the result is the toast text.
 func (p *Page) inspectAction(st *inspectDoc, tgt InspectTarget, q url.Values, ic *ipCtx) string {
 	op := lastValue(q["op"])
-	defer func() { ic.NewURL = inspectURL(q) }()
+	defer func() {
+		st.syncInspectView(q)
+		ic.NewURL = inspectURL(q)
+	}()
+	if st != nil {
+		st.debugError = ""
+		// Only the frozen sources and recorder are available during a
+		// pause. Never queue a page action to run after an eventual resume.
+		if st.pause != nil {
+			switch op {
+			case "view", "watch", "debug", "frame", "point", "debugbar", "local", "objects",
+				"srcsearch", "srcfile", "srcmatch", "srcline", "srcgoto", "srctrace", "srcmap",
+				"filter", "clear", "req", "closereq", "netdetail", "nethar", "reload":
+			default:
+				return ""
+			}
+			if lastValue(q["copy"]) != "" {
+				return i18n.T("inspectdebug.resume_first", "Resume JavaScript to use this tool.")
+			}
+		}
+	}
 	if c := lastValue(q["copy"]); c != "" {
 		// "Copy as cURL" buttons (inspectcurl.go), also inside the
 		// request table's op=req form
 		return p.inspectCopy(st, tgt, c)
 	}
 	switch op {
+	case "engine", "enginerow", "enginecode", "codescript", "codefunction", "enginegc",
+		"memory", "responsive", "inspectdb", "storageedit", "srcsearch", "srcfile", "srcmatch", "srcline", "srcgoto",
+		"srctrace", "srcmap", "togglecss", "rulecss", "labeltext", "inline", "sel", "eval", "find", "ax":
+		if st == nil || !st.snap.Answered || st.snap.Internal || tgt == nil || st.snap.page != tgt.Page() || !st.snap.currentDocument() {
+			return ""
+		}
+	}
+	switch op {
+	case "engine", "enginerow", "enginecode", "codescript", "codefunction", "enginegc":
+		st.engineAction(tgt, q, ic.View)
+	case "memory":
+		if st != nil && inspectViewName(q) == "memory" {
+			switch lastValue(q["cmd"]) {
+			case "heap":
+				p.inspectHeap(st, tgt)
+			case "baseline":
+				st.baseline = st.snap.Memory
+			case "clear":
+				st.baseline = nil
+				st.heap, st.heapBusy = nil, false
+			}
+		}
+	case "profile":
+		if st != nil && inspectViewName(q) == "performance" {
+			st.profileAction(tgt, q, ic.View)
+		}
+	case "responsive":
+		if st != nil && inspectViewName(q) == "responsive" {
+			st.responsiveAction(tgt, q)
+		}
+	case "srcsearch", "srcfile", "srcmatch", "srcline", "srcgoto", "srctrace", "srcmap":
+		st.sourceAction(tgt, q)
+		if st.debugError != "" {
+			return st.debugError
+		}
+	case "watch", "debug", "frame", "point", "debugbar", "local", "objects":
+		if st != nil && tgt != nil && st.snap.page == tgt.Page() && !st.snap.Internal &&
+			st.snap.currentDocument() && q.Get("document") == strconv.FormatUint(st.document, 10) &&
+			st.acceptsPause(q) && (st.snap.Answered || st.pause != nil) {
+			st.handleDebugger(tgt, q, op)
+			if st.debugError != "" {
+				return st.debugError
+			}
+		}
 	case "view":
 		if v := lastValue(q["view"]); v != "" {
 			q.Set("view", v)
+		}
+		if st != nil && q.Get("view") == "engine" && !q.Has("tool") && st.engineTool != "" {
+			q.Set("tool", st.engineTool)
 		}
 		if q.Get("view") != "network" {
 			q.Del("req")
@@ -794,6 +1424,7 @@ func (p *Page) inspectAction(st *inspectDoc, tgt InspectTarget, q url.Values, ic
 				tgt.Clear(true, false)
 				if st != nil {
 					st.evals = nil
+					st.values = inspectValueState{}
 				}
 			}
 		}
@@ -805,6 +1436,9 @@ func (p *Page) inspectAction(st *inspectDoc, tgt InspectTarget, q url.Values, ic
 			}
 		}
 	case "req":
+		if st != nil {
+			st.network = inspectNetworkState{}
+		}
 		if n, err := strconv.ParseInt(lastValue(q["req"]), 10, 64); err == nil && n > 0 {
 			q.Set("req", strconv.FormatInt(n, 10))
 			q.Set("view", "network")
@@ -813,19 +1447,39 @@ func (p *Page) inspectAction(st *inspectDoc, tgt InspectTarget, q url.Values, ic
 		}
 	case "closereq":
 		q.Del("req")
+	case "netdetail", "nethar":
+		return p.inspectNetworkAction(st, tgt, q, ic.View)
+	case "togglecss":
+		return p.inspectToggleCSS(st, tgt, q)
+	case "rulecss":
+		return p.inspectEditRule(st, tgt, q, ic.View)
+	case "labeltext":
+		return p.inspectEditLabel(st, tgt, q, ic.View)
+	case "inline":
+		return p.inspectInline(st, tgt, q)
 	case "sel":
 		if ref := lastValue(q["el"]); inspectRefOK(ref) {
 			q.Set("el", ref)
 			q.Set("view", "element")
 		}
+	case "ax":
+		st.accessAction(q)
+	case "inspectdb":
+		st.databaseAction(q, ic.View)
+	case "storageedit":
+		return p.inspectEditStorage(st, tgt, q, ic.View)
 	case "eval":
 		src := lastValue(q["src"]) // a form value, never a view parameter
 		q.Del("src")
+		if inspectViewName(q) != "console" || q.Get("document") != strconv.FormatUint(st.document, 10) ||
+			q.Get("visits") != strconv.FormatUint(st.snap.inspectEpoch, 10) {
+			return ""
+		}
+		st.command = ""
 		return p.inspectEval(st, tgt, src)
 	case "find":
 		sel := strings.TrimSpace(lastValue(q["sel"]))
 		q.Del("sel")
-		q.Set("view", "element")
 		return p.inspectFind(st, tgt, sel, q)
 	}
 	if st != nil {
@@ -854,6 +1508,16 @@ func inspectRefOK(ref string) bool {
 	return true
 }
 
+func (st *inspectDoc) addEval(ev inspectEval) int64 {
+	st.evalSeq++
+	ev.Seq, ev.Time = st.evalSeq, time.Now()
+	st.evals = append(st.evals, ev)
+	if len(st.evals) > inspectMaxEvals {
+		st.evals = append([]inspectEval(nil), st.evals[len(st.evals)-inspectMaxEvals:]...)
+	}
+	return ev.Seq
+}
+
 // inspectEval starts the evaluation of src in the inspected page: the
 // MCP tool's Page.AgentEval (refuses internal pages and pages whose
 // JavaScript is off; script time limit and a 10 s promise wait); the
@@ -875,18 +1539,23 @@ func (p *Page) inspectEval(st *inspectDoc, tgt InspectTarget, src string) string
 	if tp == nil {
 		return i18n.T("inspectpage.no_page", "The inspected tab has no page.")
 	}
-	ds := p.cur
-	st.evalSeq++
-	ev := inspectEval{Seq: st.evalSeq, Time: time.Now(), Src: inspectText(src, 8192), Pending: true}
-	st.evals = append(st.evals, ev)
-	if len(st.evals) > inspectMaxEvals {
-		st.evals = append([]inspectEval(nil), st.evals[len(st.evals)-inspectMaxEvals:]...)
+	gen, commit := st.snap.gen, st.snap.commit
+	if !st.snap.Answered || st.snap.page != tp || gen == 0 || st.snap.Internal {
+		return i18n.T("inspectpage.no_page", "The inspected tab has no page.")
 	}
+	ds := p.cur
+	// A breakpoint may have fired before the next inspector redraw. An
+	// ordinary evaluation from the previous view cannot wait behind it.
+	visits := st.snap.inspectEpoch
+	if st.pause != nil || tp.inspectEpoch.Load() != visits {
+		return ""
+	}
+	seq := st.addEval(inspectEval{Src: inspectText(src, 8192), Pending: true})
 	st.pending++
-	seq := ev.Seq
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), inspectEvalTimeout)
-		res, err := tp.AgentEval(ctx, src, nil, inspectEvalMax)
+		ctx, cancel := tp.inspectEvalContext(gen)
+		r := tp.evalResultForDocument(ctx, src, nil, inspectEvalMax, gen, visits)
+		res, err := r.s, r.err
 		timedOut := ctx.Err() != nil
 		cancel()
 		if err != nil {
@@ -900,6 +1569,9 @@ func (p *Page) inspectEval(st *inspectDoc, tgt InspectTarget, src string) string
 			for i := range st.evals {
 				if st.evals[i].Seq == seq {
 					st.evals[i].Pending = false
+					if st.snap.page == tp && st.snap.gen == gen && st.snap.commit == commit && st.snap.currentDocument() {
+						st.evals[i].values = r.values
+					}
 					st.evals[i].Result = inspectText(res, inspectEvalMax)
 					st.evals[i].Err = err != nil
 				}
@@ -912,50 +1584,82 @@ func (p *Page) inspectEval(st *inspectDoc, tgt InspectTarget, src string) string
 	return ""
 }
 
-// inspectFind selects the first element matching sel in the inspected
-// page (the MCP query's selector rules); the answer comes back as a task.
+type inspectFindRequest struct {
+	ref    string // selection in effect when the search began
+	cancel context.CancelFunc
+}
+
+func (st *inspectDoc) cancelFind() {
+	if st.find != nil {
+		st.find.cancel()
+		st.find = nil
+	}
+}
+
+// Only the latest search in the same Element selection and document can
+// select a result. A delayed reply must never navigate back to an old view.
 func (p *Page) inspectFind(st *inspectDoc, tgt InspectTarget, sel string, q url.Values) string {
-	if st == nil || tgt == nil || sel == "" {
+	if st == nil || tgt == nil || inspectViewName(q) != "element" || q.Get("ref") != q.Get("el") ||
+		q.Get("document") != strconv.FormatUint(st.document, 10) || q.Get("epoch") != strconv.FormatUint(st.snap.inspectEpoch, 10) {
+		return ""
+	}
+	st.cancelFind()
+	if sel == "" {
 		return ""
 	}
 	if len(sel) > 1024 {
 		return i18n.T("inspectpage.sel_too_long", "The selector is too long.")
 	}
 	tp := tgt.Page()
-	if tp == nil {
+	if tp == nil || tp != st.snap.page || !st.snap.currentDocument() || tp.inspectEpoch.Load() != st.snap.inspectEpoch {
 		return ""
 	}
-	ds := p.cur
-	view := cloneValues(q)
+	ds, doc, gen, commit, epoch := p.cur, st.document, st.snap.gen, st.snap.commit, st.snap.inspectEpoch
+	ctx, cancel := context.WithTimeout(context.Background(), inspectSnapTimeout)
+	req := &inspectFindRequest{ref: q.Get("el"), cancel: cancel}
+	st.find = req
 	go func() {
-		ref, msg := "", ""
-		ctx, cancel := context.WithTimeout(context.Background(), inspectSnapTimeout)
+		defer cancel()
+		// Page.Do may time out with its callback still running. Only
+		// publish the callback's variables after a completed Do.
+		var found, problem string
 		ok := tp.Do(ctx, func(d *Doc) {
 			defer func() { _ = recover() }()
-			if d.ds == nil || agentInternal(d.ds) {
-				msg = i18n.T("inspectpage.internal", "Internal browser pages cannot be inspected.")
+			if ctx.Err() != nil || d.ds == nil || d.ds.gen != gen || tp.AgentGeneration() != commit ||
+				tp.inspectEpoch.Load() != epoch || agentInternal(d.ds) {
 				return
 			}
 			nodes, err := d.AgentQuery(sel, 1)
 			switch {
 			case err != nil:
-				msg = i18n.T("inspectpage.bad_selector", "Invalid selector: {err}", "err", agentClean(err.Error(), 200))
+				problem = i18n.T("inspectpage.bad_selector", "Invalid selector: {err}", "err", agentClean(err.Error(), 200))
 			case len(nodes) == 0:
-				msg = i18n.T("inspectpage.no_match", "No element matches {sel}.", "sel", agentClean(sel, 200))
+				problem = i18n.T("inspectpage.no_match", "No element matches {sel}.", "sel", agentClean(sel, 200))
 			default:
-				ref = d.AgentRef(nodes[0])
+				found = d.AgentRef(nodes[0])
 			}
 		})
-		cancel()
-		if !ok {
+		var ref, msg string
+		if ok && ctx.Err() == nil {
+			ref, msg = found, problem
+		} else {
 			msg = i18n.T("inspectpage.no_answer", "The page did not answer.")
 		}
 		ds.post("internal-page", func() {
-			if !ds.channelOK() || ds.ipage.insp != st {
+			if !ds.channelOK() || ds.ipage.insp != st || st.find != req {
+				return
+			}
+			st.find = nil
+			view := ds.inspectView()
+			current := p.inspectTarget(view)
+			if st.document != doc || st.pause != nil || current == nil || current.Page() != tp || st.snap.page != tp ||
+				st.snap.commit != commit || !st.snap.currentDocument() || tp.inspectEpoch.Load() != epoch ||
+				inspectViewName(view) != "element" || view.Get("el") != req.ref {
 				return
 			}
 			if ref != "" {
 				view.Set("el", ref)
+				st.syncInspectView(view)
 				ds.ipageReplaceURL(inspectURL(view))
 				ds.inspectSnapshot(true)
 				return
@@ -1063,6 +1767,9 @@ func inspectConsoleView(d *inspectPageData, st *inspectDoc, console []InspectCon
 			if e.Err {
 				r.Class += " l-error"
 			}
+			if st != nil {
+				r.Values = st.values.tree(r.ID, e.values, false)
+			}
 			d.Rows = append(d.Rows, r)
 			shown++
 			continue
@@ -1094,6 +1801,9 @@ func inspectConsoleView(d *inspectPageData, st *inspectDoc, console []InspectCon
 			r.Class += " csp"
 			r.Level += " (CSP)"
 		}
+		if st != nil {
+			st.consoleDetails(&r, e.Details)
+		}
 		d.Rows = append(d.Rows, r)
 		shown++
 	}
@@ -1114,8 +1824,8 @@ func inspectIsCSP(s string) bool {
 		strings.Contains(s, "CSP ")
 }
 
-// inspectNetwork fills the network view.
-func (p *Page) inspectNetwork(d *inspectPageData, tgt InspectTarget, reqs []InspectRequest, q url.Values) {
+// The timing export and table use the same filters and newest-row cap.
+func inspectNetworkRows(d *inspectPageData, reqs []InspectRequest, q url.Values) []InspectRequest {
 	d.Type = q.Get("type")
 	switch d.Type {
 	case "document", "iframe", "script", "style", "image", "font", "fetch", "other":
@@ -1125,7 +1835,6 @@ func (p *Page) inspectNetwork(d *inspectPageData, tgt InspectTarget, reqs []Insp
 	d.NQ = agentClean(q.Get("nq"), 256)
 	d.Failed = q.Get("failed") == "1"
 	nql := strings.ToLower(d.NQ)
-	rules := p.inspectRules(tgt, reqs)
 	var bytesIn int64
 	blocked, failed := 0, 0
 	var sel []InspectRequest
@@ -1158,6 +1867,21 @@ func (p *Page) inspectNetwork(d *inspectPageData, tgt InspectTarget, reqs []Insp
 		note += " · " + i18n.T("inspectpage.reqs_newest", "showing the newest {shown} of {total}", "shown", len(sel), "total", total)
 	}
 	d.ReqsNote = note
+	return sel
+}
+
+// inspectNetwork fills the network view.
+func (p *Page) inspectNetwork(d *inspectPageData, tgt InspectTarget, reqs []InspectRequest, q url.Values) {
+	sel := inspectNetworkRows(d, reqs, q)
+	rules := p.inspectRules(tgt, reqs)
+	now := time.Now()
+	first, span := inspectWaterfall(sel, now)
+	if !first.IsZero() {
+		d.Span = inspectDur(span)
+	}
+	percent := func(dur time.Duration) string {
+		return strconv.FormatFloat(100*float64(dur)/float64(max(1, span)), 'f', 3, 64)
+	}
 	for _, r := range sel {
 		row := inspectReqRow{ID: "r" + strconv.FormatInt(r.ID, 10), N: r.ID, Method: agentClean(r.Method, 16), Type: r.Dest,
 			URL: agentClean(r.URL, 2048), Copy: inspectCopyOK(r)}
@@ -1189,19 +1913,52 @@ func (p *Page) inspectNetwork(d *inspectPageData, tgt InspectTarget, reqs []Insp
 				row.Status = i18n.T("inspectpage.st_cache", "{status} (cache)", "status", row.Status)
 			}
 		}
-		if r.Done {
-			row.Time = inspectDur(r.Duration)
-			if r.Err == "" {
-				row.Size = inspectSize(r.Size)
-			}
+		if r.Done && r.Err == "" {
+			row.Size = inspectSize(r.Size)
+		}
+		elapsed := r.elapsed(now)
+		if r.Done || !r.Start.IsZero() {
+			row.Time = inspectDur(elapsed)
+		}
+		if !r.Start.IsZero() {
+			offset := r.Start.Sub(first)
+			row.Live = !r.Done || r.Streaming
+			row.BarLeft, row.BarWidth = percent(offset), percent(elapsed)
+			row.BarLabel = "+" + inspectDur(offset) + " → +" + inspectDur(offset+elapsed)
 		}
 		d.Reqs = append(d.Reqs, row)
 	}
 	if n, err := strconv.ParseInt(q.Get("req"), 10, 64); err == nil && n > 0 {
 		if r, ok := tgt.Request(n); ok {
-			d.Detail = inspectDetail(r, rules)
+			d.Detail = inspectDetail(r, rules, now)
 		}
 	}
+}
+
+// Scale the visible rows together, so filtering or dropping older
+// requests also zooms the timeline. Use a single end time for unfinished
+// requests, including streaming responses with headers already received.
+func inspectWaterfall(visible []InspectRequest, now time.Time) (first time.Time, span time.Duration) {
+	var last time.Time
+	for _, r := range visible {
+		if r.Start.IsZero() {
+			continue
+		}
+		if first.IsZero() || r.Start.Before(first) {
+			first = r.Start
+		}
+		if end := r.Start.Add(r.elapsed(now)); end.After(last) {
+			last = end
+		}
+	}
+	return first, last.Sub(first)
+}
+
+func (r InspectRequest) elapsed(now time.Time) time.Duration {
+	if (!r.Done || r.Streaming) && !r.Start.IsZero() {
+		return max(0, now.Sub(r.Start))
+	}
+	return r.Duration
 }
 
 // inspectRules maps the URLs the content blocker refused, from the
@@ -1238,8 +1995,13 @@ func (p *Page) inspectRules(tgt InspectTarget, reqs []InspectRequest) map[string
 }
 
 // inspectDetail describes one request.
-func inspectDetail(r InspectRequest, rules map[string][2]string) *inspectReqDetail {
+func inspectDetail(r InspectRequest, rules map[string][2]string, now time.Time) *inspectReqDetail {
 	dt := &inspectReqDetail{N: r.ID, URL: agentClean(r.URL, 4096), Copy: inspectCopyOK(r)}
+	dt.pending, dt.mime, dt.source = !r.Done || r.Streaming || r.Settling, r.MIME, r.Source
+	if dt.mime == "" {
+		dt.mime = r.RespHeaders.Get("Content-Type")
+	}
+	dt.Timings, dt.TimingNote = inspectPhaseRows(r, now)
 	add := func(k, v string) {
 		if v != "" {
 			dt.General = append(dt.General, inspectKV{k, v})
@@ -1254,11 +2016,11 @@ func inspectDetail(r InspectRequest, rules map[string][2]string) *inspectReqDeta
 	add(i18n.T("inspectpage.k_protocol", "Protocol"), agentClean(r.Proto, 32))
 	add(i18n.T("inspectpage.k_initiator", "Initiator"), agentClean(r.Initiator, 1024))
 	add(i18n.T("inspectpage.k_started", "Started"), r.Start.Format("15:04:05.000"))
-	if r.Done {
-		add(i18n.T("inspectpage.k_duration", "Duration"), inspectDur(r.Duration))
-		if r.Err == "" {
-			add(i18n.T("inspectpage.k_size", "Size"), inspectSize(r.Size))
-		}
+	if r.Done || !r.Start.IsZero() {
+		add(i18n.T("inspectpage.k_duration", "Duration"), inspectDur(r.elapsed(now)))
+	}
+	if r.Done && r.Err == "" {
+		add(i18n.T("inspectpage.k_size", "Size"), inspectSize(r.Size))
 	}
 	if r.FromCache {
 		add(i18n.T("inspectpage.k_cache", "Cache"), i18n.T("inspectpage.from_cache", "served from the HTTP cache"))
@@ -1302,6 +2064,7 @@ func inspectHeaders(h http.Header) []inspectKV {
 
 // inspectElementView fills the element view from the snapshot.
 func inspectElementView(d *inspectPageData, st *inspectDoc, snap inspectSnap, q url.Values) {
+	d.Visits = snap.inspectEpoch
 	d.El = q.Get("el")
 	if !inspectRefOK(d.El) {
 		d.El = ""
@@ -1324,7 +2087,8 @@ func inspectElementView(d *inspectPageData, st *inspectDoc, snap inspectSnap, q 
 		d.ElWait = true
 		return
 	}
-	d.Elem = e
+	d.Elem = st.ruleEdit.view(e)
+	d.EditLabel = st.labelEdit.view(e)
 	sql := strings.ToLower(d.SQ)
 	for _, p := range e.Style {
 		if sql != "" && !strings.Contains(p.Name, sql) && !strings.Contains(strings.ToLower(p.Value), sql) {
@@ -1357,12 +2121,15 @@ func inspectSize(n int64) string {
 	case n < 1024:
 		return strconv.FormatInt(n, 10) + " B"
 	case n < 1<<20:
-		return strconv.FormatFloat(float64(n)/1024, 'f', 1, 64) + " kB"
+		return strconv.FormatFloat(float64(n)/1024, 'f', 1, 64) + " KiB"
 	}
-	return strconv.FormatFloat(float64(n)/(1<<20), 'f', 1, 64) + " MB"
+	return strconv.FormatFloat(float64(n)/(1<<20), 'f', 1, 64) + " MiB"
 }
 
 func inspectDur(d time.Duration) string {
+	if d > 0 && d < time.Millisecond {
+		return strconv.FormatFloat(float64(d)/float64(time.Millisecond), 'f', 2, 64) + " ms"
+	}
 	if d < time.Second {
 		return strconv.FormatInt(d.Milliseconds(), 10) + " ms"
 	}
@@ -1413,15 +2180,52 @@ func (p *Page) ContextInspect(id uint64, fn func(ref string)) {
 // ---------------------------------------------------------------------------
 // Template
 
+const inspectBoxModelHTML = `<div class="bm" aria-label="{{T "inspectpage.box_model_aria" "Box model in CSS pixels"}}"><div class="bx m"><span class="lbl">margin</span>{{.M.T}}<div class="mid"><span>{{.M.L}}</span><div class="bx b"><span class="lbl">border</span>{{.Bo.T}}<div class="mid"><span>{{.Bo.L}}</span><div class="bx p"><span class="lbl">padding</span>{{.P.T}}<div class="mid"><span>{{.P.L}}</span><div class="ct">{{.W}} × {{.H}}</div><span>{{.P.R}}</span></div>{{.P.B}}</div><span>{{.Bo.R}}</span></div>{{.Bo.B}}</div><span>{{.M.R}}</span></div>{{.M.B}}</div></div>`
+
 const inspectCSS = `
 body{background:#fff}
-header.ih{padding:10px 16px;gap:16px;flex-wrap:wrap}
-header.ih .tt{flex:1;min-width:0}
-header.ih h1{font-size:18px}
-header.ih .u{display:block;color:#5f6368;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-form.tabs{display:flex;gap:4px;margin:0}
-form.tabs button{font-size:13px;padding:6px 14px;border:1px solid #dadce0;border-radius:16px;background:#fff;color:#202124;cursor:pointer}
+header.ih{display:block;padding:7px 12px}
+header.ih .tt{display:flex;align-items:baseline;gap:12px;margin:0 4px 6px}
+:root body header.ih h1{font-size:14px;line-height:18px;flex:none}
+header.ih .u{display:block;min-width:0;flex:1;color:#5f6368;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#performance .timeline{margin:12px 0;overflow:hidden}
+#performance .lane{position:relative;height:19px;background:#8882}
+#performance .lane span{position:absolute;box-sizing:border-box;min-width:1px;line-height:18px;font:12px/18px monospace;white-space:nowrap;overflow:hidden;background:#92c6ff;color:#12233e;border-right:1px solid #fff}
+#performance .lane span.slow{background:#ffbf78;color:#472000}
+main.im .bar,main.im .bar div{background:transparent}
+#sources .bar{row-gap:6px}
+#sources .bar form{max-width:100%;flex-wrap:wrap}
+#sources form.trace{width:100%}
+#sources select{width:440px;max-width:100%;font-size:13px}
+#sources input[name=line]{width:64px}
+#sources .find input{min-width:0}
+#sources .e{padding:1px 4px;line-height:18px;border:0}
+#sources .e .link{max-width:40%;text-align:left;word-break:break-all;font:inherit}
+#sources .e .ln{width:6em;text-align:right;padding:0 6px;border-right:1px solid #dadce0}
+#sources .current{background:#d3e3fd;color:#041e49}
+#debug pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+#debug .hint,#debug .bar code,.dbg-pause .note,.dbg-points span,.dbg-points button{overflow-wrap:anywhere}
+main.im .bar.dbg-pause{padding:7px 10px;border-left:3px solid #d99000;background:rgba(235,167,28,.12)}
+#debug .selected-frame{border-color:#4285f4;background:rgba(66,133,244,.17)}
+#debug .dbg-points{margin-top:8px;padding:4px 10px}
+#debug .dbg-points .bar{margin:4px 0}
+#debug .bar button{max-width:100%;overflow-wrap:anywhere}
+#debug section.detail .hint{background:transparent}
+#debug .bar code,#debug .bar input{max-width:100%;box-sizing:border-box}
+#debug .detail,#debug .hint{width:100%;min-width:0;box-sizing:border-box}
+#debug table.kv td.k{white-space:normal;width:24%}
+form.tabs{display:flex;flex-wrap:wrap;max-width:none;gap:2px;margin:0}
+form.tabs button{font-size:13px;padding:4px 8px;border:1px solid transparent;border-radius:5px;background:transparent;color:#202124;cursor:pointer}
+form.tabs button:hover{background:#e8eaed}
 form.tabs button.on{background:#d3e3fd;border-color:#d3e3fd;color:#041e49;font-weight:bold}
+@media (max-width:880px){
+form.tabs{gap:0}
+form.tabs button{padding:4px 5px}
+}
+@media (max-height:360px) and (min-width:660px){
+header.ih{padding-top:3px;padding-bottom:3px}
+header.ih .tt{margin-bottom:2px}
+}
 .badge{display:inline-block;min-width:16px;padding:0 4px;border-radius:8px;background:#d93025;color:#fff;font-size:11px;text-align:center}
 main.im{max-width:none;padding:8px 16px 32px}
 .bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:8px 0;font-size:13px}
@@ -1452,6 +2256,12 @@ table.net td{border-bottom:1px solid #f1f3f4;padding:3px 6px;vertical-align:top}
 table.net .num{text-align:right;white-space:nowrap}
 table.net td.url{word-break:break-all}
 table.net td.url button.link{font-size:12px;color:#202124}
+table.net .waterfall{width:24%;min-width:110px}
+table.net .scale{display:flex;justify-content:space-between;font-size:11px}
+table.net .track{position:relative;background:#edf2fa;height:10px;margin:3px 2px 0 0;border-radius:2px}
+table.net .span{position:absolute;height:100%;min-width:2px;background:#1a73e8;border-radius:2px}
+table.net tr.failed .span,table.net tr.blocked .span{background:#d93025}
+table.net .span.live{background:#b06000}
 table.net td.cp{white-space:nowrap;width:1%}
 table.net td.cp button.link{font-size:11px}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
@@ -1462,12 +2272,31 @@ table.net .d{font-size:11px;color:#a50e0e}
 .detail{border:1px solid #dadce0;border-radius:8px;padding:8px 14px;margin:10px 0;font-size:12px}
 .detail h2{font-size:14px;margin:4px 0 8px;display:flex;justify-content:space-between;gap:12px;word-break:break-all}
 .detail h3{font-size:12px;margin:10px 0 4px;color:#5f6368}
+#network .bar form[data-apply=change]{max-width:100%;flex-wrap:wrap}
+#network form.netviews{align-items:center;gap:4px;margin-bottom:8px}
+#network form.netviews input[type=text]{width:5em;font-size:13px}
+#network form.netviews button{max-width:100%;overflow-wrap:anywhere}
+#network form.netviews button.link{color:#1a73e8}
+#network .responsebody{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;margin:8px 0;font-size:13px;line-height:1.4}
+#network table.kv td.k{white-space:normal;overflow-wrap:anywhere;word-break:normal;width:27%}
+#network table.net tr[aria-current=true] td{background:#edf4ff}
+#network .netmeta{display:none}
+@media (max-width:660px){
+#network table.net .netwide{display:none}
+#network table.net .waterfall{width:19%;min-width:60px}
+#network table.net td,#network table.net th{padding:4px 3px}
+#network .netmeta{display:block;font-size:11px;color:#5f6368;margin-top:3px}
+}
 table.kv{border-collapse:collapse;font-size:12px;width:100%}
 table.kv td{padding:2px 6px;vertical-align:top;border-bottom:1px solid #f1f3f4;word-break:break-all}
 table.kv td.k{color:#881280;white-space:nowrap;width:1%;font-family:monospace}
 table.kv td.v{font-family:monospace}
+#storage table{table-layout:fixed}
+#storage th:first-child{width:30%}
+#storage td.k,#storage td.v{width:auto;white-space:pre-wrap}
 .find{display:flex;gap:8px;margin:8px 0}
 .find input[type=text]{flex:1;max-width:420px;font-family:monospace;font-size:13px;padding:3px 6px}
+.inline textarea{box-sizing:border-box;width:100%;font:13px monospace;padding:6px;border-radius:4px;border:1px solid #9aa0a6;color:inherit;background:transparent}
 .path{display:flex;flex-wrap:wrap;gap:2px;align-items:center;font-family:monospace;font-size:12px;margin:8px 0}
 .path button,.kids button{font:inherit;font-family:monospace;font-size:12px;border:1px solid transparent;background:none;color:#881280;padding:1px 4px;border-radius:4px;cursor:pointer}
 .path button:hover,.kids button:hover{background:#f1f3f4}
@@ -1489,9 +2318,17 @@ section.el h2{font-size:13px;margin:16px 0 6px;color:#202124}
 @media (prefers-color-scheme: dark){
 :root body{background:#202124}
 :root header.ih .u,:root .bar .note,:root .hint,:root .e .t,:root .e .lv,:root .small,:root .navsep,:root .detail h3{color:#9aa0a6}
-:root form.tabs button{background:#292a2d;border-color:#5f6368;color:#e8eaed}
+:root form.tabs button{color:#e8eaed}
+:root form.tabs button:hover{background:#3c4043}
 :root form.tabs button.on{background:#394457;border-color:#394457;color:#d3e3fd}
 :root .log,:root .e,:root table.net td,:root table.kv td{border-color:#3c4043}
+:root table.net .track{background:#3c4043}
+:root table.net .span{background:#8ab4f8}
+:root table.net tr.failed .span,:root table.net tr.blocked .span{background:#f28b82}
+:root table.net .span.live{background:#fdd663}
+:root #network table.net tr[aria-current=true] td{background:#2b384f}
+:root #network form.netviews button.link{color:#8ab4f8}
+:root #network .netmeta{color:#9aa0a6}
 :root table.net th{color:#9aa0a6;border-color:#5f6368}
 :root .e.l-warn{background:#3d3120;color:#fdd663}
 :root .e.l-error,:root .e.ev.l-error .out{background:#3c1f1e;color:#f28b82}
@@ -1502,34 +2339,90 @@ section.el h2{font-size:13px;margin:16px 0 6px;color:#202124}
 :root .detail{border-color:#5f6368}
 :root table.kv td.k,:root .path button,:root .kids button{color:#c58af9}
 :root .path button:hover,:root .kids button:hover{background:#3c4043}
-:root .path button.cur{background:#394457;color:#d3e3fd}
+:root #sources .current,:root .path button.cur{background:#394457;color:#d3e3fd}
 :root section.el h2{color:#e8eaed}
 :root .bx{color:#202124}
 }
 `
 
 var inspectTemplate = htmltemplate.Must(htmltemplate.New("inspect").Funcs(i18n.Funcs()).Parse(`<!DOCTYPE html>
-<html lang="{{Lang}}"><head><meta charset="utf-8"><title>{{.Title}}</title><style>` + internalCSS + inspectCSS + `</style></head><body>
-<header class="ih"><div class="tt"><h1>{{T "inspectpage.console" "Console"}}</h1>{{if .URL}}<span class="u">{{if .PageTitle}}{{.PageTitle}} · {{end}}{{.URL}}{{if .Loading}} {{T "inspectpage.loading" "(loading)"}}{{end}}</span>{{end}}</div>
+<html lang="{{Lang}}" spellcheck="false"><head><meta charset="utf-8"><title>{{.Title}}</title><style>` + internalCSS + inspectCSS + inspectValueCSS + inspectAccessCSS + inspectDBCSS + inspectEngineCSS + `</style></head><body>
+<header class="ih"><div class="tt"><h1>{{T "inspectpage.tools" "Developer tools"}}</h1>{{if .URL}}<span class="u">{{if .PageTitle}}{{.PageTitle}} · {{end}}{{.URL}}{{if .Loading}} {{T "inspectpage.loading" "(loading)"}}{{end}}</span>{{end}}</div>
 {{if and .HasTab (not .Problem)}}<form class="tabs" action="about:inspect" method="post" aria-label="{{T "inspectpage.views" "Views"}}"><input type="hidden" name="op" value="view">
 <button type="submit" name="view" value="console"{{if eq .View "console"}} class="on" aria-current="page"{{end}}>{{T "inspectpage.console" "Console"}}{{if .ErrN}} <span class="badge" aria-label="{{T "inspectpage.errors_aria" "errors"}}">{{.ErrN}}</span>{{end}}</button>
 <button type="submit" name="view" value="network"{{if eq .View "network"}} class="on" aria-current="page"{{end}}>{{T "inspectpage.network" "Network"}}</button>
-<button type="submit" name="view" value="element"{{if eq .View "element"}} class="on" aria-current="page"{{end}}>{{T "inspectpage.element" "Element"}}</button></form>{{end}}
+<button type="submit" name="view" value="element"{{if eq .View "element"}} class="on" aria-current="page"{{end}}>{{T "inspectpage.element" "Element"}}</button>
+` + inspectAccessButton + `
+<button type="submit" name="view" value="storage"{{if eq .View "storage"}} class="on" aria-current="page"{{end}}>{{T "inspectpage.storage" "Storage"}}</button>
+<button type="submit" name="view" value="sources"{{if eq .View "sources"}} class="on" aria-current="page"{{end}}>{{T "inspectpage.sources" "Sources"}}</button>
+<button type="submit" name="view" value="debug"{{if eq .View "debug"}} class="on" aria-current="page"{{end}}>{{T "inspectpage.debug" "Debugger"}}</button>
+<button type="submit" name="view" value="performance"{{if eq .View "performance"}} class="on" aria-current="page"{{end}}>{{T "inspectpage.performance" "Performance"}}</button>
+<button type="submit" name="view" value="application"{{if eq .View "application"}} class="on" aria-current="page"{{end}}>{{T "inspectpage.application" "Application"}}</button>
+<button type="submit" name="view" value="memory"{{if eq .View "memory"}} class="on" aria-current="page"{{end}}>{{T "inspectpage.memory" "Memory"}}</button>
+` + inspectResponsiveTab + inspectEngineTab + `</form>{{end}}
 </header>
 <main class="im">
 {{if .Problem}}<p class="note">{{.Problem}}</p>{{else}}
 {{if .Busy}}<p class="warn">{{T "inspectpage.busy" "The page is not answering (busy or hung). The logs below are still recorded."}}</p>{{end}}
+` + inspectPausedBarHTML + `
+{{if and .Paused (ne .View "debug") (ne .View "console") (ne .View "network") (ne .View "sources")}}
+<p class="hint">{{T "inspectdebug.resume_first" "Resume JavaScript to use this tool."}}</p>{{else}}
 {{if eq .View "console"}}<section id="console">
-<form class="evalf" action="about:inspect" method="post"><input type="hidden" name="op" value="eval"><span class="pr" aria-hidden="true">›</span><input type="text" id="src" name="src" maxlength="65536" autocomplete="off" spellcheck="false" aria-label="{{T "inspectpage.js_input" "JavaScript to run in the page"}}" placeholder="{{if .JS}}{{T "inspectpage.js_input" "JavaScript to run in the page"}}{{else}}{{T "inspectpage.js_off" "JavaScript is off for this site"}}{{end}}"{{if not .JS}} disabled{{end}}><button type="submit"{{if or (not .JS) .EvalsBusy}} disabled{{end}}>{{T "inspectpage.run" "Run"}}</button></form>
+{{if .Paused}}` + inspectLocalHTML + `{{else}}
+<form class="evalf" action="about:inspect" method="post"><input type="hidden" name="op" value="eval"><input type="hidden" name="document" value="{{.Document}}"><input type="hidden" name="visits" value="{{.Visits}}"><span class="pr" aria-hidden="true">›</span><input type="text" id="src" data-document="{{.Document}}" name="src" value="{{.Command}}" maxlength="65536" autocomplete="off" spellcheck="false" aria-label="{{T "inspectpage.js_input" "JavaScript to run in the page"}}" placeholder="{{if .JS}}{{T "inspectpage.js_input" "JavaScript to run in the page"}}{{else}}{{T "inspectpage.js_off" "JavaScript is off for this site"}}{{end}}"{{if not .JS}} disabled{{end}}><button type="submit"{{if or (not .JS) .Busy .EvalsBusy}} disabled{{end}}>{{T "inspectpage.run" "Run"}}</button></form>
 <p class="hint">{{if .JS}}{{T "inspectpage.js_warning" "Code typed here runs in {origin} with the page's access to your data on that site. Do not paste code you do not understand." "origin" .Origin}}{{else if .PhoneUI}}{{T "inspectpage.js_off_hint_phone" "JavaScript is off for this site. Turn it on in the ⋮ menu to run code here."}}{{else}}{{T "inspectpage.js_off_hint" "JavaScript is off for this site. Turn it on with the JavaScript button in the toolbar to run code here."}}{{end}}</p>
+{{end}}
 <div class="bar"><form action="about:inspect" method="post" data-apply="change"><input type="hidden" name="op" value="filter">
 <select name="level" aria-label="{{T "inspectpage.levels" "Message levels"}}"><option value=""{{if eq .Level ""}} selected{{end}}>{{T "inspectpage.all_levels" "All levels"}}</option><option value="errors"{{if eq .Level "errors"}} selected{{end}}>{{T "inspectpage.uncaught" "Uncaught errors"}}</option><option value="error"{{if eq .Level "error"}} selected{{end}}>{{T "inspectpage.lv_errors" "Errors"}}</option><option value="warn"{{if eq .Level "warn"}} selected{{end}}>{{T "inspectpage.lv_warnings" "Warnings"}}</option><option value="info"{{if eq .Level "info"}} selected{{end}}>{{T "inspectpage.lv_info" "Info"}}</option><option value="debug"{{if eq .Level "debug"}} selected{{end}}>{{T "inspectpage.lv_debug" "Debug"}}</option></select>
 <input type="text" name="q" value="{{.Q}}" maxlength="256" placeholder="{{T "inspectpage.filter_msgs" "Filter messages"}}" aria-label="{{T "inspectpage.filter_msgs" "Filter messages"}}"></form>
 <form class="inl" action="about:inspect" method="post"><input type="hidden" name="op" value="clear"><button type="submit" class="link" name="what" value="console">{{T "inspectpage.clear_console" "Clear console"}}</button></form>
 <form class="inl" action="about:inspect" method="post"><input type="hidden" name="op" value="reload"><button type="submit" class="link">{{T "inspectpage.reload" "Reload page"}}</button></form>
 <span class="note">{{T "inspectpage.console_note" "Newest first. Messages are recorded from the moment the console was first opened for this tab."}}{{if .RowsNote}} {{.RowsNote}}{{end}}</span></div>
-<div class="log" role="log">{{range .Rows}}{{if .Sep}}<div class="navsep" id="{{.ID}}">{{T "inspectpage.navigated" "Page navigated"}}</div>{{else if .Eval}}<div class="e {{.Class}}" id="{{.ID}}"><pre class="in">› {{.Src}}</pre>{{if .Pending}}<pre class="wait">… {{T "inspectpage.running" "running"}}</pre>{{else}}<pre class="out">‹ {{.Result}}</pre>{{end}}</div>{{else}}<div class="e {{.Class}}" id="{{.ID}}"><span class="t">{{.Time}}</span><span class="lv">{{.Level}}</span><pre>{{.Text}}</pre></div>{{end}}
+<div class="log" role="log">{{range .Rows}}{{if .Sep}}<div class="navsep" id="{{.ID}}">{{T "inspectpage.navigated" "Page navigated"}}</div>{{else if .Eval}}<div class="e {{.Class}}" id="{{.ID}}"><pre class="in">› {{.Src}}</pre>{{if .Pending}}<pre class="wait">… {{T "inspectpage.running" "running"}}</pre>{{else}}<pre class="out">‹ {{.Result}}</pre>` + inspectConsoleDetailsHTML + `{{end}}</div>{{else}}<div class="e {{.Class}}" id="{{.ID}}"><span class="t">{{.Time}}</span><span class="lv">{{.Level}}</span><div class="message"><pre>{{.Text}}</pre>` + inspectConsoleDetailsHTML + `</div></div>{{end}}
 {{else}}<p class="note">{{T "inspectpage.no_messages" "No messages."}}</p>{{end}}</div>
+</section>{{end}}
+` + inspectAccessHTML + inspectMemoryHTML + inspectPerformanceHTML + inspectResponsivePanel + inspectSourcesHTML + inspectEngineHTML + `
+{{if eq .View "debug"}}<section id="debug">
+` + inspectPauseHTML + `
+<form class="bar" action="about:inspect" method="post"><input type="hidden" name="op" value="debug"><input type="hidden" name="document" value="{{.Document}}">
+<input type="hidden" name="revision" value="{{.PointRevision}}">
+{{if .Breakpoint}}` + inspectBreakpointHTML + `
+<button type="submit" name="cmd" value="remove">{{if .Multiple}}{{T "inspectdebug.remove_all" "Remove all breakpoints"}}{{else}}{{T "inspectpage.break_remove" "Remove breakpoint"}}{{end}}</button>
+{{if not .Marker}}<button type="submit" name="cmd" value="pause">{{T "inspectpage.pause_debug" "Pause at debugger;"}}</button>{{end}}
+{{else}}
+<button type="submit" name="cmd" value="record"{{if not .JS}} disabled{{end}}>{{T "inspectpage.record" "Record now"}}</button>
+<button type="submit" name="cmd" value="wait"{{if not .JS}} disabled{{end}}>{{T "inspectpage.wait_debug" "Record from debugger;"}}</button>
+<button type="submit" name="cmd" value="pause"{{if not .JS}} disabled{{end}}>{{T "inspectpage.pause_debug" "Pause at debugger;"}}</button>
+<label><input type="checkbox" name="once" value="1"{{if not .JS}} disabled{{end}}> {{T "inspectpage.pause_once" "Pause only once"}}</label>
+{{if .Recording}}<button type="submit" name="cmd" value="stop">{{T "inspectpage.stop" "Stop"}}</button>{{end}}
+{{end}}
+{{if not .Exceptions}}<button type="submit" name="cmd" value="exception"{{if not .JS}} disabled{{end}}>{{T "inspectdebug.exceptions" "Pause on exceptions"}}</button>{{end}}
+<button type="submit" name="cmd" value="clear">{{T "inspectpage.clear" "Clear"}}</button>
+{{if .Recording}}<span class="note">{{T "inspectpage.recording" "Recording enabled"}}</span>{{end}}
+{{if .Breakpoint}}<p class="hint">{{T "inspectpage.break_keep" "While Developer tools is open, breakpoints stay active when you switch panels or reload the same page."}}</p>
+{{else}}
+<p class="hint">{{if .JS}}{{T "inspectpage.trace_hint" "Capture up to 64 steps without pausing JavaScript. Start a recording, then interact with the page."}}{{else}}{{T "inspectpage.js_off" "JavaScript is off for this site"}}{{end}}</p>
+{{if and .TraceLine (not .Total)}}<span class="note">{{if .Recording}}{{T "inspectpage.trace_target" "Trace starts when line {n} runs." "n" .TraceLine}}{{else}}{{T "inspectpage.trace_miss" "No execution recorded for line {n}." "n" .TraceLine}}{{end}}</span>{{end}}
+{{end}}
+{{if .Total}}<section class="detail">
+<button type="submit" name="cmd" value="prev"{{if le .Step 1}} disabled{{end}}>{{T "inspectpage.previous" "Previous"}}</button>
+<strong>{{.Step}} / {{.Total}}</strong>
+<button type="submit" name="cmd" value="next"{{if ge .Step .Total}} disabled{{end}}>{{T "inspectpage.next" "Next"}}</button>
+{{if .CanOpenSource}}<button type="submit" name="cmd" value="source">{{T "inspectpage.open_source" "Open in Sources"}}</button>{{end}}
+{{if .Trace.Debugger}}<code>debugger;</code>{{end}}
+` + inspectLocationHTML + `<h2>{{T "inspectpage.args" "Arguments"}}</h2><pre>{{.Trace.Arguments}}</pre>
+<h2>{{T "inspectpage.stack" "Call stack"}}</h2><pre>{{.Trace.Stack}}</pre></section>{{end}}
+</form>{{end}}` + inspectPointListHTML + `</section>{{end}}
+{{if or (eq .View "storage") (eq .View "application")}}<section id="storage">
+{{range .Storage}}<section class="detail"><h2>{{.Name}}{{if .Available}} ({{.Count}}){{end}}</h2>
+{{if not .Available}}<p class="note">{{T "inspectpage.no_storage" "Storage is unavailable for this page."}}</p>
+{{else if and .Databases $.Databases}}` + inspectDBHTML + `
+{{if lt (len .Databases) .Count}}<p class="small">{{T "inspectpage.storage_limit" "Showing the first {n} entries." "n" (len .Databases)}}</p>{{end}}
+{{else if .Rows}}<table class="net kv" aria-label="{{.Name}}"><thead><tr><th>{{T "inspectpage.storage_key" "Key"}}</th><th>{{T "inspectpage.storage_value" "Value"}}</th></tr></thead>
+` + inspectStorageRowsHTML + `</table>
+{{if lt (len .Rows) .Count}}<p class="small">{{T "inspectpage.storage_limit" "Showing the first {n} entries." "n" (len .Rows)}}</p>{{end}}
+{{else}}<p class="note">{{T "inspectpage.storage_empty" "No entries."}}</p>{{end}}</section>
+{{else}}{{if not .Busy}}<p class="note">{{T "common.loading" "Loading…"}}</p>{{end}}{{end}}
 </section>{{end}}
 {{if eq .View "network"}}<section id="network">
 <div class="bar"><form action="about:inspect" method="post" data-apply="change"><input type="hidden" name="op" value="filter">
@@ -1538,8 +2431,11 @@ var inspectTemplate = htmltemplate.Must(htmltemplate.New("inspect").Funcs(i18n.F
 <label><input type="hidden" name="failed" value=""><input type="checkbox" name="failed" value="1"{{if .Failed}} checked{{end}}> {{T "inspectpage.failed_only" "Failed and blocked only"}}</label></form>
 <form class="inl" action="about:inspect" method="post"><input type="hidden" name="op" value="clear"><button type="submit" class="link" name="what" value="network">{{T "inspectpage.clear" "Clear"}}</button></form>
 <form class="inl" action="about:inspect" method="post"><input type="hidden" name="op" value="reload"><button type="submit" class="link">{{T "inspectpage.reload" "Reload page"}}</button></form>
+{{if .CanHAR}}<form class="inl" action="about:inspect" method="post"><input type="hidden" name="op" value="nethar"><input type="hidden" name="document" value="{{.Document}}"><button type="submit" class="link" title="{{T "inspectnetwork.har_tip" "Completed same-origin requests in this view. URLs, headers and bodies are omitted."}}">{{T "inspectnetwork.har" "Copy timing HAR"}}</button></form>{{end}}
 <span class="note">{{.ReqsNote}}</span></div>
 {{with .Detail}}<section class="detail" id="reqdetail" aria-label="{{T "inspectpage.req_details" "Request details"}}"><h2><span>{{.URL}}</span><form class="inl" action="about:inspect" method="post"><input type="hidden" name="op" value="closereq"><button type="submit" class="link">{{T "common.close" "Close"}}</button></form></h2>
+` + inspectNetworkDetailHTML + `
+{{if not .Panel}}
 <table class="kv">{{range .General}}<tr><td class="k">{{.K}}</td><td class="v">{{.V}}</td></tr>{{end}}
 {{if .Error}}<tr><td class="k">{{T "inspectpage.k_error" "Error"}}</td><td class="v">{{.Error}}</td></tr>{{end}}
 {{if .Rule}}<tr><td class="k">{{T "inspectpage.k_rule" "Blocking rule"}}</td><td class="v">{{.Rule}}{{if .RuleList}} ({{.RuleList}}){{end}}</td></tr>{{end}}</table>
@@ -1548,15 +2444,18 @@ var inspectTemplate = htmltemplate.Must(htmltemplate.New("inspect").Funcs(i18n.F
 {{if .ReqHeaders}}<h3>{{T "inspectpage.req_headers" "Request headers"}}</h3><table class="kv">{{range .ReqHeaders}}<tr><td class="k">{{.K}}</td><td class="v">{{.V}}</td></tr>{{end}}</table>{{end}}
 {{if .Copy}}<form class="copy" action="about:inspect" method="post"><input type="hidden" name="op" value="copy"><button type="submit" name="copy" value="curl:{{.N}}">{{T "inspectpage.copy_curl" "Copy as cURL"}}</button> <button type="submit" name="copy" value="curlcmd:{{.N}}">{{T "inspectpage.copy_curl_cmd" "Copy as cURL (Windows cmd)"}}</button> <button type="submit" name="copy" value="fetch:{{.N}}">{{T "inspectpage.copy_fetch" "Copy as fetch"}}</button>
 <p class="small">{{T "inspectpage.copy_warn" "The copy includes your cookies and credentials for the site: share it with care."}}</p></form>{{end}}
+{{end}}
 </section>{{end}}
 <form action="about:inspect" method="post"><input type="hidden" name="op" value="req">
-<table class="net"><thead><tr><th>{{T "inspectpage.k_status" "Status"}}</th><th>{{T "inspectpage.k_method" "Method"}}</th><th>{{T "inspectpage.k_type" "Type"}}</th><th class="num">{{T "inspectpage.k_size" "Size"}}</th><th class="num">{{T "inspectpage.k_time" "Time"}}</th><th>URL</th><th><span class="vh">{{T "common.copy" "Copy"}}</span></th></tr></thead><tbody>
-{{range .Reqs}}<tr id="{{.ID}}"{{if .Class}} class="{{.Class}}"{{end}}><td>{{.Status}}</td><td>{{.Method}}</td><td>{{.Type}}</td><td class="num">{{.Size}}</td><td class="num">{{.Time}}</td><td class="url"><button type="submit" class="link" name="req" value="{{.N}}">{{.URL}}</button>{{if .Note}}<div class="d">{{.Note}}</div>{{end}}</td><td class="cp">{{if .Copy}}<button type="submit" class="link" name="copy" value="curl:{{.N}}" title="{{T "inspectpage.copy_curl_title" "Copy as cURL (includes your cookies and credentials)"}}" aria-label="{{T "inspectpage.copy_curl" "Copy as cURL"}}">cURL</button>{{end}}</td></tr>
-{{else}}<tr><td colspan="7" class="note">{{T "inspectpage.no_requests" "No requests. Requests are recorded from the moment the console was first opened for this tab: reload the page to see them all."}}</td></tr>{{end}}
+<table class="net"><thead><tr><th>{{T "inspectpage.k_status" "Status"}}</th><th class="netwide">{{T "inspectpage.k_method" "Method"}}</th><th class="netwide">{{T "inspectpage.k_type" "Type"}}</th><th class="num netwide">{{T "inspectpage.k_size" "Size"}}</th><th class="num">{{T "inspectpage.k_time" "Time"}}</th><th class="waterfall">{{T "inspectpage.waterfall" "Waterfall"}}{{if .Span}}<div class="scale"><span>0</span><span>{{.Span}}</span></div>{{end}}</th><th>URL</th><th><span class="vh">{{T "common.copy" "Copy"}}</span></th></tr></thead><tbody>
+{{range .Reqs}}<tr id="{{.ID}}"{{if and $.Detail (eq .N $.Detail.N)}} aria-current="true"{{end}}{{if .Class}} class="{{.Class}}"{{end}}><td>{{.Status}}</td><td class="netwide">{{.Method}}</td><td class="netwide">{{.Type}}</td><td class="num netwide">{{.Size}}</td><td class="num">{{.Time}}</td><td>{{if .BarLabel}}<div class="track" role="img" aria-label="{{.BarLabel}}" title="{{.BarLabel}}"><div class="span{{if .Live}} live{{end}}" style="left:{{.BarLeft}}%;width:{{.BarWidth}}%"></div></div>{{end}}</td><td class="url"><button type="submit" class="link" name="req" value="{{.N}}">{{.URL}}</button><span class="netmeta">{{.Method}} · {{.Type}}{{if .Size}} · {{.Size}}{{end}}</span>{{if .Note}}<div class="d">{{.Note}}</div>{{end}}</td><td class="cp">{{if .Copy}}<button type="submit" class="link" name="copy" value="curl:{{.N}}" title="{{T "inspectpage.copy_curl_title" "Copy as cURL (includes your cookies and credentials)"}}" aria-label="{{T "inspectpage.copy_curl" "Copy as cURL"}}">cURL</button>{{end}}</td></tr>
+{{else}}<tr><td colspan="8" class="note">{{T "inspectpage.no_requests" "No requests. Requests are recorded from the moment the console was first opened for this tab: reload the page to see them all."}}</td></tr>{{end}}
 </tbody></table></form>
 </section>{{end}}
 {{if eq .View "element"}}<section id="element" class="el">
-<form class="find" action="about:inspect" method="post"><input type="hidden" name="op" value="find"><input type="text" name="sel" maxlength="1024" autocomplete="off" spellcheck="false" placeholder="{{T "inspectpage.sel_ph" "CSS selector, e.g. main h1"}}" aria-label="{{T "inspectpage.sel_aria" "Find an element by CSS selector"}}"><button type="submit">{{T "inspectpage.find" "Find"}}</button></form>
+<form class="find" action="about:inspect" method="post"><input type="hidden" name="op" value="find">
+<input type="hidden" name="document" value="{{.Document}}"><input type="hidden" name="epoch" value="{{.Visits}}"><input type="hidden" name="ref" value="{{.El}}">
+<input type="text" name="sel" maxlength="1024" autocomplete="off" spellcheck="false" placeholder="{{T "inspectpage.sel_ph" "CSS selector, e.g. main h1"}}" aria-label="{{T "inspectpage.sel_aria" "Find an element by CSS selector"}}"><button type="submit">{{T "inspectpage.find" "Find"}}</button></form>
 {{if not .El}}<p class="note">{{T "inspectpage.el_hint" "Right-click an element in the page and choose Inspect, or find one by CSS selector."}}</p>{{end}}
 {{if .ElWait}}<p class="note">{{T "inspectpage.el_reading" "Reading the element…"}}</p>{{end}}
 {{if .ElErr}}<p class="warn">{{.ElErr}}</p>{{end}}
@@ -1564,15 +2463,25 @@ var inspectTemplate = htmltemplate.Must(htmltemplate.New("inspect").Funcs(i18n.F
 <nav class="path" aria-label="{{T "inspectpage.el_path" "Element path"}}">{{range $i, $p := .Path}}{{if $i}}<span class="sep">›</span>{{end}}{{if $p.Ref}}<button type="submit" name="el" value="{{$p.Ref}}"{{if $p.Cur}} class="cur" aria-current="true"{{end}}>{{$p.Label}}</button>{{else}}<span class="x">{{$p.Label}}</span>{{end}}{{end}}</nav>
 <h2>{{T "inspectpage.children" "Children"}}</h2>{{if .Children}}<div class="kids">{{range .Children}}<button type="submit" name="el" value="{{.Ref}}">{{.Label}}</button>{{end}}{{if .MoreChildren}}<span class="small">{{T "inspectpage.and_more" "and {n} more" "n" .MoreChildren}}</span>{{end}}</div>{{else}}<p class="small">{{T "inspectpage.no_children" "No child elements."}}</p>{{end}}
 </form>
+{{if not .InFrame}}<form class="bar" method="post" action="about:inspect"><input type="hidden" name="op" value="engine"><input type="hidden" name="document" value="{{$.Document}}">
+<button type="submit" name="tool" value="layout">{{T "inspectpage.layout_tree" "Layout tree"}}</button>
+<button type="submit" name="tool" value="paint">{{T "inspectpage.paint" "Paint"}}</button></form>
+<form class="bar" method="post" action="about:inspect"><input type="hidden" name="op" value="view"><button type="submit" name="view" value="accessibility">{{T "inspectax.title" "Accessibility"}}</button></form>{{end}}
+<h2><label for="inline-{{.Ref}}">{{T "inspectpage.inline" "Inline CSS (applied as you type)"}}</label></h2>
+{{if .ReadOnly}}<p class="note">{{T "inspectpage.read_only" "This style is too long or contains unsupported characters."}}</p>{{else}}
+<form class="inline" action="about:inspect" method="post"><input type="hidden" name="op" value="inline"><input type="hidden" name="ref" value="{{.Ref}}">
+<textarea id="inline-{{.Ref}}" name="css" data-filter data-inline rows="2" maxlength="16384" autocomplete="off" spellcheck="false">
+{{.Inline}}</textarea></form>{{end}}
+` + inspectRulesHTML + inspectLabelHTML + `
 <h2>{{T "inspectpage.attributes" "Attributes"}}</h2>{{if .Attrs}}<table class="kv">{{range .Attrs}}<tr><td class="k">{{.Name}}</td><td class="v">{{.Value}}</td></tr>{{end}}</table>{{if .MoreAttrs}}<p class="small">{{T "inspectpage.and_more" "and {n} more" "n" .MoreAttrs}}</p>{{end}}{{else}}<p class="small">{{T "inspectpage.no_attributes" "No attributes."}}</p>{{end}}
 {{end}}
-{{if .Elem}}<h2>{{T "inspectpage.box_model" "Box model"}}</h2>{{with .BoxView}}<div class="bm" aria-label="{{T "inspectpage.box_model_aria" "Box model in CSS pixels"}}"><div class="bx m"><span class="lbl">margin</span>{{.M.T}}<div class="mid"><span>{{.M.L}}</span><div class="bx b"><span class="lbl">border</span>{{.Bo.T}}<div class="mid"><span>{{.Bo.L}}</span><div class="bx p"><span class="lbl">padding</span>{{.P.T}}<div class="mid"><span>{{.P.L}}</span><div class="ct">{{.W}} × {{.H}}</div><span>{{.P.R}}</span></div>{{.P.B}}</div><span>{{.Bo.R}}</span></div>{{.Bo.B}}</div><span>{{.M.R}}</span></div>{{.M.B}}</div></div>{{else}}<p class="small">{{T "inspectpage.no_box" "The element is not rendered (no box)."}}</p>{{end}}
+{{if .Elem}}<h2>{{T "inspectpage.box_model" "Box model"}}</h2>{{with .BoxView}}` + inspectBoxModelHTML + `{{else}}<p class="small">{{T "inspectpage.no_box" "The element is not rendered (no box)."}}</p>{{end}}
 <h2>{{T "inspectpage.computed" "Computed style"}}</h2>
 <div class="bar"><form action="about:inspect" method="post" data-apply="change"><input type="hidden" name="op" value="filter"><input type="text" name="sq" value="{{.SQ}}" maxlength="256" placeholder="{{T "inspectpage.filter_props" "Filter properties"}}" aria-label="{{T "inspectpage.filter_props" "Filter properties"}}">
 <label><input type="hidden" name="all" value=""><input type="checkbox" name="all" value="1"{{if .All}} checked{{end}}> {{T "inspectpage.all_props" "All properties"}}</label></form>{{if .Hidden}}<span class="note">{{T "inspectpage.filtered_out" "{n} filtered out" "n" .Hidden}}</span>{{end}}</div>
 <table class="kv">{{range .Style}}<tr><td class="k">{{.Name}}</td><td class="v">{{.Value}}</td></tr>{{end}}</table>{{end}}
 </section>{{end}}
-{{end}}
+{{end}}{{end}}
 </main>
 {{if .Msg}}<div id="toast" class="toast" role="status">{{.Msg}}</div>{{end}}
 </body></html>`))

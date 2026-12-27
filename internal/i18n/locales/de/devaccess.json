@@ -1,0 +1,19 @@
+{
+  "inspectax.attribute": {"en": "Attribute", "de": "Attribut"},
+  "inspectax.content": {"en": "Contents", "de": "Inhalt"},
+  "inspectax.description": {"en": "Description", "de": "Beschreibung"},
+  "inspectax.empty": {"en": "No matching nodes.", "de": "Keine passenden Knoten."},
+  "inspectax.excluded": {"en": "This element has no separate node in the captured accessibility tree.", "de": "Dieses Element hat keinen eigenen Knoten im erfassten Barrierefreiheitsbaum."},
+  "inspectax.from": {"en": "Name source", "de": "Namensquelle"},
+  "inspectax.limited": {"en": "Partial list. The inspector reached its page or display limit.", "de": "Teilliste. Der Inspektor hat das Analyse- oder Anzeigelimit erreicht."},
+  "inspectax.missing": {"en": "The selected element is outside the current document.", "de": "Das ausgewählte Element befindet sich außerhalb des aktuellen Dokuments."},
+  "inspectax.name": {"en": "Accessible name", "de": "Barrierefreier Name"},
+  "inspectax.order": {"en": "Tab order", "de": "Tabulatorreihenfolge"},
+  "inspectax.prohibited": {"en": "Naming is prohibited for this role", "de": "Diese Rolle lässt keine Benennung zu"},
+  "inspectax.related": {"en": "Related element", "de": "Zugehöriges Element"},
+  "inspectax.role": {"en": "Role", "de": "Rolle"},
+  "inspectax.scope": {"en": "Top document only. Select an element to see how its name was computed.", "de": "Nur das Hauptdokument. Wählen Sie ein Element aus, um zu sehen, wie sein Name berechnet wurde."},
+  "inspectax.states": {"en": "States", "de": "Zustände"},
+  "inspectax.title": {"en": "Accessibility", "de": "Barrierefreiheit"},
+  "inspectax.tree": {"en": "Accessibility tree", "de": "Barrierefreiheitsbaum"}
+}

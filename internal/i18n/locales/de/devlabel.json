@@ -1,0 +1,7 @@
+{
+  "inspectlabel.apply": {"en": "Apply", "de": "Anwenden"},
+  "inspectlabel.invalid": {"en": "Enter a single line of plain text up to 1024 bytes without control characters.", "de": "Geben Sie eine Zeile Klartext mit höchstens 1024 Byte ohne Steuerzeichen ein."},
+  "inspectlabel.stale": {"en": "The label changed or is no longer available.", "de": "Die Beschriftung hat sich geändert oder ist nicht mehr verfügbar."},
+  "inspectlabel.text": {"en": "Label text", "de": "Beschriftung"},
+  "inspectlabel.undo": {"en": "Undo label edit", "de": "Änderung der Beschriftung rückgängig machen"}
+}

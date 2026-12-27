@@ -1,0 +1,7 @@
+{
+  "inspectlabel.apply": {"en": "Apply", "ja": "適用"},
+  "inspectlabel.invalid": {"en": "Enter a single line of plain text up to 1024 bytes without control characters.", "ja": "制御文字を含まない 1024 バイト以内のプレーンテキストを 1 行で入力してください。"},
+  "inspectlabel.stale": {"en": "The label changed or is no longer available.", "ja": "ラベルが変更されたか、利用できなくなりました。"},
+  "inspectlabel.text": {"en": "Label text", "ja": "ラベルのテキスト"},
+  "inspectlabel.undo": {"en": "Undo label edit", "ja": "ラベルの編集を元に戻す"}
+}

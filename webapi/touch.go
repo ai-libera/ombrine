@@ -18,6 +18,10 @@ type TouchHost interface {
 	MaxTouchPoints() int
 }
 
+// touchPreviewHost describes transient touch emulation separately from
+// the window's native capabilities.
+type touchPreviewHost interface{ TouchPreview() bool }
+
 // TouchPoint is the data of one Touch object.
 type TouchPoint struct {
 	Identifier                       int
@@ -35,6 +39,7 @@ type TouchData struct {
 }
 
 var touchHandlerNames = []string{"touchstart", "touchend", "touchmove", "touchcancel"}
+var touchHandlerClasses = []string{"Window", "Document", "HTMLElement", "SVGElement", "MathMLElement"}
 
 // touchObj is the host of a Touch object.
 type touchObj struct {
@@ -47,11 +52,24 @@ type touchObj struct {
 // as a phone reports; netload/uaidentity.go), so that a mobile UA does not
 // come with a desktop's 0.
 func (w *Window) maxTouchPoints() int {
+	n := w.baseTouchPoints()
+	if w.touchPreview() {
+		n = max(n, 1)
+	}
+	return n
+}
+
+func (w *Window) baseTouchPoints() int {
 	n := 0
 	if th, ok := w.host.(TouchHost); ok {
 		n = min(max(th.MaxTouchPoints(), 0), 32)
 	}
 	return max(n, netload.UAProfileOf(w.navigatorUA()).TouchPoints)
+}
+
+func (w *Window) touchPreview() bool {
+	h, ok := w.host.(touchPreviewHost)
+	return ok && h.TouchPreview()
 }
 
 // touchHandlerType reports whether typ is a touch event with an
@@ -267,16 +285,70 @@ func (w *Window) installTouch() {
 	})
 
 	// touch-screen windows
-	n := w.maxTouchPoints()
 	if nav := w.classes["Navigator"]; nav != nil {
-		nav.Getter("maxTouchPoints", func(c *Call) js.Value { return Int(n) })
+		nav.Getter("maxTouchPoints", func(c *Call) js.Value { return Int(w.maxTouchPoints()) })
 	}
-	if n == 0 {
+	if w.baseTouchPoints() == 0 {
+		w.SetTouchPreview(w.touchPreview())
 		return
 	}
-	for _, name := range []string{"Window", "Document", "HTMLElement", "SVGElement", "MathMLElement"} {
+	for _, name := range touchHandlerClasses {
 		if cl := w.classes[name]; cl != nil {
 			cl.Handlers(touchHandlerNames...)
+		}
+	}
+}
+
+type previewTouchHandler struct {
+	class    *Class
+	name     string
+	get, set *js.Object
+}
+
+// SetTouchPreview updates event handler properties for an existing
+// document. Leave native touch bindings and page-defined properties alone.
+// Called by the host on the window loop.
+func (w *Window) SetTouchPreview(enabled bool) {
+	if !enabled {
+		for _, h := range w.previewTouchHandlers {
+			o := h.class.members()
+			d, ok, err := o.GetOwnProperty(w.rt, js.StrKey(h.name))
+			if err == nil && ok && d.Configurable && d.Enumerable && d.Get.Object() == h.get && d.Set.Object() == h.set {
+				o.Delete(w.rt, h.name)
+			}
+			delete(h.class.pristine, h.name)
+		}
+		w.previewTouchHandlers = nil
+		return
+	}
+	if w.wk != nil || w.closed || w.classes["UIEvent"] == nil || w.baseTouchPoints() != 0 || len(w.previewTouchHandlers) != 0 {
+		return
+	}
+	for _, class := range touchHandlerClasses {
+		cl := w.classes[class]
+		if cl == nil {
+			continue
+		}
+		o := cl.members()
+		for _, typ := range touchHandlerNames {
+			name := "on" + typ
+			key := js.StrKey(name)
+			// Check only actual own properties. Walking a page-modified
+			// prototype chain could invoke a user-supplied proxy trap.
+			if _, exists, err := o.GetOwnProperty(w.rt, key); err != nil || exists {
+				continue
+			}
+			get, set := w.eventHandlerAccessors(typ)
+			g := w.Func("get "+name, 0, cl.brandedGet(name, get))
+			s := w.Func("set "+name, 1, cl.attrSetter(name, set))
+			ok, err := o.DefineOwnProperty(w.rt, key, js.PropertyDescriptor{
+				Get: g.Value(), Set: s.Value(), HasGet: true, HasSet: true,
+				Enumerable: true, Configurable: true, HasEnumerable: true, HasConfigurable: true,
+			})
+			if err == nil && ok {
+				cl.keepPristine(o, name, pristineMember{get: g, set: s})
+				w.previewTouchHandlers = append(w.previewTouchHandlers, previewTouchHandler{cl, name, g, s})
+			}
 		}
 	}
 }

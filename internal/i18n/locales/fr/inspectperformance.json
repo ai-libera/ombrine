@@ -1,0 +1,5 @@
+{
+  "inspectperformance.calls": {"en": "Calls", "fr": "Appels"},
+  "inspectperformance.top": {"en": "Top JavaScript callbacks", "fr": "Principales fonctions de rappel JavaScript"},
+  "inspectperformance.total": {"en": "Total time", "fr": "Temps total"}
+}

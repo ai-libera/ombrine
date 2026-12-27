@@ -110,6 +110,9 @@ type vvGesture struct {
 // resolution media features, screen sizes): the base DPR on a mobile
 // viewport, else the page's dpr (loop goroutine).
 func (p *Page) cssDPR() float64 {
+	if p.responsive.owner != nil {
+		return p.pageDPR
+	}
 	if p.vv.on {
 		p.vv.mu.Lock()
 		d := p.vv.baseDPR

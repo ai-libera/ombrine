@@ -1,0 +1,15 @@
+{
+  "inspectpage.css_enable": {"en": "Enable", "zh-CN": "启用"},
+  "inspectpage.css_disable": {"en": "Disable", "zh-CN": "停用"},
+  "inspectpage.css_layout": {"en": "Hover to highlight items and spacing", "zh-CN": "悬停以突出显示项目和间距"},
+  "inspectpage.css_matched": {"en": "Matched CSS rules", "zh-CN": "匹配的 CSS 规则"},
+  "inspectpage.css_ancestor": {"en": "Inheritable properties on", "zh-CN": "可继承属性来自"},
+  "inspectpage.css_specificity": {"en": "Specificity", "zh-CN": "优先级"},
+  "inspectpage.css_limited": {"en": "Some CSS rules or ancestors are omitted.", "zh-CN": "部分 CSS 规则或祖先元素已省略。"},
+  "inspectedit.edit": {"en": "Edit rule", "zh-CN": "编辑规则"},
+  "inspectedit.apply": {"en": "Apply rule", "zh-CN": "应用规则"},
+  "inspectedit.undo": {"en": "Undo rule edit", "zh-CN": "撤销规则编辑"},
+  "inspectedit.invalid": {"en": "Enter CSS declarations without the surrounding selector and braces.", "zh-CN": "请输入 CSS 声明，不要包含选择器和外层大括号。"},
+  "inspectedit.policy": {"en": "The page’s content security policy blocks this change.", "zh-CN": "页面的内容安全策略阻止了此更改。"},
+  "inspectedit.stale": {"en": "The stylesheet changed or is no longer available.", "zh-CN": "样式表已更改或不再可用。"}
+}

@@ -1,0 +1,13 @@
+{
+  "inspectsamples.cap": {"en": "Up to 512 samples, 512 events or 60 seconds. Parent times include nested work.", "ru": "До 512 образцов, 512 событий или 60 секунд. Время родительских операций включает вложенные."},
+  "inspectsamples.clipped": {"en": "Some stacks are incomplete.", "ru": "Некоторые стеки неполные."},
+  "inspectsamples.hint": {"en": "Sampled by instruction count. Self counts the active function. Total counts each stack containing it once.", "ru": "Выборка зависит от числа инструкций. «Сама» учитывает активную функцию. «Всего» учитывает каждый стек с этой функцией один раз."},
+  "inspectsamples.limit": {"en": "Sample limit reached.", "ru": "Достигнут предел числа образцов."},
+  "inspectsamples.missing": {"en": "Unavailable samples", "ru": "Недоступные образцы"},
+  "inspectsamples.record": {"en": "Record with JS samples", "ru": "Записать с выборкой JS"},
+  "inspectsamples.select": {"en": "Select a function to see a sampled stack", "ru": "Выберите функцию, чтобы увидеть пример стека"},
+  "inspectsamples.self": {"en": "Self", "ru": "Сама"},
+  "inspectsamples.stack": {"en": "Sampled stack · active function first", "ru": "Пример стека · активная функция первой"},
+  "inspectsamples.total": {"en": "Total", "ru": "Всего"},
+  "inspectsamples.work": {"en": "JS interpreter samples", "ru": "Образцы интерпретатора JS"}
+}

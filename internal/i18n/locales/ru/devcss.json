@@ -1,0 +1,15 @@
+{
+  "inspectpage.css_enable": {"en": "Enable", "ru": "Включить"},
+  "inspectpage.css_disable": {"en": "Disable", "ru": "Отключить"},
+  "inspectpage.css_layout": {"en": "Hover to highlight items and spacing", "ru": "Наведите указатель, чтобы выделить элементы и интервалы"},
+  "inspectpage.css_matched": {"en": "Matched CSS rules", "ru": "Подходящие правила CSS"},
+  "inspectpage.css_ancestor": {"en": "Inheritable properties on", "ru": "Наследуемые свойства элемента"},
+  "inspectpage.css_specificity": {"en": "Specificity", "ru": "Специфичность"},
+  "inspectpage.css_limited": {"en": "Some CSS rules or ancestors are omitted.", "ru": "Некоторые правила CSS или элементы-предки пропущены."},
+  "inspectedit.edit": {"en": "Edit rule", "ru": "Изменить правило"},
+  "inspectedit.apply": {"en": "Apply rule", "ru": "Применить правило"},
+  "inspectedit.undo": {"en": "Undo rule edit", "ru": "Отменить изменение правила"},
+  "inspectedit.invalid": {"en": "Enter CSS declarations without the surrounding selector and braces.", "ru": "Введите объявления CSS без селектора и внешних фигурных скобок."},
+  "inspectedit.policy": {"en": "The page’s content security policy blocks this change.", "ru": "Политика безопасности содержимого страницы блокирует это изменение."},
+  "inspectedit.stale": {"en": "The stylesheet changed or is no longer available.", "ru": "Таблица стилей изменилась или больше недоступна."}
+}

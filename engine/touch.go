@@ -1078,7 +1078,7 @@ func (p *Page) TouchPanImmediate() bool {
 // touchMedia sets the media features of a touch-screen window (hover:
 // none, pointer: coarse) on env.
 func (ds *docState) touchMedia(env *css.MediaEnv) {
-	if ds.p.cfg.MaxTouchPoints > 0 {
+	if ds.p.cfg.MaxTouchPoints > 0 || ds.responsiveTouch() {
 		env.NoHover, env.CoarsePointer = true, true
 	}
 }
@@ -1088,6 +1088,9 @@ func (ds *docState) touchMedia(env *css.MediaEnv) {
 func (h *host) MaxTouchPoints() int {
 	return min(max(h.ds.p.cfg.MaxTouchPoints, 0), platform.MaxTouchPoints)
 }
+
+// TouchPreview reports whether the emulator supplies touch to this document.
+func (h *host) TouchPreview() bool { return h.ds.responsiveTouch() }
 
 // touchPointerCapture implements setPointerCapture (op 's'),
 // releasePointerCapture ('r') and hasPointerCapture ('h') for touch

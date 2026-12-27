@@ -1,0 +1,11 @@
+{
+  "inspectdb.busy": {"en": "Database busy. Refresh after the transaction finishes.", "it": "Database occupato. Aggiorna al termine della transazione."},
+  "inspectdb.close": {"en": "Close snapshot", "it": "Chiudi istantanea"},
+  "inspectdb.key": {"en": "Key unavailable", "it": "Chiave non disponibile"},
+  "inspectdb.limited": {"en": "Partial snapshot. The viewer limits store names, record sizes and the number of records.", "it": "Istantanea parziale. Sono previsti limiti per i nomi degli archivi, le dimensioni e il numero dei record."},
+  "inspectdb.omitted": {"en": "No preview · {size}", "it": "Nessuna anteprima · {size}"},
+  "inspectdb.refresh": {"en": "Refresh snapshot", "it": "Aggiorna istantanea"},
+  "inspectdb.snapshot": {"en": "Read-only snapshot of committed records. Refresh to see changes.", "it": "Istantanea in sola lettura dei record confermati. Aggiorna per vedere le modifiche."},
+  "inspectdb.stores": {"en": "Object stores", "it": "Archivi di oggetti"},
+  "inspectdb.unavailable": {"en": "This database or store is no longer available. Refresh the list and try again.", "it": "Il database o l’archivio non è più disponibile. Aggiorna l’elenco e riprova."}
+}

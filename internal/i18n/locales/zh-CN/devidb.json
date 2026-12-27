@@ -1,0 +1,11 @@
+{
+  "inspectdb.busy": {"en": "Database busy. Refresh after the transaction finishes.", "zh-CN": "数据库正忙。请在事务结束后刷新。"},
+  "inspectdb.close": {"en": "Close snapshot", "zh-CN": "关闭快照"},
+  "inspectdb.key": {"en": "Key unavailable", "zh-CN": "键不可用"},
+  "inspectdb.limited": {"en": "Partial snapshot. The viewer limits store names, record sizes and the number of records.", "zh-CN": "快照不完整。查看器会限制对象仓库名称、记录大小和记录数量。"},
+  "inspectdb.omitted": {"en": "No preview · {size}", "zh-CN": "无预览 · {size}"},
+  "inspectdb.refresh": {"en": "Refresh snapshot", "zh-CN": "刷新快照"},
+  "inspectdb.snapshot": {"en": "Read-only snapshot of committed records. Refresh to see changes.", "zh-CN": "已提交记录的只读快照。刷新后可查看更改。"},
+  "inspectdb.stores": {"en": "Object stores", "zh-CN": "对象仓库"},
+  "inspectdb.unavailable": {"en": "This database or store is no longer available. Refresh the list and try again.", "zh-CN": "此数据库或对象仓库已不可用。请刷新列表后重试。"}
+}

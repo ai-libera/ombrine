@@ -265,6 +265,7 @@ func (p *Page) recompositeStationary(ds *docState, tree *layout.Tree, band []ima
 		tc.stats.vpSkipped++
 	}
 	p.setFrameDamage(devs)
+	ds.inspectPaint.regions(devs, 0)
 	vc.tree, vc.dgen, vc.escGen = tree, tree.ViewportGen(), ds.elemScrollGen
 	vc.items, vc.fragile, vc.vsigs, vc.sel = items, fragile, vsigs, sel
 	vc.ovl, vc.ovlPh, vc.ovlSt = ovl, ds.in.blinkPhase(), ovlSt

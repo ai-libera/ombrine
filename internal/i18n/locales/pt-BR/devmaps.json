@@ -1,0 +1,22 @@
+{
+  "inspectmap.apply": {"en": "Apply source map", "pt-BR": "Aplicar mapa de código-fonte"},
+  "inspectmap.attach": {"en": "Add source map", "pt-BR": "Adicionar mapa de código-fonte"},
+  "inspectmap.breakpoint": {"en": "Breakpoint", "pt-BR": "Ponto de interrupção"},
+  "inspectmap.cancel": {"en": "Cancel", "pt-BR": "Cancelar"},
+  "inspectmap.full": {"en": "Source map limit reached. Try a smaller map or remove a pasted map.", "pt-BR": "Limite de mapas de código-fonte atingido. Tente um mapa menor ou remova um mapa colado."},
+  "inspectmap.generated": {"en": "Generated source", "pt-BR": "Código-fonte gerado"},
+  "inspectmap.input": {"en": "Paste a version 3 JSON source map with sourcesContent, up to 512 KiB. No URLs are loaded.", "pt-BR": "Cole um mapa de código-fonte JSON de versão 3 com sourcesContent, de até 512 KiB. Nenhum URL será carregado."},
+  "inspectmap.invalid": {"en": "Cannot read this map. Check the generated script and embedded sources.", "pt-BR": "Não foi possível ler o mapa. Verifique o script gerado e os arquivos de origem incorporados."},
+  "inspectmap.line": {"en": "Line {n}", "pt-BR": "Linha {n}"},
+  "inspectmap.original": {"en": "Original source", "pt-BR": "Código-fonte original"},
+  "inspectmap.pretty": {"en": "Pretty-print", "pt-BR": "Formatar"},
+  "inspectmap.pretty_failed": {"en": "Formatting unavailable for this script. Showing the unmodified source.", "pt-BR": "A formatação não está disponível para este script. O código-fonte é exibido sem alterações."},
+  "inspectmap.pretty_shared": {"en": "Breakpoints apply to the entire generated line, including other formatted lines.", "pt-BR": "Os pontos de interrupção se aplicam a toda a linha gerada, incluindo as outras linhas formatadas."},
+  "inspectmap.raw": {"en": "Show unformatted", "pt-BR": "Mostrar sem formatação"},
+  "inspectmap.reference": {"en": "Map reference", "pt-BR": "Referência ao mapa"},
+  "inspectmap.remove": {"en": "Remove pasted map", "pt-BR": "Remover mapa colado"},
+  "inspectmap.replace": {"en": "Replace source map", "pt-BR": "Substituir mapa de código-fonte"},
+  "inspectmap.shared": {"en": "Several original lines share this breakpoint. Execution can stop on another statement.", "pt-BR": "Várias linhas do código original compartilham este ponto de interrupção. A execução pode parar em outra instrução."},
+  "inspectmap.split": {"en": "Using the first of several generated lines.", "pt-BR": "Será usada a primeira das linhas geradas."},
+  "inspectmap.unmapped": {"en": "No generated code is mapped to this line.", "pt-BR": "Nenhum código gerado corresponde a esta linha."}
+}

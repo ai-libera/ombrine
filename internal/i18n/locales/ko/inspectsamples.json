@@ -1,0 +1,13 @@
+{
+  "inspectsamples.cap": {"en": "Up to 512 samples, 512 events or 60 seconds. Parent times include nested work.", "ko": "최대 512개 샘플, 512개 이벤트 또는 60초 동안 기록합니다. 상위 작업 시간에는 중첩 작업이 포함됩니다."},
+  "inspectsamples.clipped": {"en": "Some stacks are incomplete.", "ko": "일부 스택이 불완전합니다."},
+  "inspectsamples.hint": {"en": "Sampled by instruction count. Self counts the active function. Total counts each stack containing it once.", "ko": "명령어 수에 따라 샘플링합니다. 자체는 함수가 활성 상태인 횟수이며, 전체는 해당 함수를 포함하는 각 스택을 한 번씩 집계합니다."},
+  "inspectsamples.limit": {"en": "Sample limit reached.", "ko": "샘플 한도에 도달했습니다."},
+  "inspectsamples.missing": {"en": "Unavailable samples", "ko": "사용할 수 없는 샘플"},
+  "inspectsamples.record": {"en": "Record with JS samples", "ko": "JS 샘플을 포함하여 기록"},
+  "inspectsamples.select": {"en": "Select a function to see a sampled stack", "ko": "함수를 선택하여 샘플 스택 보기"},
+  "inspectsamples.self": {"en": "Self", "ko": "자체"},
+  "inspectsamples.stack": {"en": "Sampled stack · active function first", "ko": "샘플 스택 · 활성 함수부터 표시"},
+  "inspectsamples.total": {"en": "Total", "ko": "전체"},
+  "inspectsamples.work": {"en": "JS interpreter samples", "ko": "JS 인터프리터 샘플"}
+}

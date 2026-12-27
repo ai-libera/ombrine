@@ -1,0 +1,19 @@
+{
+  "inspectax.attribute": {"en": "Attribute", "zh-CN": "属性"},
+  "inspectax.content": {"en": "Contents", "zh-CN": "内容"},
+  "inspectax.description": {"en": "Description", "zh-CN": "描述"},
+  "inspectax.empty": {"en": "No matching nodes.", "zh-CN": "没有匹配的节点。"},
+  "inspectax.excluded": {"en": "This element has no separate node in the captured accessibility tree.", "zh-CN": "此元素在捕获的无障碍功能树中没有单独的节点。"},
+  "inspectax.from": {"en": "Name source", "zh-CN": "名称来源"},
+  "inspectax.limited": {"en": "Partial list. The inspector reached its page or display limit.", "zh-CN": "列表不完整。检查器已达到分析或显示上限。"},
+  "inspectax.missing": {"en": "The selected element is outside the current document.", "zh-CN": "所选元素不在当前文档中。"},
+  "inspectax.name": {"en": "Accessible name", "zh-CN": "无障碍名称"},
+  "inspectax.order": {"en": "Tab order", "zh-CN": "Tab 键顺序"},
+  "inspectax.prohibited": {"en": "Naming is prohibited for this role", "zh-CN": "此角色不允许命名"},
+  "inspectax.related": {"en": "Related element", "zh-CN": "关联元素"},
+  "inspectax.role": {"en": "Role", "zh-CN": "角色"},
+  "inspectax.scope": {"en": "Top document only. Select an element to see how its name was computed.", "zh-CN": "仅显示顶层文档。选择元素可查看其名称的计算方式。"},
+  "inspectax.states": {"en": "States", "zh-CN": "状态"},
+  "inspectax.title": {"en": "Accessibility", "zh-CN": "无障碍功能"},
+  "inspectax.tree": {"en": "Accessibility tree", "zh-CN": "无障碍功能树"}
+}

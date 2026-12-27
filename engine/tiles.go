@@ -484,6 +484,9 @@ func (p *Page) paintTiled(ds *docState, tree *layout.Tree, content bool, animRec
 	}
 	if why != "" {
 		tc.stats.countFallback(why)
+		if ds.inspectPaint != nil {
+			ds.inspectPaint.next.fallback = why
+		}
 		tc.reset()
 		p.comp.invalidate()
 		p.vpc.invalidate() // (vpcache.go)

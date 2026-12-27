@@ -1,0 +1,22 @@
+{
+  "inspectmap.apply": {"en": "Apply source map", "zh-CN": "应用源映射"},
+  "inspectmap.attach": {"en": "Add source map", "zh-CN": "添加源映射"},
+  "inspectmap.breakpoint": {"en": "Breakpoint", "zh-CN": "断点"},
+  "inspectmap.cancel": {"en": "Cancel", "zh-CN": "取消"},
+  "inspectmap.full": {"en": "Source map limit reached. Try a smaller map or remove a pasted map.", "zh-CN": "已达到源映射上限。请尝试使用较小的映射或移除已粘贴的映射。"},
+  "inspectmap.generated": {"en": "Generated source", "zh-CN": "生成的源代码"},
+  "inspectmap.input": {"en": "Paste a version 3 JSON source map with sourcesContent, up to 512 KiB. No URLs are loaded.", "zh-CN": "请粘贴包含 sourcesContent 的第 3 版 JSON 源映射，大小不超过 512 KiB。不会加载任何网址。"},
+  "inspectmap.invalid": {"en": "Cannot read this map. Check the generated script and embedded sources.", "zh-CN": "无法读取此映射。请检查生成的脚本和嵌入的源代码。"},
+  "inspectmap.line": {"en": "Line {n}", "zh-CN": "第 {n} 行"},
+  "inspectmap.original": {"en": "Original source", "zh-CN": "原始源代码"},
+  "inspectmap.pretty": {"en": "Pretty-print", "zh-CN": "格式化"},
+  "inspectmap.pretty_failed": {"en": "Formatting unavailable for this script. Showing the unmodified source.", "zh-CN": "此脚本无法格式化。当前显示的是未经修改的源代码。"},
+  "inspectmap.pretty_shared": {"en": "Breakpoints apply to the entire generated line, including other formatted lines.", "zh-CN": "断点适用于整个生成行，包括格式化后的其他行。"},
+  "inspectmap.raw": {"en": "Show unformatted", "zh-CN": "显示未格式化的代码"},
+  "inspectmap.reference": {"en": "Map reference", "zh-CN": "映射引用"},
+  "inspectmap.remove": {"en": "Remove pasted map", "zh-CN": "移除粘贴的映射"},
+  "inspectmap.replace": {"en": "Replace source map", "zh-CN": "替换源映射"},
+  "inspectmap.shared": {"en": "Several original lines share this breakpoint. Execution can stop on another statement.", "zh-CN": "多个原始行共用此断点。执行时可能会在另一条语句处暂停。"},
+  "inspectmap.split": {"en": "Using the first of several generated lines.", "zh-CN": "已使用生成的多行中的第一行。"},
+  "inspectmap.unmapped": {"en": "No generated code is mapped to this line.", "zh-CN": "没有与此行对应的生成代码。"}
+}

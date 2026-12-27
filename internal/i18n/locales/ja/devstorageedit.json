@@ -1,0 +1,12 @@
+{
+  "inspectstore.cancel": {"en": "Cancel", "ja": "キャンセル"},
+  "inspectstore.edit": {"en": "Edit", "ja": "編集"},
+  "inspectstore.failed": {"en": "Could not save this value. Check the site’s storage limit.", "ja": "この値を保存できませんでした。サイトのストレージ上限を確認してください。"},
+  "inspectstore.invalid": {"en": "Enter a nonempty line of plain text up to 1024 bytes.", "ja": "1024 バイト以内の空でないプレーンテキストを 1 行で入力してください。"},
+  "inspectstore.local": {"en": "Saving changes site data. localStorage persists across visits, even after you close Developer Tools.", "ja": "保存するとサイトデータが変更されます。localStorage のデータは、開発者ツールを閉じた後も次回以降の訪問に引き継がれます。"},
+  "inspectstore.new": {"en": "New value", "ja": "新しい値"},
+  "inspectstore.save": {"en": "Save", "ja": "保存"},
+  "inspectstore.session": {"en": "Saving changes site data in this tab.", "ja": "保存するとこのタブのサイトデータが変更されます。"},
+  "inspectstore.stale": {"en": "The entry changed or is no longer available.", "ja": "項目が変更されたか、利用できなくなりました。"},
+  "inspectstore.undo": {"en": "Undo", "ja": "元に戻す"}
+}

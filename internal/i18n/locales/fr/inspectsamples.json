@@ -1,0 +1,13 @@
+{
+  "inspectsamples.cap": {"en": "Up to 512 samples, 512 events or 60 seconds. Parent times include nested work.", "fr": "Jusqu’à 512 échantillons, 512 événements ou 60 secondes. Les durées incluent les opérations imbriquées."},
+  "inspectsamples.clipped": {"en": "Some stacks are incomplete.", "fr": "Certaines piles sont incomplètes."},
+  "inspectsamples.hint": {"en": "Sampled by instruction count. Self counts the active function. Total counts each stack containing it once.", "fr": "L’échantillonnage dépend du nombre d’instructions. Propre compte la fonction active. Total compte une fois chaque pile qui la contient."},
+  "inspectsamples.limit": {"en": "Sample limit reached.", "fr": "Limite d’échantillons atteinte."},
+  "inspectsamples.missing": {"en": "Unavailable samples", "fr": "Échantillons indisponibles"},
+  "inspectsamples.record": {"en": "Record with JS samples", "fr": "Enregistrer avec échantillonnage JS"},
+  "inspectsamples.select": {"en": "Select a function to see a sampled stack", "fr": "Sélectionnez une fonction pour voir une pile échantillonnée"},
+  "inspectsamples.self": {"en": "Self", "fr": "Propre"},
+  "inspectsamples.stack": {"en": "Sampled stack · active function first", "fr": "Pile échantillonnée · fonction active en premier"},
+  "inspectsamples.total": {"en": "Total", "fr": "Total"},
+  "inspectsamples.work": {"en": "JS interpreter samples", "fr": "Échantillons de l’interpréteur JS"}
+}

@@ -1,0 +1,19 @@
+{
+  "inspectax.attribute": {"en": "Attribute", "ko": "속성"},
+  "inspectax.content": {"en": "Contents", "ko": "콘텐츠"},
+  "inspectax.description": {"en": "Description", "ko": "설명"},
+  "inspectax.empty": {"en": "No matching nodes.", "ko": "일치하는 노드가 없습니다."},
+  "inspectax.excluded": {"en": "This element has no separate node in the captured accessibility tree.", "ko": "캡처한 접근성 트리에 이 요소의 별도 노드가 없습니다."},
+  "inspectax.from": {"en": "Name source", "ko": "이름 출처"},
+  "inspectax.limited": {"en": "Partial list. The inspector reached its page or display limit.", "ko": "일부 목록입니다. 검사기의 분석 또는 표시 한도에 도달했습니다."},
+  "inspectax.missing": {"en": "The selected element is outside the current document.", "ko": "선택한 요소가 현재 문서 외부에 있습니다."},
+  "inspectax.name": {"en": "Accessible name", "ko": "접근 가능한 이름"},
+  "inspectax.order": {"en": "Tab order", "ko": "탭 순서"},
+  "inspectax.prohibited": {"en": "Naming is prohibited for this role", "ko": "이 역할에는 이름을 지정할 수 없습니다"},
+  "inspectax.related": {"en": "Related element", "ko": "관련 요소"},
+  "inspectax.role": {"en": "Role", "ko": "역할"},
+  "inspectax.scope": {"en": "Top document only. Select an element to see how its name was computed.", "ko": "최상위 문서만 표시됩니다. 이름이 어떻게 계산되었는지 확인하려면 요소를 선택하세요."},
+  "inspectax.states": {"en": "States", "ko": "상태"},
+  "inspectax.title": {"en": "Accessibility", "ko": "접근성"},
+  "inspectax.tree": {"en": "Accessibility tree", "ko": "접근성 트리"}
+}

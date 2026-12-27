@@ -1,0 +1,15 @@
+{
+  "inspectpage.responsive": {"en": "Responsive", "ja": "レスポンシブ"},
+  "inspectpage.phone": {"en": "Phone", "ja": "スマートフォン"},
+  "inspectpage.tablet": {"en": "Tablet", "ja": "タブレット"},
+  "inspectpage.laptop": {"en": "Laptop", "ja": "ノート PC"},
+  "inspectpage.rotate": {"en": "Rotate", "ja": "回転"},
+  "inspectpage.mouse": {"en": "Use mouse", "ja": "マウスを使う"},
+  "inspectpage.touch": {"en": "Simulate touch", "ja": "タッチをシミュレート"},
+  "inspectpage.restore_view": {"en": "Restore window size", "ja": "ウィンドウサイズを元に戻す"},
+  "inspectpage.vw": {"en": "Width", "ja": "幅"},
+  "inspectpage.vh": {"en": "Height", "ja": "高さ"},
+  "inspectpage.resize": {"en": "Resize", "ja": "サイズ変更"},
+  "inspectpage.fit_hint": {"en": "Choose 160–2560 CSS pixels per side. The preview fits the window and resets on navigation.", "ja": "各辺を 160～2560 CSS ピクセルで指定します。プレビューはウィンドウに収まり、ページ移動時にリセットされます。"},
+  "inspectpage.preview_off": {"en": "Preview is available for web pages in desktop windows.", "ja": "デスクトップウィンドウ内のウェブページでプレビューを利用できます。"}
+}

@@ -1,0 +1,22 @@
+{
+  "inspectdebug.bad_condition": {"en": "Use a variable name, !name, a strict comparison such as name === 'blue', or a number test such as count >= 3.", "de": "Verwenden Sie einen Variablennamen, !name, einen strikten Vergleich wie name === 'blau' oder einen Zahlenvergleich wie anzahl >= 3."},
+  "inspectdebug.condition": {"en": "Condition (optional)", "de": "Bedingung (optional)"},
+  "inspectdebug.exception": {"en": "Exception", "de": "Ausnahme"},
+  "inspectdebug.exceptions": {"en": "Pause on exceptions", "de": "Bei Ausnahmen anhalten"},
+  "inspectdebug.forget": {"en": "Stop watching {name}", "de": "{name} nicht mehr beobachten"},
+  "inspectdebug.formatted": {"en": "Formatted source", "de": "Formatierter Quelltext"},
+  "inspectdebug.full": {"en": "Remove a breakpoint before adding another. The limit is {n}.", "de": "Entfernen Sie einen Haltepunkt, bevor Sie einen weiteren hinzufügen. Das Limit liegt bei {n}."},
+  "inspectdebug.keep_condition": {"en": "Conditions apply to persistent line breakpoints.", "de": "Bedingungen gelten für dauerhafte Zeilenhaltepunkte."},
+  "inspectdebug.keep_first": {"en": "Remove active breakpoints before starting a separate recording or a one-time pause.", "de": "Entfernen Sie aktive Haltepunkte, bevor Sie eine separate Aufzeichnung starten oder einmalig anhalten."},
+  "inspectdebug.local_hint": {"en": "While paused, enter a name to read its saved value. Resume to run JavaScript.", "de": "Geben Sie beim Anhalten einen Namen ein, um den gespeicherten Wert zu lesen. Setzen Sie die Ausführung fort, um JavaScript auszuführen."},
+  "inspectdebug.local_name": {"en": "Variable name in the selected frame", "de": "Variablenname im ausgewählten Aufruf"},
+  "inspectdebug.lookup": {"en": "Look up", "de": "Nachschlagen"},
+  "inspectdebug.no_binding": {"en": "No preview for this name in the selected frame.", "de": "Keine Vorschau für diesen Namen im ausgewählten Aufruf."},
+  "inspectdebug.pending": {"en": "Waiting for a matching script", "de": "Warten auf ein passendes Skript"},
+  "inspectdebug.points": {"en": "Breakpoints", "de": "Haltepunkte"},
+  "inspectdebug.remove_all": {"en": "Remove all breakpoints", "de": "Alle Haltepunkte entfernen"},
+  "inspectdebug.resume_clear": {"en": "Remove all and resume", "de": "Alle entfernen und fortsetzen"},
+  "inspectdebug.resume_first": {"en": "Resume JavaScript to use this tool.", "de": "Setzen Sie JavaScript fort, um dieses Werkzeug zu verwenden."},
+  "inspectdebug.update": {"en": "Update breakpoint on line {n}", "de": "Haltepunkt in Zeile {n} aktualisieren"},
+  "inspectdebug.watch_limit": {"en": "Remove a watched name before adding another. The limit is 16.", "de": "Entfernen Sie einen beobachteten Namen, bevor Sie einen weiteren hinzufügen. Das Limit liegt bei 16."}
+}

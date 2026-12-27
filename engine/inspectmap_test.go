@@ -1,6 +1,10 @@
 package engine
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -132,5 +136,127 @@ func TestInspectMapInvalid(t *testing.T) {
 		if m, issue := decodeInspectMap([]byte(data), "a", b); m != nil || issue != inspectMapFull {
 			t.Error("input cap not applied")
 		}
+	}
+}
+
+func TestInspectInlineMap(t *testing.T) {
+	raw := []byte(inspectMapSample)
+	base := base64.StdEncoding.EncodeToString(raw)
+	for _, directive := range []string{
+		"//# sourceMappingURL=data:application/json;base64," + base,
+		"//@ sourceMappingURL=data:application/json;charset=utf-8;base64," + base,
+		"/*# sourceMappingURL=data:application/json," + url.PathEscape(inspectMapSample) + " */",
+	} {
+		src := inspectMapTestSource(inspectMapSampleJS + "\r\n " + directive + "\n")
+		st := inspectDoc{snap: inspectSnap{Sources: []inspectSource{src}}}
+		panel := st.sourcePanel()
+		if !panel.Attached || len(panel.Choices) != 2 || panel.Choices[1].Name != "press.ts" {
+			t.Fatalf("missing original file for directive %.50s", directive)
+		}
+		loc, ok := st.authoredLocation(src.SourceID, 3, 15)
+		if !ok || loc.Line != 9 || loc.Column != 23 || !strings.Contains(loc.Text, "ink: string") || loc.ID != panel.Choices[1].ID {
+			t.Fatalf("wrong authored location %+v", loc)
+		}
+		if !st.openSource(src.SourceID, 3, 15) {
+			t.Fatal("cannot open mapped location")
+		}
+		panel = st.sourcePanel()
+		if !panel.Original || !panel.CanTrace || panel.Line != 9 || panel.GeneratedLine != 3 {
+			t.Fatalf("wrong selected location: %+v", panel)
+		}
+		before := st.maps[src.SourceID].decoded
+		next := inspectMapTestSource("var another = true")
+		st.snap.Sources = append(st.snap.Sources, next)
+		st.source.view = nil
+		if panel = st.sourcePanel(); panel.ID != loc.ID || !panel.Original || before != st.maps[src.SourceID].decoded {
+			t.Fatalf("source selection or cache lost when a script was appended")
+		}
+		if _, ok := st.authoredLocation(next.SourceID, 3, 15); ok {
+			t.Error("used an old map for changed JavaScript")
+		}
+		if !st.openSource(src.SourceID, 4, 1) || st.source.id != 1 || st.source.line != 4 {
+			t.Error("no generated fallback for an unmapped frame")
+		}
+	}
+	for _, ref := range []string{"data:application/json;base64,?", "data:application/json,%xy", "data:text/html;base64," + base, "/missing.map"} {
+		if _, ok := inspectInlineMap(ref); ok {
+			t.Error("unexpected inline map")
+		}
+	}
+}
+
+func TestInspectMapSelection(t *testing.T) {
+	src := inspectMapTestSource(inspectMapSampleJS)
+	st := inspectDoc{document: 2, snap: inspectSnap{Sources: []inspectSource{src}, Scripting: true}}
+	st.sourcePanel()
+	q := url.Values{
+		"op": {"srcmap"}, "view": {"sources"}, "script": {"1"}, "document": {"1"},
+		"mapCommand": {"edit"}, "mapJSON": {inspectMapSample},
+	}
+	st.sourceMapAction(q)
+	if st.source.mapEditing {
+		t.Fatal("accepted a stale document")
+	}
+	q.Set("document", "2")
+	q.Set("mapCommand", "apply")
+	st.sourceMapAction(q)
+	if st.maps[src.SourceID].decoded != nil {
+		t.Fatal("map accepted before the editor was opened")
+	}
+	q.Set("mapCommand", "edit")
+	st.sourceMapAction(q)
+	q.Set("mapCommand", "apply")
+	q.Set("script", "2")
+	st.sourceMapAction(q)
+	if st.maps[src.SourceID].decoded != nil {
+		t.Fatal("map accepted for a different script")
+	}
+	q.Set("script", "1")
+	st.sourceMapAction(q)
+	panel := st.sourcePanel()
+	if !panel.Original || panel.Line != 7 || !panel.Manual {
+		t.Fatal("manual map not selected")
+	}
+	q.Set("mapCommand", "generated")
+	q.Set("script", strconv.Itoa(panel.ID))
+	st.sourceMapAction(q)
+	panel = st.sourcePanel()
+	if panel.ID != 1 || panel.Line != 1 || panel.Original {
+		t.Fatal("generated source not selected")
+	}
+	q.Set("script", "1")
+	q.Set("mapCommand", "edit")
+	st.sourceMapAction(q)
+	q.Set("mapCommand", "apply")
+	q.Set("mapJSON", "{")
+	st.sourceMapAction(q)
+	panel = st.sourcePanel()
+	if !panel.Invalid || !panel.Attached || !panel.Editing {
+		t.Fatal("invalid replacement discarded the existing map")
+	}
+	q.Set("mapCommand", "cancel")
+	st.sourceMapAction(q)
+	q.Set("mapCommand", "remove")
+	st.sourceMapAction(q)
+	if st.sourcePanel().Attached {
+		t.Fatal("pasted map not removed")
+	}
+}
+
+func TestInspectMapDisplayOnly(t *testing.T) {
+	type input struct {
+		Version                 int
+		Sources, SourcesContent []string
+		Mappings                string
+	}
+	data, err := json.Marshal(input{3, []string{"<b>\u202eFile"}, []string{"<b>\u202eOriginal</b>"}, "AAAA"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := inspectMapTestSource("a\n//# sourceMappingURL=data:application/json;base64," + base64.StdEncoding.EncodeToString(data))
+	st := inspectDoc{snap: inspectSnap{Sources: []inspectSource{src}}}
+	got, ok := st.authoredLocation(src.SourceID, 1, 1)
+	if !ok || got.Name != "<b>File" || got.Text != "<b>Original</b>" {
+		t.Errorf("display text not cleaned: %+v", got)
 	}
 }

@@ -1,0 +1,19 @@
+{
+  "inspectax.attribute": {"en": "Attribute", "pt-BR": "Atributo"},
+  "inspectax.content": {"en": "Contents", "pt-BR": "Conteúdo"},
+  "inspectax.description": {"en": "Description", "pt-BR": "Descrição"},
+  "inspectax.empty": {"en": "No matching nodes.", "pt-BR": "Nenhum nó correspondente."},
+  "inspectax.excluded": {"en": "This element has no separate node in the captured accessibility tree.", "pt-BR": "Este elemento não tem um nó separado na árvore de acessibilidade capturada."},
+  "inspectax.from": {"en": "Name source", "pt-BR": "Origem do nome"},
+  "inspectax.limited": {"en": "Partial list. The inspector reached its page or display limit.", "pt-BR": "Lista parcial. O inspetor atingiu o limite de análise ou de exibição."},
+  "inspectax.missing": {"en": "The selected element is outside the current document.", "pt-BR": "O elemento selecionado está fora do documento atual."},
+  "inspectax.name": {"en": "Accessible name", "pt-BR": "Nome acessível"},
+  "inspectax.order": {"en": "Tab order", "pt-BR": "Ordem de tabulação"},
+  "inspectax.prohibited": {"en": "Naming is prohibited for this role", "pt-BR": "Esta função não permite atribuir um nome"},
+  "inspectax.related": {"en": "Related element", "pt-BR": "Elemento relacionado"},
+  "inspectax.role": {"en": "Role", "pt-BR": "Função"},
+  "inspectax.scope": {"en": "Top document only. Select an element to see how its name was computed.", "pt-BR": "Somente o documento principal. Selecione um elemento para ver como o nome foi calculado."},
+  "inspectax.states": {"en": "States", "pt-BR": "Estados"},
+  "inspectax.title": {"en": "Accessibility", "pt-BR": "Acessibilidade"},
+  "inspectax.tree": {"en": "Accessibility tree", "pt-BR": "Árvore de acessibilidade"}
+}

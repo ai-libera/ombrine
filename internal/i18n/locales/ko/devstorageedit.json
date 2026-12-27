@@ -1,0 +1,12 @@
+{
+  "inspectstore.cancel": {"en": "Cancel", "ko": "취소"},
+  "inspectstore.edit": {"en": "Edit", "ko": "편집"},
+  "inspectstore.failed": {"en": "Could not save this value. Check the site’s storage limit.", "ko": "값을 저장할 수 없습니다. 사이트의 저장 용량 한도를 확인하세요."},
+  "inspectstore.invalid": {"en": "Enter a nonempty line of plain text up to 1024 bytes.", "ko": "1024바이트 이하의 비어 있지 않은 일반 텍스트를 한 줄로 입력하세요."},
+  "inspectstore.local": {"en": "Saving changes site data. localStorage persists across visits, even after you close Developer Tools.", "ko": "저장하면 사이트 데이터가 변경됩니다. localStorage 데이터는 개발자 도구를 닫은 후에도 다음 방문 시까지 유지됩니다."},
+  "inspectstore.new": {"en": "New value", "ko": "새 값"},
+  "inspectstore.save": {"en": "Save", "ko": "저장"},
+  "inspectstore.session": {"en": "Saving changes site data in this tab.", "ko": "저장하면 이 탭의 사이트 데이터가 변경됩니다."},
+  "inspectstore.stale": {"en": "The entry changed or is no longer available.", "ko": "항목이 변경되었거나 더 이상 사용할 수 없습니다."},
+  "inspectstore.undo": {"en": "Undo", "ko": "실행 취소"}
+}

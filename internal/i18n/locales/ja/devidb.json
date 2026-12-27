@@ -1,0 +1,11 @@
+{
+  "inspectdb.busy": {"en": "Database busy. Refresh after the transaction finishes.", "ja": "データベースは使用中です。トランザクションの終了後に更新してください。"},
+  "inspectdb.close": {"en": "Close snapshot", "ja": "スナップショットを閉じる"},
+  "inspectdb.key": {"en": "Key unavailable", "ja": "キーを表示できません"},
+  "inspectdb.limited": {"en": "Partial snapshot. The viewer limits store names, record sizes and the number of records.", "ja": "一部のみのスナップショットです。ストア名、レコードのサイズと件数には表示制限があります。"},
+  "inspectdb.omitted": {"en": "No preview · {size}", "ja": "プレビューなし · {size}"},
+  "inspectdb.refresh": {"en": "Refresh snapshot", "ja": "スナップショットを更新"},
+  "inspectdb.snapshot": {"en": "Read-only snapshot of committed records. Refresh to see changes.", "ja": "確定したレコードの読み取り専用スナップショットです。変更を確認するには更新してください。"},
+  "inspectdb.stores": {"en": "Object stores", "ja": "オブジェクトストア"},
+  "inspectdb.unavailable": {"en": "This database or store is no longer available. Refresh the list and try again.", "ja": "このデータベースまたはストアは利用できなくなりました。一覧を更新してもう一度お試しください。"}
+}

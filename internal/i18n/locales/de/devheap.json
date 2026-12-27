@@ -1,0 +1,5 @@
+{
+  "inspectheap.paths": {"en": "Buffer paths", "de": "Pfade zu Puffern"},
+  "inspectheap.sample": {"en": "Sample from selected globals. Other references are omitted. Sizes may overlap and do not measure total retained memory.", "de": "Stichprobe aus ausgewählten globalen Variablen. Andere Verweise fehlen. Größen können sich überschneiden und geben den insgesamt belegten Speicher nicht an."},
+  "inspectheap.none": {"en": "No buffers in this sample.", "de": "Diese Stichprobe enthält keine Puffer."}
+}
