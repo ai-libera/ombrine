@@ -84,3 +84,44 @@ func (t *transport) Recv() (Msg, error) {
 	}
 	return m, e
 }
+
+// MsgConn is a connection that keeps message boundaries (as
+// platform/sandbox.MsgConn; declared here so wire does not depend on it).
+type MsgConn interface {
+	WriteMsg(p []byte) error
+	ReadMsg(p []byte) (int, error)
+	Close() error
+}
+
+type msgTransport struct {
+	c  MsgConn
+	mu sync.Mutex
+}
+
+// NewMsgConn carries one wire message per MsgConn message.
+func NewMsgConn(c MsgConn) Conn { return &msgTransport{c: c} }
+
+func (t *msgTransport) Close() error { return t.c.Close() }
+
+func (t *msgTransport) Send(m Msg) error {
+	b, e := Encode(nil, m)
+	if e != nil {
+		return e
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.c.WriteMsg(b)
+}
+
+func (t *msgTransport) Recv() (Msg, error) {
+	b := make([]byte, MaxMsg)
+	n, e := t.c.ReadMsg(b)
+	if e != nil {
+		return Msg{}, e
+	}
+	m, e := Decode(b[:n])
+	if e != nil {
+		t.c.Close()
+	}
+	return m, e
+}
