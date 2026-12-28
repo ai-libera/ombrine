@@ -142,7 +142,9 @@ var (
 
 // MsgConn carries whole messages between the browser and a sandboxed
 // process: SOCK_SEQPACKET on Linux, a stream with a 4-byte little-endian
-// length before each message elsewhere. A message is at most MaxMsg bytes.
+// length before each message elsewhere. A message holds 1 to MaxMsg
+// bytes (an empty packet reads as end of file on Linux, so empty
+// messages are refused everywhere).
 type MsgConn interface {
 	WriteMsg(p []byte) error
 	// ReadMsg reads one message into p and returns its length; a message
@@ -151,8 +153,10 @@ type MsgConn interface {
 	Close() error
 }
 
-// MaxMsg bounds one message.
-const MaxMsg = 1 << 20
+// MaxMsg bounds one message. A SOCK_SEQPACKET message must fit whole in
+// the socket's send buffer (net.core.wmem_default, 208 KiB on most Linux
+// systems).
+const MaxMsg = 128 << 10
 
 // Role is the code of a sandboxed process.
 type Role struct {

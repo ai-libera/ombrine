@@ -18,7 +18,7 @@ type streamConn struct {
 }
 
 func (c *streamConn) WriteMsg(p []byte) error {
-	if len(p) > MaxMsg {
+	if len(p) == 0 || len(p) > MaxMsg {
 		return errMsgSize
 	}
 	c.wmu.Lock()
@@ -40,7 +40,7 @@ func (c *streamConn) ReadMsg(p []byte) (int, error) {
 		return 0, err
 	}
 	n := binary.LittleEndian.Uint32(h[:])
-	if n > MaxMsg || int(n) > len(p) {
+	if n == 0 || n > MaxMsg || int(n) > len(p) {
 		// The peer is not trusted: drop the connection rather than read
 		// an unbounded or unexpected body.
 		c.rw.Close()

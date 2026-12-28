@@ -84,7 +84,7 @@ type packetConn struct {
 }
 
 func (c packetConn) WriteMsg(p []byte) error {
-	if len(p) > MaxMsg {
+	if len(p) == 0 || len(p) > MaxMsg {
 		return errMsgSize
 	}
 	_, err := c.c.Write(p)

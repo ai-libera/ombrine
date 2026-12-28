@@ -6,7 +6,10 @@ import (
 	"math"
 )
 
-const MaxMsg = 256 << 10
+// MaxMsg bounds an encoded message, header included. It stays below the
+// default send buffer of a Linux socket (net.core.wmem_default, 208 KiB
+// on most systems): a SOCK_SEQPACKET message must fit in it whole.
+const MaxMsg = 128 << 10
 
 type Kind uint16
 
