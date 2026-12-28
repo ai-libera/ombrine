@@ -238,3 +238,87 @@ func TestTabCost(t *testing.T) {
 	t.Logf("1280x800 tab: start %v, loaded+painted %v; Rss %s, Pss %s, Private_Dirty %s (shared frame memory counts when touched)",
 		started.Round(time.Millisecond), loaded.Round(time.Millisecond), field("Rss"), field("Pss"), field("Private_Dirty"))
 }
+
+// A navigation the page starts (here a script) loads through the broker
+// with the page's authority: the server sees the first page as referrer.
+func TestTabPageNavigation(t *testing.T) {
+	skipUnavailable(t)
+	referer := make(chan string, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		switch r.URL.Path {
+		case "/":
+			w.Write([]byte(`<title>first</title><script>location.href = "/second"</script>`))
+		case "/second":
+			select {
+			case referer <- r.Header.Get("Referer"):
+			default:
+			}
+			w.Write([]byte(`<title>second</title>`))
+		}
+	}))
+	defer srv.Close()
+	w := newWatcher()
+	tab, err := Start(Options{W: 200, H: 100, Scripting: true, Loader: netload.NewLoader(), OnFrame: w.onFrame, OnState: w.onState})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tab.Close()
+	tab.Navigate(srv.URL + "/")
+	w.until(t, "the page's navigation", func(s proto.State, _ *image.RGBA) bool { return s.Title == "second" })
+	if got := <-referer; got != srv.URL+"/" {
+		t.Fatalf("referrer %q: the navigation did not carry the page's authority", got)
+	}
+}
+
+// Close waits for a callback in progress and none runs after it.
+func TestCloseWaitsForCallbacks(t *testing.T) {
+	skipUnavailable(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<title>x</title>`))
+	}))
+	defer srv.Close()
+	entered, release := make(chan struct{}), make(chan struct{})
+	var mu sync.Mutex
+	inCallback, after := false, false
+	var once sync.Once
+	closed := make(chan struct{})
+	tab, err := Start(Options{W: 100, H: 100, Loader: netload.NewLoader(), OnState: func(proto.State) {
+		mu.Lock()
+		inCallback = true
+		select {
+		case <-closed:
+			after = true
+		default:
+		}
+		mu.Unlock()
+		once.Do(func() { close(entered); <-release })
+		mu.Lock()
+		inCallback = false
+		mu.Unlock()
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab.Navigate(srv.URL + "/")
+	select {
+	case <-entered:
+	case <-time.After(30 * time.Second):
+		t.Fatal("no state")
+	}
+	returned := make(chan struct{})
+	go func() { tab.Close(); close(returned) }()
+	select {
+	case <-returned:
+		t.Fatal("Close returned while OnState was running")
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(release)
+	<-returned
+	close(closed)
+	mu.Lock()
+	defer mu.Unlock()
+	if inCallback || after {
+		t.Fatal("a callback ran after Close")
+	}
+}

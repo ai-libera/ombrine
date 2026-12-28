@@ -69,6 +69,7 @@ type tab struct {
 	navTokens []navToken // the browser's navigations, newest last
 	state     proto.State
 	seq       uint64
+	top       uint64 // the browser's ID of the current top-level document
 }
 
 func (t *tab) handle(m wire.Msg, r wire.Responder) {
@@ -244,19 +245,25 @@ func (n *remote) FetchStream(ctx context.Context, req *netload.Request) (*netloa
 	}
 	switch req.Dest {
 	case netload.DestDocument:
-		// A top-level document: only with the browser's token for the
-		// navigation it asked for (tab-initiated navigations are not
-		// supported yet).
-		// The token is for this exact URL; a navigation cancelled by a
-		// newer one must not take the newer one's token.
-		q.Client, q.Mode = 0, "navigate"
+		q.Mode = "navigate"
 		n.t.mu.Lock()
-		for i, nt := range n.t.navTokens {
-			if nt.url == q.URL {
-				q.NavToken = nt.tok
-				n.t.navTokens = append(n.t.navTokens[:i], n.t.navTokens[i+1:]...)
-				break
+		if req.Initiator == nil {
+			// The browser's navigation: its token is for this exact URL
+			// (a navigation cancelled by a newer one must not take the
+			// newer one's token).
+			q.Client = 0
+			for i, nt := range n.t.navTokens {
+				if nt.url == q.URL {
+					q.NavToken = nt.tok
+					n.t.navTokens = append(n.t.navTokens[:i], n.t.navTokens[i+1:]...)
+					break
+				}
 			}
+		} else if q.Client == 0 {
+			// Started by the page: the browser builds it with the
+			// starting document's authority. Without the document's ID
+			// in the context, the current top-level document.
+			q.Client = broker.DocID(n.t.top)
 		}
 		n.t.mu.Unlock()
 	case netload.DestIframe:
@@ -299,6 +306,11 @@ func (n *remote) FetchStream(ctx context.Context, req *netload.Request) (*netloa
 		body.Close()
 		cancel()
 		return nil, nil, err
+	}
+	if req.Dest == netload.DestDocument && resp.Client != 0 {
+		n.t.mu.Lock()
+		n.t.top = resp.Client
+		n.t.mu.Unlock()
 	}
 	limit := req.MaxBodySize
 	if limit <= 0 {

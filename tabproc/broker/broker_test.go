@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"browser/netload"
 )
@@ -25,7 +26,10 @@ func TestAuthority(t *testing.T) {
 		{"unknown", func(r *NetRequest) { r.Client = 999999 }},
 		{"file", func(r *NetRequest) { r.URL = "file:///private" }},
 		{"credentials URL", func(r *NetRequest) { r.URL = "https://u:p@192.0.2.1/" }},
-		{"document", func(r *NetRequest) { r.Dest = netload.DestDocument; r.Mode = "navigate" }},
+		{"document from an unknown document", func(r *NetRequest) { r.Dest = netload.DestDocument; r.Mode = "navigate"; r.Client = 999999 }},
+		{"document with a frame parent", func(r *NetRequest) { r.Dest = netload.DestDocument; r.Mode = "navigate"; r.FrameParent = id }},
+		{"document with a token and a client", func(r *NetRequest) { r.Dest = netload.DestDocument; r.Mode = "navigate"; r.NavToken = 1 }},
+		{"document not navigate", func(r *NetRequest) { r.Dest = netload.DestDocument }},
 		{"foreign parent", func(r *NetRequest) { r.Dest = netload.DestIframe; r.Mode = "navigate"; r.FrameParent = id + 1 }},
 		{"mode", func(r *NetRequest) { r.Mode = "bad" }},
 		{"credentials", func(r *NetRequest) { r.Credentials = "bad" }},
@@ -48,6 +52,13 @@ func TestAuthority(t *testing.T) {
 	other := NewNet(NewDocs(), nil)
 	if _, err = other.Build(base); err == nil {
 		t.Fatal("foreign tab")
+	}
+	// A navigation the page starts: its own authority, never the
+	// browser's (an initiator, so no browser-class fetch).
+	nav := NetRequest{Client: id, URL: "https://192.0.2.9/next", Dest: netload.DestDocument, Mode: "navigate", Credentials: "include"}
+	q, err = n.Build(nav)
+	if err != nil || q.Initiator == nil || q.Initiator.String() != u.String() || q.Referrer.String() != u.String() || q.TopLevel != nil {
+		t.Fatalf("page navigation authority: %+v %v", q, err)
 	}
 	tok := n.IssueNavToken(u)
 	r := NetRequest{URL: u.String(), Dest: netload.DestDocument, Mode: "navigate", Credentials: "include", NavToken: tok}
@@ -153,5 +164,78 @@ func TestDocURLBounded(t *testing.T) {
 	}
 	if !errors.Is(err, ErrDenied) {
 		t.Fatalf("document with a %d-byte URL: %v %v", len(long), resp, err)
+	}
+}
+
+// A new top-level document revokes every earlier document and frame, and
+// a navigation superseded by a newer one commits nothing.
+func TestNavigationRevokes(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/slow" {
+			<-release
+		}
+		w.Write([]byte("doc"))
+	}))
+	defer srv.Close()
+	n := NewNet(NewDocs(), &netload.Loader{})
+	nav := func(path string) (DocID, error) {
+		u, _ := url.Parse(srv.URL + path)
+		resp, s, err := n.Do(context.Background(), NetRequest{URL: u.String(), Dest: netload.DestDocument, Mode: "navigate", Credentials: "include", NavToken: n.IssueNavToken(u)})
+		if s != nil {
+			s.Close()
+		}
+		if err != nil {
+			return 0, err
+		}
+		return DocID(resp.Client), nil
+	}
+	a, err := nav("/a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	frameURL := srv.URL + "/frame"
+	resp, s, err := n.Do(context.Background(), NetRequest{Client: a, FrameParent: a, URL: frameURL, Dest: netload.DestIframe, Mode: "navigate", Credentials: "include"})
+	if s != nil {
+		s.Close()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame := DocID(resp.Client)
+	b, err := nav("/b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, old := range []DocID{a, frame} {
+		if _, err := n.Build(NetRequest{Client: old, URL: srv.URL + "/x", Mode: "no-cors", Credentials: "include"}); err == nil {
+			t.Fatalf("document %d kept its authority after a new top-level document", old)
+		}
+	}
+	if _, err := n.Build(NetRequest{Client: b, URL: srv.URL + "/x", Mode: "no-cors", Credentials: "include"}); err != nil {
+		t.Fatal("the current document lost its authority:", err)
+	}
+	// A slow navigation overtaken by a fast one commits nothing.
+	done := make(chan error, 1)
+	go func() { _, err := nav("/slow"); done <- err }()
+	for range 100 { // let /slow reach the server first
+		time.Sleep(10 * time.Millisecond)
+		n.mu.Lock()
+		g := n.navGen
+		n.mu.Unlock()
+		if g >= 3 {
+			break
+		}
+	}
+	c, err := nav("/c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if err := <-done; !errors.Is(err, ErrSuperseded) {
+		t.Fatalf("superseded navigation: %v", err)
+	}
+	if _, err := n.Build(NetRequest{Client: c, URL: srv.URL + "/x", Mode: "no-cors", Credentials: "include"}); err != nil {
+		t.Fatal("the newest document lost its authority to a late one:", err)
 	}
 }

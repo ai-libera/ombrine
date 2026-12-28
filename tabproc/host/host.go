@@ -65,6 +65,7 @@ type Tab struct {
 
 	stateMu  sync.Mutex
 	stateSeq uint64
+	closed   bool // no OnState after Close
 
 	closeOnce sync.Once
 	err       error
@@ -155,18 +156,23 @@ func (t *Tab) Kill() { t.fail(errors.New("host: killed")) }
 // Pid is the tab process's ID.
 func (t *Tab) Pid() int { return t.proc.Pid }
 
-// Close ends the tab and releases its memory. After Close no callback
-// runs.
+// Close ends the tab and releases its memory. It waits for a callback
+// in progress, and no callback runs after it returns, so it must not be
+// called from OnFrame or OnState.
 func (t *Tab) Close() {
 	t.closeOnce.Do(func() {
 		t.fail(errors.New("host: closed"))
 		t.mux.Close()
 		<-t.proc.Done()
-		// Callbacks may still be running on mux workers: take the frame
-		// lock so none is reading the mapping when it goes.
+		// Callbacks may still be running on the mux worker: the locks
+		// wait for them, and the flag stops later ones (and any reading
+		// of the mapping once it is gone).
 		t.frameMu.Lock()
-		t.consumer = nil
+		t.consumer = nil // frame() stops on it
 		t.frameMu.Unlock()
+		t.stateMu.Lock()
+		t.closed = true
+		t.stateMu.Unlock()
 		t.proc.Close()
 	})
 }
@@ -230,7 +236,7 @@ func (t *Tab) handle(m wire.Msg, r wire.Responder) {
 			return
 		}
 		t.stateMu.Lock()
-		newer := seq > t.stateSeq
+		newer := seq > t.stateSeq && !t.closed
 		if newer {
 			t.stateSeq = seq
 			if t.o.OnState != nil {

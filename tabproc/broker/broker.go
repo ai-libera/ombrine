@@ -20,6 +20,10 @@ const MaxDocs = 4096
 
 var ErrDenied = errors.New("broker: request denied")
 
+// ErrSuperseded: a newer top-level navigation started before this one's
+// response arrived.
+var ErrSuperseded = errors.New("broker: navigation superseded")
+
 type DocID uint64
 type Doc struct {
 	ID      DocID
@@ -69,6 +73,19 @@ func (d *Docs) Remove(id DocID) {
 		}
 	}
 }
+
+// replaceAll makes v the only document: a tab hosts one top-level
+// document, so a new one revokes every earlier document and frame.
+func (d *Docs) replaceAll(v Doc) (DocID, error) {
+	if v.Parent != 0 {
+		return 0, ErrDenied
+	}
+	d.mu.Lock()
+	clear(d.docs)
+	d.mu.Unlock()
+	return d.add(v)
+}
+
 func (d *Docs) add(v Doc) (DocID, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -116,6 +133,10 @@ type Net struct {
 	Loader *netload.Loader
 	mu     sync.Mutex
 	tokens map[uint64]string
+	// navGen numbers the top-level document fetches: only the newest
+	// one may commit a document (a superseded one that answers late
+	// gets no authority).
+	navGen uint64
 }
 
 func NewNet(d *Docs, l *netload.Loader) *Net {
@@ -219,8 +240,23 @@ func (n *Net) Build(r NetRequest) (netload.Request, error) {
 	if docNav != (r.Mode == "navigate") {
 		return deny()
 	}
-	if r.Dest == netload.DestDocument {
-		if r.Client != 0 || r.FrameParent != 0 || r.NavToken == 0 {
+	if r.Dest == netload.DestDocument && r.NavToken == 0 {
+		// A top-level navigation started by one of the tab's documents
+		// (a link, a form, a script): built with that document's
+		// authority, never as the browser's own (no token, so no
+		// browser-class fetch). The new document has no ancestors.
+		d, ok := n.Docs.Get(r.Client)
+		if !ok || r.FrameParent != 0 {
+			return deny()
+		}
+		q.Initiator = copyURL(d.URL)
+		q.Referrer = copyURL(d.URL)
+		if d.Origin == "" {
+			q.Initiator = &url.URL{Scheme: "about", Opaque: "blank"}
+			q.NoReferrer = true
+		}
+	} else if r.Dest == netload.DestDocument {
+		if r.Client != 0 || r.FrameParent != 0 {
 			return deny()
 		}
 	} else {
@@ -300,7 +336,7 @@ func (n *Net) Build(r NetRequest) (netload.Request, error) {
 		}
 	}
 	q.Body = append([]byte(nil), r.Body...)
-	if r.Dest == netload.DestDocument {
+	if r.Dest == netload.DestDocument && r.NavToken != 0 {
 		n.mu.Lock()
 		want, ok := n.tokens[r.NavToken]
 		if ok {
@@ -320,6 +356,13 @@ func (n *Net) Do(ctx context.Context, r NetRequest) (*netload.Response, *netload
 	}
 	if n.Loader == nil || n.Loader.Remote != nil {
 		return nil, nil, ErrDenied
+	}
+	var gen uint64
+	if r.Dest == netload.DestDocument {
+		n.mu.Lock()
+		n.navGen++
+		gen = n.navGen
+		n.mu.Unlock()
 	}
 	resp, s, err := n.Loader.FetchStream(ctx, q)
 	if err != nil || resp == nil {
@@ -352,7 +395,22 @@ func (n *Net) Do(ctx context.Context, r NetRequest) (*netload.Response, *netload
 				}
 			}
 		}
-		id, e := n.Docs.add(v)
+		var id DocID
+		var e error
+		if r.Dest == netload.DestDocument {
+			// Under n.mu: a newer navigation cannot start between the
+			// check and the replacement.
+			n.mu.Lock()
+			if gen != n.navGen {
+				e = ErrSuperseded
+			} else {
+				id, e = n.Docs.replaceAll(v)
+			}
+			n.mu.Unlock()
+		} else {
+			// A frame of a revoked document has no parent any more.
+			id, e = n.Docs.add(v)
+		}
 		if e != nil {
 			if s != nil {
 				s.Close()

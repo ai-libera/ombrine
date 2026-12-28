@@ -10,10 +10,13 @@ buffers, the broker, and a first remote page: `tabproc/host` starts a
 sandboxed tab that runs `engine.Page` (`tabproc/tab`), loads documents
 only through the broker with the browser's navigation token, sends its
 frames through shared memory and its title, URL and loading state as
-messages, and takes mouse, wheel and key input. Tested end to end on
-Linux. Not yet: navigations started by the page (links, scripts) and
-the crash page, cancellation of a navigation, CORS/CORP/COEP in the
-broker, and anything of the UI.
+messages, and takes mouse, wheel and key input. Navigations started by the page (links,
+forms, scripts) go through the broker with the starting document's
+authority, never the browser's; a new top-level document revokes every
+earlier document and frame of the tab, and a navigation overtaken by a
+newer one commits nothing. Tested end to end on Linux. Not yet: the
+crash page, revoking a frame's previous document on a frame
+navigation, CORS/CORP/COEP in the broker, and anything of the UI.
 
 ## Goal
 
