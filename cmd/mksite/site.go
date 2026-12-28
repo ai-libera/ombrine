@@ -240,6 +240,15 @@ func (s *site) render(src, out string) (mdResult, error) {
 	if err != nil {
 		return mdResult{}, err
 	}
+	if src == "CHANGELOG.md" {
+		// Keep the public page within its size budget as releases accumulate.
+		// The repository retains the complete history.
+		parts := strings.Split(text, "\n## [")
+		if len(parts) > 4 {
+			text = strings.Join(parts[:4], "\n## [") + "\n\n" +
+				"Earlier releases are in the [complete changelog](" + blobURL() + "CHANGELOG.md).\n"
+		}
+	}
 	return s.renderText(text, src, out), nil
 }
 
