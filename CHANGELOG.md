@@ -7,6 +7,26 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+### Security
+
+- A page could stop a scrolled text box from painting by giving it a tiny
+  line height.
+- Subresource requests that leave a site and are redirected back to it
+  now count as cross-site: they send `Sec-Fetch-Site: cross-site` and no
+  `SameSite=Strict` or `Lax` cookies. CORS preflights say `Sec-Fetch-Mode: cors` and
+  `Sec-Fetch-Dest: empty`.
+- `upgrade-insecure-requests` now also applies to modules fetched ahead of
+  time, so an `http:` JSON or JavaScript module is never loaded over plain
+  HTTP from a page that asks for the upgrade. Service workers no longer
+  fetch modules ahead of time.
+- A text box of more than 10,000 lines no longer re-measures its whole
+  text on every caret blink and keystroke.
+- The developer tools Console formats only the part of a huge string or
+  error stack that it shows.
+- A service worker stored in the profile runs only if its script has the
+  site's own origin.
+- The security model describes the update check and the revocation list.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added

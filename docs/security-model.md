@@ -248,19 +248,22 @@ Not supported: Opaque Response Blocking. See
 - The User-Agent is Chrome's, plus an `Ombrine/x.y` token. That token
   makes you stand out a little among Chrome users.
 
-### Updates are manual
+### Updates are checked, never installed
 
-Ombrine has **no updater**: it never contacts a release server, never
-downloads or installs updates and never refreshes its HSTS preload list
-from the network (the list is built into each release). You download new
-versions from GitHub Releases yourself and check them by hand against the
-release's `SHA256SUMS` file. That file is not signed: it catches
-downloads corrupted or altered by a mirror, proxy or cache, but not a
-compromised GitHub account or release page, which could replace the file
-too. The cost of having no updater is that nothing tells you about a
-security fix: you have to watch the releases (GitHub's **Watch › Custom ›
-Releases**, or the releases feed). `about:version` notes, offline, when a build is more than
-180 days old. See [Updating Ombrine](updates.md) and
+Ombrine has **no updater**: it never downloads or installs updates and
+never refreshes its HSTS preload list from the network (the list is
+built into each release). It does check for security updates: weekly by
+default, and when you press **Check for updates now**, it retrieves
+signed release information from ombrine.org (never in private windows),
+verifies the signature, rejects older or expired manifests and compares
+versions locally. A found update only shows a bar and a link to the
+download page; you can turn the check off in **Settings › About**. You
+download new versions from GitHub Releases yourself and check them by
+hand against the release's `SHA256SUMS` file. That file is not signed:
+it catches downloads corrupted or altered by a mirror, proxy or cache,
+but not a compromised GitHub account or release page, which could
+replace the file too. `about:version` notes, offline, when a build is
+more than 180 days old. See [Updating Ombrine](updates.md) and
 [releasing.md](releasing.md).
 
 ### Browser interface that pages cannot imitate
@@ -490,8 +493,13 @@ process; it exists for troubleshooting and is unsafe.
   a page that decodes stored data (for example base64 or character
   codes) and then evaluates it is out of scope, and a list can still
   delete page text (see [content-blocker.md](content-blocker.md)).
-- **Certificate revocation and Certificate Transparency** are not
-  checked (Go's standard library doesn't do them).
+- **Certificate revocation is partial and Certificate Transparency is
+  off by default.** Ombrine checks a built-in revocation list (refreshed
+  with each release) and stapled OCSP responses, and never asks
+  certificate authorities itself, so a certificate revoked after the
+  release that its site does not staple is still accepted. Certificate
+  Transparency checks need a log list you choose (see
+  [privacy-security.md](privacy-security.md#certificate-transparency)).
 - **Resource abuse within budgets.** A page can still use a lot of CPU
   and memory up to its budgets, and many such tabs add up.
 - **Features under development.** Some protections are partial today;
