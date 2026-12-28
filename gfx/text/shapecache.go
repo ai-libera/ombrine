@@ -36,7 +36,10 @@ import (
 const (
 	// shapeCacheBudget bounds the bytes of one cache generation; two
 	// are kept (the older one is dropped when the newer one is full).
-	shapeCacheBudget = 8 << 20
+	// 4 MiB each holds the repeated short runs (labels, menu entries,
+	// prices) that relayout re-shapes, without keeping megabytes of
+	// long unique paragraphs that a page never shapes again.
+	shapeCacheBudget = 4 << 20
 	// shapeCacheMaxText is the longest text cached.
 	shapeCacheMaxText = 2 << 10
 	// shapeCacheFaces is the longest fallback chain cached.
