@@ -214,6 +214,11 @@ func (m *Mux) read() {
 		switch {
 		case v.Flags == flagCredit:
 			r := m.incoming[v.ID]
+			if r == nil && v.ID != 0 && v.ID <= m.lastIn && len(v.Payload) == 4 {
+				// A credit the caller earned before its cancel reached
+				// us: the stream is retired, nothing to account.
+				break
+			}
 			if r == nil || r.s == nil || len(v.Payload) != 4 {
 				bad = true
 				break
@@ -334,6 +339,11 @@ type response struct {
 // (reply, error, end of stream, or the Mux's answer to a cancel) it sends
 // nothing, so the caller never sees traffic for a retired call.
 func (r *response) emit(v Msg, terminal bool) error {
+	if len(v.Payload) > MaxMsg-12 {
+		// Refused before any state changes: the handler can still send a
+		// smaller reply or error, and a cancel is still answered.
+		return ErrProtocol
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.term {
@@ -348,6 +358,9 @@ func (r *response) emit(v Msg, terminal bool) error {
 func (r *response) cancel()                   { r.once.Do(func() { close(r.done) }) }
 func (r *response) Canceled() <-chan struct{} { return r.done }
 func (r *response) finish(k Kind, p []byte, f uint16) error {
+	if len(p) > MaxMsg-12 {
+		return ErrProtocol
+	}
 	r.mu.Lock()
 	if r.sent || r.req.ID == 0 {
 		r.mu.Unlock()

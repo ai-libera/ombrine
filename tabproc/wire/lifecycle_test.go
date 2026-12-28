@@ -157,3 +157,87 @@ func TestCallCancelRaceRestoresCapacity(t *testing.T) {
 		t.Fatal("call after the race:", err)
 	}
 }
+
+// Closing a stream body at once queues the cancel before credits the
+// reader already owes; those late credits must not fail the connection.
+func TestStreamCloseBeforeCredit(t *testing.T) {
+	a, b := net.Pipe()
+	x := NewMux(NewStreamConn(a), nil, MuxOptions{})
+	y := NewMux(NewStreamConn(b), func(m Msg, r Responder) {
+		s := r.Stream()
+		<-r.Canceled()
+		s.Close(nil)
+	}, MuxOptions{})
+	defer x.Close()
+	defer y.Close()
+	for i := 0; i < 2000; i++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_, body, err := x.CallStream(ctx, 1, nil)
+		cancel()
+		if err != nil {
+			t.Fatalf("iteration %d: %v", i, err)
+		}
+		body.Close()
+	}
+}
+
+// A late credit for a retired stream is ignored; a credit for a request
+// that never existed still fails the connection.
+func TestLateCreditRetiredStream(t *testing.T) {
+	a, b := net.Pipe()
+	m := NewMux(NewStreamConn(a), func(_ Msg, r Responder) {
+		s := r.Stream()
+		<-r.Canceled()
+		s.Close(nil)
+	}, MuxOptions{})
+	defer m.Close()
+	peer := NewStreamConn(b)
+	defer peer.Close()
+	go func() {
+		for {
+			if _, err := peer.Recv(); err != nil {
+				return
+			}
+		}
+	}()
+	credit := []byte{1, 0, 0, 0}
+	for _, v := range []Msg{{Kind: 1, ID: 1}, {Flags: FlagCancel, ID: 1}, {Flags: flagCredit, ID: 1, Payload: credit}} {
+		if err := peer.Send(v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	time.Sleep(50 * time.Millisecond)
+	select {
+	case <-m.Done():
+		t.Fatal("late credit for a retired stream failed the connection")
+	default:
+	}
+	if err := peer.Send(Msg{Flags: flagCredit, ID: 99, Payload: credit}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-m.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("credit for an unknown request accepted")
+	}
+}
+
+// An oversized reply is refused without retiring the request: a smaller
+// error still reaches the caller.
+func TestOversizeReplyThenError(t *testing.T) {
+	a, b := net.Pipe()
+	x := NewMux(NewStreamConn(a), nil, MuxOptions{})
+	y := NewMux(NewStreamConn(b), func(m Msg, r Responder) {
+		if r.Reply(1, make([]byte, MaxMsg)) == nil {
+			return
+		}
+		r.Error("too big")
+	}, MuxOptions{})
+	defer x.Close()
+	defer y.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := x.Call(ctx, 1, nil); err == nil || err.Error() != "too big" {
+		t.Fatalf("got %v, want the fallback error", err)
+	}
+}
