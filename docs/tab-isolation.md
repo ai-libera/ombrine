@@ -1,8 +1,19 @@
 # Tab isolation: one sandboxed process per tab
 
-Status: **design, not implemented.** Decisions taken 2026-12-28. Until
-this ships, Ombrine runs all web content in one process, as
-[security-model.md](security-model.md) describes.
+Status: **in progress, not used by the browser yet.** Decisions taken
+2026-12-28. Until this ships, Ombrine runs all web content in one
+process, as [security-model.md](security-model.md) describes.
+
+Done so far (step 2, partly): the portable sandbox (`platform/sandbox`,
+tested on Linux, macOS and Windows), the wire protocol, the frame
+buffers, the broker, and a first remote page: `tabproc/host` starts a
+sandboxed tab that runs `engine.Page` (`tabproc/tab`), loads documents
+only through the broker with the browser's navigation token, sends its
+frames through shared memory and its title, URL and loading state as
+messages, and takes mouse, wheel and key input. Tested end to end on
+Linux. Not yet: navigations started by the page (links, scripts) and
+the crash page, cancellation of a navigation, CORS/CORP/COEP in the
+broker, and anything of the UI.
 
 ## Goal
 
