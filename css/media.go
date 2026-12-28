@@ -9,6 +9,7 @@ import (
 // The zero value of the optional fields describes a typical desktop screen.
 type MediaEnv struct {
 	Width, Height float64 // viewport size in CSS px
+	FontScale     float64 // mobile text preference (0 = default)
 	DPR           float64 // device pixel ratio (0 = 1)
 	PrefersDark   bool
 	Print         bool

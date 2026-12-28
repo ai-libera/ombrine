@@ -8,6 +8,7 @@ import "browser/css"
 // ForcedColors the forced colors mode of CSS Color Adjust 1 is also
 // applied (style.Resolver.ForcedColors) with Palette.
 type MediaPrefs struct {
+	FontScale           float64 // mobile text preference (0 = default)
 	ReducedMotion       bool
 	ReducedTransparency bool
 	ForcedColors        bool
@@ -18,7 +19,7 @@ type MediaPrefs struct {
 }
 
 func (m MediaPrefs) equal(o MediaPrefs) bool {
-	if m.ReducedMotion != o.ReducedMotion || m.ReducedTransparency != o.ReducedTransparency ||
+	if m.FontScale != o.FontScale || m.ReducedMotion != o.ReducedMotion || m.ReducedTransparency != o.ReducedTransparency ||
 		m.ForcedColors != o.ForcedColors || m.Contrast != o.Contrast {
 		return false
 	}
@@ -29,6 +30,7 @@ func (m MediaPrefs) equal(o MediaPrefs) bool {
 }
 
 func (m MediaPrefs) apply(env *css.MediaEnv) {
+	env.FontScale = m.FontScale
 	env.PrefersReducedMotion = m.ReducedMotion
 	env.PrefersReducedTransparency = m.ReducedTransparency
 	env.ForcedColors = m.ForcedColors

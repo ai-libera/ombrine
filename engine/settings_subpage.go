@@ -155,7 +155,7 @@ func safeSubPageRender(sp SettingsSubPage, c *SettingsContext) (h htmltemplate.H
 const settingsSubPageCSS = `
 .subhead{display:flex;align-items:center;gap:6px;margin:4px 0 6px}
 .subhead h2{font-size:18px;font-weight:normal;margin:6px 0}
-a.back{flex:none;width:32px;height:32px;line-height:32px;text-align:center;border-radius:16px;font-size:20px;text-decoration:none}
+a.back{flex:none;width:1.6em;height:1.6em;line-height:1.6;text-align:center;border-radius:16px;font-size:20px;text-decoration:none}
 a.back:hover{background:#e8eaed}
 .sdtools{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0 10px}
 .sdtools input[type=search]{flex:1 1 200px;min-width:0;font-size:14px;padding:4px 8px;border:1px solid #dadce0;border-radius:4px;background:#fff;color:#202124}

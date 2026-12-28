@@ -193,13 +193,13 @@ form.search{display:flex;margin:0 auto 36px;max-width:560px}
 form.search input[type=search]{flex:1;font-size:16px;padding:12px 20px;border:1px solid #dfe1e5;border-radius:24px;background:#fff;color:#202124;outline:none}
 form.search input[type=search]:focus{border-color:#1a73e8;box-shadow:0 1px 6px rgba(32,33,36,.28)}
 .tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;max-width:560px;margin:0 auto}
-.tile{display:block;width:112px;height:112px;border-radius:8px;text-decoration:none;color:#202124;padding-top:16px;box-sizing:border-box}
+.tile{display:block;width:112px;min-height:112px;border-radius:8px;text-decoration:none;color:#202124;padding-top:16px;box-sizing:border-box}
 .tile:hover{background:#f1f3f4}
 .tile .ic{display:flex;align-items:center;justify-content:center;width:48px;height:48px;margin:0 auto 10px;border-radius:50%;background:#f1f3f4}
 .tile:hover .ic{background:#e8eaed}
 .tile img{width:24px;height:24px}
 .tile .lt{font-size:20px;color:#5f6368}
-.tile .t{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:13px;line-height:16px;padding:0 8px;overflow:hidden;overflow-wrap:anywhere}
+.tile .t{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:13px;line-height:1.23077;padding:0 8px;overflow:hidden;overflow-wrap:anywhere}
 .tile:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
 .hint{color:#5f6368;font-size:14px}
 @media (prefers-color-scheme: dark){

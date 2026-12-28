@@ -2,6 +2,7 @@ package css
 
 import (
 	"math"
+	"runtime"
 	"strings"
 )
 
@@ -165,7 +166,17 @@ var fontSizeTable = []float64{9, 10, 13, 16, 18, 24, 32, 48}
 // monospace keyword sizes (16px default monospace = 13px)
 var fontSizeTableMono = []float64{9, 9, 10, 13, 16, 20, 26, 39}
 
+// Dynamic Type is opt-in on iOS. Android applies its font preference
+// to ordinary page text as well.
+func (m *MediaEnv) textScale() float64 {
+	if runtime.GOOS != "ios" && m != nil && m.FontScale >= 0.5 && m.FontScale <= 4 {
+		return m.FontScale
+	}
+	return 1
+}
+
 type fontSizeSpec struct {
+	body bool
 	kw   int // 1-based keyword index
 	rel  int // +1 larger, -1 smaller
 	l    Length
@@ -173,6 +184,11 @@ type fontSizeSpec struct {
 }
 
 func fontSizeP(p *vcur) (any, bool) {
+	if runtime.GOOS == "ios" {
+		if _, ok := p.keyword("-apple-system-body"); ok {
+			return fontSizeSpec{body: true}, true
+		}
+	}
 	if id, ok := p.keyword(append(fontSizeKeywords, "larger", "smaller", "math", "-webkit-xxx-large")...); ok {
 		switch id {
 		case "larger":
@@ -229,6 +245,12 @@ func computeFontSize(cx *computeCtx, v any) any {
 		cs.fontSizeKW, cs.fontSizeFactor = kw, f
 	}
 	switch {
+	case s.body:
+		setKW(0, 1)
+		if cx.env != nil && cx.env.FontScale >= 0.5 && cx.env.FontScale <= 4 {
+			return 17 * cx.env.FontScale
+		}
+		return float64(17)
 	case s.kw > 0:
 		setKW(int8(s.kw), 1)
 		return keywordFontSize(s.kw, mono)
@@ -267,14 +289,23 @@ func computeFontSize(cx *computeCtx, v any) any {
 	setKW(0, 1)
 	// font-relative units refer to the parent's font
 	lc := cx.lc
-	lc.fontSize = ps
+	// Resolve mixed expressions such as calc(1em + 2px) in unscaled
+	// units. Inherited sizes already include the preference.
+	scale := cx.env.textScale()
 	lc.lineHeight = cx.parent.LineHeight.Px(ps)
+	if !cx.isRoot && scale != 1 {
+		ps /= scale
+		lc.rootFontSize /= scale
+		lc.lineHeight /= scale
+		lc.rootLineHeight /= scale
+	}
+	lc.fontSize = ps
 	a := lc.absolutize(l)
 	r := a.Resolve(ps, ps, lc.rootFontSize, Viewport{lc.vw, lc.vh})
 	if r < 0 {
 		r = 0
 	}
-	return r
+	return r * scale
 }
 
 type fontWeightSpec struct {

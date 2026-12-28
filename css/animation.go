@@ -134,7 +134,7 @@ func (e *Engine) ApplyKeyframe(base, parent *ComputedStyle, k *Keyframe) *Comput
 				if f == 0 {
 					f = 1
 				}
-				cs.FontSize = keywordFontSize(int(cs.fontSizeKW), isMonospaceOnly(cs.FontFamily)) * f
+				cs.FontSize = keywordFontSize(int(cs.fontSizeKW), isMonospaceOnly(cs.FontFamily)) * f * e.media.textScale()
 			}
 			cx.lc.fontSize = cs.FontSize
 		case "line-height":

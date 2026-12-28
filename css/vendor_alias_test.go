@@ -1,6 +1,9 @@
 package css
 
-import "testing"
+import (
+	"runtime"
+	"testing"
+)
 
 // The property names and aliases match Chromium 156's: no -moz-, -o- or
 // -ms- aliases and no Safari-only -webkit- properties, which pages use to
@@ -54,7 +57,7 @@ func TestSupportsChromiumValues(t *testing.T) {
 		want bool
 	}{
 		{"(-webkit-touch-callout: none)", false},
-		{"(font: -apple-system-body)", false},
+		{"(font: -apple-system-body)", runtime.GOOS == "ios"},
 		{"(font: -webkit-small-control)", true},
 		{"(font: -webkit-mini-control)", true},
 		{"(font: caption)", true},

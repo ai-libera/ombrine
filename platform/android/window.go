@@ -630,6 +630,17 @@ func (w *Window) Size() (int, int) {
 	return w.cfg.w, w.cfg.h
 }
 
+// FontScale reports the text preference independently of display density.
+// CONFIG always exposes the window, including font-only changes.
+func (w *Window) FontScale() float64 {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.cfg.fontScale == 0 {
+		return 1
+	}
+	return w.cfg.fontScale
+}
+
 // ScaleFactor is densityDpi/160 (Android's density: 2.625 on a 420 dpi
 // phone; iOS's UIScreen.scale: 2.0 or 3.0).
 func (w *Window) ScaleFactor() float64 {
