@@ -417,7 +417,12 @@ func (p *painter) paintInputText(b *Box, r geom.Rect, label string, placeholder,
 		// wrapped by the layout already (fieldtext.go)
 		first := 0
 		if k := sy/lh - 1; lh > 0 && k > 0 {
-			first = min(int(k), len(m.lines)) // scrolled out above
+			// scrolled out above; compare as floats first: a tiny
+			// line-height makes k overflow int
+			first = len(m.lines)
+			if k < float64(len(m.lines)) {
+				first = int(k)
+			}
 		}
 		for _, ln := range m.lines[first:max(first, min(maxLines, len(m.lines)))] {
 			lines = append(lines, label[ln[0]:ln[1]])
