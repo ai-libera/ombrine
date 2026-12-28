@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"runtime"
 	"syscall"
 	"testing"
 
@@ -35,6 +36,15 @@ func TestMain(m *testing.M) {
 				return
 			}
 		}
+	}})
+	Register("sbgc", Role{Main: func(c *Child) {
+		runtime.GC()
+		runtime.GC()
+		if err := c.Ready(nil); err != nil {
+			c.Fail(err)
+		}
+		buf := make([]byte, 16)
+		c.Conn.ReadMsg(buf)
 	}})
 	RunIfChild()
 	os.Exit(m.Run())
@@ -161,7 +171,7 @@ func TestPacketTruncation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return packetConn{c.(*net.UnixConn)}
+		return packetConn{c: c.(*net.UnixConn)}
 	}
 	a, b := conn(fds[0]), conn(fds[1])
 	defer a.Close()
@@ -172,9 +182,27 @@ func TestPacketTruncation(t *testing.T) {
 	if _, err := b.ReadMsg(make([]byte, 10)); !errors.Is(err, errMsgSize) {
 		t.Fatal("truncated packet accepted:", err)
 	}
-	a.WriteMsg([]byte("abc"))
-	buf := make([]byte, 10)
-	if n, err := b.ReadMsg(buf); err != nil || string(buf[:n]) != "abc" {
-		t.Fatal(n, err)
+	// The untrusted peer is cut off, as with a bad length on a stream.
+	if _, err := b.ReadMsg(make([]byte, 10)); err == nil {
+		t.Fatal("connection still open after a truncated packet")
+	}
+}
+
+// The child's inherited socket must survive a GC between wrapping it and
+// sending Ready (a dropped *os.File would close it).
+func TestReadyAfterGC(t *testing.T) {
+	if _, why := helper.Available(false); why != "" {
+		t.Skip(why)
+	}
+	p, err := Launch("sbgc", Profile{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Close()
+}
+
+func TestTestReducedNeedsExplicitLevel(t *testing.T) {
+	if _, err := Launch("sbtest", Profile{TestReduced: true}, nil); !errors.Is(err, ErrWeak) {
+		t.Fatal("TestReduced honoured with the default (full) requirement:", err)
 	}
 }

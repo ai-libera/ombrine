@@ -8,7 +8,6 @@ import (
 	"net"
 	"os"
 
-	"browser/gfx/text"
 	gpusandbox "browser/platform/gpu/sandbox"
 	"browser/platform/helper"
 )
@@ -33,11 +32,7 @@ func policyFor(caps Cap) (*helper.Policy, error) {
 	}
 	p := &helper.Policy{Env: []string{"TZ=UTC", "LANG=C.UTF-8"}}
 	if caps&ReadFonts != 0 {
-		for _, dir := range append(text.DefaultFontDirs(), "/etc/fonts") {
-			if st, err := os.Stat(dir); err == nil && st.IsDir() {
-				p.ReadOnly = append(p.ReadOnly, dir)
-			}
-		}
+		p.ReadOnly = append(p.ReadOnly, fontDirs("/etc/fonts")...)
 	}
 	if caps&GPU != 0 {
 		d, err := gpusandbox.Detect("")
@@ -62,12 +57,15 @@ func spawn(o helper.SpawnOptions, caps Cap) (*helper.Process, error) { return he
 
 func closeHelper(h *helper.Process) { h.Conn.Close() }
 
-func parentConn(h *helper.Process) MsgConn { return packetConn{h.Conn} }
+func parentConn(h *helper.Process) MsgConn { return packetConn{c: h.Conn} }
 
 func childConn(s *helper.Stage2) (MsgConn, error) {
-	// net.FileConn works on a duplicate; the original descriptor stays
-	// open because platform/helper writes the ready message to it.
-	c, err := net.FileConn(os.NewFile(uintptr(s.Sock), "sandbox-socket"))
+	// net.FileConn works on a duplicate; the original descriptor must
+	// stay open (platform/helper writes the ready message to it), so its
+	// *os.File lives as long as the connection: dropped, its finalizer
+	// would close the descriptor at the next GC.
+	f := os.NewFile(uintptr(s.Sock), "sandbox-socket")
+	c, err := net.FileConn(f)
 	if err != nil {
 		return nil, err
 	}
@@ -76,11 +74,14 @@ func childConn(s *helper.Stage2) (MsgConn, error) {
 		c.Close()
 		return nil, errors.New("sandbox: socket is not a unix socket")
 	}
-	return packetConn{u}, nil
+	return packetConn{c: u, orig: f}, nil
 }
 
 // packetConn: SOCK_SEQPACKET keeps message boundaries.
-type packetConn struct{ c *net.UnixConn }
+type packetConn struct {
+	c    *net.UnixConn
+	orig *os.File // the child's inherited descriptor (nil in the parent)
+}
 
 func (c packetConn) WriteMsg(p []byte) error {
 	if len(p) > MaxMsg {
@@ -100,12 +101,18 @@ func (c packetConn) ReadMsg(p []byte) (int, error) {
 	}
 	if flags&msgTrunc != 0 {
 		// A packet longer than p: the peer is not trusted, so this is
-		// an error, never a shorter message.
+		// an error that ends the connection, never a shorter message.
+		c.Close()
 		return 0, errMsgSize
 	}
 	return n, nil
 }
 
-func (c packetConn) Close() error { return c.c.Close() }
+func (c packetConn) Close() error {
+	if c.orig != nil {
+		c.orig.Close()
+	}
+	return c.c.Close()
+}
 
 const msgTrunc = 0x20 // MSG_TRUNC

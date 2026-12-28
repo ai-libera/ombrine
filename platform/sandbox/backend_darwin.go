@@ -5,7 +5,6 @@ package sandbox
 import (
 	"fmt"
 
-	"browser/gfx/text"
 	"browser/platform/helper"
 )
 
@@ -27,7 +26,7 @@ func policyFor(caps Cap) (*helper.Policy, error) {
 	}
 	p := &helper.Policy{Env: []string{"TZ=UTC", "LANG=C.UTF-8"}}
 	if caps&ReadFonts != 0 {
-		p.ReadOnly = append(p.ReadOnly, text.DefaultFontDirs()...)
+		p.ReadOnly = append(p.ReadOnly, fontDirs()...)
 	}
 	return p, nil
 }

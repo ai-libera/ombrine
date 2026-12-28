@@ -43,11 +43,30 @@ type Mux struct {
 	// Close cancels all of them.
 	live   map[*response]struct{}
 	lastIn uint64 // highest request ID admitted: IDs must increase
-	q      chan *response
-	queued atomic.Int64 // payload bytes in controls
-	done   chan struct{}
-	once   sync.Once
+	// retired holds the IDs of the last streams retired by a cancel: the
+	// caller may have queued credits behind its cancel, which are then
+	// ignored. Credits for any other unknown ID fail the connection.
+	retired [retiredStreams]uint64
+	nextRet int
+	q       chan *response
+	queued  atomic.Int64 // payload bytes in controls
+	done    chan struct{}
+	once    sync.Once
 }
+
+// retiredStreams bounds the late-credit memory; a caller sends no credit
+// after its cancel, so only credits already queued can arrive late.
+const retiredStreams = 64
+
+func (m *Mux) wasRetired(id uint64) bool {
+	for _, r := range m.retired {
+		if r == id {
+			return true
+		}
+	}
+	return false
+}
+
 type call struct {
 	abandoned bool
 	reply     chan Msg
@@ -214,7 +233,7 @@ func (m *Mux) read() {
 		switch {
 		case v.Flags == flagCredit:
 			r := m.incoming[v.ID]
-			if r == nil && v.ID != 0 && v.ID <= m.lastIn && len(v.Payload) == 4 {
+			if r == nil && v.ID != 0 && len(v.Payload) == 4 && m.wasRetired(v.ID) {
 				// A credit the caller earned before its cancel reached
 				// us: the stream is retired, nothing to account.
 				break
@@ -242,6 +261,10 @@ func (m *Mux) read() {
 				delete(m.incoming, v.ID)
 				delete(m.live, r)
 				canceled = r
+				if r.s != nil {
+					m.retired[m.nextRet] = v.ID
+					m.nextRet = (m.nextRet + 1) % retiredStreams
+				}
 			}
 		case v.Flags&FlagReply != 0:
 			c := m.calls[v.ID]

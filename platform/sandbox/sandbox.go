@@ -306,7 +306,8 @@ func Launch(role string, p Profile, payload any) (*Process, error) {
 		return nil, err
 	}
 	if p.TestReduced {
-		if p.Require == Full || reducedMode < 0 {
+		// Only with an explicit Reduced: the zero Require means Full.
+		if p.Require != Reduced || reducedMode < 0 {
 			return nil, ErrWeak
 		}
 		st.Level = Reduced

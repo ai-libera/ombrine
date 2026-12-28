@@ -187,12 +187,20 @@ func TestLateCreditRetiredStream(t *testing.T) {
 	a, b := net.Pipe()
 	m := NewMux(NewStreamConn(a), func(_ Msg, r Responder) {
 		s := r.Stream()
+		s.Write([]byte("x"))
 		<-r.Canceled()
 		s.Close(nil)
 	}, MuxOptions{})
 	defer m.Close()
 	peer := NewStreamConn(b)
 	defer peer.Close()
+	if err := peer.Send(Msg{Kind: 1, ID: 1}); err != nil {
+		t.Fatal(err)
+	}
+	// As a real caller: cancel only once the stream has started.
+	if v, err := peer.Recv(); err != nil || v.Flags&FlagMore == 0 {
+		t.Fatal("no stream data:", v, err)
+	}
 	go func() {
 		for {
 			if _, err := peer.Recv(); err != nil {
@@ -201,7 +209,7 @@ func TestLateCreditRetiredStream(t *testing.T) {
 		}
 	}()
 	credit := []byte{1, 0, 0, 0}
-	for _, v := range []Msg{{Kind: 1, ID: 1}, {Flags: FlagCancel, ID: 1}, {Flags: flagCredit, ID: 1, Payload: credit}} {
+	for _, v := range []Msg{{Flags: FlagCancel, ID: 1}, {Flags: flagCredit, ID: 1, Payload: credit}} {
 		if err := peer.Send(v); err != nil {
 			t.Fatal(err)
 		}
@@ -219,6 +227,43 @@ func TestLateCreditRetiredStream(t *testing.T) {
 	case <-m.Done():
 	case <-time.After(2 * time.Second):
 		t.Fatal("credit for an unknown request accepted")
+	}
+}
+
+// Credits for IDs below the last request that were never streams (skipped
+// IDs, finished unary requests) still fail the connection.
+func TestCreditForNonStreamFails(t *testing.T) {
+	for _, name := range []string{"skipped", "unary"} {
+		t.Run(name, func(t *testing.T) {
+			a, b := net.Pipe()
+			m := NewMux(NewStreamConn(a), func(_ Msg, r Responder) { r.Reply(1, nil) }, MuxOptions{})
+			defer m.Close()
+			peer := NewStreamConn(b)
+			defer peer.Close()
+			go func() {
+				for {
+					if _, err := peer.Recv(); err != nil {
+						return
+					}
+				}
+			}()
+			msgs := []Msg{{Kind: 1, ID: 2}}
+			if name == "unary" {
+				msgs = []Msg{{Kind: 1, ID: 1}}
+			}
+			msgs = append(msgs, Msg{Flags: flagCredit, ID: 1, Payload: []byte{1, 0, 0, 0}})
+			for _, v := range msgs {
+				if err := peer.Send(v); err != nil {
+					t.Fatal(err)
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			select {
+			case <-m.Done():
+			case <-time.After(2 * time.Second):
+				t.Fatal("credit for a request that was never a stream accepted")
+			}
+		})
 	}
 }
 
