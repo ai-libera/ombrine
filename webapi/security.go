@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -70,8 +71,21 @@ func (w *Window) scriptFetcher(u *url.URL, module bool, cors CORSSetting) func(c
 	return w.scriptFetcherCSP(u, module, cors, base)
 }
 
+// moduleCSPRequest is the CSP request of a module fetch of u. A JavaScript
+// module is a script-src-elem request with the importer's nonce and parser
+// metadata; a JSON module's destination is "json", which CSP ("get the
+// effective directive for a request") puts under connect-src.
+func (w *Window) moduleCSPRequest(u *url.URL, json bool) csp.Request {
+	if json {
+		return csp.Request{Directive: csp.ConnectSrc}
+	}
+	o := w.scriptOpts[u.String()]
+	return csp.Request{Directive: csp.ScriptSrcElem, Nonce: o.nonce, ParserInserted: o.parser}
+}
+
 // scriptFetcherCSP is scriptFetcher with the CSP request (directive,
-// nonce, parser metadata) its redirect hops are checked with.
+// nonce, parser metadata) its redirect hops are checked with. A module
+// request under connect-src is a JSON module's (moduleCSPRequest).
 func (w *Window) scriptFetcherCSP(u *url.URL, module bool, cors CORSSetting, base csp.Request) func(ctx context.Context) (*scriptFetch, error) {
 	refURL, noRef := w.referrerSource()
 	if module && u != nil && !noRef {
@@ -87,6 +101,9 @@ func (w *Window) scriptFetcherCSP(u *url.URL, module bool, cors CORSSetting, bas
 		coep: w.opts.EmbedderPolicy, coiReport: w.coiReporter()} // coi.go
 	if module && w.wk != nil {
 		sc.moduleDest = w.wk.moduleDest
+	}
+	if module && base.Directive == csp.ConnectSrc {
+		sc.json, sc.moduleDest = true, "json"
 	}
 	if u != nil { // the script element's referrer policy, inherited by imports (referrer.go)
 		sc.refPolicy = w.refPolicyOr(w.scriptOpts[u.String()].refPolicy)
@@ -109,6 +126,7 @@ func (w *Window) scriptFetcherCSP(u *url.URL, module bool, cors CORSSetting, bas
 // scriptFetchCtx is the window state a script fetch uses.
 type scriptFetchCtx struct {
 	moduleDest     string
+	json           bool // a JSON module: a JSON MIME type, not a JavaScript one
 	ld             *netload.Loader
 	org            origin.Origin
 	blob           blobClient // the global's storage identity (blob: URLs, network_blob.go)
@@ -219,7 +237,11 @@ func (sc scriptFetchCtx) fetch(ctx context.Context, u *url.URL, module bool, cor
 		if e == nil {
 			return nil, fmt.Errorf("blob URL not found")
 		}
-		if module {
+		if sc.json {
+			if m, ok := netload.ParseMIMEType(e.blob.typ); !ok || !m.IsJSON() {
+				return nil, fmt.Errorf("Failed to load module script: Expected a JSON module script but the server responded with a MIME type of %q.", e.blob.typ)
+			}
+		} else if module {
 			if m, ok := netload.ParseMIMEType(e.blob.typ); !ok || !secfetch.IsJavaScriptMIME(m.Essence()) {
 				return nil, fmt.Errorf("Failed to load module script: The server responded with a non-JavaScript MIME type of %q.", e.blob.typ)
 			}
@@ -229,6 +251,10 @@ func (sc scriptFetchCtx) fetch(ctx context.Context, u *url.URL, module bool, cor
 		if err := checkIntegrity(sc.integrity, e.blob.data, true, u, sc.logErr); err != nil {
 			sc.logErr(err.Error())
 			return nil, err
+		}
+		if sc.json {
+			// a module is UTF-8 whatever its charset says
+			return &scriptFetch{text: decodeUTF8BOM(e.blob.data), url: u.String()}, nil
 		}
 		text, err := netload.DecodeText(e.blob.data, "")
 		return &scriptFetch{text: text, url: u.String()}, err
@@ -243,6 +269,9 @@ func (sc scriptFetchCtx) fetch(ctx context.Context, u *url.URL, module bool, cor
 		}
 	} else {
 		sr.Credentials = secfetch.CredInclude
+	}
+	if sc.json {
+		sr.Header = http.Header{"Accept": {"application/json,*/*;q=0.5"}}
 	}
 	if sc.csp != nil {
 		cspSecfetch(&sr, sc.csp, sc.cspBase, sc.w.cspPostReport) // each redirect, before it is followed
@@ -267,7 +296,11 @@ func (sc scriptFetchCtx) fetch(ctx context.Context, u *url.URL, module bool, cor
 	if !resp.OK() {
 		return nil, fmt.Errorf("%s: HTTP %d", redactForConsole(u), resp.Status)
 	}
-	if module {
+	if sc.json {
+		if !secfetch.JSONMIMEOK(resp.Response) {
+			return nil, fmt.Errorf("Failed to load module script: Expected a JSON module script but the server responded with a MIME type of %q.", resp.Header.Get("Content-Type"))
+		}
+	} else if module {
 		if !secfetch.ScriptMIMEOK(resp.Response) {
 			return nil, fmt.Errorf("Failed to load module script: Expected a JavaScript module script but the server responded with a MIME type of %q. Strict MIME type checking is enforced for module scripts per HTML spec.", resp.Header.Get("Content-Type"))
 		}
@@ -277,6 +310,9 @@ func (sc scriptFetchCtx) fetch(ctx context.Context, u *url.URL, module bool, cor
 	if err := checkIntegrity(sc.integrity, resp.Body, resp.Tainting != secfetch.Opaque, resp.URL, sc.logErr); err != nil {
 		sc.logErr(err.Error())
 		return nil, err
+	}
+	if sc.json {
+		return &scriptFetch{text: decodeUTF8BOM(resp.Body), url: resp.URL.String()}, nil
 	}
 	text, err := netload.DecodeText(resp.Body, resp.Charset)
 	if err != nil {
@@ -303,23 +339,27 @@ func redactForConsole(u *url.URL) string {
 	return c.String()
 }
 
-// loadModuleSource implements moduleLoader.LoadModule: static imports,
-// dynamic import() and import-map targets are fetched in CORS mode with
-// the strict MIME type check.
-func (w *Window) loadModuleSource(u string) (string, error) {
+// loadModuleSource implements moduleLoader.LoadModule and LoadJSONModule:
+// static imports, dynamic import() and import-map targets are fetched in
+// CORS mode with the strict MIME type check.
+func (w *Window) loadModuleSource(u string, json bool) (string, error) {
 	pu, err := netload.ParseURL(u)
 	if err != nil {
 		return "", err
 	}
 	pu = w.cspUpgrade(pu)
-	// CSP script-src-elem with the importer's nonce and parser metadata
-	// (csp.go), also for a module the graph prefetch got (its check
+	// CSP (moduleCSPRequest), also for a module the graph prefetch got (its check
 	// reported nothing)
-	if !w.cspAllowsModule(pu, true) {
-		w.mods.drop(u)
+	if !w.cspAllowsModule(pu, json, true) {
+		w.mods.drop(modKey{u, json})
 		return "", errModuleFetch
 	}
 	if w.wk != nil && w.wk.sw != nil {
+		if json {
+			// the version's script resource map holds scripts only
+			w.consoleOut("error", "Failed to load module script "+redactForConsole(pu)+": JSON modules are not supported in service workers")
+			return "", errModuleFetch
+		}
 		// Service worker modules must be fetched and recorded through the
 		// version's script resource map (no network loads after install).
 		src, _, err := w.swScriptResource(pu.String(), true)
@@ -329,7 +369,7 @@ func (w *Window) loadModuleSource(u string) (string, error) {
 		}
 		return src, nil
 	}
-	if text, err, ok := w.takeModule(u); ok {
+	if text, err, ok := w.takeModule(modKey{u, json}); ok {
 		// fetched ahead with the graph (modulegraph.go)
 		if err != nil {
 			if err != errModuleFetch {
@@ -352,7 +392,12 @@ func (w *Window) loadModuleSource(u string) (string, error) {
 		err error
 	}
 	ch := make(chan result, 1)
-	fetch := w.scriptFetcher(pu, true, CORSAnonymous)
+	var fetch func(context.Context) (*scriptFetch, error)
+	if json {
+		fetch = w.scriptFetcherCSP(pu, true, CORSAnonymous, w.moduleCSPRequest(pu, true))
+	} else {
+		fetch = w.scriptFetcher(pu, true, CORSAnonymous)
+	}
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {

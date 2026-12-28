@@ -625,8 +625,21 @@ func IsJavaScriptMIME(essence string) bool {
 // Content-Type header (not the sniffed type) must be a JavaScript MIME
 // type.
 func ScriptMIMEOK(resp *netload.Response) bool {
+	m, ok := moduleMIME(resp)
+	return ok && IsJavaScriptMIME(m.Essence())
+}
+
+// JSONMIMEOK is ScriptMIMEOK for a JSON module: the response's type must
+// be a JSON MIME type.
+func JSONMIMEOK(resp *netload.Response) bool {
+	m, ok := moduleMIME(resp)
+	return ok && m.IsJSON()
+}
+
+// moduleMIME is the MIME type a module script response declares.
+func moduleMIME(resp *netload.Response) (netload.MIMEType, bool) {
 	if resp == nil {
-		return false
+		return netload.MIMEType{}, false
 	}
 	vals := resp.Header.Values("Content-Type")
 	if resp.Header.Get("Content-Type") == "" && resp.URL != nil && !strings.HasPrefix(strings.ToLower(resp.URL.Scheme), "http") {
@@ -635,11 +648,7 @@ func ScriptMIMEOK(resp *netload.Response) bool {
 	// Fetch's "extract a MIME type": a combined value such as
 	// "application/javascript, text/javascript; charset=utf-8" (TikTok's
 	// service worker script) is its last valid type, as in Chromium
-	m, ok := netload.ExtractMIMEType(vals)
-	if !ok {
-		return false
-	}
-	return IsJavaScriptMIME(m.Essence())
+	return netload.ExtractMIMEType(vals)
 }
 
 // nextReferrer is the referrer of the hop after a redirect whose request

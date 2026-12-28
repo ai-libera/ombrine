@@ -116,7 +116,7 @@ type Runtime struct {
 	nativeIterNexts map[*Object]bool
 	moduleHost      ModuleHost
 	fromAsyncFn     *Object
-	modules         map[string]*moduleRecord
+	modules         map[moduleKey]*moduleRecord
 	timer           *limitTimer
 	apiDepth        int
 	memLimit        int64

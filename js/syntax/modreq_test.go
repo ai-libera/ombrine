@@ -93,3 +93,39 @@ func TestParseModuleRequestsMemory(t *testing.T) {
 		t.Fatalf("requests-only parse grew the heap by %d bytes (full tree %d)", peak, full)
 	}
 }
+
+// Import attributes are part of a module request, and a `with` clause may
+// not repeat a key.
+func TestImportAttributes(t *testing.T) {
+	prog, err := ParseModule(NewSource("m.js", `
+		import a from "x"; import b from "x" with {type: "json"}; import c from "x" with {"type": "json"};
+		export * from "y" with {type: ""}; export {d} from "z" with {if: "1"};
+		import "old" assert {type: "json"};`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []ModuleRequest
+	for _, r := range prog.Module.Requests {
+		r.Pos = 0
+		got = append(got, r)
+	}
+	want := []ModuleRequest{
+		{Specifier: "x"},
+		{Specifier: "x", Attrs: ImportAttributes{Type: "json", HasType: true}},
+		{Specifier: "y", Attrs: ImportAttributes{HasType: true}},
+		{Specifier: "z", Attrs: ImportAttributes{OtherKey: true}},
+		{Specifier: "old"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("requests %+v, want %+v", got, want)
+	}
+	for _, src := range []string{
+		`import "a" with {type: "json", type: "json"};`,
+		`import "a" with {x: "1", "x": "2"};`,
+		`export * from "a" with {type: json};`,
+	} {
+		if _, err := ParseModule(NewSource("m.js", src)); err == nil {
+			t.Errorf("%s: parsed", src)
+		}
+	}
+}

@@ -83,8 +83,13 @@ test/built-ins pass) and the remaining failure groups are documented in
 ## ES modules (`RunModule`, `ImportModule`, `SetModuleHost`)
 - **Loading.**
   - Loading is synchronous through `ModuleHost`.
-  - Import attributes (`with { type: "json" }`) are parsed but ignored, so
-    there are no JSON or CSS modules.
+  - JSON modules (`with { type: "json" }`, hosts with `JSONModuleHost`) are
+    the only typed modules: no CSS or text modules (importing one fails like a
+    failed fetch). Service workers have no
+    JSON modules (their script resource map holds scripts), a page's
+    service worker sees their request destination as "script", and
+    `<link rel=modulepreload as=json>` is not handled. A module that fails to
+    parse is fetched and parsed again on the next import.
 - **Evaluation** is a simplified version of the spec's algorithm.
   - Modules run depth-first in post-order.
   - A module whose dependencies are all synchronous runs synchronously.

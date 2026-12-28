@@ -1671,16 +1671,19 @@ func (rt *Runtime) JSONStringify(v Value) (string, error) {
 
 // JSONParse parses JSON text into a JS value.
 func (rt *Runtime) JSONParse(s string) (Value, error) {
-	return rt.guard(func() (Value, error) {
-		p := &jsonParser{rt: rt, s: wtf8.FromGo(s)}
-		v, err := p.value()
-		if err != nil {
-			return Undefined, err
-		}
-		p.ws()
-		if p.i < len(p.s) {
-			return Undefined, p.fail("Unexpected non-whitespace character after JSON")
-		}
-		return v, nil
-	})
+	return rt.guard(func() (Value, error) { return rt.parseJSON(s) })
+}
+
+// parseJSON is JSONParse for callers already inside the runtime.
+func (rt *Runtime) parseJSON(s string) (Value, error) {
+	p := &jsonParser{rt: rt, s: wtf8.FromGo(s)}
+	v, err := p.value()
+	if err != nil {
+		return Undefined, err
+	}
+	p.ws()
+	if p.i < len(p.s) {
+		return Undefined, p.fail("Unexpected non-whitespace character after JSON")
+	}
+	return v, nil
 }

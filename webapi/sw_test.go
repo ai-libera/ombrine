@@ -41,6 +41,10 @@ func newSWSite(t *testing.T, script string) *swSite {
 			s.hits.Add(1)
 			w.Header().Set("Content-Type", "text/plain")
 			w.Write([]byte("network data"))
+		case "/typed.json":
+			// valid as JSON, served as a script
+			w.Header().Set("Content-Type", "text/javascript")
+			w.Write([]byte(`1`))
 		case "/notjs":
 			w.Header().Set("Content-Type", "text/plain")
 			w.Write([]byte(`1`))

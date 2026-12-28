@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"browser/internal/csp"
 	"browser/js/syntax"
 	"browser/netload"
 )
@@ -62,13 +61,25 @@ const (
 // modScanSem bounds the import scans running at once in the process.
 var modScanSem = make(chan struct{}, modScanSlots)
 
+// modKey identifies a module of the map (HTML: URL and module type).
+type modKey struct {
+	url  string
+	json bool
+}
+
+// modRef is one static import: its specifier and attributes.
+type modRef struct {
+	spec  string
+	attrs syntax.ImportAttributes
+}
+
 // modEntry is one module of the map.
 type modEntry struct {
 	ch chan struct{} // closed when text/err/reqs are set (fetch goroutine)
 
 	text string
 	err  error
-	reqs []string // static import specifiers, in source order
+	reqs []modRef // static imports, in source order
 
 	// loop goroutine only
 	finished bool     // the completion task ran
@@ -78,7 +89,7 @@ type modEntry struct {
 
 // modMap is a window's module map in progress.
 type modMap struct {
-	entries map[string]*modEntry
+	entries map[modKey]*modEntry
 	bytes   int                      // unconsumed source bytes
 	sem     map[string]chan struct{} // per origin (scheme://host)
 	// scanQueued is the source bytes of PrefetchModuleGraph scans queued
@@ -101,7 +112,7 @@ func (w *Window) PrefetchModuleGraph(url, src string, done func()) {
 // module script (the engine fires error and does not run it). Modules
 // left out by the limits count as fetched (LoadModule tries them).
 func (w *Window) PrefetchModuleGraphResult(url, src string, done func(ok bool)) {
-	g := &graphWalk{w: w, seen: map[string]bool{url: true}}
+	g := &graphWalk{w: w, seen: map[modKey]bool{{url: url}: true}}
 	g.done = func() { done(!g.failed) }
 	g.pending++
 	m := &w.mods
@@ -114,7 +125,7 @@ func (w *Window) PrefetchModuleGraphResult(url, src string, done func(ok bool)) 
 	m.scanQueued += len(src)
 	ctx := w.ctx
 	go func() {
-		var reqs []string
+		var reqs []modRef
 		defer func() {
 			if r := recover(); r != nil {
 				reqs = nil
@@ -143,13 +154,13 @@ func (w *Window) PreloadModule(url string, done func(ok bool)) {
 // metadata ("": the import map's entry for url, if any; an empty
 // attribute comes as " ": no metadata and no import map fallback; sri.go).
 func (w *Window) PreloadModuleIntegrity(url, integrity string, done func(ok bool)) {
-	e := w.modFetchIntegrity(url, integrity)
+	e := w.modFetchIntegrity(modKey{url: url}, integrity)
 	if e == nil {
 		// over the limits
 		w.host.PostTask("networking", func() { done(false) })
 		return
 	}
-	g := &graphWalk{w: w, done: func() {}, seen: map[string]bool{url: true}}
+	g := &graphWalk{w: w, done: func() {}, seen: map[modKey]bool{{url: url}: true}}
 	g.pending++
 	g.whenFinished(e, func() {
 		done(e.err == nil)
@@ -167,21 +178,21 @@ func (w *Window) PreloadModuleIntegrity(url, integrity string, done func(ok bool
 // (it would otherwise wait for each module of the graph in turn). false
 // when the map is full: import() then fetches synchronously. Called on
 // the event loop.
-func (w *Window) prefetchDynamic(url string, done func()) bool {
+func (w *Window) prefetchDynamic(k modKey, done func()) bool {
 	if w.halted() {
 		return false
 	}
-	e := w.modFetch(url)
+	e := w.modFetch(k)
 	if e == nil {
 		return false
 	}
 	// done queues the import() job; the checkpoint runs it where the
 	// host's task does not end with one (worker loops)
-	g := &graphWalk{w: w, done: func() { done(); w.PerformMicrotaskCheckpoint() }, seen: map[string]bool{url: true}}
+	g := &graphWalk{w: w, done: func() { done(); w.PerformMicrotaskCheckpoint() }, seen: map[modKey]bool{k: true}}
 	g.pending++
 	g.whenFinished(e, func() {
 		if e.err == nil && !w.halted() {
-			g.expand(url, e.reqs)
+			g.expand(k.url, e.reqs)
 		}
 		g.finish()
 	})
@@ -192,7 +203,7 @@ func (w *Window) prefetchDynamic(url string, done func()) bool {
 type graphWalk struct {
 	w       *Window
 	done    func()
-	seen    map[string]bool
+	seen    map[modKey]bool
 	pending int
 	failed  bool // a module's fetch failed
 }
@@ -207,15 +218,29 @@ func (g *graphWalk) finish() {
 }
 
 // expand starts (or joins) the fetches of the modules referrer imports.
-func (g *graphWalk) expand(referrer string, reqs []string) {
+func (g *graphWalk) expand(referrer string, reqs []modRef) {
 	ml := &moduleLoader{w: g.w}
-	for _, spec := range reqs {
-		u, err := ml.ResolveModule(spec, referrer)
-		if err != nil || g.seen[u] {
+	for _, req := range reqs {
+		a := req.attrs
+		if a.OtherKey || a.HasType && a.Type != "json" && !ml.UnsupportedModuleType(a.Type) {
+			return // refused: linking reports it, and nothing is fetched
+		}
+	}
+	for _, req := range reqs {
+		u, err := ml.ResolveModule(req.spec, referrer)
+		if req.attrs.HasType && req.attrs.Type != "json" {
+			// not supported yet: the graph fails as if the fetch had
+			if err == nil {
+				g.failed = true
+			}
+			continue
+		}
+		k := modKey{u, req.attrs.HasType}
+		if err != nil || g.seen[k] {
 			continue // a resolution error fails at link time
 		}
-		g.seen[u] = true
-		e := g.w.modFetch(u)
+		g.seen[k] = true
+		e := g.w.modFetch(k)
 		if e == nil {
 			continue // limits: LoadModule fetches it
 		}
@@ -242,13 +267,14 @@ func (g *graphWalk) whenFinished(e *modEntry, fn func()) {
 
 // modFetch returns the map entry of url, starting its fetch if it has
 // none; nil when the map is full.
-func (w *Window) modFetch(u string) *modEntry { return w.modFetchIntegrity(u, "") }
+func (w *Window) modFetch(k modKey) *modEntry { return w.modFetchIntegrity(k, "") }
 
 // modFetchIntegrity is modFetch with SRI metadata for the fetch ("": the
 // import map's entry for u, if any).
-func (w *Window) modFetchIntegrity(u, integrity string) *modEntry {
+func (w *Window) modFetchIntegrity(k modKey, integrity string) *modEntry {
+	u := k.url
 	m := &w.mods
-	if e := m.entries[u]; e != nil {
+	if e := m.entries[k]; e != nil {
 		return e
 	}
 	if len(m.entries) >= maxModEntries || m.bytes >= maxModBytes {
@@ -258,14 +284,14 @@ func (w *Window) modFetchIntegrity(u, integrity string) *modEntry {
 	if err != nil {
 		return nil
 	}
-	if !w.cspAllowsModule(pu, false) {
+	if !w.cspAllowsModule(pu, k.json, false) {
 		// CSP would block it as far as known now (the importer's nonce
 		// may not be): no speculative request; LoadModule checks again
 		// with what it knows then, and reports
 		return nil
 	}
 	if m.entries == nil {
-		m.entries = map[string]*modEntry{}
+		m.entries = map[modKey]*modEntry{}
 		m.sem = map[string]chan struct{}{}
 	}
 	ok := pu.Scheme + "://" + pu.Host
@@ -275,10 +301,9 @@ func (w *Window) modFetchIntegrity(u, integrity string) *modEntry {
 		m.sem[ok] = make(chan struct{}, n)
 	}
 	e := &modEntry{ch: make(chan struct{})}
-	m.entries[u] = e
-	base := csp.Request{Directive: csp.ScriptSrcElem}
-	so := w.scriptOpts[u] // as scriptFetcher
-	base.Nonce, base.ParserInserted, base.Integrity = so.nonce, so.parser, integrity
+	m.entries[k] = e
+	base := w.moduleCSPRequest(pu, k.json) // as loadModuleSource
+	base.Integrity = integrity
 	fetch := w.scriptFetcherCSP(pu, true, CORSAnonymous, base)
 	ctx, sem := w.ctx, m.sem[ok]
 	go func() {
@@ -321,7 +346,7 @@ func (w *Window) modFetchIntegrity(u, integrity string) *modEntry {
 		// scanned after the origin's fetch slot is released (the scan
 		// waits for modScanSem); the text is charged to m.bytes
 		e.text = text
-		if len(text) <= maxModScanSrc {
+		if !k.json && len(text) <= maxModScanSrc {
 			e.reqs = moduleRequests(ctx, u, text)
 		}
 	}()
@@ -330,8 +355,8 @@ func (w *Window) modFetchIntegrity(u, integrity string) *modEntry {
 
 // drop forgets the map's entry of u (a module CSP blocked at link time),
 // keeping its consumed state so the text is not handed out.
-func (m *modMap) drop(u string) {
-	e := m.entries[u]
+func (m *modMap) drop(k modKey) {
+	e := m.entries[k]
 	if e == nil || e.consumed {
 		return
 	}
@@ -351,8 +376,8 @@ func (m *modMap) drop(u string) {
 // takeModule returns the source of a module of the map for LoadModule,
 // waiting (interruptibly) for a fetch in flight; ok is false when the
 // map has no source for url.
-func (w *Window) takeModule(u string) (text string, err error, ok bool) {
-	e := w.mods.entries[u]
+func (w *Window) takeModule(k modKey) (text string, err error, ok bool) {
+	e := w.mods.entries[k]
 	if e == nil || e.consumed {
 		return "", nil, false
 	}
@@ -375,10 +400,10 @@ func mayHaveRequests(src string) bool {
 	return strings.Contains(src, "import") || strings.Contains(src, "export") && strings.Contains(src, "from")
 }
 
-// moduleRequests returns the static import specifiers of a module (none
-// if it does not parse: linking reports the error, nor when ctx ends
-// first). It waits for a modScanSem slot. Safe on any goroutine.
-func moduleRequests(ctx context.Context, url, src string) []string {
+// moduleRequests returns the static imports of a module (none if it does
+// not parse: linking reports the error; nor when ctx ends first). It waits
+// for a modScanSem slot. Safe on any goroutine.
+func moduleRequests(ctx context.Context, url, src string) []modRef {
 	if !mayHaveRequests(src) {
 		return nil
 	}
@@ -395,9 +420,9 @@ func moduleRequests(ctx context.Context, url, src string) []string {
 		return nil
 	}
 	n := min(len(reqs), maxModRequests)
-	out := make([]string, n)
+	out := make([]modRef, n)
 	for i := range out {
-		out[i] = reqs[i].Specifier
+		out[i] = modRef{reqs[i].Specifier, reqs[i].Attrs}
 	}
 	return out
 }

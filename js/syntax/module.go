@@ -16,9 +16,19 @@ type ModuleInfo struct {
 	HasTLA          bool          // top-level await
 }
 
-// ModuleRequest is a requested module specifier.
+// ImportAttributes is what a `with { ... }` clause asks for. Only the
+// "type" attribute exists; whether its value is supported is for the
+// loader to decide.
+type ImportAttributes struct {
+	Type     string // value of the "type" attribute
+	HasType  bool   // there is a "type" attribute (its value may be "")
+	OtherKey bool   // there is an attribute other than "type"
+}
+
+// ModuleRequest is a requested module: a specifier and its attributes.
 type ModuleRequest struct {
 	Specifier string
+	Attrs     ImportAttributes
 	Pos       int
 }
 
@@ -26,6 +36,7 @@ type ModuleRequest struct {
 // for namespace imports.
 type ImportEntry struct {
 	Module     string
+	Attrs      ImportAttributes
 	ImportName string
 	LocalName  string
 	Pos        int
@@ -36,6 +47,7 @@ type ExportEntry struct {
 	ExportName string
 	LocalName  string
 	Module     string
+	Attrs      ImportAttributes
 	ImportName string
 	Pos        int
 }
@@ -139,39 +151,64 @@ func (p *Parser) parseModuleProgram() *Program {
 	return prog
 }
 
-func (p *Parser) addRequest(spec string, pos int) {
+func (p *Parser) addRequest(spec string, attrs ImportAttributes, pos int) {
 	if p.reqSet == nil {
-		p.reqSet = make(map[string]struct{}, 8)
+		p.reqSet = make(map[moduleRequestKey]struct{}, 8)
 	}
-	if _, ok := p.reqSet[spec]; ok {
+	k := moduleRequestKey{spec, attrs}
+	if _, ok := p.reqSet[k]; ok {
 		return
 	}
-	p.reqSet[spec] = struct{}{}
-	p.mod.Requests = append(p.mod.Requests, ModuleRequest{Specifier: spec, Pos: pos})
+	p.reqSet[k] = struct{}{}
+	p.mod.Requests = append(p.mod.Requests, ModuleRequest{Specifier: spec, Attrs: attrs, Pos: pos})
+}
+
+// moduleRequestKey is what makes two module requests the same one.
+type moduleRequestKey struct {
+	spec  string
+	attrs ImportAttributes
 }
 
 // parseModuleSpecifier parses `from "x"` (the `from` already consumed) or a
 // bare string, plus optional import attributes.
-func (p *Parser) parseModuleSpecifier() string {
+func (p *Parser) parseModuleSpecifier() (string, ImportAttributes) {
 	if p.tok.Type != TString {
 		p.unexpected()
 	}
 	s := p.tok.Value
 	pos := p.tok.Pos
 	p.next()
-	p.addRequest(s, pos)
-	// import attributes: with { type: "json" }
-	if (p.isKw(KwWith) || p.tok.Type == TName && p.tok.Value == "assert" && !p.tok.NewlineBefore) && !p.tok.Escaped {
+	var attrs ImportAttributes
+	// import attributes: with { type: "json" }. The older `assert` form is
+	// parsed and ignored.
+	with := p.isKw(KwWith) && !p.tok.Escaped
+	if with || p.tok.Type == TName && p.tok.Value == "assert" && !p.tok.NewlineBefore && !p.tok.Escaped {
 		p.next()
 		p.expectP(PLBrace)
+		var keys map[string]bool
 		for !p.isP(PRBrace) {
 			if p.tok.Type != TName && p.tok.Type != TString {
 				p.unexpected()
 			}
+			key, keyPos := p.tok.Value, p.tok.Pos
 			p.next()
 			p.expectP(PColon)
 			if p.tok.Type != TString {
 				p.unexpected()
+			}
+			if with {
+				if keys[key] {
+					p.errorf(keyPos, "Import attribute has duplicate key '%s'", key)
+				}
+				if keys == nil {
+					keys = map[string]bool{}
+				}
+				keys[key] = true
+				if key == "type" {
+					attrs.Type, attrs.HasType = p.tok.Value, true
+				} else {
+					attrs.OtherKey = true
+				}
 			}
 			p.next()
 			if !p.isP(PRBrace) {
@@ -180,7 +217,8 @@ func (p *Parser) parseModuleSpecifier() string {
 		}
 		p.next()
 	}
-	return s
+	p.addRequest(s, attrs, pos)
+	return s, attrs
 }
 
 // parseModuleExportName parses IdentifierName or a string literal.
@@ -274,11 +312,11 @@ from:
 		p.errorf(p.tok.Pos, "Unexpected token %s, expected 'from'", p.tokText(p.tok))
 	}
 	p.next()
-	spec := p.parseModuleSpecifier()
+	spec, attrs := p.parseModuleSpecifier()
 	p.consumeSemi()
 	_ = start
 	for _, e := range list {
-		p.mod.Imports = append(p.mod.Imports, ImportEntry{Module: spec, ImportName: e.imported, LocalName: e.local, Pos: e.pos})
+		p.mod.Imports = append(p.mod.Imports, ImportEntry{Module: spec, Attrs: attrs, ImportName: e.imported, LocalName: e.local, Pos: e.pos})
 	}
 }
 
@@ -301,13 +339,13 @@ func (p *Parser) parseExportDecl(addExport func(string, int)) Stmt {
 			p.unexpected()
 		}
 		p.next()
-		spec := p.parseModuleSpecifier()
+		spec, attrs := p.parseModuleSpecifier()
 		p.consumeSemi()
 		if hasAs {
 			addExport(as, asPos)
-			p.mod.IndirectExports = append(p.mod.IndirectExports, ExportEntry{ExportName: as, Module: spec, ImportName: "*", Pos: asPos})
+			p.mod.IndirectExports = append(p.mod.IndirectExports, ExportEntry{ExportName: as, Module: spec, Attrs: attrs, ImportName: "*", Pos: asPos})
 		} else {
-			p.mod.StarExports = append(p.mod.StarExports, ExportEntry{Module: spec, Pos: start})
+			p.mod.StarExports = append(p.mod.StarExports, ExportEntry{Module: spec, Attrs: attrs, Pos: start})
 		}
 		return nil
 	case p.isP(PLBrace):
@@ -336,11 +374,11 @@ func (p *Parser) parseExportDecl(addExport func(string, int)) Stmt {
 		p.next()
 		if p.tok.Type == TName && p.tok.Kw == KwFrom && !p.tok.Escaped {
 			p.next()
-			src := p.parseModuleSpecifier()
+			src, attrs := p.parseModuleSpecifier()
 			p.consumeSemi()
 			for _, s := range specs {
 				addExport(s.exported, s.pos)
-				p.mod.IndirectExports = append(p.mod.IndirectExports, ExportEntry{ExportName: s.exported, Module: src, ImportName: s.local, Pos: s.pos})
+				p.mod.IndirectExports = append(p.mod.IndirectExports, ExportEntry{ExportName: s.exported, Module: src, Attrs: attrs, ImportName: s.local, Pos: s.pos})
 			}
 			return nil
 		}

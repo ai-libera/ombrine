@@ -30,6 +30,26 @@ type AsyncModuleHost interface {
 	PrefetchModule(url string, done func()) bool
 }
 
+// JSONModuleHost is an optional extension of ModuleHost for JSON modules
+// (imports with {type: "json"}). Without it they fail with a TypeError.
+// The host fetches them by their own rules: a URL imported as JSON and as
+// JavaScript is two modules.
+type JSONModuleHost interface {
+	// LoadJSONModule returns the source text of the JSON module at url.
+	LoadJSONModule(url string) (source string, err error)
+	// PrefetchJSONModule is AsyncModuleHost.PrefetchModule for a JSON
+	// module.
+	PrefetchJSONModule(url string, done func()) bool
+}
+
+// UnsupportedModuleHost is an optional extension of ModuleHost for module
+// types its platform has but it cannot load yet: importing one fails like a
+// failed fetch. Nothing is fetched or run for it. Without the extension, or
+// for any other type but "json", the import asks for an unknown type.
+type UnsupportedModuleHost interface {
+	UnsupportedModuleType(typ string) bool
+}
+
 // SetModuleHost installs the module loader used by static imports and
 // dynamic import(). Without a host, importing other modules fails with a
 // TypeError.
@@ -58,7 +78,7 @@ type moduleRecord struct {
 	code      *FuncCode
 	env       *Env
 	slotOf    map[string]int
-	requested map[string]*moduleRecord // specifier -> module
+	requested map[moduleRef]*moduleRecord
 	imports   []importCell
 	status    moduleStatus
 	linkErr   error
@@ -71,8 +91,21 @@ type moduleRecord struct {
 	// export indexes for O(1) lookup in resolveExport
 	localExportMap map[string]syntax.ExportEntry
 	indirectMap    map[string]syntax.ExportEntry
-	nsImportOf     map[string]string
+	nsImportOf     map[string]moduleRef
 	exportCache    map[string]cachedExport
+}
+
+// moduleKey identifies a module in the module map (HTML: URL and module
+// type).
+type moduleKey struct {
+	url  string
+	json bool
+}
+
+// moduleRef is a module as another module's import or export names it.
+type moduleRef struct {
+	specifier string
+	attrs     syntax.ImportAttributes
 }
 
 type cachedExport struct {
@@ -125,7 +158,7 @@ func (rt *Runtime) RunModule(url, src string) (*Object, error) {
 func (rt *Runtime) ImportModule(specifier, referrer string) (*Object, error) {
 	var p *Object
 	_, err := rt.guard(func() (Value, error) {
-		m, err := rt.hostLoadTx(specifier, referrer, 0, nil)
+		m, err := rt.hostLoadTx(specifier, referrer, syntax.ImportAttributes{}, 0, nil)
 		if err != nil {
 			return Undefined, err
 		}
@@ -137,7 +170,7 @@ func (rt *Runtime) ImportModule(specifier, referrer string) (*Object, error) {
 
 // ModuleNamespace returns the namespace object of an already loaded module.
 func (rt *Runtime) ModuleNamespace(url string) *Object {
-	m := rt.modules[url]
+	m := rt.modules[moduleKey{url: url}]
 	if m == nil {
 		return nil
 	}
@@ -181,10 +214,10 @@ func (rt *Runtime) markHandled(p *Object) {
 
 // hostLoad resolves and loads (or finds) a module.
 func (rt *Runtime) hostLoad(specifier, referrer string, depth int) (*moduleRecord, error) {
-	return rt.hostLoadTx(specifier, referrer, depth, nil)
+	return rt.hostLoadTx(specifier, referrer, syntax.ImportAttributes{}, depth, nil)
 }
 
-func (rt *Runtime) hostLoadTx(specifier, referrer string, depth int, added *[]string) (*moduleRecord, error) {
+func (rt *Runtime) hostLoadTx(specifier, referrer string, attrs syntax.ImportAttributes, depth int, added *[]moduleKey) (*moduleRecord, error) {
 	if rt.moduleHost == nil {
 		return nil, rt.newError(TypeError, "Cannot import module '%s': module loading is not supported", specifier)
 	}
@@ -192,14 +225,87 @@ func (rt *Runtime) hostLoadTx(specifier, referrer string, depth int, added *[]st
 	if err != nil {
 		return nil, rt.hostError(err, "Failed to resolve module specifier '%s'", specifier)
 	}
-	if m := rt.modules[url]; m != nil {
+	if err := rt.checkImportAttributes(specifier, attrs); err != nil {
+		return nil, err
+	}
+	if rt.unsupportedType(attrs) {
+		// not supported yet: treated as a failed fetch, and never looked up
+		// as, or loaded as, a module of another type
+		return nil, rt.newError(TypeError, "Failed to load module '%s': %s modules are not supported yet", url, attrs.Type)
+	}
+	key := moduleKey{url: url, json: attrs.HasType}
+	if m := rt.modules[key]; m != nil {
 		return m, nil
 	}
-	src, err := rt.moduleHost.LoadModule(url)
+	load := rt.moduleHost.LoadModule
+	if key.json {
+		jh, ok := rt.moduleHost.(JSONModuleHost)
+		if !ok {
+			return nil, rt.newError(TypeError, "Failed to load module '%s': JSON modules are not supported", url)
+		}
+		load = jh.LoadJSONModule
+	}
+	src, err := load(url)
 	if err != nil {
 		return nil, rt.hostError(err, "Failed to load module '%s'", url)
 	}
+	if key.json {
+		return rt.jsonModule(url, src, added)
+	}
 	return rt.moduleFromSourceTx(url, src, depth, added)
+}
+
+// unsupportedType reports whether attrs name a type the host knows but
+// cannot load yet (UnsupportedModuleHost).
+func (rt *Runtime) unsupportedType(attrs syntax.ImportAttributes) bool {
+	h, ok := rt.moduleHost.(UnsupportedModuleHost)
+	return ok && attrs.HasType && attrs.Type != "json" && h.UnsupportedModuleType(attrs.Type)
+}
+
+// checkImportAttributes refuses attributes other than "type" (a
+// SyntaxError) and unknown module types (a TypeError).
+func (rt *Runtime) checkImportAttributes(specifier string, attrs syntax.ImportAttributes) error {
+	if attrs.OtherKey {
+		return rt.newError(SyntaxErrorKind, "Unsupported import attribute in the import of '%s'", specifier)
+	}
+	if attrs.HasType && attrs.Type != "json" && !rt.unsupportedType(attrs) {
+		return rt.newError(TypeError, "Failed to load module '%s': '%s' is not a supported module type", specifier, attrs.Type)
+	}
+	return nil
+}
+
+// jsonModule creates the synthetic module of a JSON source (ECMA-262
+// ParseJSONModule): its only export is default, and it runs no code.
+func (rt *Runtime) jsonModule(url, src string, added *[]moduleKey) (*moduleRecord, error) {
+	if err := rt.checkInterrupt(); err != nil {
+		return nil, err
+	}
+	v, err := rt.parseJSON(src)
+	if err != nil {
+		return nil, err
+	}
+	desc := &scopeDesc{names: []string{syntax.DefaultBinding}, size: 1}
+	env := newEnv(desc, nil)
+	env.slots[0] = v
+	def := syntax.ExportEntry{ExportName: "default", LocalName: syntax.DefaultBinding}
+	m := &moduleRecord{
+		url:            url,
+		info:           &syntax.ModuleInfo{LocalExports: []syntax.ExportEntry{def}},
+		env:            env,
+		slotOf:         map[string]int{syntax.DefaultBinding: 0},
+		localExportMap: map[string]syntax.ExportEntry{"default": def},
+		status:         modEvaluated,
+		done:           true,
+	}
+	key := moduleKey{url: url, json: true}
+	if rt.modules == nil {
+		rt.modules = map[moduleKey]*moduleRecord{}
+	}
+	rt.modules[key] = m
+	if added != nil {
+		*added = append(*added, key)
+	}
+	return m, nil
 }
 
 func (rt *Runtime) hostError(err error, format string, arg string) error {
@@ -216,8 +322,8 @@ func (rt *Runtime) moduleFromSource(url, src string, depth int) (*moduleRecord, 
 	return rt.moduleFromSourceTx(url, src, depth, nil)
 }
 
-func (rt *Runtime) moduleFromSourceTx(url, src string, depth int, added *[]string) (*moduleRecord, error) {
-	if m := rt.modules[url]; m != nil {
+func (rt *Runtime) moduleFromSourceTx(url, src string, depth int, added *[]moduleKey) (*moduleRecord, error) {
+	if m := rt.modules[moduleKey{url: url}]; m != nil {
 		return m, nil
 	}
 	if depth > maxModuleDepth {
@@ -228,7 +334,7 @@ func (rt *Runtime) moduleFromSourceTx(url, src string, depth int, added *[]strin
 	}
 	rootTx := added == nil
 	if rootTx {
-		var tx []string
+		var tx []moduleKey
 		added = &tx
 	}
 	endCompile := rt.beginCompile()
@@ -243,7 +349,14 @@ func (rt *Runtime) moduleFromSourceTx(url, src string, depth int, added *[]strin
 	if err != nil {
 		return nil, rt.convertCompileError(err)
 	}
-	m := &moduleRecord{url: url, info: prog.Module, code: code, requested: map[string]*moduleRecord{}}
+	// refused attributes fail the module before any of its dependencies
+	// is fetched
+	for _, req := range prog.Module.Requests {
+		if err := rt.checkImportAttributes(req.Specifier, req.Attrs); err != nil {
+			return nil, err
+		}
+	}
+	m := &moduleRecord{url: url, info: prog.Module, code: code, requested: map[moduleRef]*moduleRecord{}}
 	setModule(code, m)
 	if rt.bytecode != nil {
 		rt.bytecode.capture(code)
@@ -261,16 +374,16 @@ func (rt *Runtime) moduleFromSourceTx(url, src string, depth int, added *[]strin
 		importOf[ie.LocalName] = ie
 		if ie.ImportName == "*" {
 			if m.nsImportOf == nil {
-				m.nsImportOf = map[string]string{}
+				m.nsImportOf = map[string]moduleRef{}
 			}
-			m.nsImportOf[ie.LocalName] = ie.Module
+			m.nsImportOf[ie.LocalName] = moduleRef{ie.Module, ie.Attrs}
 		}
 	}
 	m.localExportMap = make(map[string]syntax.ExportEntry, len(m.info.LocalExports))
 	for _, e := range m.info.LocalExports {
 		m.localExportMap[e.ExportName] = e
 		if ie := importOf[e.LocalName]; ie != nil && ie.ImportName != "*" {
-			m.indirect = append(m.indirect, syntax.ExportEntry{ExportName: e.ExportName, Module: ie.Module, ImportName: ie.ImportName, Pos: e.Pos})
+			m.indirect = append(m.indirect, syntax.ExportEntry{ExportName: e.ExportName, Module: ie.Module, Attrs: ie.Attrs, ImportName: ie.ImportName, Pos: e.Pos})
 		}
 	}
 	m.indirect = append(m.indirect, m.info.IndirectExports...)
@@ -281,12 +394,12 @@ func (rt *Runtime) moduleFromSourceTx(url, src string, depth int, added *[]strin
 		}
 	}
 	if rt.modules == nil {
-		rt.modules = map[string]*moduleRecord{}
+		rt.modules = map[moduleKey]*moduleRecord{}
 	}
-	rt.modules[url] = m
-	*added = append(*added, url)
+	rt.modules[moduleKey{url: url}] = m
+	*added = append(*added, moduleKey{url: url})
 	for _, req := range m.info.Requests {
-		dep, err := rt.hostLoadTx(req.Specifier, url, depth+1, added)
+		dep, err := rt.hostLoadTx(req.Specifier, url, req.Attrs, depth+1, added)
 		if err != nil {
 			if rootTx {
 				// Roll back every module inserted during this failed load graph so
@@ -297,7 +410,7 @@ func (rt *Runtime) moduleFromSourceTx(url, src string, depth int, added *[]strin
 			}
 			return nil, err
 		}
-		m.requested[req.Specifier] = dep
+		m.requested[moduleRef{req.Specifier, req.Attrs}] = dep
 	}
 	return m, nil
 }
@@ -361,7 +474,7 @@ func (rt *Runtime) linkModule(m *moduleRecord, depth int) error {
 	}
 	m.status = modLinking
 	for _, req := range m.info.Requests {
-		if err := rt.linkModule(m.requested[req.Specifier], depth+1); err != nil {
+		if err := rt.linkModule(m.requested[moduleRef{req.Specifier, req.Attrs}], depth+1); err != nil {
 			m.linkErr = err
 			return err
 		}
@@ -374,7 +487,7 @@ func (rt *Runtime) linkModule(m *moduleRecord, depth int) error {
 				return err
 			}
 		}
-		dep := m.requested[ie.Module]
+		dep := m.requested[moduleRef{ie.Module, ie.Attrs}]
 		if ie.ImportName == "*" {
 			m.imports[i] = importCell{ns: rt.moduleNamespace(dep)}
 			continue
@@ -401,7 +514,7 @@ func (rt *Runtime) linkModule(m *moduleRecord, depth int) error {
 		if e.ImportName == "*" {
 			continue
 		}
-		if _, ok, ambiguous := rt.resolveExport(m.requested[e.Module], e.ImportName, nil); !ok {
+		if _, ok, ambiguous := rt.resolveExport(m.requested[moduleRef{e.Module, e.Attrs}], e.ImportName, nil); !ok {
 			if err := rt.checkInterrupt(); err != nil {
 				m.linkErr = err
 				return err
@@ -482,13 +595,13 @@ func (rt *Runtime) resolveExportRec(m *moduleRecord, name string, set map[resolv
 			return cache(importCell{env: m.env, slot: slot}, true, false, false)
 		}
 		// a namespace import re-exported as a local binding
-		if modSpec, ok := m.nsImportOf[e.LocalName]; ok {
-			return cache(importCell{ns: rt.moduleNamespace(m.requested[modSpec])}, true, false, false)
+		if ref, ok := m.nsImportOf[e.LocalName]; ok {
+			return cache(importCell{ns: rt.moduleNamespace(m.requested[ref])}, true, false, false)
 		}
 		// local export of an imported binding: handled via m.indirectMap
 	}
 	if e, exists := m.indirectMap[name]; exists {
-		dep := m.requested[e.Module]
+		dep := m.requested[moduleRef{e.Module, e.Attrs}]
 		if e.ImportName == "*" {
 			return cache(importCell{ns: rt.moduleNamespace(dep)}, true, false, false)
 		}
@@ -508,7 +621,7 @@ func (rt *Runtime) resolveExportRec(m *moduleRecord, name string, set map[resolv
 		if i&255 == 255 && rt.interruptFlag.Load() != 0 {
 			return importCell{}, false, false, anyCycle, true
 		}
-		c, ok, amb, cyc, ab := rt.resolveExportRec(m.requested[e.Module], name, set, depth+1)
+		c, ok, amb, cyc, ab := rt.resolveExportRec(m.requested[moduleRef{e.Module, e.Attrs}], name, set, depth+1)
 		if ab {
 			return importCell{}, false, false, anyCycle || cyc, true
 		}
@@ -544,7 +657,7 @@ func (rt *Runtime) exportedNames(m *moduleRecord, seen map[*moduleRecord]bool) [
 		names = append(names, e.ExportName)
 	}
 	for _, e := range m.info.StarExports {
-		for _, n := range rt.exportedNames(m.requested[e.Module], seen) {
+		for _, n := range rt.exportedNames(m.requested[moduleRef{e.Module, e.Attrs}], seen) {
 			if n != "default" {
 				names = append(names, n)
 			}
@@ -711,7 +824,7 @@ func (rt *Runtime) evaluateModule(m *moduleRecord, depth int) (*Object, error) {
 	m.status = modEvaluating
 	var waits []*Object
 	for _, req := range m.info.Requests {
-		p, err := rt.evaluateModule(m.requested[req.Specifier], depth+1)
+		p, err := rt.evaluateModule(m.requested[moduleRef{req.Specifier, req.Attrs}], depth+1)
 		if err != nil {
 			if isCatchable(err) {
 				m.status, m.evalErr, m.done = modEvaluated, err, true
@@ -823,8 +936,9 @@ func (rt *Runtime) dynamicImport(code *FuncCode, spec, options Value) Value {
 	cap := rt.newNativeCap()
 	referrer := codeReferrer(code)
 	s, err := rt.toString(spec)
-	if err == nil && options.kind != KindUndefined && options.kind != KindObject {
-		err = rt.newError(TypeError, "The second argument of import() must be an object")
+	var attrs syntax.ImportAttributes
+	if err == nil {
+		attrs, err = rt.importAttributes(options)
 	}
 	if err != nil {
 		rt.capRejectErr(cap, err)
@@ -832,7 +946,7 @@ func (rt *Runtime) dynamicImport(code *FuncCode, spec, options Value) Value {
 	}
 	specifier := s.GoString()
 	load := func() error {
-		m, err := rt.hostLoadTx(specifier, referrer, 0, nil)
+		m, err := rt.hostLoadTx(specifier, referrer, attrs, 0, nil)
 		if err == nil {
 			err = rt.linkModule(m, 0)
 		}
@@ -865,9 +979,17 @@ func (rt *Runtime) dynamicImport(code *FuncCode, spec, options Value) Value {
 		// HostLoadImportedModule is asynchronous: with a host that can
 		// fetch ahead, the graph is fetched while the event loop runs
 		// and loaded (from the host's cache) in a later job
-		if ah, ok := rt.moduleHost.(AsyncModuleHost); ok {
-			if url, err := rt.moduleHost.ResolveModule(specifier, referrer); err == nil && rt.modules[url] == nil {
-				if ah.PrefetchModule(url, func() { rt.enqueue(load) }) {
+		var prefetch func(string, func()) bool
+		if attrs.HasType {
+			if jh, ok := rt.moduleHost.(JSONModuleHost); ok && attrs.Type == "json" {
+				prefetch = jh.PrefetchJSONModule
+			}
+		} else if ah, ok := rt.moduleHost.(AsyncModuleHost); ok {
+			prefetch = ah.PrefetchModule
+		}
+		if prefetch != nil {
+			if url, err := rt.moduleHost.ResolveModule(specifier, referrer); err == nil && rt.modules[moduleKey{url, attrs.HasType}] == nil {
+				if prefetch(url, func() { rt.enqueue(load) }) {
 					return nil
 				}
 			}
@@ -875,6 +997,51 @@ func (rt *Runtime) dynamicImport(code *FuncCode, spec, options Value) Value {
 		return load()
 	})
 	return cap.promise
+}
+
+// importAttributes reads the second argument of import() (ECMA-262
+// EvaluateImportCall): every attribute value must be a string, and "type"
+// is the only attribute there is.
+func (rt *Runtime) importAttributes(options Value) (attrs syntax.ImportAttributes, err error) {
+	if options.kind == KindUndefined {
+		return attrs, nil
+	}
+	if options.kind != KindObject {
+		return attrs, rt.newError(TypeError, "The second argument of import() must be an object")
+	}
+	with, err := options.obj().Get(rt, "with")
+	if err != nil || with.kind == KindUndefined {
+		return attrs, err
+	}
+	if with.kind != KindObject {
+		return attrs, rt.newError(TypeError, "The 'with' option of import() must be an object")
+	}
+	entries, err := rt.enumerableOwn(with.obj(), 2)
+	if err != nil {
+		return attrs, err
+	}
+	for _, e := range entries {
+		key, err := e.obj().Get(rt, "0")
+		if err != nil {
+			return attrs, err
+		}
+		val, err := e.obj().Get(rt, "1")
+		if err != nil {
+			return attrs, err
+		}
+		if !val.IsString() {
+			return attrs, rt.newError(TypeError, "Import attribute values must be strings")
+		}
+		if rt.ToGoString(key) == "type" {
+			attrs.Type, attrs.HasType = rt.ToGoString(val), true
+		} else {
+			attrs.OtherKey = true
+		}
+	}
+	if attrs.OtherKey {
+		return attrs, rt.newError(TypeError, "Unsupported import attribute")
+	}
+	return attrs, nil
 }
 
 // codeReferrer is the URL import() in code resolves against: its module's,
