@@ -10,6 +10,7 @@ import (
 	"errors"
 	"image"
 	"io"
+	"runtime/debug"
 	"sync"
 
 	"browser/engine"
@@ -123,6 +124,30 @@ func (t *tab) handle(m wire.Msg, r wire.Responder) {
 		t.mu.Unlock()
 		if err == nil && p != nil {
 			p.SendInput(ev)
+		}
+	case proto.KVisible:
+		v, err := proto.DecodeFlag(m.Payload)
+		t.mu.Lock()
+		p := t.page
+		t.mu.Unlock()
+		if err == nil && p != nil {
+			p.SetVisible(v)
+		}
+	case proto.KTrim:
+		images, err := proto.DecodeFlag(m.Payload)
+		t.mu.Lock()
+		p, pr := t.page, t.producer
+		t.mu.Unlock()
+		if err == nil && p != nil {
+			// The engine drops frames, tiles and caches; the frame slots
+			// go back to the system (the next frame is then complete),
+			// and so does the freed heap: the scavenger alone would keep
+			// it for minutes.
+			p.TrimMemory(images)
+			if pr != nil {
+				pr.Release()
+			}
+			go debug.FreeOSMemory()
 		}
 	case proto.KFrameAck:
 		a, err := proto.DecodeFrameAck(m.Payload)

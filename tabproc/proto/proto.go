@@ -29,7 +29,25 @@ const (
 	KFrame // notify: frames.Announce
 	KState // notify: State
 	KFetch // stream call: broker.NetRequest; stream: response head, then body
+	// Parent to tab (added after the first kinds: values must not move).
+	KVisible // notify: one byte, 1 if the tab is shown
+	KTrim    // notify: one byte, 1 to also drop decoded images: release what can be rebuilt
 )
+
+// EncodeFlag and DecodeFlag carry KVisible and KTrim.
+func EncodeFlag(v bool) []byte {
+	if v {
+		return []byte{1}
+	}
+	return []byte{0}
+}
+
+func DecodeFlag(b []byte) (bool, error) {
+	if len(b) != 1 || b[0] > 1 {
+		return false, ErrBad
+	}
+	return b[0] == 1, nil
+}
 
 // ErrBad is returned for a message that does not decode.
 var ErrBad = errors.New("proto: malformed message")

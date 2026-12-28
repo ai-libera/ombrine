@@ -237,6 +237,18 @@ func TestTabCost(t *testing.T) {
 	}
 	t.Logf("1280x800 tab: start %v, loaded+painted %v; Rss %s, Pss %s, Private_Dirty %s (shared frame memory counts when touched)",
 		started.Round(time.Millisecond), loaded.Round(time.Millisecond), field("Rss"), field("Pss"), field("Private_Dirty"))
+	// Hidden and trimmed, as a background tab.
+	tab.SetVisible(false)
+	tab.Trim(true)
+	time.Sleep(time.Second)
+	roll, _ = os.ReadFile(fmt.Sprintf("/proc/%d/smaps_rollup", tab.Pid()))
+	t.Logf("hidden and trimmed: Rss %s, Pss %s, Private_Dirty %s", field("Rss"), field("Pss"), field("Private_Dirty"))
+	// Shown again: it repaints.
+	w.mu.Lock()
+	w.img = nil
+	w.mu.Unlock()
+	tab.SetVisible(true)
+	w.until(t, "a frame after showing", func(_ proto.State, img *image.RGBA) bool { return img != nil })
 }
 
 // A navigation the page starts (here a script) loads through the broker

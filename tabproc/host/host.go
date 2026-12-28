@@ -195,6 +195,15 @@ func (t *Tab) Navigate(u string) error {
 	return t.mux.Notify(proto.KNavigate, proto.Navigate{URL: u, Token: tok}.Encode())
 }
 
+// SetVisible tells the tab whether it is shown (a hidden page stops
+// animating and painting).
+func (t *Tab) SetVisible(v bool) error { return t.mux.Notify(proto.KVisible, proto.EncodeFlag(v)) }
+
+// Trim asks the tab to release what it can rebuild (frames, tiles,
+// caches; with images, decoded images too) and return it to the system.
+// For a hidden tab, or under memory pressure.
+func (t *Tab) Trim(images bool) error { return t.mux.Notify(proto.KTrim, proto.EncodeFlag(images)) }
+
 // SendInput forwards a mouse, wheel or key event; others are dropped.
 func (t *Tab) SendInput(ev platform.Event) error {
 	b := proto.EncodeInput(ev)
