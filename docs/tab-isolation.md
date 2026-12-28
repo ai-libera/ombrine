@@ -48,9 +48,12 @@ Non-goals:
  +- (only with the "gpu"/"media" policy) GPU driver, OS video codecs
 ```
 
-- The tab process is our own executable started in a new `tab` role of
-  `platform/helper`, which already spawns and confines helper processes
-  on Linux, macOS and Windows.
+- The tab process is our own executable started in a new `tab` role
+  through `platform/sandbox`, the portable front of `platform/helper`
+  (which already spawns and confines helper processes on Linux, macOS
+  and Windows): the role asks for capabilities (fonts, GPU, video) and
+  a minimum strength, and each system's backend turns them into its own
+  rules, so `tabproc` has no per-system code.
 - A tab's process belongs to one profile and one kind of window. Private
   windows, containers and profiles never share a tab process.
 - **Cross-site navigation starts a new process.** The browser picks the

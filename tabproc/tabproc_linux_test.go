@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -17,6 +16,7 @@ import (
 
 	"browser/gfx/text"
 	"browser/platform/helper"
+	"browser/platform/sandbox"
 )
 
 func TestMain(m *testing.M) {
@@ -27,17 +27,18 @@ func TestMain(m *testing.M) {
 			SetMain(nil)
 		}
 	}
-	helper.RunIfHelper()
+	sandbox.RunIfChild()
 	os.Exit(m.Run())
 }
 
-func echo(s *helper.Stage2, c *net.UnixConn, shm []byte) {
-	if err := s.Ready(nil); err != nil {
-		s.Fail(err)
+func echo(c *sandbox.Child) {
+	s, shm := c.Stage2(), c.Shm
+	if err := c.Ready(nil); err != nil {
+		c.Fail(err)
 	}
 	b := make([]byte, 4096)
 	for {
-		n, err := c.Read(b)
+		n, err := c.Conn.ReadMsg(b)
 		if err != nil {
 			return
 		}
@@ -59,7 +60,12 @@ func echo(s *helper.Stage2, c *net.UnixConn, shm []byte) {
 			}
 			out = []byte("denied")
 		case "connect":
-			err := syscall.Connect(s.Sock, &syscall.SockaddrInet4{Port: 80, Addr: [4]byte{127, 0, 0, 1}})
+			// A real TCP connect attempt: the socket itself must be refused.
+			fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
+			if err == nil {
+				err = syscall.Connect(fd, &syscall.SockaddrInet4{Port: 80, Addr: [4]byte{127, 0, 0, 1}})
+				syscall.Close(fd)
+			}
 			out = []byte(fmt.Sprint(err))
 		case "ipv6":
 			fd, err := syscall.Socket(syscall.AF_INET6, syscall.SOCK_STREAM, 0)
@@ -121,18 +127,18 @@ func echo(s *helper.Stage2, c *net.UnixConn, shm []byte) {
 			shm[0] = 42
 			out = []byte("ok")
 		}
-		if _, err := c.Write(out); err != nil {
+		if err := c.Conn.WriteMsg(out); err != nil {
 			return
 		}
 	}
 }
 
-func start(t *testing.T, mode helper.Mode) *Proc {
+func start(t *testing.T, level sandbox.Level) *Proc {
 	t.Helper()
-	if _, why := helper.Available(mode == helper.ModeLandlockOnly); why != "" {
+	if _, why := helper.Available(level == sandbox.Reduced); why != "" {
 		t.Skip(why)
 	}
-	p, err := Spawn(SpawnOptions{Mode: mode, ShmSize: 4096, Test: &helper.TestOptions{Home: os.Getenv("HOME"), BrowserPID: os.Getpid()}})
+	p, err := Spawn(SpawnOptions{Require: level, TestReduced: level == sandbox.Reduced, ShmSize: 4096, Test: &helper.TestOptions{Home: os.Getenv("HOME"), BrowserPID: os.Getpid()}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,12 +148,13 @@ func start(t *testing.T, mode helper.Mode) *Proc {
 
 func exchange(t *testing.T, p *Proc, msg string) []byte {
 	t.Helper()
-	p.Conn.SetDeadline(time.Now().Add(5 * time.Second))
-	if _, err := p.Conn.Write([]byte(msg)); err != nil {
+	timer := time.AfterFunc(5*time.Second, func() { p.Conn.Close() })
+	defer timer.Stop()
+	if err := p.Conn.WriteMsg([]byte(msg)); err != nil {
 		t.Fatal(err)
 	}
 	b := make([]byte, 4096)
-	n, err := p.Conn.Read(b)
+	n, err := p.Conn.ReadMsg(b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,9 +162,12 @@ func exchange(t *testing.T, p *Proc, msg string) []byte {
 }
 
 func TestRole(t *testing.T) {
-	for _, mode := range []helper.Mode{helper.ModeFull, helper.ModeLandlockOnly} {
-		t.Run(mode.String(), func(t *testing.T) {
-			p := start(t, mode)
+	for _, level := range []sandbox.Level{sandbox.Full, sandbox.Reduced} {
+		t.Run(level.String(), func(t *testing.T) {
+			p := start(t, level)
+			if st := p.Strength(); st.Level != level || st.Detail == "" {
+				t.Fatalf("strength %+v for %v", st, level)
+			}
 			if string(exchange(t, p, "hello")) != "hello" {
 				t.Fatal("echo")
 			}
@@ -190,8 +200,8 @@ func TestRole(t *testing.T) {
 func TestDeath(t *testing.T) {
 	for _, msg := range []string{"crash", "stuck"} {
 		t.Run(msg, func(t *testing.T) {
-			p := start(t, helper.ModeFull)
-			p.Conn.Write([]byte(msg))
+			p := start(t, sandbox.Full)
+			p.Conn.WriteMsg([]byte(msg))
 			if msg == "stuck" {
 				p.Kill()
 			}
@@ -208,18 +218,11 @@ func TestDeath(t *testing.T) {
 }
 
 func TestOptions(t *testing.T) {
-	for _, o := range []SpawnOptions{{ShmSize: -1}, {ShmSize: 1}, {ShmSize: helper.MaxShm + 4096}, {Mode: 99}} {
+	for _, o := range []SpawnOptions{{ShmSize: -1}, {ShmSize: 1}, {ShmSize: helper.MaxShm + 4096}, {Caps: sandbox.VideoDecode}, {Caps: 0x80}} {
 		if p, err := Spawn(o); err == nil {
 			p.Close()
-			t.Fatal("accepted invalid options")
+			t.Fatalf("accepted invalid options %+v", o)
 		}
-	}
-	p, err := policy(&helper.Flags{})
-	if err != nil || len(p.Env) != 2 || len(p.Seccomp) != 0 || len(p.DevNodes) != 0 {
-		t.Fatal(p, err)
-	}
-	if _, err := policy(&helper.Flags{Arg: "x"}); err == nil {
-		t.Fatal("role argument")
 	}
 }
 

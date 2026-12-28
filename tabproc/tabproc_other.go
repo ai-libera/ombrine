@@ -1,5 +1,3 @@
-//go:build !linux || android || nogpu
+//go:build ignore
 
 package tabproc
-
-func Spawn(o SpawnOptions) (*Proc, error) { return nil, ErrUnsupported }
