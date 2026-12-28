@@ -174,7 +174,11 @@ func (b *Browser) jsBarRect() (geom.Rect, bool) {
 	if !b.jsBarShown() {
 		return geom.Rect{}, false
 	}
-	return b.infoBarRect(b.chromeUIH(), false), true
+	r := b.infoBarRect(b.chromeUIH(), false)
+	if b.uiFontSize() > phFontSize {
+		r = b.fitBarText(r, b.jsBarMessages())
+	}
+	return b.scrollBarRect(r, b.xlBarTab() != nil), true
 }
 
 // jsBarMessage is the bar's message, naming the site first so that it
@@ -278,7 +282,7 @@ func (b *Browser) jsBarMouse(e platform.MouseEvent) bool {
 		b.fxDirty()
 	}
 	pt := b.devPt(e.X, e.Y)
-	in := r.Contains(pt) && e.Kind != platform.MouseLeave
+	in := e.Y >= b.ch && r.Contains(pt) && e.Kind != platform.MouseLeave
 	h := ""
 	if in {
 		h = b.jsBarHit(pt)

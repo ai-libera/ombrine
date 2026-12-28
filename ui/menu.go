@@ -95,6 +95,67 @@ func (it popItem) height() float64 {
 	return popItemH
 }
 
+// Keep the room for the check mark, chevron or switch when wrapping.
+func (it popItem) textWidth(w float64) float64 {
+	switch it.kind {
+	case itemToggle:
+		return w - 90
+	case itemSecurity:
+		return w - 58
+	case itemNote, itemHeader:
+		return w - 32
+	default:
+		if it.sub {
+			return w - 62
+		}
+		return w - 48
+	}
+}
+
+func (p *painter) popupLines(it popItem, w float64) (labels, hints []string) {
+	if p.size <= phFontSize || it.kind == itemZoom || it.id == "host" {
+		return
+	}
+	width := it.textWidth(w)
+	labels = wrapLines(p, it.label, width, 4)
+	if it.hint != "" {
+		hints = wrapLines(p, it.hint, width, 4)
+	}
+	return
+}
+
+func (p *painter) popupHeight(it popItem, w float64) float64 {
+	h := it.height()
+	if it.kind == itemSep || p.size <= phFontSize {
+		return h
+	}
+	labels, hints := p.popupLines(it, w)
+	return max(h, 8+float64(max(1, len(labels)+len(hints)))*p.lineHeight(0))
+}
+
+func (p *painter) paintWrappedItem(it popItem, row geom.Rect, x float64, col gfx.Paint) bool {
+	labels, hints := p.popupLines(it, row.W())
+	if len(labels) == 0 {
+		return false
+	}
+	w := max(1, it.textWidth(row.W()))
+	line := p.lineHeight(0)
+	y := row.Min.Y + (row.H()-float64(len(labels)+len(hints))*line)/2
+	for _, s := range labels {
+		base := p.baseline(y, line)
+		p.text(s, x, base, w, col)
+		if it.kind == itemHeader {
+			p.text(s, x+0.4, base, w, col)
+		}
+		y += line
+	}
+	for _, s := range hints {
+		p.text(s, x, p.baseline(y, line), w, colTextDim)
+		y += line
+	}
+	return true
+}
+
 func (it popItem) focusable() bool {
 	switch it.kind {
 	case itemAction, itemZoom, itemLink, itemRadio:
@@ -373,31 +434,17 @@ func popItemNeed(p *painter, it popItem) float64 {
 
 // popupRect returns the popup's rectangle (chrome px) and its rows.
 func (b *Browser) popupRect(items []popItem) (geom.Rect, []geom.Rect) {
-	if b.phoneLayout() && b.pop.kind == popupSiteInfo {
-		// Keep full touch targets and a single reading order in both orientations.
-		w := math.Max(0, b.uiW()-8)
-		total := 2 * float64(popPad)
-		for _, it := range items {
-			total += phonePopItemH(it, phRowH)
-		}
-		h := math.Min(total, math.Max(0, b.uiH()-float64(b.ch)/b.scale-8))
-		b.pop.scroll = clampF(b.pop.scroll, 0, total-h)
-		r := geom.RectXYWH(4, b.uiH()-4-h, w, h)
-		rows := make([]geom.Rect, len(items))
-		y := r.Min.Y + popPad - b.pop.scroll
-		for i, it := range items {
-			rows[i] = geom.RectXYWH(4, y, w, phonePopItemH(it, phRowH))
-			y = rows[i].Max.Y
-		}
-		return r, rows
-	}
 	if b.phoneLayout() {
 		return b.phonePopupRect(items) // phone_layout.go: bottom sheet
 	}
 	w := math.Min(b.popupWidth(items), b.uiW()-8)
 	contentH := 0.0
-	for _, it := range items {
-		contentH += it.height()
+	p := b.painter(nil)
+	rows := make([]geom.Rect, len(items))
+	for i, it := range items {
+		h := p.popupHeight(it, w)
+		rows[i] = geom.RectXYWH(0, contentH, w, h)
+		contentH += h
 	}
 	top := chromeH - 3
 	h := contentH + popPad*2
@@ -426,18 +473,15 @@ func (b *Browser) popupRect(items []popItem) (geom.Rect, []geom.Rect) {
 	}
 	x = math.Max(4, math.Min(x, b.uiW()-w-4))
 	r := geom.RectXYWH(x, top, w, h)
-	rows := make([]geom.Rect, len(items))
-	y := r.Min.Y + popPad - b.pop.scroll
-	for i, it := range items {
-		rows[i] = geom.RectXYWH(r.Min.X, y, w, it.height())
-		y += it.height()
+	for i := range rows {
+		rows[i] = rows[i].Translate(r.Min.X, r.Min.Y+popPad-b.pop.scroll)
 	}
 	return r, rows
 }
 
 // popupEnsureVisible scrolls an overflowing popup so row i stays inside it.
 func (b *Browser) popupEnsureVisible(items []popItem, i int) {
-	if i < 0 || i >= len(items) || b.phoneLayout() && b.pop.kind != popupSiteInfo {
+	if i < 0 || i >= len(items) {
 		return
 	}
 	r, rows := b.popupRect(items)
@@ -452,7 +496,10 @@ func (b *Browser) popupEnsureVisible(items []popItem, i int) {
 
 // popupWheel scrolls an overflowing popup under the pointer.
 func (b *Browser) popupWheel(e platform.WheelEvent) {
-	if !b.popupOpen() || b.phoneLayout() && b.pop.kind != popupSiteInfo {
+	if math.IsNaN(e.DY) || math.IsInf(e.DY, 0) || b.scale <= 0 {
+		return
+	}
+	if !b.popupOpen() {
 		return
 	}
 	items := b.popupItems()
@@ -746,7 +793,7 @@ func (b *Browser) paintPopup(dirty image.Rectangle) image.Rectangle {
 		b.paintPopItem(p, it, row, hl, i)
 	}
 	p.c.Restore()
-	if !b.phoneLayout() || b.pop.kind == popupSiteInfo {
+	{
 		innerH := r.H() - popPad*2
 		if contentH > innerH+0.5 && innerH > 16 {
 			th := math.Max(24, innerH*innerH/contentH)
@@ -790,6 +837,9 @@ func (b *Browser) paintPopItem(p *painter, it popItem, row geom.Rect, hl bool, i
 			p.line(rx, cy, rx-4, cy+4, 1.4, colIcon)
 			hw = 14
 		}
+		if p.paintWrappedItem(it, row, lx, col) {
+			return
+		}
 		if it.hint != "" {
 			hm := p.measure(it.hint)
 			avail := row.W() - 48 - hw
@@ -828,8 +878,14 @@ func (b *Browser) paintPopItem(p *painter, it popItem, row geom.Rect, hl bool, i
 		z := i18n.Format(i18n.Percent(b.zoomPercent()))
 		p.text(z, pc.Min.X+(pc.W()-p.measure(z))/2, base, 0, col)
 	case itemNote:
+		if p.paintWrappedItem(it, row, lx, colTextDim) {
+			return
+		}
 		p.text(it.label, lx, p.baseline(row.Min.Y, row.H()), row.W()-32, colTextDim)
 	case itemHeader:
+		if p.paintWrappedItem(it, row, lx, colText) {
+			return
+		}
 		label := it.label
 		if it.id == "host" {
 			label = elideHostLeft(p, label, row.W()-32) // addr_elide.go: the registrable domain stays visible
@@ -848,6 +904,9 @@ func (b *Browser) paintPopItem(p *painter, it popItem, row geom.Rect, hl bool, i
 			col = colWarn
 		}
 		b.paintSiteGlyph(p, it.icon, cx, cy, col)
+		if p.paintWrappedItem(it, row, lx+26, colText) {
+			return
+		}
 		p.text(it.label, lx+26, p.baseline(row.Min.Y, row.H()), row.W()-58, colText)
 	case itemToggle:
 		if hl {
@@ -857,11 +916,13 @@ func (b *Browser) paintPopItem(p *painter, it popItem, row geom.Rect, hl bool, i
 		if it.disabled {
 			col = colTextDim
 		}
-		if it.hint == "" && b.phoneLayout() { // one line: centred, as the switch
-			p.text(it.label, lx, p.baseline(row.Min.Y, row.H()), row.W()-90, col)
-		} else {
-			p.text(it.label, lx, row.Min.Y+17, row.W()-90, col)
-			p.text(it.hint, lx, row.Min.Y+34, row.W()-90, colTextDim)
+		if !p.paintWrappedItem(it, row, lx, col) {
+			if it.hint == "" && b.phoneLayout() {
+				p.text(it.label, lx, p.baseline(row.Min.Y, row.H()), row.W()-90, col)
+			} else {
+				p.text(it.label, lx, row.Min.Y+17, row.W()-90, col)
+				p.text(it.hint, lx, row.Min.Y+34, row.W()-90, colTextDim)
+			}
 		}
 		sw := geom.RectXYWH(row.Max.X-16-34, row.Min.Y+(row.H()-18)/2, 34, 18)
 		track := colToggleOff

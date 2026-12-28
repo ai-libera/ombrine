@@ -12,7 +12,7 @@ import (
 // paintClipboardReadRow draws the bubble's row of a clipboard-read
 // request: a clipboard glyph and what allowing means.
 func paintClipboardReadRow(p *painter, bb *permBubble, x float64) {
-	rr := geom.RectXYWH(bb.rect.Min.X+16, bb.rowsTop(), bb.rect.W()-32, permRowH-4)
+	rr := geom.RectXYWH(bb.rect.Min.X+16, bb.rowsTop(), bb.rect.W()-32, bb.row-4)
 	cy := rr.Min.Y + rr.H()/2
 	// a clipboard: board with a clip on top
 	p.strokeRound(geom.RectXYWH(x+3, cy-6, 10, 13), 1.5, 1.3, colIcon)
@@ -24,7 +24,7 @@ func paintClipboardReadRow(p *painter, bb *permBubble, x float64) {
 // request (engine/notifications.go: Notification.requestPermission): a
 // bell glyph and what allowing means. Block and Allow are remembered.
 func paintNotificationsRow(p *painter, bb *permBubble, x float64) {
-	rr := geom.RectXYWH(bb.rect.Min.X+16, bb.rowsTop(), bb.rect.W()-32, permRowH-4)
+	rr := geom.RectXYWH(bb.rect.Min.X+16, bb.rowsTop(), bb.rect.W()-32, bb.row-4)
 	cy := rr.Min.Y + rr.H()/2
 	// a bell: dome, rim and clapper
 	p.round(geom.RectXYWH(x+3.5, cy-6, 9, 10), 4, colIcon)

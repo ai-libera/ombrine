@@ -295,10 +295,13 @@ func (b *Browser) gpuBarRectFor(req gpuBarReq) geom.Rect {
 		msg, _, _, _ := b.gpuBarPartsFor(p, r, req)
 		forms := barMessages(gpuBarReq{kind: req.kind})
 		if p.measure(forms[len(forms)-1]) > msg.W() {
-			r.Max.Y = r.Min.Y + infoMessageH + infoActionsH
+			r.Max.Y = r.Min.Y + p.messageHeight() + infoActionsH
 		}
 	}
-	return r
+	if b.uiFontSize() > phFontSize {
+		r = b.fitBarText(r, barMessages(req))
+	}
+	return b.scrollBarRect(r, b.xlBarTab() != nil)
 }
 
 // barMessages are the forms of r's message, longest first.
@@ -369,6 +372,8 @@ func (b *Browser) gpuBarParts(p *painter, r geom.Rect) (msg, allow, never, close
 func (b *Browser) gpuBarPartsFor(p *painter, r geom.Rect, req gpuBarReq) (msg, allow, never, closeR geom.Rect) {
 	msg, row, closeR := infoBarRows(r)
 	if req.isNote() {
+		closeR = closeR.Translate(0, (r.H()-msg.H())/2)
+		msg.Max.Y = r.Max.Y
 		return
 	}
 	la, ln := gpuBarLabels(r.W())
@@ -475,7 +480,7 @@ func (b *Browser) gpuBarMouse(e platform.MouseEvent) bool {
 		b.fxDirty()
 	}
 	pt := b.devPt(e.X, e.Y)
-	in := r.Contains(pt) && e.Kind != platform.MouseLeave
+	in := e.Y >= b.ch && r.Contains(pt) && e.Kind != platform.MouseLeave
 	h := ""
 	if in {
 		h = b.gpuBarHit(pt)

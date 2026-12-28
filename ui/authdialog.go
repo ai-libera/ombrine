@@ -347,15 +347,16 @@ func (b *Browser) authLayout(p *painter, d *dialogState) authLayoutT {
 	if a.req.Failed {
 		l.failed = wrapDialogText(p, i18n.T("authdialog.failed", "The username or password was not accepted. Try again."), inner)
 	}
-	y := y0 + dialogPad + dialogLineH + 6 // title
-	l.pill = geom.RectXYWH(x0+dialogPad, y, inner, authPillH)
-	y += authPillH + 10
-	y += float64(len(l.realm)) * dialogLineH
+	line := p.lineHeight(dialogLineH)
+	y := y0 + dialogPad + line + 6 // title
+	l.pill = geom.RectXYWH(x0+dialogPad, y, inner, max(authPillH, p.lineHeight(0)*authOriginScale+8))
+	y += l.pill.H() + 10
+	y += float64(len(l.realm)) * line
 	if len(l.warn) > 0 {
-		y += 6 + float64(len(l.warn))*dialogLineH
+		y += 6 + float64(len(l.warn))*line
 	}
 	if len(l.failed) > 0 {
-		y += 6 + float64(len(l.failed))*dialogLineH
+		y += 6 + float64(len(l.failed))*line
 	}
 	y += 12
 	// the label column grows with the labels (fitlayout.go), keeping
@@ -363,15 +364,19 @@ func (b *Browser) authLayout(p *painter, d *dialogState) authLayoutT {
 	user, pass := authFieldLabels()
 	l.labelW = labelColW(p, []string{user, pass}, authLabelW, 12, inner/2)
 	fx := x0 + dialogPad + l.labelW
-	l.user = geom.RectXYWH(fx, y, inner-l.labelW, authFieldH)
-	y += authFieldH + 8
-	l.pass = geom.RectXYWH(fx, y, inner-l.labelW, authFieldH)
-	y += authFieldH + 16
+	l.user = geom.RectXYWH(fx, y, inner-l.labelW, max(authFieldH, p.lineHeight(0)+8))
+	y += l.user.H() + 8
+	l.pass = geom.RectXYWH(fx, y, inner-l.labelW, max(authFieldH, p.lineHeight(0)+8))
+	y += l.pass.H() + 16
 	ok, cancel := authButtonLabels()
 	bs, y := dialogButtons(p, []string{ok, cancel}, x0+dialogPad, x0+w-dialogPad, y)
 	l.ok, l.cancel = bs[0], bs[1]
 	y += dialogPad
 	l.box = geom.Rect{Min: geom.Pt(x0, y0), Max: geom.Pt(x0+w, y)}
+	d.scrollLayout(b.uiH(), &l.box, &l.user, &l.pass, &l.ok, &l.cancel, &l.pill)
+	if d.scroll > 0 {
+		l.anchored = false
+	}
 	return l
 }
 
@@ -451,12 +456,13 @@ func (b *Browser) paintAuthPanel(p *painter) {
 	}
 	x := l.box.Min.X + dialogPad
 	inner := l.box.W() - 2*dialogPad
+	line := p.lineHeight(dialogLineH)
 	y := l.box.Min.Y + dialogPad
 	title := i18n.T("authdialog.title", "Sign in")
 	if a.req.Proxy {
 		title = i18n.T("authdialog.title_proxy", "Sign in to the proxy")
 	}
-	p.boldText(title, x, p.baseline(y, dialogLineH), inner, colText)
+	p.boldText(title, x, p.baseline(y, line), inner, colText)
 	// the origin as the address bar shows it
 	pr := l.pill
 	p.round(pr, pr.H()/2, colField)
@@ -473,21 +479,21 @@ func (b *Browser) paintAuthPanel(p *painter) {
 	p.size = size
 	y = pr.Max.Y + 10
 	for _, s := range l.realm {
-		p.text(s, x, p.baseline(y, dialogLineH), inner, colTextDim)
-		y += dialogLineH
+		p.text(s, x, p.baseline(y, line), inner, colTextDim)
+		y += line
 	}
 	if len(l.warn) > 0 {
 		y += 6
 		for _, s := range l.warn {
-			p.text(s, x, p.baseline(y, dialogLineH), inner, colWarn)
-			y += dialogLineH
+			p.text(s, x, p.baseline(y, line), inner, colWarn)
+			y += line
 		}
 	}
 	if len(l.failed) > 0 {
 		y += 6
 		for _, s := range l.failed {
-			p.text(s, x, p.baseline(y, dialogLineH), inner, colError)
-			y += dialogLineH
+			p.text(s, x, p.baseline(y, line), inner, colError)
+			y += line
 		}
 	}
 	field := func(r geom.Rect, label string, i int) {

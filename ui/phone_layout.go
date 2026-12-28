@@ -101,10 +101,15 @@ func (b *Browser) phoneSync() {
 
 // uiFontSize is the chrome text size.
 func (b *Browser) uiFontSize() float64 {
-	if b.ph.on {
-		return phFontSize
+	f := b.a11yp.media.FontScale
+	if f == 0 {
+		f = 1
 	}
-	return 13
+	// Keep glyphs inside the fixed toolbar and menu rows.
+	if b.ph.on {
+		return phFontSize * min(f, 2)
+	}
+	return 13 * min(f, 1.35)
 }
 
 // toolbarBand is the toolbar's top and height (chrome px).
@@ -291,8 +296,7 @@ func (b *Browser) paintPhoneMenuButton(p *painter) {
 
 // phonePopItemH is a popup row's height in the phone layout: rows are at
 // least rowH tall (phRowH, less in a sheet that would not fit).
-func phonePopItemH(it popItem, rowH float64) float64 {
-	h := it.height()
+func phonePopItemH(it popItem, h, rowH float64) float64 {
 	if it.kind != itemSep && h < rowH {
 		h = rowH
 	}
@@ -311,15 +315,20 @@ func (b *Browser) phonePopupRect(items []popItem) (geom.Rect, []geom.Rect) {
 	W, H := b.uiW(), b.uiH()
 	top := float64(b.ch)/b.scale + 4
 	avail := math.Max(phRowH, H-top-4)
+	p := b.painter(nil)
+	heights := make([]float64, len(items))
+	for i, it := range items {
+		heights[i] = p.popupHeight(it, W-8)
+	}
 	total := func(rowH float64) float64 {
 		t := 0.0
-		for _, it := range items {
-			t += phonePopItemH(it, rowH)
+		for i, it := range items {
+			t += phonePopItemH(it, heights[i], rowH)
 		}
 		return t
 	}
 	cols := 1
-	if need := total(phRowH) + 2*popPad; need > avail {
+	if need := total(phRowH) + 2*popPad; need > avail && p.size <= phFontSize && b.pop.kind != popupSiteInfo {
 		cols = max(1, min(phSheetCols, int(math.Ceil(need/avail)), int(W/240)))
 	}
 	// split points: a column ends once it holds its share of the height
@@ -329,7 +338,7 @@ func (b *Browser) phonePopupRect(items []popItem) (geom.Rect, []geom.Rect) {
 		all := total(rowH)
 		acc, c := 0.0, 0
 		for i, it := range items {
-			h := phonePopItemH(it, rowH)
+			h := phonePopItemH(it, heights[i], rowH)
 			if c < cols-1 && acc > 0 && acc+h/2 > all*float64(c+1)/float64(cols) {
 				c++
 			}
@@ -344,11 +353,12 @@ func (b *Browser) phonePopupRect(items []popItem) (geom.Rect, []geom.Rect) {
 	}
 	rowH := phRowH
 	_, maxH := split(rowH)
-	for maxH+2*popPad > avail && rowH > phMinSheetRowH {
+	for maxH+2*popPad > avail && rowH > phMinSheetRowH && b.pop.kind != popupSiteInfo {
 		rowH = math.Max(phMinSheetRowH, rowH-4)
 		_, maxH = split(rowH)
 	}
-	h := maxH + 2*popPad
+	h := min(avail, maxH+2*popPad)
+	b.pop.scroll = clampF(b.pop.scroll, 0, max(0, maxH+2*popPad-h))
 	w := math.Max(0, W-8)
 	y := math.Max(top, H-h-4)
 	r := geom.RectXYWH(4, y, w, h)
@@ -356,11 +366,11 @@ func (b *Browser) phonePopupRect(items []popItem) (geom.Rect, []geom.Rect) {
 	rows := make([]geom.Rect, len(items))
 	ys := make([]float64, cols)
 	for i := range ys {
-		ys[i] = r.Min.Y + popPad
+		ys[i] = r.Min.Y + popPad - b.pop.scroll
 	}
 	for i, it := range items {
 		c := colOf[i]
-		ih := phonePopItemH(it, rowH)
+		ih := phonePopItemH(it, heights[i], rowH)
 		rows[i] = geom.RectXYWH(r.Min.X+float64(c)*colW, ys[c], colW, ih)
 		ys[c] += ih
 	}

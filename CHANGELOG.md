@@ -9,6 +9,10 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Follow the system text size on Android and iOS, including live changes.
+  Menus, prompts and browser controls make room for larger labels and
+  scroll when needed. Android page text follows the preference; iOS pages
+  can opt in with `font: -apple-system-body`.
 - JavaScript runs faster again, about 15% on average in game logic and
   small scripts: small numeric functions run without a call frame,
   counted loops, property and element updates, array pushes, string

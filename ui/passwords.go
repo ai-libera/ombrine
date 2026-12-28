@@ -80,16 +80,17 @@ const (
 )
 
 type pwBubble struct {
-	kind   pwBubbleKind
-	tab    *tab
-	offer  engine.PasswordOffer
-	user   textField
-	reveal bool
-	rect   geom.Rect
-	hover  string
-	press  string
-	errMsg string
-	users  []string // manage: saved usernames
+	scroll, line, row float64
+	kind              pwBubbleKind
+	tab               *tab
+	offer             engine.PasswordOffer
+	user              textField
+	reveal            bool
+	rect              geom.Rect
+	hover             string
+	press             string
+	errMsg            string
+	users             []string // manage: saved usernames
 	// focused: the bubble takes the keyboard. A bubble the browser
 	// opened by itself (an offer, whose timing the page chooses) does not:
 	// keys go on to the page until the user clicks into the bubble.
@@ -128,6 +129,9 @@ type pwBubble struct {
 // labelH is the height of a label above its field (stack), else 0.
 func (bb *pwBubble) labelH() float64 {
 	if bb.stack {
+		if bb.line > 20 {
+			return bb.line + 4
+		}
 		return 16
 	}
 	return 0
@@ -440,49 +444,55 @@ func (b *Browser) pwOpenBubble(t *tab, fromKey bool) {
 
 func (b *Browser) pwLayout() {
 	bb := b.pw.bubble
+	p := b.painter(nil)
+	width := min(pwW, max(0, b.uiW()-8))
+	bb.line = p.lineHeight(20)
+	bb.row = max(pwRowH, bb.line+14)
 	bb.lines = nil
 	if s := bb.body(); s != "" {
-		bb.lines = wrapDialogText(b.painter(nil), s, pwW-32)
+		bb.lines = wrapDialogText(p, s, width-32)
 	}
-	textH := 4 + 20*float64(len(bb.lines))
+	textH := 4 + bb.line*float64(len(bb.lines))
 	// the label column and the buttons fit their labels; buttons that
 	// do not fit side by side stack, the primary on top
-	p := b.painter(nil)
-	bb.titleLines = wrapLines(p, bb.title(), pwW-58, 2)
-	bb.top = 46 + 20*float64(len(bb.titleLines)-1)
+
+	bb.titleLines = wrapLines(p, bb.title(), width-58, 2)
+	bb.top = 26 + bb.line*float64(len(bb.titleLines))
 	u, pw := bb.fieldLabels()
-	need := labelColW(p, []string{u, pw}, edLabel, 0, pwW)
-	bb.labelW = math.Min(need, (pwW-32)/2)
+	need := labelColW(p, []string{u, pw}, edLabel, 0, width)
+	bb.labelW = math.Min(need, (width-32)/2)
 	// labels too long to leave the fields room for the placeholder go
 	// above the fields
-	fieldW := pwW - 32 - bb.labelW - 8
+	fieldW := width - 32 - bb.labelW - 8
 	bb.stack = need > bb.labelW || bb.kind == pwBubbleOffer && p.measure(i18n.T("passwords.no_username", "No username"))+20 > fieldW
 	ll, rl := bb.labels()
-	bs, bh := btnRow(p, []string{rl, ll}, 96, 30, 12, 10, 8, 16, pwW-16, 0)
+	bs, bh := btnRow(p, []string{rl, ll}, 96, max(30, bb.line+8), 12, 10, 8, 16, width-16, 0)
 	bb.btns = [2]geom.Rect{bs[1].Translate(0, -14-bh), bs[0].Translate(0, -14-bh)}
 	h := bb.top + bh - 30
 	switch bb.kind {
 	case pwBubbleOffer:
-		h += 2*pwRowH + 18 + 52 + 2*bb.labelH()
+		h += 2*bb.row + bb.line - 2 + 52 + 2*bb.labelH()
 	case pwBubbleSetup:
-		h += textH + 2*pwRowH + 52 + 2*bb.labelH()
+		h += textH + 2*bb.row + 52 + 2*bb.labelH()
 	case pwBubbleConsent, pwBubbleLocked:
 		h += textH + 52
 	case pwBubbleManage:
-		h += 20*float64(max(len(bb.users), 1)) + 12 + 52
+		h += bb.line*float64(max(len(bb.users), 1)) + 12 + 52
 	}
 	if bb.errMsg != "" {
-		h += 20
+		h += bb.line
 	}
 	if bb.plain && bb.kind == pwBubbleOffer {
-		h += 20
+		h += bb.line
 	}
 	kr := b.pwKeyRect()
-	x := clampF(kr.Max.X-pwW+12, 4, b.uiW()-pwW-4)
+	x := clampF(kr.Max.X-width+12, 4, b.uiW()-width-4)
 	// hang from the key icon, starting over the toolbar edge (above the
 	// page boundary, where a page cannot draw a look-alike; passkey.go)
 	y := clampF(kr.Max.Y+5, 4, b.uiH()-h-4)
-	if r := geom.RectXYWH(x, y, pwW, h); r != bb.rect {
+	bb.scroll = clampF(bb.scroll, 0, max(0, y+h+4-b.uiH()))
+	y -= bb.scroll
+	if r := geom.RectXYWH(x, y, width, h); r != bb.rect {
 		bb.rect = r
 		bb.shown = time.Now() // moved buttons: the input delay starts again
 	}
@@ -505,12 +515,12 @@ func (bb *pwBubble) rows() (user, pass geom.Rect) {
 	}
 	w := bb.rect.Max.X - 16 - x0
 	top := max(bb.top, 46)
-	y := bb.rect.Min.Y + top + 18
+	y := bb.rect.Min.Y + top + bb.line - 2
 	if bb.kind == pwBubbleSetup {
-		y = bb.rect.Min.Y + top + 4 + 20*float64(len(bb.lines))
+		y = bb.rect.Min.Y + top + 4 + bb.line*float64(len(bb.lines))
 	}
 	lh := bb.labelH()
-	return geom.RectXYWH(x0, y+lh, w, pwRowH-6), geom.RectXYWH(x0, y+pwRowH+2*lh, w, pwRowH-6)
+	return geom.RectXYWH(x0, y+lh, w, bb.row-6), geom.RectXYWH(x0, y+bb.row+2*lh, w, bb.row-6)
 }
 
 func (bb *pwBubble) eyeRect() geom.Rect {
@@ -1004,12 +1014,12 @@ func (b *Browser) paintPwBubble(p *painter) {
 		title = []string{bb.title()}
 	}
 	for i, s := range title {
-		p.text(s, r.Min.X+42, r.Min.Y+29+20*float64(i), r.W()-58, colText)
+		p.text(s, r.Min.X+42, r.Min.Y+29+(bb.line-20)/2+bb.line*float64(i), r.W()-58, colText)
 	}
 	y := r.Min.Y + max(bb.top, 46)
 	switch bb.kind {
 	case pwBubbleOffer:
-		p.text(pwForLine(p, bb.offer.Origin, r.W()-32), r.Min.X+16, y+8, r.W()-32, colTextDim)
+		p.text(pwForLine(p, bb.offer.Origin, r.W()-32), r.Min.X+16, y+8+(bb.line-20)/2, r.W()-32, colTextDim)
 		ur, pr := bb.rows()
 		ul, pl := bb.fieldLabels()
 		label := func(s string, row geom.Rect) {
@@ -1042,7 +1052,7 @@ func (b *Browser) paintPwBubble(p *painter) {
 		y = pr.Max.Y + 6
 	case pwBubbleSetup:
 		for i, l := range bb.lines {
-			p.text(l, r.Min.X+16, y+8+float64(i)*20, r.W()-32, colTextDim)
+			p.text(l, r.Min.X+16, y+8+(bb.line-20)/2+float64(i)*bb.line, r.W()-32, colTextDim)
 		}
 		ur, pr := bb.rows()
 		l1, l2 := bb.fieldLabels()
@@ -1064,26 +1074,26 @@ func (b *Browser) paintPwBubble(p *painter) {
 		y = pr.Max.Y + 6
 	case pwBubbleConsent, pwBubbleLocked:
 		for i, l := range bb.lines {
-			p.text(l, r.Min.X+16, y+8+float64(i)*20, r.W()-32, colTextDim)
+			p.text(l, r.Min.X+16, y+8+(bb.line-20)/2+float64(i)*bb.line, r.W()-32, colTextDim)
 		}
-		y += 4 + 20*float64(len(bb.lines))
+		y += 4 + bb.line*float64(len(bb.lines))
 	case pwBubbleManage:
 		if len(bb.users) == 0 {
-			p.text(i18n.T("passwords.none_for_site", "No passwords saved for this site."), r.Min.X+16, y+8, r.W()-32, colTextDim)
+			p.text(i18n.T("passwords.none_for_site", "No passwords saved for this site."), r.Min.X+16, y+8+(bb.line-20)/2, r.W()-32, colTextDim)
 		}
 		for i, u := range bb.users {
-			p.text(u, r.Min.X+16, y+8+float64(i)*20, r.W()-32, colText)
+			p.text(u, r.Min.X+16, y+8+(bb.line-20)/2+float64(i)*bb.line, r.W()-32, colText)
 		}
 	}
 	warnY := 0.0
 	if bb.errMsg != "" {
 		_, rb := bb.buttons()
-		p.text(bb.errMsg, r.Min.X+16, rb.Min.Y-10, r.W()-32, colWarn)
-		warnY = 20
+		p.text(bb.errMsg, r.Min.X+16, rb.Min.Y-10-(bb.line-20)/2, r.W()-32, colWarn)
+		warnY = bb.line
 	}
 	if bb.plain && bb.kind == pwBubbleOffer {
 		_, rb := bb.buttons()
-		p.text(i18n.T("passwords.plain_warning", "Saved without encryption on this device"), r.Min.X+16, rb.Min.Y-10-warnY, r.W()-32, colWarn)
+		p.text(i18n.T("passwords.plain_warning", "Saved without encryption on this device"), r.Min.X+16, rb.Min.Y-10-(bb.line-20)/2-warnY, r.W()-32, colWarn)
 	}
 	lb, rb := bb.buttons()
 	ll, rl := bb.labels()

@@ -438,6 +438,9 @@ func (b *Browser) swMenuLayout() (btn geom.Rect, rows []swMenuRow) {
 		return btn, nil
 	}
 	w := math.Min(swMenuW, b.uiW()-8)
+	if b.uiFontSize() > phFontSize {
+		w = b.uiW() - 8
+	}
 	x := b.uiW() - 4 - w
 	y := swHeadH - 4 + popPad
 	add := func(kind int, label string) {

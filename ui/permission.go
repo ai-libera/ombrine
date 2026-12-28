@@ -96,20 +96,22 @@ func (pp *permPending) cancelled() bool {
 
 // permBubble is the visible permission prompt.
 type permBubble struct {
-	precision    int     // 0 approximate, 1 precise
-	deviceOffset float64 // room for the label above a wide device field
-	buttons      [3]geom.Rect
-	lines        []string
-	tab          *tab
-	pp           *permPending
-	rect         geom.Rect
-	shown        time.Time
-	focused      bool
-	focus        string // focused control: "block", "once", "always", "close", "cam", "mic"
-	hover        string
-	press        string
-	cam          int // selected device indices
-	mic          int
+	scroll, line, row float64
+	title, embedded   []string
+	precision         int     // 0 approximate, 1 precise
+	deviceOffset      float64 // room for the label above a wide device field
+	buttons           [3]geom.Rect
+	lines             []string
+	tab               *tab
+	pp                *permPending
+	rect              geom.Rect
+	shown             time.Time
+	focused           bool
+	focus             string // focused control: "block", "once", "always", "close", "cam", "mic"
+	hover             string
+	press             string
+	cam               int // selected device indices
+	mic               int
 }
 
 func (bb *permBubble) early() bool { return time.Since(bb.shown) < permInputDelay }
@@ -266,31 +268,46 @@ func (b *Browser) permLayout() {
 		return
 	}
 	r := bb.pp.req
-	h := 16.0 + 22 // title
-	if r.Origin != "" && r.Origin != r.TopOrigin {
-		h += 20
-	}
 	p := b.painter(nil)
+	bb.line = p.lineHeight(infoLineH)
+	bb.row = max(permRowH, bb.line+10)
 	w := min(permW, max(0, b.uiW()-8))
+	titleW := w - 62
+	originW := titleW
+	if p.size <= phFontSize {
+		originW -= p.measure(i18n.T("permission.wants_to", "{origin} wants to", "origin", ""))
+	}
+	title := i18n.T("permission.wants_to", "{origin} wants to", "origin", permOriginLine(p, r.TopOrigin, originW, ""))
+	bb.title = wrapLines(p, title, titleW, 4)
+	bb.embedded = nil
+	if r.Origin != "" && r.Origin != r.TopOrigin {
+		originW = w - 32
+		if p.size <= phFontSize {
+			originW -= p.measure(i18n.T("permission.embedded_asks", "{origin} asks (embedded)", "origin", ""))
+		}
+		detail := i18n.T("permission.embedded_asks", "{origin} asks (embedded)", "origin", permOriginLine(p, r.Origin, originW, ""))
+		bb.embedded = wrapLines(p, detail, w-32, 4)
+	}
+	h := bb.headerHeight()
+	bb.deviceOffset = 0
 	if r.Camera || r.Microphone {
-		bb.deviceOffset = 0
 		if p.measure(i18n.T("permission.default_device", "Default device")) > w-146-16 ||
 			p.measure(i18n.T("permission.camera", "Camera")) > 90 || p.measure(i18n.T("permission.microphone", "Microphone")) > 90 {
-			bb.deviceOffset = permRowH
+			bb.deviceOffset = bb.row
 		}
 	}
 	if r.Location && (p.measure(i18n.T("geo.label", "Location")) > 90 || max(p.measure(i18n.T("geo.approx", "Approximate")), p.measure(i18n.T("geo.precise", "Precise"))) > w-162) {
-		bb.deviceOffset = permRowH
+		bb.deviceOffset = bb.row
 	}
 	if r.Camera || r.Location {
-		h += permRowH + 6 + bb.deviceOffset
+		h += bb.row + 6 + bb.deviceOffset
 	}
 	if r.Microphone {
-		h += permRowH + 6 + bb.deviceOffset
+		h += bb.row + 6 + bb.deviceOffset
 	}
 	if r.StorageAccess || r.ClipboardRead || r.Notifications {
-		bb.lines = wrapLines(p, permDescription(r), w-60, 4)
-		h += permRowH + 6 + float64(len(bb.lines)-1)*infoLineH
+		bb.lines = wrapLines(p, permDescription(r), w-60, 8)
+		h += bb.row + 6 + float64(len(bb.lines)-1)*bb.line
 	}
 	labels := []string{permOnceLabel(r), i18n.T("common.block", "Block")}
 	mins := []float64{118, 82}
@@ -298,7 +315,7 @@ func (b *Browser) permLayout() {
 		labels = append([]string{i18n.T("permission.allow_always", "Allow always")}, labels...)
 		mins = append([]float64{104}, mins...)
 	}
-	buttons, bottom := btnRowMin(p, labels, mins, 30, 8, 8, 6, 16, w-16, h+12)
+	buttons, bottom := btnRowMin(p, labels, mins, max(30, bb.line+8), 8, 8, 6, 16, w-16, h+12)
 	h = bottom + 14
 	x, y := 8.0, 8.0
 	if b.chromeShown() {
@@ -307,6 +324,8 @@ func (b *Browser) permLayout() {
 	}
 	x = clampF(x, 4, math.Max(4, b.uiW()-w-4))
 	y = clampF(y, 4, math.Max(4, b.uiH()-h-4))
+	bb.scroll = clampF(bb.scroll, 0, max(0, y+h+4-b.uiH()))
+	y -= bb.scroll
 	var next [3]geom.Rect
 	for i, button := range buttons {
 		next[len(buttons)-1-i] = button.Translate(x, y)
@@ -323,21 +342,19 @@ func (bb *permBubble) closeRect() geom.Rect {
 	return geom.RectXYWH(bb.rect.Max.X-34, bb.rect.Min.Y+8, 26, 26)
 }
 
-func (bb *permBubble) rowsTop() float64 {
-	y := bb.rect.Min.Y + 16 + 22
-	r := bb.pp.req
-	if r.Origin != "" && r.Origin != r.TopOrigin {
-		y += 20
-	}
-	return y
+func (bb *permBubble) headerHeight() float64 {
+	// Reserve the title even before the first measurement.
+	return 18 + float64(max(1, len(bb.title))+len(bb.embedded))*max(infoLineH, bb.line)
 }
+
+func (bb *permBubble) rowsTop() float64 { return bb.rect.Min.Y + bb.headerHeight() }
 
 func (bb *permBubble) deviceRect(y float64) geom.Rect {
 	left := 130.0
 	if bb.deviceOffset > 0 {
 		left = 40
 	}
-	return geom.RectXYWH(bb.rect.Min.X+left, y+bb.deviceOffset, bb.rect.W()-left-16, permRowH-4)
+	return geom.RectXYWH(bb.rect.Min.X+left, y+bb.deviceOffset, bb.rect.W()-left-16, bb.row-4)
 }
 
 func (bb *permBubble) camRect() geom.Rect { return bb.deviceRect(bb.rowsTop()) }
@@ -345,7 +362,7 @@ func (bb *permBubble) camRect() geom.Rect { return bb.deviceRect(bb.rowsTop()) }
 func (bb *permBubble) micRect() geom.Rect {
 	y := bb.rowsTop()
 	if bb.pp.req.Camera {
-		y += permRowH + 6 + bb.deviceOffset
+		y += bb.row + 6 + bb.deviceOffset
 	}
 	return bb.deviceRect(y)
 }
@@ -357,7 +374,7 @@ func (bb *permBubble) buttonRects() (block, once, always geom.Rect) {
 
 func (bb *permBubble) paintDescription(p *painter, rr geom.Rect) {
 	for i, line := range bb.lines {
-		p.text(line, rr.Min.X+24, p.baseline(rr.Min.Y+float64(i)*infoLineH, rr.H()), rr.W()-28, colText)
+		p.text(line, rr.Min.X+24, p.baseline(rr.Min.Y+float64(i)*bb.line, rr.H()), rr.W()-28, colText)
 	}
 }
 
@@ -589,9 +606,15 @@ func (b *Browser) paintPermBubble(p *painter, bb *permBubble) {
 	paintPanel(p, r)
 	x := r.Min.X + 16
 	w := r.W() - 32 - 30
-	// the origin is shortened to the room the rest of the line leaves
-	rest := p.measure(i18n.T("permission.wants_to", "{origin} wants to", "origin", ""))
-	p.text(i18n.T("permission.wants_to", "{origin} wants to", "origin", permOriginLine(p, req.TopOrigin, w-rest, "")), x, r.Min.Y+30, w, colText)
+	base := r.Min.Y + 30 + (bb.line-20)/2
+	for _, s := range bb.title {
+		p.text(s, x, base, w, colText)
+		base += bb.line
+	}
+	for _, s := range bb.embedded {
+		p.text(s, x, base, r.W()-32, colTextDim)
+		base += bb.line
+	}
 	cr := bb.closeRect()
 	if bb.hover == "close" || bb.focused && bb.focus == "close" {
 		p.round(cr, 6, colHover)
@@ -600,10 +623,6 @@ func (b *Browser) paintPermBubble(p *painter, bb *permBubble) {
 		p.strokeRound(cr.Inset(-1, -1, -1, -1), 7, 2, colFocus)
 	}
 	p.cross(cr.Min.X+cr.W()/2, cr.Min.Y+cr.H()/2, 4.5, 1.5, colTextDim)
-	if req.Origin != "" && req.Origin != req.TopOrigin {
-		rest := p.measure(i18n.T("permission.embedded_asks", "{origin} asks (embedded)", "origin", ""))
-		p.text(i18n.T("permission.embedded_asks", "{origin} asks (embedded)", "origin", permOriginLine(p, req.Origin, r.W()-32-rest, "")), x, r.Min.Y+50, r.W()-32, colTextDim)
-	}
 	row := func(label string, rr geom.Rect, choices []engine.DeviceChoice, sel int, name string, cam bool) {
 		cy := rr.Min.Y + rr.H()/2
 		if req.Location {

@@ -29,6 +29,10 @@ type a11yPrefsState struct {
 // Secondary windows also have cfg.Window set. Only the first window
 // decides whether this run should connect to the OS.
 func (b *Browser) initA11yPrefs() {
+	defer b.syncFontScale()
+	if b.app == nil {
+		return
+	}
 	a := b.app
 	if b == a.first && b.cfg.Window == nil {
 		a.stopA11y = platform.WatchAccessibilityPreferences(a.updateA11yPrefs)
@@ -56,7 +60,9 @@ func (a *app) updateA11yPrefs(p platform.AccessibilityPrefs) {
 		p := a.accessibilityPrefs()
 		b.a11yp.text = p.TextScale
 		b.rescale(b.a11yp.display)
-		b.setMediaPrefs(mediaPrefsFrom(p))
+		m := mediaPrefsFrom(p)
+		m.FontScale = b.a11yp.media.FontScale
+		b.setMediaPrefs(m)
 	})
 }
 
@@ -73,6 +79,37 @@ func (b *Browser) effectiveScale() float64 {
 		return min(8, w.ScaleWithText(d, t))
 	}
 	return min(8, d*t)
+}
+
+// Mobile shells send an expose after every configuration change, even
+// when the surface dimensions and display density stay the same.
+func (b *Browser) syncFontScale() {
+	w, ok := b.win.(interface{ FontScale() float64 })
+	if !ok {
+		return
+	}
+	f := w.FontScale()
+	if !(f >= 0.5 && f <= 4) || f == b.a11yp.media.FontScale {
+		return
+	}
+	m := b.a11yp.media
+	m.FontScale = f
+	b.setMediaPrefs(m)
+	if b.fx.edit != nil {
+		b.layoutEditor(b.fx.edit)
+	}
+	if b.pw.bubble != nil {
+		b.pwLayout()
+	}
+	if b.sessionBarShown() || b.agentBarShown() {
+		b.updateChromeHeight()
+		b.resizePage()
+	}
+	b.barScroll = 0
+	b.pop.dirty, b.vt.dirty = true, true
+	if b.as != nil {
+		b.as.dirty = true
+	}
 }
 
 // setMediaPrefs applies new media preferences to every tab.

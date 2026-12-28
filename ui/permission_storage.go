@@ -15,7 +15,7 @@ import (
 // paintStorageAccessRow draws the bubble's row of a Storage Access
 // request: a cookie glyph and what allowing means.
 func paintStorageAccessRow(p *painter, bb *permBubble, x float64) {
-	rr := geom.RectXYWH(bb.rect.Min.X+16, bb.rowsTop(), bb.rect.W()-32, permRowH-4)
+	rr := geom.RectXYWH(bb.rect.Min.X+16, bb.rowsTop(), bb.rect.W()-32, bb.row-4)
 	cy := rr.Min.Y + rr.H()/2
 	paintCookieGlyph(p, x+8, cy)
 	bb.paintDescription(p, rr)
