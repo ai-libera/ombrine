@@ -1,8 +1,9 @@
 # Building Ombrine
 
-Ombrine is a single Go program. You need the Go toolchain and nothing
-else: no C compiler, no system libraries and no other build tools. You
-can build for every supported system from any one of them.
+Ombrine's desktop browser builds with the Go toolchain, without a C
+compiler, and can be cross-compiled for Linux, Windows and macOS.
+Android packaging also needs the Android SDK and JDK. Building the iOS
+app needs a Mac with Xcode and uses the repository's sole cgo bridge.
 
 For the rules a change must follow, see
 [CONTRIBUTING.md](../CONTRIBUTING.md). To run the tests, see
@@ -14,9 +15,11 @@ For the rules a change must follow, see
 - **Go 1.27.5 or later.** `go.mod` asks for `go 1.27.5`. With an older Go
   (1.21 or later), the `go` command downloads the right toolchain by
   itself unless you set `GOTOOLCHAIN=local`.
-- **Internet access once,** to download four modules: `golang.org/x/image`,
-  `golang.org/x/net`, `golang.org/x/text` and `github.com/ebitengine/purego`.
-  After `go mod download`, builds work offline.
+- **Internet access once,** to download the direct dependencies
+  `golang.org/x/image`, `golang.org/x/net`, `golang.org/x/text` and
+  `github.com/ebitengine/purego`, plus their transitive dependencies.
+  After `go mod download`, desktop builds work offline. Mobile packaging
+  also needs its SDK and the font downloads described below.
 - **`CGO_ENABLED=0`.** Desktop, Android and WebAssembly builds never use
   cgo (the sole cgo exception in the repository is `cmd/browser/ios.go`
   for the iOS app, below). Set it once for your shell or your Go
@@ -31,7 +34,9 @@ For the rules a change must follow, see
   installed, Go enables cgo by default. The build still works, but it is
   not the configuration we test or ship.)
 
-Nothing else is needed at build time, on any system.
+The Go toolchain is sufficient for the desktop binary. App packaging,
+installers and mobile builds have the additional requirements described
+below and in [Releasing](releasing.md).
 
 ## Get the source
 

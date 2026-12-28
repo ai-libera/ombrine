@@ -692,6 +692,7 @@ func (p *Page) commit(nav *pendingNav, resp *netload.Response, err error) {
 	}
 	textPrev := err == nil && !req.viewSource && bookType(resp) == "" && preview == "" && isTextPreview(finalURL, resp)
 	ds := p.newDocument(finalURL, nil, nil, sb, req.source, err != nil || preview != "", textPrev)
+	ds.responseClient(resp)
 	if resp != nil && err == nil {
 		ds.certificateChain = resp.CertificateChain
 	}

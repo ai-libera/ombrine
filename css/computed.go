@@ -695,3 +695,28 @@ func InitialStyle() *ComputedStyle {
 	ensureInit()
 	return initialStyle.Clone()
 }
+
+// AnonymousStyle returns the style of an anonymous box (display d, whose
+// inherited values and custom properties come from parent). Its reset and
+// inherited groups are shared copy-on-write with the initial style and
+// the parent, so it costs only the ComputedStyle header rather than a
+// full copy; layout only reads these styles (a later write through this
+// package's setters copies a group first).
+func AnonymousStyle(parent *ComputedStyle, d Display) *ComputedStyle {
+	ensureInit()
+	cs := *initialStyle
+	if parent != nil {
+		if parent.InheritedStyle != nil {
+			// Treat the parent's group as shared too: its setters must
+			// copy before writing it.
+			parent.inhShared = true
+			cs.InheritedStyle = parent.InheritedStyle
+		}
+		cs.Custom = parent.Custom
+	}
+	cs.Display = d
+	cs.inhShared = true
+	cs.rareShared = false
+	cs.resShared = resAll
+	return &cs
+}

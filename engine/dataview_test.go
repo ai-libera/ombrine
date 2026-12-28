@@ -148,6 +148,7 @@ func TestViewerFrame(t *testing.T) {
 }
 
 func TestViewerControls(t *testing.T) {
+	t.Parallel()
 	const body = `{"a":1,"b":2}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -210,6 +211,7 @@ func TestViewerControls(t *testing.T) {
 }
 
 func TestViewerLocalFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	tp := newTestPage(t, false)
 	for ext, body := range map[string]string{"csv": "a,b\n1,2", "tsv": "a\tb\n1\t2", "ndjson": "1\n2", "jsonl": "1\n2"} {

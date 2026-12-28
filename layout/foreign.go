@@ -364,7 +364,9 @@ func layoutForeign(fo *dom.Node, r *style.Resolver, res resource.Provider, cs *c
 // opacity, filters, clipping and masking are applied by svg), a block of
 // exactly w×h with no viewport scrollbars.
 func foreignRootStyle(cs *css.ComputedStyle, w, h float64) *css.ComputedStyle {
-	s := anonStyle(cs, css.DisplayBlock)
+	// Anonymous styles share their groups; this root is written below, so
+	// take an owned copy first.
+	s := anonStyle(cs, css.DisplayBlock).Clone()
 	s.Width = css.Px(w)
 	s.Height = css.Px(h)
 	s.ScrollbarWidth = css.ScrollbarWidthNone

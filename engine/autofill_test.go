@@ -118,6 +118,7 @@ func saveLogin(user, pw string) func(v *vault.Vault, origin string) {
 }
 
 func TestAutofillNeedsUserGesture(t *testing.T) {
+	t.Parallel()
 	tp, _, v, rec := afSetup(t, map[string]string{"/p": afFormPage}, saveLogin("alice", "s3cret-pw!"))
 	tp.load(tp.urlOf("/p"))
 	tp.SendInput(platform.FocusEvent{Focused: true})
@@ -176,6 +177,7 @@ func (tp *testPage) urlOf(path string) string {
 }
 
 func TestAutofillNoEarlyClick(t *testing.T) {
+	t.Parallel()
 	tp, _, _, _ := afSetup(t, map[string]string{"/p": afFormPage}, saveLogin("alice", "pw-123456"))
 	tp.load(tp.urlOf("/p"))
 	tp.SendInput(platform.FocusEvent{Focused: true})
@@ -199,6 +201,7 @@ func TestAutofillNoEarlyClick(t *testing.T) {
 }
 
 func TestAutofillHiddenFields(t *testing.T) {
+	t.Parallel()
 	for name, style := range map[string]string{
 		"display":    "display:none",
 		"visibility": "visibility:hidden",
@@ -235,6 +238,7 @@ func TestAutofillHiddenFields(t *testing.T) {
 }
 
 func TestAutofillPositionedFieldsFill(t *testing.T) {
+	t.Parallel()
 	page := `<div style="position:relative;overflow:hidden;width:300px;height:200px">
 <input id=u autocomplete=username style="position:absolute;left:10px;top:10px;width:200px;height:24px">
 <input id=p type=password style="position:fixed;left:10px;top:60px;width:200px;height:24px"></div>`
@@ -248,6 +252,7 @@ func TestAutofillPositionedFieldsFill(t *testing.T) {
 }
 
 func TestAutofillFieldHiddenAfterOpen(t *testing.T) {
+	t.Parallel()
 	tp, _, _, _ := afSetup(t, map[string]string{"/p": afFormPage}, saveLogin("alice", "pw-abcdef"))
 	tp.load(tp.urlOf("/p"))
 	tp.SendInput(platform.FocusEvent{Focused: true})
@@ -272,6 +277,7 @@ func TestAutofillFieldHiddenAfterOpen(t *testing.T) {
 }
 
 func TestAutofillNotInFrames(t *testing.T) {
+	t.Parallel()
 	inner := newServer(t, map[string]string{"/login": `<!doctype html><style>body{margin:0}input{display:block;width:300px;height:40px}</style>
 <input id=u autocomplete=username><input id=p type=password autocomplete=current-password>`})
 	innerOrigin, _ := vault.NormalizeOrigin(inner.URL)
@@ -339,6 +345,7 @@ func TestAutofillOriginRules(t *testing.T) {
 }
 
 func TestAutofillPrivateAndDisabled(t *testing.T) {
+	t.Parallel()
 	// a private (NoSave) vault: no dropdown, no offers
 	s := newServer(t, map[string]string{"/p": afFormPage, "/next": `<p>welcome</p>`})
 	rec := &afRec{}
@@ -396,6 +403,7 @@ func (r *afRec) waitOffer(t *testing.T) PasswordOffer {
 }
 
 func TestAutofillSaveOnSubmit(t *testing.T) {
+	t.Parallel()
 	pages := map[string]string{"/p": afFormPage, "/next": `<p>welcome</p>`,
 		"/fail": `<form><input id=u autocomplete=username><input id=p type=password></form>`}
 	tp, _, v, rec := afSetup(t, pages, nil)
@@ -459,6 +467,7 @@ func TestAutofillSaveOnSubmit(t *testing.T) {
 }
 
 func TestAutofillFailedSignInNotOffered(t *testing.T) {
+	t.Parallel()
 	page := strings.Replace(afFormPage, `action="/next"`, `action="/fail"`, 1)
 	pages := map[string]string{"/p": page, "/fail": `<p>Wrong password</p><form><input id=u autocomplete=username><input id=p type=password></form>`}
 	tp, _, _, rec := afSetup(t, pages, nil)
@@ -478,6 +487,7 @@ func TestAutofillFailedSignInNotOffered(t *testing.T) {
 }
 
 func TestAutofillSPASave(t *testing.T) {
+	t.Parallel()
 	spa := `<div id=app><input id=u autocomplete=username style="display:block;width:200px;height:24px">
 <input id=p type=password autocomplete=current-password style="display:block;width:200px;height:24px">
 <button id=go onclick="setTimeout(()=>{document.getElementById('app').innerHTML='<p>Hello</p>'}, 10)">Sign in</button></div>`
@@ -524,6 +534,7 @@ func TestAutofillSPASave(t *testing.T) {
 }
 
 func TestAutofillGeneratePassword(t *testing.T) {
+	t.Parallel()
 	page := `<form id=f action="/next" method=post>
 <input id=u name=u autocomplete=username value="gina" style="display:block;width:200px;height:24px">
 <input id=n name=n type=password autocomplete=new-password passwordrules="minlength: 20; required: digit; allowed: lower;" style="display:block;width:200px;height:24px">
@@ -554,6 +565,7 @@ func TestAutofillGeneratePassword(t *testing.T) {
 }
 
 func TestAutofillA11yHidesPasswords(t *testing.T) {
+	t.Parallel()
 	tp, _, _, _ := afSetup(t, map[string]string{"/p": afFormPage}, saveLogin("alice", "a11y-secret-77"))
 	tp.load(tp.urlOf("/p"))
 	tp.SendInput(platform.FocusEvent{Focused: true})
@@ -580,6 +592,7 @@ func TestAutofillA11yHidesPasswords(t *testing.T) {
 }
 
 func TestAutofillAddress(t *testing.T) {
+	t.Parallel()
 	page := `<form action="/next">
 <input id=name autocomplete=name style="display:block;width:200px;height:24px">
 <input id=email autocomplete=email style="display:block;width:200px;height:24px">
@@ -848,6 +861,7 @@ func TestAddressesPage(t *testing.T) {
 }
 
 func TestAutofillChangePasswordForm(t *testing.T) {
+	t.Parallel()
 	page := `<form id=f action="/next" method=post>
 <input id=c type=password autocomplete=current-password style="display:block;width:200px;height:24px">
 <input id=n type=password autocomplete=new-password style="display:block;width:200px;height:24px">

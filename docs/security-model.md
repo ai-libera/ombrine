@@ -38,9 +38,12 @@ Ombrine does not try to protect you from:
 ### Memory safety: Go code parses web content
 
 Most browser exploits start with a memory bug in C or C++ code that
-parses web content. Ombrine has no C or C++ code of its own, and is built
-with cgo turned off. Every parser that reads web content is written in
-Go: HTML, CSS, JavaScript, XML and SVG, images, fonts (WOFF, WOFF2 and
+parses web content. Ombrine's web engines are written in Go. Desktop,
+Android and WebAssembly builds have cgo turned off; the native iOS app
+uses cgo only to connect its Swift shell to Go startup and memory
+notifications.
+The main browser parses content in Go: HTML, CSS, JavaScript, XML and SVG,
+images, fonts (WOFF, WOFF2 and
 OpenType, with our own shaping), PDF, WebAssembly, compression (gzip,
 Brotli, Zstandard), text encodings, HTTP, TLS (Go's `crypto/tls`) and
 DNS over HTTPS. Go checks array bounds and manages memory for us, so a
@@ -48,7 +51,8 @@ whole class of bugs (buffer overflows, use-after-free) mostly
 disappears. `unsafe` is not used in parsers. It appears in the platform
 backends and in a few audited places in the JavaScript engine: memory
 accounting, string storage (`js/jsstring.go` shares bytes between strings
-and never mutates them), the property cache, and SharedArrayBuffer atomics
+and never mutates them), the value representation (`js/value.go`), the
+property cache, and SharedArrayBuffer atomics
 over bounds- and alignment-checked shared memory (`internal/sharedmem`).
 
 Ombrine still calls native code in a few places, which is where this
@@ -56,13 +60,14 @@ guarantee stops:
 
 | Platform | Native code Ombrine calls | What reaches it |
 |---|---|---|
-| All | The operating system's video codecs and GPU drivers, for H.264 and HEVC video (and VP9/AV1 on Windows when the OS provides them). On Linux, macOS and Windows they run only in the sandboxed media helper, not in the browser process (see "Native drivers and codecs") | Compressed video, after a Go pre-parser has checked its structure |
+| All | The operating system's video codecs and GPU drivers, for H.264 and HEVC video (and VP9/AV1 on Windows and iOS when supported). On Linux, macOS and Windows they run only in the sandboxed media helper, not in the browser process (see "Native drivers and codecs") | Compressed video, after a Go pre-parser has checked its structure |
 | Linux | VA-API (`libva`, loaded through `purego`) and the GPU's VA-API driver; V4L2 kernel drivers (media helper only). For sites you allow to use the GPU, `libEGL`/`libGLESv2` and the GPU driver (GPU helper only) | Same as above; shader code Ombrine writes itself |
 | macOS | AppKit, Foundation, CoreGraphics and CoreFoundation through `purego`; VideoToolbox for video (media helper only) | Window events, text input, clipboard; decoded pixels to draw; video as above |
 | macOS | Security framework (certificate checks) and the system resolver, called by Go's standard library | Servers' certificates; host names when secure DNS is off |
 | Windows | `user32`, `gdi32`, `imm32`, `ole32` and other system DLLs through `syscall`; Media Foundation and Direct3D 11 for video (media helper only) | Window events, text input, clipboard; decoded pixels to draw; video as above |
 | Windows | CryptoAPI (certificate checks) and `GetAddrInfoW`, called by Go's standard library | Servers' certificates; host names when secure DNS is off |
 | Android | None for video: MediaCodec runs in the app's separate `:media` process (Java), and the codecs themselves in Android's media codec processes | Compressed video, after the Go pre-parser, over a socket |
+| iOS | UIKit and system services in the Swift shell; VideoToolbox in the app process, outside Go, with no separate media helper | Window events, clipboard, key storage; checked compressed video |
 | All | The OS keyring (Secret Service over D-Bus on Linux, DPAPI, Keychain) | Keys that Ombrine stores, never web content |
 
 Some things this table means in practice:
@@ -243,19 +248,22 @@ Not supported: Opaque Response Blocking. See
 - The User-Agent is Chrome's, plus an `Ombrine/x.y` token. That token
   makes you stand out a little among Chrome users.
 
-### Updates are manual
+### Updates are checked, never installed
 
-Ombrine has **no updater**: it never contacts a release server, never
-downloads or installs updates and never refreshes its HSTS preload list
-from the network (the list is built into each release). You download new
-versions from GitHub Releases yourself and check them by hand against the
-release's `SHA256SUMS` file. That file is not signed: it catches
-downloads corrupted or altered by a mirror, proxy or cache, but not a
-compromised GitHub account or release page, which could replace the file
-too. The cost of having no updater is that nothing tells you about a
-security fix: you have to watch the releases (GitHub's **Watch › Custom ›
-Releases**, or the releases feed). `about:version` notes, offline, when a build is more than
-180 days old. See [Updating Ombrine](updates.md) and
+Ombrine has **no updater**: it never downloads or installs updates and
+never refreshes its HSTS preload list from the network (the list is
+built into each release). It does check for security updates: weekly by
+default, and when you press **Check for updates now**, it retrieves
+signed release information from ombrine.org (never in private windows),
+verifies the signature, rejects older or expired manifests and compares
+versions locally. A found update only shows a bar and a link to the
+download page; you can turn the check off in **Settings › About**. You
+download new versions from GitHub Releases yourself and check them by
+hand against the release's `SHA256SUMS` file. That file is not signed:
+it catches downloads corrupted or altered by a mirror, proxy or cache,
+but not a compromised GitHub account or release page, which could
+replace the file too. `about:version` notes, offline, when a build is
+more than 180 days old. See [Updating Ombrine](updates.md) and
 [releasing.md](releasing.md).
 
 ### Browser interface that pages cannot imitate
@@ -411,6 +419,11 @@ two minutes hardware video stays off for the session (VP9 and AV1
 continue in Ombrine's own decoders). Video encoding for WebRTC does not
 use MediaCodec yet.
 
+On iOS, VideoToolbox runs in the Swift shell inside the app process.
+Go validates compressed access units and parameter sets before handing
+them to the decoder. iOS has no separate media helper: a native decoder
+crash terminates the app, and a native compromise has the app's access.
+
 On Windows, Media Foundation runs in the media helper as well, inside a
 Windows AppContainer with no network and no access to your files or
 registry. Hardware (GPU) decoding there is on by default. It needs more
@@ -480,8 +493,13 @@ process; it exists for troubleshooting and is unsafe.
   a page that decodes stored data (for example base64 or character
   codes) and then evaluates it is out of scope, and a list can still
   delete page text (see [content-blocker.md](content-blocker.md)).
-- **Certificate revocation and Certificate Transparency** are not
-  checked (Go's standard library doesn't do them).
+- **Certificate revocation is partial and Certificate Transparency is
+  off by default.** Ombrine checks a built-in revocation list (refreshed
+  with each release) and stapled OCSP responses, and never asks
+  certificate authorities itself, so a certificate revoked after the
+  release that its site does not staple is still accepted. Certificate
+  Transparency checks need a log list you choose (see
+  [privacy-security.md](privacy-security.md#certificate-transparency)).
 - **Resource abuse within budgets.** A page can still use a lot of CPU
   and memory up to its budgets, and many such tabs add up.
 - **Features under development.** Some protections are partial today;

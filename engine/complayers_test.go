@@ -297,6 +297,7 @@ func TestCompositorHorizontalBar(t *testing.T) {
 // lands on the nearest device pixel on the compositor instead of
 // declining.
 func TestCompositorFractionalOffset(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{}
 	tp := newCompPage(t, stripesPage("", ""), fl)
 	tp.Eval(`scrollTo(0, 100.5)`)

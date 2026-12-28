@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"browser/a11y"
+	"browser/engine"
 	"browser/internal/brand"
 	"browser/internal/geom"
 	"browser/internal/i18n"
@@ -57,8 +58,11 @@ type chromeAX struct {
 	stop     func()
 	unsub    func()
 
-	trees    map[*tab]*a11y.Mirror
-	tabIDs   map[*tab]a11y.NodeID
+	trees  map[*tab]*a11y.Mirror
+	tabIDs map[*tab]a11y.NodeID
+	// bound is the page each tab tree was given: a tab's page changes
+	// when it is discarded or restored, and the new page needs the tree
+	bound    map[*tab]*engine.Page
 	nextID   a11y.NodeID
 	dock     *inspectDock
 	dockTree *a11y.Mirror
@@ -82,7 +86,7 @@ type chromeAX struct {
 // connecting to the accessibility bus must not delay start-up).
 func (b *Browser) initAccessibility() {
 	ax := &chromeAX{
-		hub: a11y.NewHub(), trees: map[*tab]*a11y.Mirror{}, tabIDs: map[*tab]a11y.NodeID{},
+		hub: a11y.NewHub(), trees: map[*tab]*a11y.Mirror{}, tabIDs: map[*tab]a11y.NodeID{}, bound: map[*tab]*engine.Page{},
 		nextID: tabIDBase, names: map[a11y.NodeID]string{},
 	}
 	ax.root = ax.hub.NewTree()
@@ -149,6 +153,7 @@ func (b *Browser) a11ySync() {
 			// stop every page tree
 			for t, m := range ax.trees {
 				t.page.SetAccessibility(nil)
+				delete(ax.bound, t)
 				if b.ph.touch {
 					ax.hub.RemoveTree(m)
 					delete(ax.trees, t)
@@ -173,17 +178,15 @@ func (b *Browser) a11ySync() {
 					ax.hub.RemoveTree(m)
 					delete(ax.trees, t)
 					delete(ax.tabIDs, t)
+					delete(ax.bound, t)
 				}
 			}
 		}
 		return
 	}
+	// on reactivation reconcileTrees gives every tab a new tree
+	// (deactivation forgot the bindings)
 	reset := !ax.active
-	if reset {
-		for t, m := range ax.trees {
-			t.page.SetAccessibility(m)
-		}
-	}
 	ax.active = true
 	changed := b.reconcileTrees()
 	changed = b.reconcileInspectAccessibility() || changed
@@ -201,11 +204,23 @@ func (b *Browser) reconcileTrees() bool {
 	live := make(map[*tab]bool, len(b.tabs))
 	for _, t := range b.tabs {
 		live[t] = true
-		if ax.trees[t] == nil {
-			m := ax.hub.NewTree()
+		m := ax.trees[t]
+		if m != nil && ax.bound[t] != t.page {
+			// the tab was discarded or restored (discard.go), or the hub
+			// was inactive (its pages were detached): the previous page
+			// may still be shutting down and write to the tree, and the
+			// tree names its document; start a new one
+			ax.hub.RemoveTree(m)
+			m = nil
+		}
+		if m == nil {
+			m = ax.hub.NewTree()
 			ax.trees[t] = m
-			t.page.SetAccessibility(m)
 			changed = true
+		}
+		if ax.bound[t] != t.page {
+			t.page.SetAccessibility(m)
+			ax.bound[t] = t.page
 		}
 		if ax.tabIDs[t] == 0 {
 			ax.tabIDs[t] = ax.nextID
@@ -217,6 +232,7 @@ func (b *Browser) reconcileTrees() bool {
 			ax.hub.RemoveTree(m)
 			delete(ax.trees, t)
 			delete(ax.tabIDs, t)
+			delete(ax.bound, t)
 			changed = true
 		}
 	}

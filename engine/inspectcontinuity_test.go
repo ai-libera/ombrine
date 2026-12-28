@@ -42,7 +42,6 @@ func inspectWaitForPause(t *testing.T, tp *testPage, after uint64, line int) uin
 // observes the intervening navigation. A recording and queued actions
 // belong to the previous visit, even though the JavaScript heap survived.
 func TestInspectBackBeforeRefresh(t *testing.T) {
-	t.Parallel()
 	server := newBFServer(t, bfPages(`<script>window.count = 0</script>`))
 	target := newWebPage(t, func(c *Config) { c.Inspect = fakeInspectHost{} })
 	target.load(server.URL + "/a")

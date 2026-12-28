@@ -36,7 +36,7 @@ const maxDownloadRows = 500
 var downloadsTemplate = htmltemplate.Must(htmltemplate.New("downloads").Funcs(i18n.Funcs()).Funcs(htmltemplate.FuncMap{"pageKey": internalPageKey}).Parse(`<!DOCTYPE html>
 <html lang="{{Lang}}"><head><meta charset="utf-8">` + internalViewportMeta + `<title>{{.Title}}</title><style>` + internalCSS + `
 .dl{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-bottom:1px solid #eee}
-.dl .ic{flex:none;width:36px;height:44px;border:1px solid #bbb;border-radius:3px;background:#f4f6f8;font-size:10px;color:#555;text-align:center;line-height:44px;overflow:hidden}
+.dl .ic{flex:none;width:36px;min-height:44px;border:1px solid #bbb;border-radius:3px;background:#f4f6f8;font-size:10px;color:#555;text-align:center;line-height:4.4;overflow:hidden}
 .dl .bd{flex:1;min-width:0}
 .dl .nm{font-size:15px;color:#1a0dab;text-decoration:none;word-break:break-all}
 .dl .nm.off{color:#777;text-decoration:line-through}

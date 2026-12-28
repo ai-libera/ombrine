@@ -1075,7 +1075,7 @@ func TestSecModuleResolveExportBarrelAndCache(t *testing.T) {
 		if err != nil {
 			t.Fatalf("load cyclic graph: %v", err)
 		}
-		modB := rt.modules["b.js"]
+		modB := rt.modules[moduleKey{url: "b.js"}]
 		_, okA, ambA := rt.resolveExport(modA, "x", nil)
 		if okA || !ambA {
 			t.Fatalf("resolveExport(a, x) = (ok=%v, amb=%v), want (false, true)", okA, ambA)

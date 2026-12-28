@@ -7,8 +7,47 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+### Security
+
+- A page could stop a scrolled text box from painting by giving it a tiny
+  line height.
+- Subresource requests that leave a site and are redirected back to it
+  now count as cross-site: they send `Sec-Fetch-Site: cross-site` and no
+  `SameSite=Strict` or `Lax` cookies. CORS preflights say `Sec-Fetch-Mode: cors` and
+  `Sec-Fetch-Dest: empty`.
+- `upgrade-insecure-requests` now also applies to modules fetched ahead of
+  time, so an `http:` JSON or JavaScript module is never loaded over plain
+  HTTP from a page that asks for the upgrade. Service workers no longer
+  fetch modules ahead of time.
+- A text box of more than 10,000 lines no longer re-measures its whole
+  text on every caret blink and keystroke.
+- The developer tools Console formats only the part of a huge string or
+  error stack that it shows.
+- A service worker stored in the profile runs only if its script has the
+  site's own origin.
+- The security model describes the update check and the revocation list.
+
+## [0.5.0] - 2026-12-28
+
+### Added
+
+- Import JSON modules with `with { type: "json" }`, in static and dynamic
+  imports and module workers. Module loading checks the response MIME
+  type, CSP, CORS and integrity metadata. Contributed by
+  [@drewwells](https://github.com/drewwells) in
+  [#20](https://github.com/ombrine/ombrine/pull/20).
+- Developer tools with a desktop dock and a separate tab on phones:
+  inspect elements and accessibility, edit CSS and storage, inspect
+  network responses, debug JavaScript with breakpoints and watches,
+  record performance and compare memory snapshots. Open them with F12,
+  Ctrl+Shift+I or Inspect in a page's context menu.
+
 ### Changed
 
+- Follow the system text size on Android and iOS, including live changes.
+  Menus, prompts and browser controls make room for larger labels and
+  scroll when needed. Android page text follows the preference; iOS pages
+  can opt in with `font: -apple-system-body`.
 - JavaScript runs faster again, about 15% on average in game logic and
   small scripts: small numeric functions run without a call frame,
   counted loops, property and element updates, array pushes, string
@@ -28,6 +67,17 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Remove the empty subtitle space under single-line site-control switches,
+  including **Clear site data on leaving**.
+- Show focus indicators for autofocus and page-script focus according
+  to keyboard or pointer use, including dialog focusing and explicit
+  `focusVisible` options. Contributed by
+  [@drewwells](https://github.com/drewwells) in
+  [#19](https://github.com/ombrine/ombrine/pull/19).
+- Buttons inside links now follow the link when they have no form action
+  to perform. Contributed by
+  [@drewwells](https://github.com/drewwells) in
+  [#18](https://github.com/ombrine/ombrine/pull/18).
 - Keep the text cursor of form fields in step with the text when the page
   sets letter-spacing, word-spacing or font features. Contributed by
   [@ai-libera](https://github.com/ai-libera) in

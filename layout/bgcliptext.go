@@ -85,7 +85,7 @@ func (p *painter) textClipMask(b *Box, area geom.Rect) *image.Alpha {
 		if !rectsIntersect(c.Transform().TransformRect(r), dev) {
 			continue
 		}
-		text.DrawText(c, f.fr.glyphs, origin, black)
+		text.DrawPackedText(c, f.fr.glyphs, f.fr.gfonts, origin, black)
 		// the -webkit-text-stroke area is part of the mask whatever its
 		// color (Blink paints the clip with all text colors black)
 		cs := f.fr.style
@@ -94,7 +94,7 @@ func (p *painter) textClipMask(b *Box, area geom.Rect) *image.Alpha {
 		}
 		if cs != nil {
 			if sw := cs.WebkitTextStrokeWidth; sw > 0 && !math.IsInf(sw, 0) {
-				text.StrokeText(c, f.fr.glyphs, origin, gfx.StrokeStyle{Width: sw, Join: gfx.MiterJoin, MiterLimit: 4}, black)
+				text.StrokePackedText(c, f.fr.glyphs, f.fr.gfonts, origin, gfx.StrokeStyle{Width: sw, Join: gfx.MiterJoin, MiterLimit: 4}, black)
 			}
 		}
 		drawn = true

@@ -78,3 +78,31 @@ func TestDivLongUnbrokenWord(t *testing.T) {
 		}
 	}
 }
+
+// A textarea of more than maxFieldLines lines with a long tail keeps its
+// caret geometry cheap when the caret is past the wrapped lines: it used
+// to fall through to the single-line path and measure the whole value
+// on every caret blink and keystroke.
+func TestTextareaCaretPastMaxFieldLines(t *testing.T) {
+	t.Parallel()
+	tp := loadPage(t, `<textarea id=ta style="width:300px;height:120px"></textarea>
+<script>ta.value = "x\n".repeat(10050) + "y".repeat(1 << 20)</script>`)
+	tp.idle()
+	tp.do(func(d *Doc) {
+		n := d.ds.doc.GetElementByID("ta")
+		g, ok := d.ds.fieldGeometry(n)
+		if !ok {
+			t.Fatal("no field geometry")
+		}
+		r := []rune(n.Value())
+		d.ds.caretRect(n, g, r, 0) // wraps (cached) once
+		t0 := time.Now()
+		c := d.ds.caretRect(n, g, r, len(r))
+		if el := time.Since(t0); el > 2*time.Second {
+			t.Errorf("caret geometry past the wrapped lines took %v", el)
+		}
+		if c.Min.Y < g.content.Min.Y-g.sy+float64(maxFieldLines-1)*g.lineH {
+			t.Errorf("caret %v is not below the wrapped lines (line height %v)", c, g.lineH)
+		}
+	})
+}

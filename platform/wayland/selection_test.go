@@ -126,7 +126,7 @@ func TestSelectionCancelDuringWrite(t *testing.T) {
 	}
 }
 
-// TestConcurrentObjectCreationSequentialIDs checks that concurrent
+// TestConcurrentObjectCreation checks that concurrent
 // goroutines creating Wayland objects (Present frame callbacks/buffers,
 // WritePrimary/WriteClipboard sources, SetIcon icons/buffers) always
 // send new_id requests in strict sequential order on the wire, as
@@ -135,6 +135,18 @@ func TestConcurrentObjectCreation(t *testing.T) {
 	g := append(defaultGlobals(), fakeGlobal{20, "xdg_toplevel_icon_manager_v1", 1})
 	s := newFakeServer(t, g)
 	win := openFake(t, s, 64, 48)
+	// Exercise socket backpressure as well as object ordering. The fake
+	// compositor must keep reading requests while event delivery is blocked,
+	// just as a compositor using nonblocking Wayland event delivery does.
+	if err := win.c.uc.SetWriteBuffer(4096); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	uc := s.uc
+	s.mu.Unlock()
+	if err := uc.SetWriteBuffer(4096); err != nil {
+		t.Fatal(err)
+	}
 	kb := s.object("wl_keyboard")
 	s.send(newMsg(kb, 1).u32(s.nextSerial()).u32(s.surf()).array(nil))
 	waitEvent(t, win, "focus", func(e ptypes.Event) bool { _, ok := e.(ptypes.FocusEvent); return ok })

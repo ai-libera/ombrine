@@ -748,7 +748,9 @@ func focusableAncestor(n *dom.Node) *dom.Node {
 func (ds *docState) mouseDownDefault(target *dom.Node) {
 	f := focusableAncestor(target)
 	if f != ds.doc.Focused() {
-		ds.focus(f, false)
+		ds.focusByPointer(f)
+	} else if f != nil {
+		ds.doc.SetFocusIndicated(false)
 	}
 	if f != nil && isTextControl(f) && f == ds.in.editNode {
 		if idx, ok := ds.caretFromPoint(f); ok {
@@ -863,7 +865,7 @@ func (ds *docState) focus(n *dom.Node, keyboard bool) {
 	if n != nil && !n.IsConnected() {
 		n = nil
 	}
-	ds.doc.SetFocus(n, keyboard || (n != nil && isTextControl(n)))
+	ds.doc.SetFocus(n, n != nil && (keyboard || ds.doc.ScriptFocusVisible(n)))
 	ds.storeEditSelection()
 	ds.in.validation = ""
 	ds.in.editNode = nil
@@ -898,6 +900,15 @@ func (ds *docState) focus(n *dom.Node, keyboard bool) {
 			ds.scrollIntoViewIfNeeded(n)
 		}
 	}
+}
+
+// focusByPointer moves focus to n for a mouse or touch action, after which
+// a script's focus() is not indicated either (dom.SetFocusIndicated).
+func (ds *docState) focusByPointer(n *dom.Node) {
+	if n != nil {
+		ds.doc.SetFocusIndicated(false)
+	}
+	ds.focus(n, false)
 }
 
 // focusChangedByScript updates editing state after script focus()/blur()
@@ -1053,6 +1064,9 @@ func (ds *docState) handleKey(k platform.KeyEvent) {
 			}
 		}
 		return
+	}
+	if !k.Mods.Ctrl() && !k.Mods.Alt() && !k.Mods.Meta() && !isModifierKey(k.Key) {
+		ds.doc.SetFocusIndicated(true) // before the page's handlers move focus
 	}
 	ok := ds.dispatch(target, keyEvent("keydown", k))
 	if !ds.current() {

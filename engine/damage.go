@@ -3,7 +3,6 @@ package engine
 import (
 	"image"
 	"math"
-	"sync/atomic"
 
 	"browser/dom"
 	"browser/gfx"
@@ -58,11 +57,6 @@ type directCache struct {
 // damageMaxArea is the fraction of the viewport above which a damaged
 // frame is painted whole (one walk of the display list either way).
 const damageMaxArea = 0.6
-
-// forceDirectPaint makes paintTiled decline every frame (tests of the
-// damage-tracked direct path). Atomic: tests set it while page loops
-// paint.
-var forceDirectPaint atomic.Bool
 
 // overlaysActive reports whether engine overlays that the item hashes do
 // not describe may be painted (text field caret and selection, IME

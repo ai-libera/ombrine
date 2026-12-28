@@ -20,6 +20,7 @@ const coiSABWorker = `onmessage = function(e) {
 };`
 
 func TestCOISharedArrayBufferExposure(t *testing.T) {
+	t.Parallel()
 	probe := `<script>console.log('sab ' + typeof SharedArrayBuffer + ' ' + typeof Atomics + ' ' + crossOriginIsolated)</script>`
 	sites := newReSites(t, map[string]reRoute{
 		"A/iso":   {hdr: coiIsoHdr, body: probe},

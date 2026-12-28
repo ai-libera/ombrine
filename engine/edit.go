@@ -734,6 +734,10 @@ func (ds *docState) caretRect(n *dom.Node, g fieldGeom, r []rune, i int) geom.Re
 			}
 			y += g.lineH
 		}
+		// past the last wrapped line (maxFieldLines): the start of the
+		// next line, never the single-line path below, which would
+		// measure the whole value
+		return geom.RectXYWH(g.content.Min.X-g.sx, y+(g.lineH-(g.asc+g.desc))/2, 1, g.asc+g.desc)
 	}
 	var x float64
 	if bl := buildFieldBidiLine(&g, r); bl != nil {

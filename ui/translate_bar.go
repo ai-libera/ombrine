@@ -110,8 +110,19 @@ func (b *Browser) xlBarRect() (geom.Rect, bool) {
 		y = r.Max.Y
 	} else if r, ok := b.gpuBarRect(); ok {
 		y = r.Max.Y
+	} else {
+		return b.scrollBarRect(b.xlBarBox(y), false), true
 	}
-	return b.infoBarRect(y, false), true
+	return b.xlBarBox(y), true
+}
+
+func (b *Browser) xlBarBox(y float64) geom.Rect {
+	r := b.infoBarRect(y, false)
+	if t := b.xlBarTab(); t != nil && b.uiFontSize() > phFontSize {
+		msg, _ := b.xlBarState(t)
+		r = b.fitBarText(r, []string{msg})
+	}
+	return r
 }
 
 // xlBarState returns the bar's message and buttons (full labels).
@@ -200,7 +211,8 @@ func (b *Browser) xlBarParts(p *painter, r geom.Rect, t *tab) (msg string, msgR 
 			if len(bs) == 1 {
 				w = min(w, row.Max.X-left)
 			}
-			bs[i].r = geom.RectXYWH(x-w, row.Min.Y+5, w, row.H()-10)
+			h := min(row.H(), max(row.H()-10, p.lineHeight(0)+4))
+			bs[i].r = geom.RectXYWH(x-w, row.Min.Y+(row.H()-h)/2, w, h)
 			x = bs[i].r.Min.X - 8
 		}
 		if bs[0].r.Min.X >= left || len(bs) == 1 {
@@ -296,7 +308,7 @@ func (b *Browser) xlBarMouse(e platform.MouseEvent) bool {
 		b.fxDirty()
 	}
 	pt := b.devPt(e.X, e.Y)
-	in := r.Contains(pt) && e.Kind != platform.MouseLeave
+	in := e.Y >= b.ch && r.Contains(pt) && e.Kind != platform.MouseLeave
 	h := ""
 	if in {
 		h = b.xlBarHit(pt)

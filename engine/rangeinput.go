@@ -47,7 +47,7 @@ func (ds *docState) rangePress(target *dom.Node) bool {
 		return false
 	}
 	if f := focusableAncestor(target); f != ds.doc.Focused() {
-		ds.focus(f, false)
+		ds.focusByPointer(f)
 		if !ds.current() || !el.IsConnected() {
 			return true
 		}

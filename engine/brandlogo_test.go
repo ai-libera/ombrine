@@ -72,6 +72,7 @@ var (
 // in both schemes, the lettering in Ink on light and Vellum on dark.
 // LOGO_SHOT_DIR saves the screenshots.
 func TestBrandLogoOnPages(t *testing.T) {
+	t.Parallel()
 	for _, page := range []string{"about:welcome", "about:version"} {
 		counts := map[bool][3]int{}
 		for _, dark := range []bool{false, true} {

@@ -633,7 +633,6 @@ html, body { margin: 0; padding: 0; }
 }
 
 func TestCompAnimReducedMotionRespected(t *testing.T) {
-	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write([]byte(`<!DOCTYPE html><html><head><style>` + testSpinnerCSS + `

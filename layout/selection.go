@@ -178,7 +178,7 @@ func (t *Tree) fragDOMRange(fr *frag) (n *dom.Node, a, b int, tm *textMap) {
 	if tm == nil {
 		return nil, 0, 0, nil
 	}
-	return fr.box.Node, tm.domOf(fr.start), tm.domOf(fr.end), tm
+	return fr.box.Node, tm.domOf(int(fr.start)), tm.domOf(int(fr.end)), tm
 }
 
 // fragOrigin returns the absolute layout origin of frag coordinates.
@@ -199,18 +199,18 @@ func glyphSpans(fr *frag) [][2]int {
 	out := make([][2]int, n)
 	cl := make([]int, n)
 	for i, g := range fr.glyphs {
-		cl[i] = fr.cbase + g.Cluster
+		cl[i] = int(fr.cbase) + int(g.Cluster)
 	}
 	sorted := append([]int(nil), cl...)
 	sort.Ints(sorted)
 	for i, c := range cl {
 		k := sort.SearchInts(sorted, c+1)
-		end := fr.end
+		end := int(fr.end)
 		if k < len(sorted) {
 			end = sorted[k]
 		}
-		if end > fr.end {
-			end = fr.end
+		if end > int(fr.end) {
+			end = int(fr.end)
 		}
 		out[i] = [2]int{c, end}
 	}
@@ -224,7 +224,7 @@ func fragSource(fr *frag) string {
 		return ""
 	}
 	r := fr.box.ifcRoot
-	if r == nil || r.ifc == nil || fr.end > len(r.ifc.para) || fr.start < 0 || fr.start > fr.end {
+	if r == nil || r.ifc == nil || int(fr.end) > len(r.ifc.para) || fr.start < 0 || fr.start > fr.end {
 		return ""
 	}
 	return r.ifc.para
@@ -261,13 +261,13 @@ func clusterStops(fr *frag, spans [][2]int, gi int, para string) []int {
 // paragraph offset off.
 func fragXAt(fr *frag, off int) float64 {
 	rtl := fr.level%2 == 1
-	if off <= fr.start {
+	if off <= int(fr.start) {
 		if rtl {
 			return fr.w
 		}
 		return 0
 	}
-	if off >= fr.end {
+	if off >= int(fr.end) {
 		if rtl {
 			return 0
 		}
@@ -306,7 +306,7 @@ func fragXAt(fr *frag, off int) float64 {
 func fragOffsetAt(fr *frag, x float64) int {
 	rtl := fr.level%2 == 1
 	if len(fr.glyphs) == 0 {
-		return fr.start
+		return int(fr.start)
 	}
 	spans := glyphSpans(fr)
 	for i, g := range fr.glyphs {
@@ -330,7 +330,7 @@ func fragOffsetAt(fr *frag, x float64) int {
 			return s[1]
 		}
 	}
-	return fr.end
+	return int(fr.end)
 }
 
 // ---------------------------------------------------------------------------
@@ -454,11 +454,11 @@ func (t *Tree) fragSelection(fr *frag, sr selRange) (int, int, bool) {
 		return 0, 0, false
 	}
 	pa, pb := tm.paraOf(a), tm.paraOf(b)
-	if pa < fr.start {
-		pa = fr.start
+	if pa < int(fr.start) {
+		pa = int(fr.start)
 	}
-	if pb > fr.end {
-		pb = fr.end
+	if pb > int(fr.end) {
+		pb = int(fr.end)
 	}
 	if pb <= pa {
 		return 0, 0, false

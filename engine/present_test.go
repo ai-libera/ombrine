@@ -70,15 +70,14 @@ func (m *presentMirror) check(t *testing.T, p *Page, what string) {
 // the ui shows always equals the frame (including compositor frames in
 // between).
 func TestPartialPresent(t *testing.T) {
+	t.Parallel()
 	s := newServer(t, map[string]string{"/s": skeletonPage(), "/v": vpPage()})
 	for _, direct := range []bool{false, true} {
 		for _, pg := range []string{"/s", "/v"} {
 			t.Run(fmt.Sprintf("direct=%v%s", direct, pg), func(t *testing.T) {
 				m := &presentMirror{}
-				// (reset after the page is closed: cleanups run last in, first out)
-				forceDirectPaint.Store(direct)
-				t.Cleanup(func() { forceDirectPaint.Store(false) })
 				tp := newTestPage(t, false, func(c *Config) { c.OnFrame = m.onFrame })
+				tp.directPaint.Store(direct)
 				tp.load(s.URL + pg)
 				tp.do(func(d *Doc) {
 					p := d.ds.p

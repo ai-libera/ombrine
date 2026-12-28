@@ -106,17 +106,19 @@ func styleDiffStr(a, b *css.ComputedStyle) string {
 // the same family later on (it loads fonts lazily), so a reused
 // fragment may hold an equivalent face (same glyphs and advances, which
 // are compared).
-func glyphsSame(a, b []text.Glyph) bool {
+func glyphsSamePacked(a text.PackedGlyphs, af *text.GlyphFonts, b text.PackedGlyphs, bf *text.GlyphFonts) bool {
 	if len(a) != len(b) {
 		return false
 	}
 	for i := range a {
 		x, y := a[i], b[i]
-		if !faceSame(x.Face, y.Face) {
+		if !faceSame(x.FaceOf(af), y.FaceOf(bf)) || x.SizeOf(af) != y.SizeOf(bf) {
 			return false
 		}
-		x.Face, y.Face = nil, nil
-		if x != y {
+		// the font indices may differ between the two tables
+		if x.X != y.X || x.Advance != y.Advance || x.Cluster != y.Cluster ||
+			x.XOffset != y.XOffset || x.YOffset != y.YOffset ||
+			x.ID != y.ID || x.UprightOf(af) != y.UprightOf(bf) {
 			return false
 		}
 	}
@@ -330,12 +332,12 @@ func fragDiff(r *style.Resolver, root *Box, m map[*Box]*Box) string {
 					out = fmt.Sprintf("%s: %+v, want %+v", where, *fa, *fb)
 					return false
 				}
-				if !glyphsSame(fa.glyphs, fb.glyphs) {
+				if !glyphsSamePacked(fa.glyphs, fa.gfonts, fb.glyphs, fb.gfonts) {
 					out = fmt.Sprintf("%s (y=%v, box %s): glyphs differ: %d glyphs, want %d", where, a.Y, boxName(fa.box), len(fa.glyphs), len(fb.glyphs))
 					for k := 0; k < len(fa.glyphs) && k < len(fb.glyphs); k++ {
 						if !reflect.DeepEqual(fa.glyphs[k], fb.glyphs[k]) {
 							out += fmt.Sprintf("; first at %d: %+v, want %+v", k, fa.glyphs[k], fb.glyphs[k])
-							if fx, fy := fa.glyphs[k].Face, fb.glyphs[k].Face; fx != nil && fy != nil {
+							if fx, fy := fa.glyphs[k].FaceOf(fa.gfonts), fb.glyphs[k].FaceOf(fb.gfonts); fx != nil && fy != nil {
 								out += fmt.Sprintf(" (faces %s %d %v %d, want %s %d %v %d)", fx.Family(), fx.Weight(), fx.Style(), fx.Stretch(), fy.Family(), fy.Weight(), fy.Style(), fy.Stretch())
 							}
 							break
@@ -1334,9 +1336,9 @@ func TestCarriedDerivedStyles(t *testing.T) {
 		if a == nil || b == nil || len(a.Kids) == 0 || len(b.Kids) == 0 {
 			t.Fatalf("#%s: no box", tc.probe)
 		}
-		c := *b.Kids[0].Style
+		c := b.Kids[0].Style.Clone()
 		c.Color = css.Color{R: 1, A: 255}
-		if styleSame(a.Kids[0].Style, &c, true) {
+		if styleSame(a.Kids[0].Style, c, true) {
 			t.Fatalf("#%s: styleSame ignores a computed color change", tc.probe)
 		}
 	}

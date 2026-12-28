@@ -83,8 +83,13 @@ test/built-ins pass) and the remaining failure groups are documented in
 ## ES modules (`RunModule`, `ImportModule`, `SetModuleHost`)
 - **Loading.**
   - Loading is synchronous through `ModuleHost`.
-  - Import attributes (`with { type: "json" }`) are parsed but ignored, so
-    there are no JSON or CSS modules.
+  - JSON modules (`with { type: "json" }`, hosts with `JSONModuleHost`) are
+    the only typed modules: no CSS or text modules (importing one fails like a
+    failed fetch). Service workers have no
+    JSON modules (their script resource map holds scripts), a page's
+    service worker sees their request destination as "script", and
+    `<link rel=modulepreload as=json>` is not handled. A module that fails to
+    parse is fetched and parsed again on the next import.
 - **Evaluation** is a simplified version of the spec's algorithm.
   - Modules run depth-first in post-order.
   - A module whose dependencies are all synchronous runs synchronously.
@@ -298,6 +303,14 @@ test/built-ins pass) and the remaining failure groups are documented in
       comparison was effect-free.
     - a mapped arguments object with no parameter mapped is created as
       an unmapped one (no exotic).
+    - not landed (2026-12-28): new fused opcodes measured -1.2% on pc4
+      because growing numOps/opInfo/fuseNext changes the package init
+      code and shifts all text by 32 bytes, moving run1 off its hot
+      alignment (dummy opcodes alone: -6 to -14% on some workloads).
+      Dynamic next-instruction peepholes in existing handlers gave only
+      +2.5%, within that layout noise, and were dropped. Measure any
+      run1 or opcode-table change against alignment effects first.
+      Patch and report: /mnt/work/js-peepholes-2026-12-28/.
     Interleaved rounds against the previous build (a quiet lab host,
     min of 6): corpus geomean -11% (navier -32%, pow -24%, sha256 -18%,
     json -12%, richards -12%, deltablue -10%; typical, vdom, strings,

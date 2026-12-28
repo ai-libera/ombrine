@@ -146,6 +146,7 @@ func sortedLogs(tp *testPage) []string {
 }
 
 func TestJSTierFirstPartyAdmission(t *testing.T) {
+	t.Parallel()
 	s := newTierServer(t, tierPages)
 	var notified atomic.Int64
 	ov := &jsTierOverride{}
@@ -229,6 +230,7 @@ func TestJSTierFirstPartyAdmission(t *testing.T) {
 
 // The profile's tiers (global and per site) apply without a tab override.
 func TestJSTierFromProfile(t *testing.T) {
+	t.Parallel()
 	s := newTierServer(t, tierPages)
 	prof := guiProfile()
 	prof.Prefs().SetJSTier(profile.JSFirstParty)
@@ -247,7 +249,6 @@ func TestJSTierFromProfile(t *testing.T) {
 
 // A page cached under one tier is loaded again under another.
 func TestJSTierBFCache(t *testing.T) {
-	t.Parallel()
 	s := newBFServer(t, bfPages(`<script>document.title = "A-JS"</script>`))
 	ov := &jsTierOverride{}
 	ov.set("127.0.0.1", profile.JSFirstParty)

@@ -775,7 +775,7 @@ func (t *Tree) fragHighlights(x *hlIndex, fr *frag, fn func(pa, pb int, idx int3
 		if b <= a {
 			continue
 		}
-		pa, pb := max(tm.paraOf(a), fr.start), min(tm.paraOf(b), fr.end)
+		pa, pb := max(tm.paraOf(a), int(fr.start)), min(tm.paraOf(b), int(fr.end))
 		if pb > pa {
 			fn(pa, pb, spans[k].idx)
 		}

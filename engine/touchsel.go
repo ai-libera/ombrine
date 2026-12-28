@@ -139,7 +139,7 @@ func (ds *docState) touchSelectAt(target *dom.Node, cx, cy float64) TouchPress {
 	in := &ds.in
 	if f := focusableAncestor(target); f != nil && isTextControl(f) {
 		if ds.doc.Focused() != f {
-			ds.focus(f, false)
+			ds.focusByPointer(f)
 			if !ds.current() || ds.doc.Focused() != f {
 				return TouchPressNone
 			}
@@ -171,7 +171,7 @@ func (ds *docState) touchSelectAt(target *dom.Node, cx, cy float64) TouchPress {
 	}
 	if host := editingHost(target); host != nil {
 		if ds.doc.Focused() != host {
-			ds.focus(host, false)
+			ds.focusByPointer(host)
 			if !ds.current() {
 				return TouchPressNone
 			}

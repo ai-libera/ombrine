@@ -399,24 +399,25 @@ func (b *Browser) pkLayout(p *painter, d *dialogState) pkLayoutT {
 	if a.failed != "" {
 		l.failed = wrapDialogText(p, a.failed, inner)
 	}
-	y := y0 + dialogPad + dialogLineH + 6 // title
-	l.pill = geom.RectXYWH(x0+dialogPad, y, inner, pkPillH)
-	y += pkPillH + 10
-	y += float64(len(l.msg)) * dialogLineH
+	line := p.lineHeight(dialogLineH)
+	y := y0 + dialogPad + line + 6 // title
+	l.pill = geom.RectXYWH(x0+dialogPad, y, inner, max(pkPillH, p.lineHeight(0)+8))
+	y += l.pill.H() + 10
+	y += float64(len(l.msg)) * line
 	if n := min(len(r.Accounts)-a.first, pkMaxRows); n > 0 {
 		y += 8
 		for i := 0; i < n; i++ {
-			l.rows = append(l.rows, geom.RectXYWH(x0+dialogPad, y, inner, pkRowH))
-			y += pkRowH
+			l.rows = append(l.rows, geom.RectXYWH(x0+dialogPad, y, inner, max(pkRowH, 2*p.lineHeight(0)+8)))
+			y += l.rows[i].H()
 		}
 	}
 	if len(l.failed) > 0 {
-		y += 6 + float64(len(l.failed))*dialogLineH
+		y += 6 + float64(len(l.failed))*line
 	}
 	if r.Password {
 		y += 10
-		l.pass = geom.RectXYWH(x0+dialogPad, y, inner, pkFieldH)
-		y += pkFieldH
+		l.pass = geom.RectXYWH(x0+dialogPad, y, inner, max(pkFieldH, p.lineHeight(0)+8))
+		y += l.pass.H()
 	}
 	y += 16
 	_, okLabel := pkTitle(r)
@@ -431,7 +432,22 @@ func (b *Browser) pkLayout(p *painter, d *dialogState) pkLayoutT {
 	}
 	y += dialogPad
 	l.box = geom.Rect{Min: geom.Pt(x0, y0), Max: geom.Pt(x0+w, y)}
+	d.scrollLayout(b.uiH(), &l.box, &l.pass, &l.ok, &l.cancel, &l.pill)
+	if d.scroll > 0 {
+		l.anchored = false
+		for i := range l.rows {
+			l.rows[i] = l.rows[i].Translate(0, -d.scroll)
+		}
+	}
 	return l
+}
+
+func (p *painter) accountBaseline(r geom.Rect, i float64) float64 {
+	if p.size <= phFontSize {
+		return r.Min.Y + 17*(1+i)
+	}
+	line := p.lineHeight(0)
+	return p.baseline(r.Min.Y+4+i*line, line)
 }
 
 // paintPKDialog draws the page layer under t's passkey prompt: the page
@@ -492,9 +508,10 @@ func (b *Browser) paintPKPanel(p *painter) {
 	}
 	x := l.box.Min.X + dialogPad
 	inner := l.box.W() - 2*dialogPad
+	line := p.lineHeight(dialogLineH)
 	y := l.box.Min.Y + dialogPad
 	title, okLabel := pkTitle(r)
-	p.boldText(title, x, p.baseline(y, dialogLineH), inner, colText)
+	p.boldText(title, x, p.baseline(y, line), inner, colText)
 	// the origin as the address bar shows it
 	pr := l.pill
 	p.round(pr, pr.H()/2, colField)
@@ -508,8 +525,8 @@ func (b *Browser) paintPKPanel(p *painter) {
 	p.text(l.site, pr.Min.X+32, p.baseline(pr.Min.Y, pr.H()), pr.W()-40, colText)
 	y = pr.Max.Y + 10
 	for _, s := range l.msg {
-		p.text(s, x, p.baseline(y, dialogLineH), inner, colTextDim)
-		y += dialogLineH
+		p.text(s, x, p.baseline(y, line), inner, colTextDim)
+		y += line
 	}
 	for i, rr := range l.rows {
 		k := a.first + i
@@ -518,21 +535,21 @@ func (b *Browser) paintPKPanel(p *painter) {
 			p.round(rr, 4, colSelRow)
 		}
 		name := cleanDialogText(acc.Name, true)
-		p.text(name, rr.Min.X+10, rr.Min.Y+17, rr.W()-20, colText)
+		p.text(name, rr.Min.X+10, p.accountBaseline(rr, 0), rr.W()-20, colText)
 		if det := cleanDialogText(acc.Detail, true); det != "" && det != name {
-			p.text(det, rr.Min.X+10, rr.Min.Y+34, rr.W()-20, colTextDim)
+			p.text(det, rr.Min.X+10, p.accountBaseline(rr, 1), rr.W()-20, colTextDim)
 		}
 	}
 	if len(l.failed) > 0 {
 		var fy float64
 		if !l.pass.Empty() {
-			fy = l.pass.Min.Y - 10 - float64(len(l.failed))*dialogLineH
+			fy = l.pass.Min.Y - 10 - float64(len(l.failed))*line
 		} else {
-			fy = l.ok.Min.Y - 16 - float64(len(l.failed))*dialogLineH
+			fy = l.ok.Min.Y - 16 - float64(len(l.failed))*line
 		}
 		for _, s := range l.failed {
-			p.text(s, x, p.baseline(fy, dialogLineH), inner, colError)
-			fy += dialogLineH
+			p.text(s, x, p.baseline(fy, line), inner, colError)
+			fy += line
 		}
 	}
 	if !l.pass.Empty() {

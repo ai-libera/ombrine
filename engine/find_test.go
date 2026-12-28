@@ -167,6 +167,7 @@ func TestFindScrollIntoView(t *testing.T) {
 // cache, the damage-tracked direct path and stationary frames never show
 // stale highlights.
 func TestFindHighlightPaint(t *testing.T) {
+	t.Parallel()
 	page := `<!doctype html><body style="margin:0;font:20px/30px sans-serif;background:#fff"><p id=x>The needle and another needle, <b>nee</b>dle.</p>` +
 		tileFiller(40, "") + `</body>`
 	tp, rec := newFindPage(t, page)
@@ -192,8 +193,8 @@ func TestFindHighlightPaint(t *testing.T) {
 	}
 	for _, direct := range []bool{false, true} {
 		t.Run(fmt.Sprintf("direct=%v", direct), func(t *testing.T) {
-			forceDirectPaint.Store(direct)
-			defer forceDirectPaint.Store(false)
+			tp.directPaint.Store(direct)
+			defer tp.directPaint.Store(false)
 			tp.do(func(d *Doc) { tileStep(t, d, "initial", !direct) })
 			tp.find(rec, "paragraph", FindOptions{})
 			tp.do(func(d *Doc) { tileStep(t, d, "new query", !direct) })

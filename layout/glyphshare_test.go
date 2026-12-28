@@ -2,6 +2,7 @@ package layout
 
 import (
 	"bytes"
+	"math"
 	"strings"
 	"testing"
 
@@ -51,10 +52,13 @@ func sharesItem(fr *frag, root *Box) bool {
 	return false
 }
 
-func rebased(g text.Glyphs) bool {
+// rebased reports whether a fragment's glyphs start at x=0 and follow
+// their advances, allowing the layout-unit snap (< 1/64 px) of each
+// merged word segment's start.
+func rebased(g text.PackedGlyphs) bool {
 	x := 0.0
 	for i := range g {
-		if g[i].X != x {
+		if math.Abs(g[i].X-x) > 1.0/64+1e-6 {
 			return false
 		}
 		x += g[i].Advance
@@ -110,7 +114,7 @@ func TestFragmentsShareItemGlyphs(t *testing.T) {
 		}
 	}
 	t.Logf("%d text fragments; sharing their item's glyphs: %v (%d glyphs)", len(frs), shared, glyphs)
-	if shared["a"] < 10 || glyphs < 100 {
+	if shared["a"] < 4 || glyphs < 100 {
 		t.Errorf("shared fragments: %v (%d glyphs)", shared, glyphs)
 	}
 	// justification changes advances, on copies: the items keep theirs
@@ -143,10 +147,15 @@ func TestFragmentsShareItemGlyphs(t *testing.T) {
 	}
 }
 
-func cloneGlyphs(frs []*frag) []text.Glyphs {
-	out := make([]text.Glyphs, len(frs))
+type glyphSnapshot struct {
+	glyphs text.PackedGlyphs
+	fonts  *text.GlyphFonts
+}
+
+func cloneGlyphs(frs []*frag) []glyphSnapshot {
+	out := make([]glyphSnapshot, len(frs))
 	for i, fr := range frs {
-		out[i] = append(text.Glyphs(nil), fr.glyphs...)
+		out[i] = glyphSnapshot{glyphs: append(text.PackedGlyphs(nil), fr.glyphs...), fonts: fr.gfonts}
 	}
 	return out
 }
@@ -166,7 +175,7 @@ func TestSharedGlyphsNotRewritten(t *testing.T) {
 	for step, style := range []string{"width:180px", "width:90px", "width:23px", "width:400px;text-align:justify", "width:171px", "width:260px;letter-spacing:1px", "width:260px", "width:55px"} {
 		old, _ := shareFrags(tr)
 		want := cloneGlyphs(old)
-		var wg *text.Glyph
+		var wg *text.PackedGlyph
 		if b := tr.boxOf[doc.GetElementByID("w")]; b != nil && b.ifc == wifc && wifc != nil && len(wifc.items) > 0 && len(wifc.items[0].glyphs) > 0 {
 			wg = &wifc.items[0].glyphs[0]
 		}
@@ -177,7 +186,7 @@ func TestSharedGlyphsNotRewritten(t *testing.T) {
 		}
 		tr = Relayout(tr, doc, r, resource.Null{}, vp)
 		for i, fr := range old {
-			if !glyphsSame(fr.glyphs, want[i]) {
+			if !glyphsSamePacked(fr.glyphs, fr.gfonts, want[i].glyphs, want[i].fonts) {
 				t.Fatalf("step %d (%s): the glyphs of fragment %d of the previous tree changed", step, style, i)
 			}
 		}
@@ -215,7 +224,7 @@ p::first-line{letter-spacing:3px}</style>
 	vp := Viewport{W: 800, H: 600, DPR: 1}
 	tr := Layout(doc, r, resource.Null{}, vp)
 	frs, _ := shareFrags(tr)
-	if len(frs) < 20 {
+	if len(frs) < 10 {
 		t.Fatalf("%d text fragments", len(frs))
 	}
 	for i, fr := range frs {

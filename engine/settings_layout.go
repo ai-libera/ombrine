@@ -21,8 +21,8 @@ const settingsLayoutCSS = `
 header{flex-wrap:wrap;row-gap:10px}
 header form.ssearch{flex:1 1 220px;max-width:420px;min-width:0}
 header form.ssearch{position:relative;align-items:center}
-header input[type=search]{flex:1;min-width:0;font-size:15px;line-height:22px;height:auto;padding:6px 34px 7px 14px;border:1px solid #bbb;border-radius:18px;background:#fff;color:#222}
-header a.sclear{position:absolute;right:6px;top:50%;margin-top:-13px;width:26px;height:26px;line-height:26px;text-align:center;border-radius:13px;color:#5f6368;text-decoration:none;font-size:18px}
+header input[type=search]{flex:1;min-width:0;font-size:15px;line-height:1.46667;height:auto;padding:6px 34px 7px 14px;border:1px solid #bbb;border-radius:18px;background:#fff;color:#222}
+header a.sclear{position:absolute;right:6px;top:50%;margin-top:-0.72222em;width:1.44444em;height:1.44444em;line-height:1.44444;text-align:center;border-radius:13px;color:#5f6368;text-decoration:none;font-size:18px}
 header a.sclear:hover{background:#e8eaed}
 .layout{display:flex;align-items:flex-start;max-width:1100px;margin:0 auto}
 .side{flex:none;width:200px;box-sizing:border-box;padding:16px 0 16px 12px;position:sticky;top:0;max-height:100vh;overflow:auto}

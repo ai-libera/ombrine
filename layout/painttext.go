@@ -47,7 +47,7 @@ func (p *painter) paintText(it *ditem) {
 		if s.Color.IsTransparent() {
 			continue
 		}
-		if s.Blur <= 0 && !hasColorGlyphs(fr.glyphs) {
+		if s.Blur <= 0 && !hasColorGlyphs(fr.glyphs, fr.gfonts) {
 			p.drawRun(fr, geom.Pt(ox+s.OffsetX, base+s.OffsetY), s.Color)
 			p.paintDecorations(it, s.OffsetX, s.OffsetY, &s.Color)
 			p.paintEmphasisShadow(it, cs, ox, base, s)
@@ -134,7 +134,7 @@ func (p *painter) drawRun(fr *frag, origin geom.Point, col css.Color) {
 	if len(fr.glyphs) == 0 || col.IsTransparent() {
 		return
 	}
-	text.DrawText(p.c, fr.glyphs, origin, solid(col))
+	text.DrawPackedText(p.c, fr.glyphs, fr.gfonts, origin, solid(col))
 }
 
 // textStroke returns the -webkit-text-stroke width and color of cs, width
@@ -182,12 +182,12 @@ func (p *painter) fillStrokeRun(fr *frag, origin geom.Point, fill css.Color, sw 
 		// vector output (PDF): pass the source text so it stays
 		// extractable
 		src := fragSource(fr)
-		if fr.cbase >= 0 && fr.cbase <= fr.end && fr.end <= len(src) {
+		if fr.cbase >= 0 && fr.cbase <= fr.end && int(fr.end) <= len(src) {
 			src = src[fr.cbase:fr.end]
 		} else {
 			src = ""
 		}
-		text.DrawTextSource(p.c, fr.glyphs, src, origin, solid(fill))
+		text.DrawPackedTextSource(p.c, fr.glyphs, fr.gfonts, src, origin, solid(fill))
 	} else {
 		p.drawRun(fr, origin, fill)
 	}
@@ -202,13 +202,22 @@ func (p *painter) strokeRun(fr *frag, origin geom.Point, sw float64, col css.Col
 	if len(fr.glyphs) == 0 || !(sw > 0) || col.IsTransparent() {
 		return
 	}
-	text.StrokeText(p.c, fr.glyphs, origin, gfx.StrokeStyle{Width: sw, Join: gfx.MiterJoin, MiterLimit: 4}, solid(col))
+	text.StrokePackedText(p.c, fr.glyphs, fr.gfonts, origin, gfx.StrokeStyle{Width: sw, Join: gfx.MiterJoin, MiterLimit: 4}, solid(col))
 }
 
 // hasColorGlyphs reports whether a run contains color glyphs (emoji):
 // DrawText paints those with their own colors, so a shadow must be cast
 // from their silhouette (shadowRun) rather than by redrawing them.
-func hasColorGlyphs(gs text.Glyphs) bool {
+func hasColorGlyphs(gs text.PackedGlyphs, fonts *text.GlyphFonts) bool {
+	for _, g := range gs {
+		if f := g.FaceOf(fonts); f != nil && text.IsColorGlyph(f, g.ID) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasColorGlyphsShape(gs text.Glyphs) bool {
 	for _, g := range gs {
 		if g.Face != nil && text.IsColorGlyph(g.Face, g.ID) {
 			return true
@@ -226,7 +235,7 @@ func (p *painter) shadowRun(fr *frag, origin geom.Point, s css.Shadow) {
 	if !p.beginTextShadow(fr, origin, s) {
 		return
 	}
-	text.DrawText(p.c, fr.glyphs, origin, solid(css.Color{R: s.Color.R, G: s.Color.G, B: s.Color.B, A: 255}))
+	text.DrawPackedText(p.c, fr.glyphs, fr.gfonts, origin, solid(css.Color{R: s.Color.R, G: s.Color.G, B: s.Color.B, A: 255}))
 	p.c.Restore()
 }
 
@@ -248,7 +257,7 @@ func (p *painter) beginTextShadow(fr *frag, origin geom.Point, s css.Shadow) boo
 	// run and glyph overhang. Never clamp the shift back into the clip.
 	pad := fr.h
 	for _, g := range fr.glyphs {
-		pad = max(pad, g.Size)
+		pad = max(pad, g.SizeOf(fr.gfonts))
 	}
 	reach := math.Abs(m.A)*(math.Abs(fr.w)+2*pad) + math.Abs(m.C)*2*pad + 100
 	k := math.Ceil((cb.Max.X-m.Apply(origin).X+reach)/step) * step

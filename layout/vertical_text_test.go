@@ -56,7 +56,7 @@ func verticalLayout(t *testing.T, body string, db *text.FontDB) *page {
 func verticalGlyphs(p *page, id string) text.Glyphs {
 	var gs text.Glyphs
 	for _, fr := range textFrags(p, id) {
-		for _, g := range fr.glyphs {
+		for _, g := range unpackGlyphsForTest(fr.glyphs, fr.gfonts) {
 			g.X += fr.x
 			gs = append(gs, g)
 		}

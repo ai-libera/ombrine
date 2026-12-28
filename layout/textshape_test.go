@@ -29,7 +29,7 @@ func textFrags(p *page, id string) []*frag {
 	return out
 }
 
-func glyphIDs(gs text.Glyphs) []text.GlyphID {
+func glyphIDs(gs text.PackedGlyphs) []text.GlyphID {
 	var out []text.GlyphID
 	for _, g := range gs {
 		out = append(out, g.ID)
@@ -166,11 +166,11 @@ func TestFontFeatureSettingsApplied(t *testing.T) {
 	}
 	// caret positions divide the ligature evenly
 	fr := a[0]
-	if x := fragXAt(fr, fr.start+1); math.Abs(x-fr.w/2) > 0.01 {
+	if x := fragXAt(fr, int(fr.start)+1); math.Abs(x-fr.w/2) > 0.01 {
 		t.Errorf("caret inside ligature at %.2f, want %.2f", x, fr.w/2)
 	}
-	if o := fragOffsetAt(fr, fr.w*0.4); o != fr.start+1 {
-		t.Errorf("offset at 40%% = %d, want %d", o, fr.start+1)
+	if o := fragOffsetAt(fr, fr.w*0.4); o != int(fr.start)+1 {
+		t.Errorf("offset at 40%% = %d, want %d", o, int(fr.start)+1)
 	}
 }
 
@@ -199,8 +199,8 @@ func TestSynthesizedSmallCaps(t *testing.T) {
 	if a.glyphs[1].ID != b.glyphs[1].ID {
 		t.Errorf("b not uppercased: %d vs %d", a.glyphs[1].ID, b.glyphs[1].ID)
 	}
-	if math.Abs(a.glyphs[1].Size-14) > 0.01 || a.glyphs[0].Size != 20 {
-		t.Errorf("sizes %.2f %.2f", a.glyphs[0].Size, a.glyphs[1].Size)
+	if math.Abs(a.glyphs[1].SizeOf(a.gfonts)-14) > 0.01 || a.glyphs[0].SizeOf(a.gfonts) != 20 {
+		t.Errorf("sizes %.2f %.2f", a.glyphs[0].SizeOf(a.gfonts), a.glyphs[1].SizeOf(a.gfonts))
 	}
 	if a.glyphs[1].Cluster != 1 {
 		t.Errorf("cluster %d", a.glyphs[1].Cluster)
@@ -209,7 +209,8 @@ func TestSynthesizedSmallCaps(t *testing.T) {
 
 // Glyph offsets survive slicing and take part in band hashes.
 func TestGlyphOffsetsKept(t *testing.T) {
-	d := &ifcData{items: []inlineItem{{start: 0, end: 2, glyphs: text.Glyphs{{ID: 1, Advance: 5}, {ID: 2, Cluster: 1, XOffset: 1.5, YOffset: -2}}}}}
+	pg, pf := text.PackGlyphs(text.Glyphs{{ID: 1, Advance: 5}, {ID: 2, Cluster: 1, XOffset: 1.5, YOffset: -2}})
+	d := &ifcData{items: []inlineItem{{start: 0, end: 2, glyphs: pg, gfonts: pf}}}
 	lb := &lineBreaker{d: d, fresh: true}
 	g := lb.sliceGlyphs(0, 0, 2, false, false)
 	if g[1].XOffset != 1.5 || g[1].YOffset != -2 || g[1].X != 5 {
@@ -221,8 +222,8 @@ func TestGlyphOffsetsKept(t *testing.T) {
 	h1, h2 := &hasher{}, &hasher{}
 	h1.reset()
 	h2.reset()
-	fr := &frag{kind: fragText, glyphs: g}
-	fr2 := &frag{kind: fragText, glyphs: append(text.Glyphs(nil), g...)}
+	fr := &frag{kind: fragText, glyphs: g, gfonts: pf}
+	fr2 := &frag{kind: fragText, glyphs: append(text.PackedGlyphs(nil), g...), gfonts: pf}
 	fr2.glyphs[1].YOffset = -3
 	tr := &Tree{}
 	tr.hashFrag(h1, fr)

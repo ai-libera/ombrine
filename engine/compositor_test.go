@@ -191,6 +191,7 @@ var busyPeriod = min(2000*time.Millisecond*raceSlowdown, 3500*time.Millisecond)
 // the new offset right away; the loop applies the offset (and fires the
 // scroll event) when the script is done.
 func TestCompositorScrollWhileBusy(t *testing.T) {
+	t.Parallel()
 	if raceSlowdown == 1 && busyPeriod < 4*busyFrameLimit() {
 		t.Fatal("allow three wheel events plus one frame of scheduling slack")
 	}
@@ -486,6 +487,7 @@ d.innerHTML='<div style="width:900px;height:80px">x</div>';document.body.appendC
 // offsets scrolled: the compositor scrolls under it, and its frame is
 // the loop's.
 func TestCompositorStickyHeader(t *testing.T) {
+	t.Parallel()
 	fl := &frameLog{keep: true}
 	page := strings.Replace(stripesPage("", ""), "<body>", `<body><div style="position:sticky;top:0;width:300px;height:20px;background:black;z-index:1"></div>`, 1)
 	tp := newCompPage(t, page, fl)

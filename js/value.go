@@ -165,6 +165,21 @@ func (v Value) StringValue() string {
 	return ""
 }
 
+// StringPrefix returns at most the first maxUnits UTF-16 code units of a
+// string value as a Go string, and whether it cut the string ("", false
+// for other values). Bounded formatters use it rather than StringValue,
+// which converts the whole string.
+func (v Value) StringPrefix(maxUnits int) (string, bool) {
+	if v.kind != KindString {
+		return "", false
+	}
+	s := v.str()
+	if s.n <= maxUnits {
+		return s.GoString(), false
+	}
+	return s.prefixGo(maxUnits), true
+}
+
 func (v Value) isEmpty() bool { return v.kind == kindEmpty }
 
 // Export returns a best-effort Go representation: nil (undefined/null),

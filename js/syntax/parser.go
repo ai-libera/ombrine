@@ -78,7 +78,7 @@ type Parser struct {
 	trailingSpread map[Node]bool
 	opts           ParseOptions
 	module         bool // module goal: await is reserved
-	reqSet         map[string]struct{}
+	reqSet         map[moduleRequestKey]struct{}
 	mod            *ModuleInfo // module declarations being collected
 	skip           map[int]*SkipFunc
 	dropBody       bool // ParseModuleRequests: keep no statement trees

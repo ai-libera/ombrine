@@ -79,6 +79,20 @@ func (p *Page) setAccessibility(m *a11y.Mirror) {
 	p.a11yStep()
 }
 
+// a11yClose detaches a closing page from its tree (shutdown, loop
+// goroutine). The tree belongs to the UI and outlives the page (a
+// discarded tab keeps it): its handler must not keep the page, its
+// documents and their script heaps alive.
+func (p *Page) a11yClose() {
+	st := &p.ax
+	if st.m != nil {
+		st.m.SetHandler(nil, nil)
+	}
+	p.a11yDetachAll()
+	st.gen++
+	st.m, st.tree, st.top = nil, nil, nil
+}
+
 func (p *Page) a11yDetachAll() {
 	st := &p.ax
 	for _, d := range st.docs {

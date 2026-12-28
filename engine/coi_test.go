@@ -33,6 +33,7 @@ func coiMerge(a, b map[string]string) map[string]string {
 const coiLogIso = `<script>console.log('coi ' + crossOriginIsolated)</script>`
 
 func TestCOIIsolatedPage(t *testing.T) {
+	t.Parallel()
 	sites := newReSites(t, map[string]reRoute{
 		"A/iso":   {hdr: coiIsoHdr, body: coiLogIso},
 		"A/cl":    {hdr: coiHdr("Cross-Origin-Opener-Policy", "same-origin", "Cross-Origin-Embedder-Policy", "credentialless"), body: coiLogIso},
@@ -129,6 +130,7 @@ func TestCOICredentialless(t *testing.T) {
 // cross-origin); a frame's crossOriginIsolated also needs the
 // Permissions-Policy feature cross-origin-isolated (default 'self').
 func TestCOIFrames(t *testing.T) {
+	t.Parallel()
 	frameCOEP := coiHdr("Cross-Origin-Embedder-Policy", "require-corp")
 	frameCOEPCORP := coiHdr("Cross-Origin-Embedder-Policy", "require-corp", "Cross-Origin-Resource-Policy", "cross-origin")
 	frameBody := func(tag string) string {

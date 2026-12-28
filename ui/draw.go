@@ -79,6 +79,16 @@ func (p *painter) text(s string, x, y, maxW float64, paint gfx.Paint) {
 	text.DrawText(p.c, g, geom.Pt(x, y), paint)
 }
 
+// Keep the original spacing at the normal chrome sizes. Larger text
+// needs room for both ascenders and descenders, even on adjacent rows.
+func (p *painter) lineHeight(minimum float64) float64 {
+	if p.size <= phFontSize {
+		return minimum
+	}
+	m := text.MetricsAt(p.face, p.size)
+	return max(minimum, math.Ceil(max(1.2*p.size, m.Ascent+m.Descent+1)))
+}
+
 func (p *painter) baseline(top, h float64) float64 {
 	m := text.MetricsAt(p.face, p.size)
 	return top + (h-(m.Ascent+m.Descent))/2 + m.Ascent

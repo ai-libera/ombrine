@@ -342,9 +342,17 @@ func (b *Browser) paintBrowse(dirty image.Rectangle) image.Rectangle {
 		return out
 	}
 	p := b.painter(b.buf)
+	clipBars := b.barScroll > 0
+	if clipBars {
+		p.c.Save()
+		p.c.ClipRect(geom.RectXYWH(0, b.chromeUIH(), b.uiW(), max(0, b.uiH()-b.chromeUIH())))
+	}
 	b.paintJSBar(p)  // jsinfobar.go
 	b.paintGPUBar(p) // gpuinfobar.go
 	b.paintXLBar(p)  // translate_bar.go
+	if clipBars {
+		p.c.Restore()
+	}
 	b.paintFindBar(p)
 	b.paintSuggest(p)
 	b.paintBookmarkEditor(p)

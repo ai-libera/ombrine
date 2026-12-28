@@ -167,7 +167,7 @@ func (t *Tree) TextClientRects(n *dom.Node, start, end int) []geom.Rect {
 				if c < a || (c == a && (start != end || len(out) > 0)) {
 					continue
 				}
-				pa, pc := max(tm.paraOf(a), fr.start), min(tm.paraOf(c), fr.end)
+				pa, pc := max(tm.paraOf(a), int(fr.start)), min(tm.paraOf(c), int(fr.end))
 				x0, x1 = fragXAt(fr, pa), fragXAt(fr, max(pa, pc))
 				if x1 < x0 {
 					x0, x1 = x1, x0

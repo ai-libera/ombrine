@@ -140,7 +140,12 @@ func (b *Browser) swLayout() swLayout {
 	if b.canOpenPrivateTabs() {
 		L.plusPriv = geom.RectXYWH(4+phBtnS, (swHeadH-phBtnS)/2, phBtnS, phBtnS)
 	}
-	L.done = geom.RectXYWH(W-4-swDoneW, (swHeadH-phBtnS)/2, swDoneW, phBtnS)
+	doneW := swDoneW
+	if p := b.painter(nil); p.size > phFontSize {
+		left := max(L.plus.Max.X, L.plusPriv.Max.X)
+		doneW = min(max(doneW, p.measure(i18n.T("common.done", "Done"))+16), max(1, W-left-phBtnS-12))
+	}
+	L.done = geom.RectXYWH(W-4-doneW, (swHeadH-phBtnS)/2, doneW, phBtnS)
 	L.cols = max(2, int((W-swPad)/(swMinCardW+swPad)))
 	L.cardW = math.Max(1, (W-swPad*float64(L.cols+1))/float64(L.cols))
 	L.cardH = swTitleH + math.Round(L.cardW*swThumbAR)
@@ -465,12 +470,12 @@ func (b *Browser) paintTabSwitcher(dirty image.Rectangle) image.Rectangle {
 	if !L.plusPriv.Empty() {
 		leftEdge = L.plusPriv.Max.X + 4
 	}
-	rightEdge := W - 4 - swDoneW - phBtnS - 4
+	rightEdge := L.done.Min.X - phBtnS - 4
 	maxTW := math.Max(1, rightEdge-leftEdge)
 	tx := math.Max(leftEdge, math.Min((W-tw)/2, rightEdge-math.Min(tw, maxTW)))
 	p.text(title, tx, base, maxTW, colText)
 	done := i18n.T("common.done", "Done")
-	p.text(done, L.done.Min.X+(L.done.W()-p.measure(done))/2, base, 0, colLink)
+	p.text(done, L.done.Min.X+max(0, (L.done.W()-p.measure(done))/2), base, L.done.W(), colLink)
 	b.swPaintMenu(p) // phone_chrome.go: ⋮ and its menu
 	return image.Rect(0, 0, b.w, b.h)
 }
@@ -518,7 +523,7 @@ func (b *Browser) swPaintCard(p *painter, t *tab, r geom.Rect, active bool) {
 		paintPrivateGlyph(p, cx, cy, themePrivate.Focus)
 		lbl := i18n.T("tabswitcher.private_card", "Private tab")
 		lw := p.measure(lbl)
-		p.text(lbl, tr.Min.X+math.Max(6, (tr.W()-lw)/2), cy+26, math.Max(1, tr.W()-12), themePrivate.TextDim)
+		p.text(lbl, tr.Min.X+math.Max(6, (tr.W()-lw)/2), cy+max(26, 14+p.lineHeight(0)*0.7), math.Max(1, tr.W()-12), themePrivate.TextDim)
 		return
 	}
 	if th := b.swThumb(t, tr); th != nil {

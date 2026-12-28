@@ -196,6 +196,12 @@ type Request struct {
 	// partition, whatever its Initiator URL (about:srcdoc and about:blank
 	// documents of a cross-site frame, A>B>A nesting; isolation.go).
 	CrossSiteAncestor bool
+	// Earlier: the URLs of the redirect hops a caller that follows
+	// redirects itself (RedirectManual, internal/secfetch) already
+	// fetched for this request, oldest first. They count as earlier hops
+	// of this fetch for Sec-Fetch-Site, SameSite cookies, HTTP auth and
+	// the cache partition, so an A -> B -> A chain stays cross-site.
+	Earlier []*url.URL
 
 	crossSiteChain   bool       // an earlier hop of this fetch was cross-site (isolation.go)
 	crossOriginChain bool       // an earlier hop of this fetch was cross-origin to Initiator
@@ -220,6 +226,8 @@ type RedirectHop struct {
 // Response is a loaded resource. Non-2xx HTTP statuses are returned as
 // responses, not errors.
 type Response struct {
+	Client uint64
+
 	CertificateChain CertificateChain
 
 	gallery    *LocalGallery
@@ -370,6 +378,8 @@ var (
 // cache); NewLoader returns one with a cookie jar and cache. Fields must
 // not be changed after the first Fetch. All methods are goroutine-safe.
 type Loader struct {
+	Remote RemoteNet
+
 	// Client performs HTTP requests. If nil a hardened client is built
 	// (TLS >= 1.2, staged timeouts, 256 KiB header cap). A supplied
 	// client is copied with redirects and its Jar disabled (the loader
@@ -573,6 +583,9 @@ func (l *Loader) fileAllowed(req *Request) bool {
 
 // Fetch loads req. It is safe for concurrent use; cancel ctx to abort.
 func (l *Loader) Fetch(ctx context.Context, req Request) (*Response, error) {
+	if l.Remote != nil && remoteURL(req.URL) {
+		return l.Remote.Fetch(ctx, &req)
+	}
 	if l.Observer != nil {
 		return l.observedFetch(ctx, req) // observer.go
 	}

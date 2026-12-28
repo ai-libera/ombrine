@@ -464,7 +464,12 @@ func (s *agentSer) value(v js.Value, depth int) {
 		s.write(agentPrimitiveString(s.rt, v))
 		return
 	case v.IsString():
-		s.write(agentJSONQuote(v.StringValue()))
+		// convert and quote only what can fit: a page string of n units
+		// would otherwise be converted and quoted (up to 6n bytes) in
+		// full before write cuts it; a cut prefix overflows the room, so
+		// write still marks the result truncated
+		str, _ := v.StringPrefix(max(s.max-s.b.Len(), 0) + 1)
+		s.write(agentJSONQuote(str))
 		return
 	case v.IsBigInt():
 		s.write(agentJSONQuote(agentPrimitiveString(s.rt, v) + "n"))

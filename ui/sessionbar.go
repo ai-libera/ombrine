@@ -98,7 +98,7 @@ func (b *Browser) sessionBarUIH() float64 {
 	if b.sessionBarShown() {
 		h := b.infoBarRect(0, false).H()
 		if b.stackProfileActions() {
-			h += 2*infoLineH + infoActionsH
+			h += 2*b.painter(nil).lineHeight(infoLineH) + infoActionsH
 		}
 		return h
 	}

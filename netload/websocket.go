@@ -84,6 +84,9 @@ func wsErr(format string, a ...any) error {
 // DialWebSocket connects and performs the opening handshake. Cancel ctx
 // (or give it a deadline) to bound the whole connection setup.
 func (l *Loader) DialWebSocket(ctx context.Context, wr WebSocketRequest) (*WebSocketConn, error) {
+	if l.Remote != nil {
+		return nil, ErrRemoteUnsupported
+	}
 	l.init()
 	if wr.URL == nil {
 		return nil, ErrNilURL

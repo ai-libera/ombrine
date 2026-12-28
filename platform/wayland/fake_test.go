@@ -96,6 +96,11 @@ type fakeBuffer struct {
 	format            uint32
 }
 
+type fakeEvent struct {
+	data []byte
+	fds  []int // owned duplicates, closed after sending or discarding
+}
+
 type fakeServer struct {
 	t    testing.TB
 	path string
@@ -108,6 +113,9 @@ type fakeServer struct {
 	buffers map[uint32]*fakeBuffer
 	globals []fakeGlobal
 	serial  uint32
+	out     []fakeEvent
+	outWake chan struct{}
+	stopped bool
 
 	// Behaviour knobs.
 	configW, configH int
@@ -166,7 +174,8 @@ func newFakeServer(t testing.TB, globals []fakeGlobal) *fakeServer {
 		pools: map[uint32]*fakePool{}, buffers: map[uint32]*fakeBuffer{}, globals: globals,
 		configW: 0, configH: 0, attached: map[uint32]uint32{}, committed: map[uint32]uint32{},
 		frames: map[uint32][]uint32{}, snapshots: make(chan *image.RGBA, 64),
-		reqs: make(chan fakeReq, 4096), maxClientID: 1, nextSrvID: serverIDBase, done: make(chan struct{})}
+		reqs: make(chan fakeReq, 4096), maxClientID: 1, nextSrvID: serverIDBase, done: make(chan struct{}),
+		outWake: make(chan struct{}, 1)}
 	t.Cleanup(s.close)
 	go s.serve()
 	return s
@@ -194,10 +203,28 @@ func (s *fakeServer) serve() {
 	if err != nil {
 		return
 	}
-	defer uc.Close()
 	s.mu.Lock()
 	s.uc = uc
 	s.mu.Unlock()
+	writeDone := make(chan struct{})
+	go func() {
+		defer close(writeDone)
+		s.writeEvents(uc)
+	}()
+	defer func() {
+		s.mu.Lock()
+		s.stopped = true
+		for _, ev := range s.out {
+			for _, fd := range ev.fds {
+				syscall.Close(fd)
+			}
+		}
+		s.out = nil
+		s.mu.Unlock()
+		uc.Close() // interrupt an event write blocked on the client
+		s.wakeWriter()
+		<-writeDone
+	}()
 	var fds fdQueue
 	defer fds.closeAll()
 	buf := make([]byte, 0, 64<<10)
@@ -239,36 +266,82 @@ func (s *fakeServer) serve() {
 	}
 }
 
-// send writes an event; fds are passed with SCM_RIGHTS.
+// send queues an event; fds are passed with SCM_RIGHTS. Like a compositor
+// with nonblocking event delivery, the request loop keeps reading even
+// when the client is temporarily unable to drain events.
 func (s *fakeServer) send(m *msg) {
 	b, err := m.finish()
 	if err != nil {
 		s.t.Errorf("fake server: %v", err)
 		return
 	}
-	s.mu.Lock()
-	uc := s.uc
-	s.mu.Unlock()
-	if uc == nil {
-		return
-	}
-	var oob []byte
-	if len(m.fds) > 0 {
-		oob = syscall.UnixRights(m.fds...)
-	}
-	uc.WriteMsgUnix(b, oob, nil)
+	s.sendRaw(b, m.fds...)
 }
 
-// sendRaw writes raw bytes (for hostile-input tests).
+// sendRaw queues raw bytes (for hostile-input tests). Copy bytes and fds
+// so callers may reuse the buffer or close their descriptors on return.
 func (s *fakeServer) sendRaw(b []byte, fds ...int) {
 	s.mu.Lock()
-	uc := s.uc
-	s.mu.Unlock()
-	var oob []byte
-	if len(fds) > 0 {
-		oob = syscall.UnixRights(fds...)
+	defer s.mu.Unlock()
+	if s.uc == nil || s.stopped {
+		return
 	}
-	uc.WriteMsgUnix(b, oob, nil)
+	ev := fakeEvent{data: append([]byte(nil), b...)}
+	for _, fd := range fds {
+		dup, err := syscall.Dup(fd)
+		if err != nil {
+			for _, owned := range ev.fds {
+				syscall.Close(owned)
+			}
+			s.t.Errorf("fake server dup: %v", err)
+			return
+		}
+		syscall.CloseOnExec(dup)
+		ev.fds = append(ev.fds, dup)
+	}
+	s.out = append(s.out, ev)
+	s.wakeWriter()
+}
+
+func (s *fakeServer) wakeWriter() {
+	select {
+	case s.outWake <- struct{}{}:
+	default:
+	}
+}
+
+func (s *fakeServer) writeEvents(uc *net.UnixConn) {
+	for {
+		s.mu.Lock()
+		if s.stopped {
+			s.mu.Unlock()
+			return
+		}
+		if len(s.out) == 0 {
+			s.mu.Unlock()
+			<-s.outWake
+			continue
+		}
+		ev := s.out[0]
+		s.out[0] = fakeEvent{}
+		s.out = s.out[1:]
+		s.mu.Unlock()
+		var oob []byte
+		if len(ev.fds) > 0 {
+			oob = syscall.UnixRights(ev.fds...)
+		}
+		n, _, err := uc.WriteMsgUnix(ev.data, oob, nil)
+		for _, fd := range ev.fds {
+			syscall.Close(fd)
+		}
+		if err == nil && n < len(ev.data) {
+			_, err = uc.Write(ev.data[n:])
+		}
+		if err != nil {
+			uc.Close() // wake the request loop so it cleans up queued fds
+			return
+		}
+	}
 }
 
 func (s *fakeServer) nextSerial() uint32 {

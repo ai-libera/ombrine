@@ -347,6 +347,15 @@ the Up arrow to swim and Esc to return to the page.
 
 ## Zoom in and out
 
+On Android and iOS, browser controls follow the system text size without
+changing display density. Larger menus and prompts wrap or scroll to keep
+their actions reachable. Control text is capped at twice its normal size
+on phones and 1.35 times on tablets.
+
+Android page text also follows the system preference. On iOS, pages opt
+in to Dynamic Type with `font: -apple-system-body`; ordinary page text
+keeps its CSS size. These preferences are separate from page zoom.
+
 - Press Ctrl+Plus, Ctrl+Minus and Ctrl+0, or hold Ctrl and turn the mouse
   wheel (⌘ on macOS; a trackpad pinch works too).
 - Or use the **Zoom** row in the ☰ menu.

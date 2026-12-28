@@ -1444,7 +1444,7 @@ func (e *Engine) buildCustom(el Element, parent *ComputedStyle, pseudo PseudoEle
 					if f == 0 {
 						f = 1
 					}
-					cs.FontSize = keywordFontSize(int(cs.fontSizeKW), isMonospaceOnly(cs.FontFamily)) * f
+					cs.FontSize = keywordFontSize(int(cs.fontSizeKW), isMonospaceOnly(cs.FontFamily)) * f * e.media.textScale()
 				}
 				cx.lc.fontSize = cs.FontSize
 				if cx.lc.fu != nil {

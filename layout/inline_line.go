@@ -9,6 +9,12 @@ import (
 	"browser/layout/fc"
 )
 
+// maxMergedFragBytes bounds the text of one fragment made by merging the
+// break segments of a text item on a line: ordinary lines (a few hundred
+// bytes) still merge whole, while position queries on a fragment, which
+// scan its glyphs, stay cheap on hostile very wide lines.
+const maxMergedFragBytes = 256
+
 // vnode is an inline box (or the root inline box / an atomic inline) taking
 // part in vertical alignment on one line.
 type vnode struct {
@@ -405,17 +411,74 @@ func (lb *lineBreaker) finish(parts []part, left, ind, avail float64, lastLine, 
 		fr.h = f.ascent + f.descent + b.padding.V() + b.border.V()
 		ln.frags = append(ln.frags, fr)
 	}
-	for _, k := range order {
+	for oi := 0; oi < len(order); {
+		k := order[oi]
 		p := parts[k]
 		it := &items[p.it]
 		n := &nodes[partNode[k]]
-		switch it.kind {
-		case itText:
+		if it.kind == itText {
 			if p.to <= p.from {
+				oi++
 				continue
 			}
 			f := it.font
 			base := baseY + n.abs
+			// Consecutive break segments of one left-to-right text item
+			// on this line become one fragment. Each segment's glyphs
+			// are placed at their snapped x inside the fragment, so the
+			// painted positions are exactly those of separate fragments;
+			// neighboring segments share the fragment's style, font and
+			// decoration.
+			// A merged fragment covers at most maxMergedFragBytes of text:
+			// caret, selection and find queries scan a fragment's glyphs,
+			// so a hostile very wide line must not become one huge run.
+			merge := !d.hasBidi && it.level%2 == 0 && justify == 0 && len(p.tabs) == 0 && it.symbol == 0
+			lastOi := oi
+			if merge {
+				for lastOi+1 < len(order) {
+					k2 := order[lastOi+1]
+					p2 := parts[k2]
+					it2 := &items[p2.it]
+					if it2.kind != itText || p2.it != p.it || p2.to <= p2.from ||
+						p2.from != parts[order[lastOi]].to || len(p2.tabs) != 0 || it2.symbol != 0 ||
+						p2.to-p.from > maxMergedFragBytes {
+						break
+					}
+					lastOi++
+				}
+			}
+			if lastOi > oi {
+				lastP := parts[order[lastOi]]
+				g := lb.sliceGlyphs(p.it, p.from, lastP.to, false, false)
+				x0 := p.x
+				gi := 0
+				for pi := oi; pi <= lastOi; pi++ {
+					pp := parts[order[pi]]
+					rel0, rel1 := pp.from-it.start, pp.to-it.start
+					for gi < len(g) && int(g[gi].Cluster) < rel0 {
+						gi++
+					}
+					g0 := gi
+					for gi < len(g) && int(g[gi].Cluster) < rel1 {
+						gi++
+					}
+					if g0 >= gi {
+						continue
+					}
+					// sliceGlyphs laid the glyphs out continuously from 0;
+					// shift this segment to its snapped line position.
+					shift := (pp.x - x0) - g[g0].X
+					for j := g0; j < gi; j++ {
+						g[j].X += shift
+					}
+				}
+				fr := &frag{kind: fragText, box: it.box, x: p.x, w: (lastP.x + lastP.w) - p.x, y: base - f.ascent, h: f.ascent + f.descent,
+					baseline: base, glyphs: g, gfonts: it.gfonts, font: f, style: it.style, decos: it.decos, level: it.level,
+					start: int32(p.from), end: int32(lastP.to), item: int32(p.it), cbase: int32(it.start), symbol: it.symbol}
+				ln.frags = append(ln.frags, fr)
+				oi = lastOi + 1
+				continue
+			}
 			// (tab stops and justification change the advances: on a copy)
 			g := lb.sliceGlyphs(p.it, p.from, p.to, it.level%2 == 1, len(p.tabs) > 0 || justify > 0)
 			if len(p.tabs) > 0 {
@@ -425,9 +488,13 @@ func (lb *lineBreaker) finish(parts []part, left, ind, avail float64, lastLine, 
 				g = justifyGlyphs(g, para[it.start:], justify)
 			}
 			fr := &frag{kind: fragText, box: it.box, x: p.x, w: p.w, y: base - f.ascent, h: f.ascent + f.descent,
-				baseline: base, glyphs: g, font: f, style: it.style, decos: it.decos, level: it.level,
-				start: p.from, end: p.to, item: p.it, cbase: it.start, symbol: it.symbol}
+				baseline: base, glyphs: g, gfonts: it.gfonts, font: f, style: it.style, decos: it.decos, level: it.level,
+				start: int32(p.from), end: int32(p.to), item: int32(p.it), cbase: int32(it.start), symbol: it.symbol}
 			ln.frags = append(ln.frags, fr)
+			oi++
+			continue
+		}
+		switch it.kind {
 		case itAtomic:
 			c := it.box
 			base := baseY + n.abs
@@ -453,6 +520,7 @@ func (lb *lineBreaker) finish(parts []part, left, ind, avail float64, lastLine, 
 			c.setStatic(sx, sy)
 			lb.l.registerAbs(c)
 		}
+		oi++
 	}
 	if lb.l.clamp != nil {
 		lb.l.clampLine(lb.root, ln, hasContent)
@@ -535,7 +603,7 @@ func (lb *lineBreaker) addUsedFonts(n *vnode, it *inlineItem, from, to int) {
 	lo, hi := 0, len(gs)
 	for lo < hi {
 		m := int(uint(lo+hi) >> 1)
-		if gs[m].Cluster < a {
+		if int(gs[m].Cluster) < a {
 			lo = m + 1
 		} else {
 			hi = m
@@ -543,8 +611,8 @@ func (lb *lineBreaker) addUsedFonts(n *vnode, it *inlineItem, from, to int) {
 	}
 	primary := text.BaseFace(f.face)
 	var last text.Face = f.face
-	for i := lo; i < len(gs) && gs[i].Cluster < b; i++ {
-		g := gs[i].Face
+	for i := lo; i < len(gs) && int(gs[i].Cluster) < b; i++ {
+		g := gs[i].FaceOf(it.gfonts)
 		if g == last || g == nil {
 			continue
 		}
@@ -620,9 +688,9 @@ func relTo(nodes []vnode, j, k int) float64 {
 // sliceHint remembers where sliceGlyphs found the start of the previous
 // slice of an item's glyphs (valid for the glyph slice base[:n]).
 type sliceHint struct {
-	base  *text.Glyph
-	n     int
-	a, g0 int
+	base  *text.PackedGlyph
+	n     int32
+	a, g0 int32
 }
 
 // sliceGlyphs returns the glyphs of the text [from, to) of item k rebased
@@ -639,7 +707,7 @@ type sliceHint struct {
 // rebases a part of them differently (lb.cow). own asks for a copy the
 // caller may change (tab stops, justification); right-to-left parts are
 // reversed copies.
-func (lb *lineBreaker) sliceGlyphs(k, from, to int, rtl, own bool) text.Glyphs {
+func (lb *lineBreaker) sliceGlyphs(k, from, to int, rtl, own bool) text.PackedGlyphs {
 	it := &lb.d.items[k]
 	a, b := from-it.start, to-it.start
 	gs := it.glyphs
@@ -649,21 +717,21 @@ func (lb *lineBreaker) sliceGlyphs(k, from, to int, rtl, own bool) text.Glyphs {
 	// a cluster below the previous, smaller a). Rescanning from 0 made a
 	// long paragraph quadratic (25k words: 7s, 50k: 30s).
 	h := &it.slice
-	if len(gs) > 0 && h.base == &gs[0] && h.n == len(gs) && h.a <= a {
-		g0 = h.g0
+	if len(gs) > 0 && h.base == &gs[0] && int(h.n) == len(gs) && int(h.a) <= a {
+		g0 = int(h.g0)
 	}
-	for g0 < len(gs) && gs[g0].Cluster < a {
+	for g0 < len(gs) && int(gs[g0].Cluster) < a {
 		g0++
 	}
 	if len(gs) > 0 {
-		*h = sliceHint{base: &gs[0], n: len(gs), a: a, g0: g0}
+		*h = sliceHint{base: &gs[0], n: int32(len(gs)), a: int32(a), g0: int32(g0)}
 	}
 	g1 := g0
-	for g1 < len(gs) && gs[g1].Cluster < b {
+	for g1 < len(gs) && int(gs[g1].Cluster) < b {
 		g1++
 	}
 	if rtl || own || g1 == g0 {
-		out := make(text.Glyphs, g1-g0)
+		out := make(text.PackedGlyphs, g1-g0)
 		copy(out, gs[g0:g1])
 		if rtl {
 			for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
@@ -687,7 +755,7 @@ func (lb *lineBreaker) sliceGlyphs(k, from, to int, rtl, own bool) text.Glyphs {
 		// the part is not rebased as needed yet
 		if !lb.fresh && (k >= len(lb.cow) || !lb.cow[k]) {
 			// the fragments of an earlier run may share the glyphs
-			ng := make(text.Glyphs, len(gs))
+			ng := make(text.PackedGlyphs, len(gs))
 			copy(ng, gs)
 			it.glyphs, gs = ng, ng
 			seg = gs[g0:g1:g1]
@@ -710,10 +778,10 @@ func (lb *lineBreaker) sliceGlyphs(k, from, to int, rtl, own bool) text.Glyphs {
 
 // justifyGlyphs widens space glyphs by extra. s is the item text (clusters
 // index into it).
-func justifyGlyphs(g text.Glyphs, s string, extra float64) text.Glyphs {
+func justifyGlyphs(g text.PackedGlyphs, s string, extra float64) text.PackedGlyphs {
 	x := 0.0
 	for i := range g {
-		c := g[i].Cluster
+		c := int(g[i].Cluster)
 		if c >= 0 && c < len(s) && s[c] == ' ' {
 			g[i].Advance += extra
 		}
@@ -836,7 +904,7 @@ func (l *lctx) ellipsizeLine(root *Box, ln *lineBox, limit float64) {
 			continue
 		}
 		if fr.kind == fragText && fr.x < cut {
-			var g text.Glyphs
+			var g text.PackedGlyphs
 			w := 0.0
 			for _, gl := range fr.glyphs {
 				if fr.x+w+gl.Advance > cut {
@@ -855,8 +923,9 @@ func (l *lctx) ellipsizeLine(root *Box, ln *lineBox, limit float64) {
 		}
 	}
 	base := ln.baseline
+	ep, ef := text.PackGlyphs(eg)
 	out = append(out, &frag{kind: fragText, box: root, x: endX, w: ew, y: base - f.ascent, h: f.ascent + f.descent,
-		baseline: base, glyphs: eg, font: f, style: cs, gen: ell})
+		baseline: base, glyphs: ep, gfonts: ef, font: f, style: cs, gen: ell})
 	ln.frags = out
 }
 
@@ -904,7 +973,7 @@ func (l *lctx) ellipsizeLineRTL(root *Box, ln *lineBox, limit float64) {
 				w += fr.glyphs[k].Advance
 			}
 			if k < len(fr.glyphs) {
-				g := make(text.Glyphs, len(fr.glyphs)-k)
+				g := make(text.PackedGlyphs, len(fr.glyphs)-k)
 				copy(g, fr.glyphs[k:])
 				x0 := g[0].X
 				for i := range g {
@@ -923,8 +992,9 @@ func (l *lctx) ellipsizeLineRTL(root *Box, ln *lineBox, limit float64) {
 		startX = cut
 	}
 	base := ln.baseline
+	ep, ef := text.PackGlyphs(eg)
 	out = append(out, &frag{kind: fragText, box: root, x: startX - ew, w: ew, y: base - f.ascent, h: f.ascent + f.descent,
-		baseline: base, glyphs: eg, font: f, style: cs, gen: "\u2026", level: 1})
+		baseline: base, glyphs: ep, gfonts: ef, font: f, style: cs, gen: "\u2026", level: 1})
 	ln.frags = out
 }
 
@@ -978,17 +1048,17 @@ func ceilLU(w float64) float64 {
 }
 
 // applyTabs sets the advances of the tab glyphs of a sliced run.
-func applyTabs(g text.Glyphs, it *inlineItem, tabs []tabStop) {
+func applyTabs(g text.PackedGlyphs, it *inlineItem, tabs []tabStop) {
 	rtl := it.level%2 == 1 || (len(g) > 1 && g[0].Cluster > g[len(g)-1].Cluster)
 	if rtl {
 		// RTL glyph slices are reversed into visual order (non-increasing
 		// Cluster) while tabs are populated in ascending byte order.
 		i := len(g) - 1
 		for _, t := range tabs {
-			for i >= 0 && it.start+g[i].Cluster < t.pos {
+			for i >= 0 && it.start+int(g[i].Cluster) < t.pos {
 				i--
 			}
-			if i >= 0 && it.start+g[i].Cluster == t.pos {
+			if i >= 0 && it.start+int(g[i].Cluster) == t.pos {
 				g[i].Advance = t.w
 				i--
 			}
@@ -996,10 +1066,10 @@ func applyTabs(g text.Glyphs, it *inlineItem, tabs []tabStop) {
 	} else {
 		i := 0
 		for _, t := range tabs {
-			for i < len(g) && it.start+g[i].Cluster < t.pos {
+			for i < len(g) && it.start+int(g[i].Cluster) < t.pos {
 				i++
 			}
-			if i < len(g) && it.start+g[i].Cluster == t.pos {
+			if i < len(g) && it.start+int(g[i].Cluster) == t.pos {
 				g[i].Advance = t.w
 				i++
 			}

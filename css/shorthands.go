@@ -1,6 +1,7 @@
 package css
 
 import (
+	"runtime"
 	"strings"
 )
 
@@ -983,6 +984,14 @@ var systemFonts = map[string]bool{"caption": true, "icon": true, "menu": true, "
 func expandFont(p *vcur) (tokMap, bool) {
 	m := tokMap{}
 	save := p.i
+	if runtime.GOOS == "ios" {
+		if id, ok := p.ident(); ok && p.done() && (id == "-apple-system-body" || id == "-apple-system") {
+			m[pid("font-size")] = identCV("-apple-system-body")
+			m[pid("font-family")] = identCV("system-ui")
+			return m, true
+		}
+		p.i = save
+	}
 	if id, ok := p.ident(); ok && p.done() && systemFonts[id] {
 		m[pid("font-size")] = ParseComponentValues("13px")
 		m[pid("font-family")] = identCV("system-ui")

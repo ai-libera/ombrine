@@ -575,7 +575,7 @@ func (b *Browser) agentBarShown() bool { return b.ag.v.live }
 func (b *Browser) agentBarUIH() float64 {
 	if b.agentBarShown() {
 		if b.stackInfoBar() {
-			return infoMessageH + infoActionsH
+			return b.painter(nil).messageHeight() + infoActionsH
 		}
 		return agentBarH
 	}
@@ -643,15 +643,15 @@ func (b *Browser) paintAgentBar(p *painter) {
 	msg.Max.X = act.Min.X - 10
 	if r.H() > agentBarH {
 		msg.Max.X = r.Max.X - 8
-		msg.Max.Y = r.Min.Y + infoMessageH
+		msg.Max.Y = r.Min.Y + p.messageHeight()
 	}
 	lines := infoBarLines(p, msg, []string{b.agentBarText()})
-	y := msg.Min.Y + (msg.H()-float64(len(lines))*infoLineH)/2
+	y := msg.Min.Y + (msg.H()-float64(len(lines))*p.lineHeight(infoLineH))/2
 	for _, line := range lines {
-		base := p.baseline(y, infoLineH)
+		base := p.baseline(y, p.lineHeight(infoLineH))
 		p.text(line, msg.Min.X, base, msg.W(), colAgentText)
 		p.text(line, msg.Min.X+0.4, base, msg.W(), colAgentText)
-		y += infoLineH
+		y += p.lineHeight(infoLineH)
 	}
 	for _, bt := range []struct {
 		r     geom.Rect

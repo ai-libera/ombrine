@@ -28,6 +28,8 @@ import (
 
 // docState is everything the engine keeps for one loaded document.
 type docState struct {
+	client uint64
+
 	certificateChain netload.CertificateChain
 	disabledRoot     bool
 
@@ -470,6 +472,10 @@ func (p *Page) newDocument(u *url.URL, parent *docState, el *dom.Node, sb sandbo
 	if ds.org.IsZero() {
 		ds.org = origin.NewOpaque()
 	}
+	if !ds.org.IsOpaque() && creator != nil && (aboutName(u) == "blank" || aboutName(u) == "srcdoc") {
+		ds.client = creator.client
+	}
+	ds.ctx = netload.WithClient(ds.ctx, ds.client)
 	ds.addrSpace = docAddrSpace(p.loader, u, creator, internal || failed)
 	ds.refInherit(u, creator, internal || failed) // referrer policy (referrer.go)
 	ds.opaque = ds.org.IsOpaque()
@@ -793,7 +799,18 @@ func (ds *docState) destroy() {
 // Loading
 
 // loadResponse turns a navigation response into a document.
+func (ds *docState) responseClient(resp *netload.Response) {
+	if resp == nil {
+		return
+	}
+	if !ds.org.IsOpaque() && aboutName(ds.url) != "blank" && aboutName(ds.url) != "srcdoc" {
+		ds.client = resp.Client
+	}
+	ds.ctx = netload.WithClient(ds.ctx, ds.client)
+}
+
 func (ds *docState) loadResponse(resp *netload.Response) {
+	ds.responseClient(resp)
 	ct := resp.ContentType
 	if ds.viewSource {
 		src, _ := resp.Text()

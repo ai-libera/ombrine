@@ -274,9 +274,10 @@ type Browser struct {
 
 	tb toolbarState // toolbar customisation and tooltips (toolbar_layout.go, toolbar_custom.go)
 
-	jsbar  jsBarState  // "This page needs JavaScript" bar (jsinfobar.go)
-	gpubar gpuBarState // slow-3D "Use the GPU?" bar (gpuinfobar.go)
-	xl     xlWin       // in-page translation bar and popup (translate_bar.go)
+	barScroll float64
+	jsbar     jsBarState  // "This page needs JavaScript" bar (jsinfobar.go)
+	gpubar    gpuBarState // slow-3D "Use the GPU?" bar (gpuinfobar.go)
+	xl        xlWin       // in-page translation bar and popup (translate_bar.go)
 
 	vt vtabsWin     // vertical tabs sidebar (vtabs.go)
 	wp webProfileUI // remote encrypted profile watcher (webprofile.go)
@@ -1043,6 +1044,7 @@ func (b *Browser) handle(ev platform.Event) {
 	case platform.WindowFrameEvent:
 		b.handleWindowFrame(e.State) // csd.go
 	case platform.ExposeEvent:
+		b.syncFontScale()
 		b.dirtyCh, b.dirtyPg = true, true
 	case platform.FocusEvent:
 		if s := b.dl.s; s != nil {
@@ -1078,7 +1080,7 @@ func (b *Browser) handle(ev platform.Event) {
 			b.popupWheel(e) // menu.go: scroll overflowing popups; the page under stays put
 			break
 		}
-		if !b.browseWheel(e) { // browse.go: open menus
+		if !b.panelWheel(e) && !b.browseWheel(e) { // browse.go: open menus
 			b.handleWheel(e)
 		}
 	case platform.KeyEvent:
@@ -1105,6 +1107,12 @@ func (b *Browser) handle(ev platform.Event) {
 // resizePage tells the current tab its page size and repaints everything.
 func (b *Browser) resizePage() {
 	b.resizeDock()
+	if b.fx.edit != nil {
+		b.layoutEditor(b.fx.edit)
+	}
+	if b.pw.bubble != nil {
+		b.pwLayout()
+	}
 	pw, ph := b.pageSize()
 	if t := b.cur(); t != nil {
 		t.page.SendInput(platform.ResizeEvent{W: pw, H: ph})

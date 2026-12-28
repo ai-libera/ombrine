@@ -90,7 +90,10 @@ func ParseMIMEType(s string) (m MIMEType, ok bool) {
 	} else {
 		rest = ""
 	}
-	sub = trimHTTPWhitespace(sub)
+	// trailing whitespace only: "text/ html" is no MIME type
+	for sub != "" && isHTTPWhitespace(sub[len(sub)-1]) {
+		sub = sub[:len(sub)-1]
+	}
 	if !isToken(sub) {
 		return m, false
 	}

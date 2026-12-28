@@ -311,6 +311,9 @@ func (l *Loader) fetchHTTP(ctx context.Context, req *Request, limit int64) (*Res
 			}
 		}
 		earlier := urlList
+		if len(req.Earlier) > 0 { // hops a manual-redirect caller already took
+			earlier = append(append(make([]*url.URL, 0, len(req.Earlier)+len(urlList)), req.Earlier...), urlList...)
+		}
 		urlList = append(urlList, cur)
 		req.crossSiteChain = redirectChainCrossSite(req, earlier) // isolation.go
 		req.crossOriginChain = redirectChainCrossOrigin(req, earlier)

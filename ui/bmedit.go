@@ -25,6 +25,7 @@ const (
 )
 
 type bmEditor struct {
+	rowH     float64
 	id       int64
 	added    bool // opened by adding the bookmark ("Bookmark added")
 	dialog   bool // context menu "Edit…" (URL field, Cancel/Save)
@@ -94,32 +95,37 @@ func (b *Browser) openEditor(id int64, added, dialog bool) {
 	e.name.set(x.Title)
 	e.name.selectAll()
 	e.url.set(x.URL)
+	b.layoutEditor(e)
+	b.fx.edit = e
+	b.fxDirty()
+}
+
+func (b *Browser) layoutEditor(e *bmEditor) {
 	p := b.painter(nil)
-	e.labelW = labelColW(p, e.fieldLabels(), edLabel, 8, (edW-32)/2)
-	bs, bh := btnRowMin(p, []string{e.rightLabel(), e.leftLabel()}, []float64{80, 90}, 30, 12, 10, 8, 16, edW-16, 0)
+	w := min(edW, b.uiW()-8)
+	e.rowH = max(edRowH, p.lineHeight(0)+10)
+	e.labelW = labelColW(p, e.fieldLabels(), edLabel, 8, (w-32)/2)
+	bs, bh := btnRowMin(p, []string{e.rightLabel(), e.leftLabel()}, []float64{80, 90}, p.lineHeight(30), 12, 10, 8, 16, w-16, 0)
 	e.btns = [2]geom.Rect{bs[1].Translate(0, -14-bh), bs[0].Translate(0, -14-bh)}
-	h := 46 + edRowH + 52 + bh - 30
-	if !x.Folder {
-		h += edRowH // folder row
-		if dialog {
-			h += edRowH // URL row
+	h := 46 + e.rowH + 52 + bh - 30
+	if !e.isFolder {
+		h += e.rowH // folder row
+		if e.dialog {
+			h += e.rowH // URL row
 		}
 	}
-	if x.Folder && dialog {
-		h += edRowH // folder row for folders too (move)
+	if e.isFolder && e.dialog {
+		h += e.rowH // folder row for folders too (move)
 	}
-	w := edW
 	sr := b.toolbarAnchor("star") // toolbar_layout.go: the menu button while the star is not shown
 	var r geom.Rect
-	if dialog {
+	if e.dialog {
 		r = geom.RectXYWH((b.uiW()-w)/2, b.chromeUIH()+40, w, h)
 	} else {
 		r = geom.RectXYWH(sr.Max.X-w+6, sr.Max.Y+6, w, h)
 	}
 	r = geom.RectXYWH(clampF(r.Min.X, 4, b.uiW()-w-4), clampF(r.Min.Y, 4, b.uiH()-h-4), w, h)
 	e.rect = r
-	b.fx.edit = e
-	b.fxDirty()
 }
 
 func clampF(v, lo, hi float64) float64 {
@@ -134,14 +140,14 @@ func (e *bmEditor) rows() (name, url, folder geom.Rect) {
 	x0 := e.rect.Min.X + 16 + max(e.labelW, edLabel)
 	w := e.rect.Max.X - 16 - x0
 	y := e.rect.Min.Y + 46
-	name = geom.RectXYWH(x0, y, w, edRowH-6)
-	y += edRowH
+	name = geom.RectXYWH(x0, y, w, max(edRowH, e.rowH)-6)
+	y += max(edRowH, e.rowH)
 	if e.dialog && !e.isFolder {
-		url = geom.RectXYWH(x0, y, w, edRowH-6)
-		y += edRowH
+		url = geom.RectXYWH(x0, y, w, max(edRowH, e.rowH)-6)
+		y += max(edRowH, e.rowH)
 	}
 	if !e.isFolder || e.dialog {
-		folder = geom.RectXYWH(x0, y, w, edRowH-6)
+		folder = geom.RectXYWH(x0, y, w, max(edRowH, e.rowH)-6)
 	}
 	return
 }
@@ -482,7 +488,7 @@ func (b *Browser) paintBookmarkEditor(p *painter) {
 		} else {
 			p.strokeRound(r.Inset(0.5, 0.5, 0.5, 0.5), 4, 1, colBorder)
 		}
-		f.paint(p, r.Inset(8, 2, 8, 2), focused, "")
+		f.paint(p, r.Inset(2, 8, 2, 8), focused, "")
 	}
 	labels := e.fieldLabels()
 	cf := e.curFocus()

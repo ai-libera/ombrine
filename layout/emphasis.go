@@ -226,7 +226,7 @@ func (p *painter) paintEmphasisShadow(it *ditem, cs *css.ComputedStyle, ox, base
 	if !cs.TextEmphasisOver() {
 		y = base + ed + m.ascent
 	}
-	if s.Blur <= 0 && !hasColorGlyphs(m.glyphs) {
+	if s.Blur <= 0 && !hasColorGlyphsShape(m.glyphs) {
 		paint := solid(s.Color)
 		emphasisCenters(fr, func(x float64) {
 			text.DrawText(p.c, m.glyphs, geom.Pt(ox+x-m.center+s.OffsetX, y+s.OffsetY), paint)

@@ -27,6 +27,7 @@ import (
 // control and bidi formatting characters removed.
 
 type dialogState struct {
+	scroll   float64
 	req      engine.DialogRequest
 	reply    chan engine.DialogResult // buffered: the answer is sent once
 	title    string
@@ -374,17 +375,18 @@ func (b *Browser) dialogLayout(p *painter, d *dialogState) dialogLayout {
 	y0 := float64(b.ch)/b.scale + 12
 	inner := w - 2*dialogPad
 	l.lines = wrapDialogText(p, cleanDialogText(d.req.Message, false), inner)
-	y := y0 + dialogPad + dialogLineH + 8 // title
-	y += float64(len(l.lines)) * dialogLineH
+	line := p.lineHeight(dialogLineH)
+	y := y0 + dialogPad + line + 8 // title
+	y += float64(len(l.lines)) * line
 	if d.req.Kind == "prompt" {
 		y += 8
-		l.input = geom.RectXYWH(x0+dialogPad, y, inner, 28)
-		y += 28
+		l.input = geom.RectXYWH(x0+dialogPad, y, inner, max(28, p.lineHeight(0)+8))
+		y += l.input.H()
 	}
 	if d.req.OfferSuppress {
 		y += 10
-		l.checkLines = wrapLines(p, d.checkLabel(), inner-22, 3) // fitlayout.go
-		ch := 20 + 18*float64(len(l.checkLines)-1)
+		l.checkLines = wrapLines(p, d.checkLabel(), inner-22, 6) // fitlayout.go
+		ch := p.lineHeight(20) + p.lineHeight(18)*float64(len(l.checkLines)-1)
 		l.check = geom.RectXYWH(x0+dialogPad, y, inner, ch)
 		y += ch
 	}
@@ -401,6 +403,7 @@ func (b *Browser) dialogLayout(p *painter, d *dialogState) dialogLayout {
 	}
 	y += dialogPad
 	l.box = geom.Rect{Min: geom.Pt(x0, y0), Max: geom.Pt(x0+w, y)}
+	d.scrollLayout(b.uiH(), &l.box, &l.input, &l.check, &l.ok, &l.cancel)
 	return l
 }
 
@@ -426,7 +429,7 @@ func (d *dialogState) buttonLabels() (ok, cancel string) {
 // wide and wider for a long label, stacked when they do not fit side by
 // side (fitlayout.go). It returns their rectangles and the y below them.
 func dialogButtons(p *painter, labels []string, left, right, y float64) ([]geom.Rect, float64) {
-	return btnRow(p, labels, dialogBtnW, dialogBtnH, 12, 10, 8, left, right, y)
+	return btnRow(p, labels, dialogBtnW, max(dialogBtnH, p.lineHeight(0)+8), 12, 10, 8, left, right, y)
 }
 
 // paintDialog draws t's dialog over the page area of the window buffer.
@@ -443,11 +446,15 @@ func (b *Browser) paintDialog(t *tab) {
 	p := b.painter(b.buf)
 	area := geom.Rect{Min: geom.Pt(0, float64(b.ch)/b.scale), Max: geom.Pt(b.uiW(), b.uiH())}
 	p.rect(area, colScrim)
+	p.c.Save()
+	defer p.c.Restore()
+	p.c.ClipRect(area)
 	l := b.dialogLayout(p, d)
 	p.round(l.box.Inset(-1, -1, -1, -1), 9, colDialogShadow)
 	p.round(l.box, 8, colField)
 	x := l.box.Min.X + dialogPad
 	inner := l.box.W() - 2*dialogPad
+	line := p.lineHeight(dialogLineH)
 	y := l.box.Min.Y + dialogPad
 	title := d.title
 	if d.req.Kind != "beforeunload" {
@@ -460,11 +467,11 @@ func (b *Browser) paintDialog(t *tab) {
 			title = i18n.T("dialog.site_says", "{site} says", "site", elideHostLeft(p, o, avail))
 		}
 	}
-	p.text(title, x, p.baseline(y, dialogLineH), inner, colText)
-	y += dialogLineH + 8
+	p.text(title, x, p.baseline(y, line), inner, colText)
+	y += line + 8
 	for _, s := range l.lines {
-		p.text(s, x, p.baseline(y, dialogLineH), inner, colTextDim)
-		y += dialogLineH
+		p.text(s, x, p.baseline(y, line), inner, colTextDim)
+		y += line
 	}
 	curF := d.curFocus()
 	if !l.input.Empty() {
@@ -497,7 +504,7 @@ func (b *Browser) paintDialog(t *tab) {
 			p.strokeRound(box.Inset(-3, -3, -3, -3), 4, 2, colFocus)
 		}
 		for i, s := range l.checkLines {
-			p.text(s, box.Max.X+8, p.baseline(l.check.Min.Y+18*float64(i), 20), l.check.W()-22, colText)
+			p.text(s, box.Max.X+8, p.baseline(l.check.Min.Y+p.lineHeight(18)*float64(i), p.lineHeight(20)), l.check.W()-22, colText)
 		}
 	}
 	button := func(r geom.Rect, label string, primary, focused bool) {

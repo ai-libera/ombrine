@@ -643,10 +643,12 @@ type frag struct {
 	x, y               float64 // top-left (for text: content area top)
 	w, h               float64
 	baseline           float64 // baseline y (IFC coords)
-	// text: the glyphs, rebased to x=0. They may be part of the glyphs
-	// of the inline item (lineBreaker.sliceGlyphs): never write them
-	// in place, nor append to them; make a copy.
-	glyphs text.Glyphs
+	// text: the compact glyphs, rebased to x=0. They may be part of the
+	// glyphs of the inline item (lineBreaker.sliceGlyphs): never write
+	// them in place, nor append to them; make a copy. gfonts maps their
+	// Font indices to faces and sizes.
+	glyphs text.PackedGlyphs
+	gfonts *text.GlyphFonts
 	font   *fontInfo
 	style  *css.ComputedStyle
 	// text decoration lines propagated from ancestors
@@ -654,9 +656,9 @@ type frag struct {
 	// ellipsis / generated text
 	gen string
 	// text: byte range in the IFC paragraph (ifcData.para) and item index
-	start, end int
-	item       int
-	cbase      int // paragraph offset of glyph clusters (Cluster is relative to it)
+	start, end int32
+	item       int32
+	cbase      int32 // paragraph offset of glyph clusters (Cluster is relative to it)
 }
 
 type decoration struct {

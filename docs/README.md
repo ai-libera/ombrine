@@ -53,6 +53,7 @@ New to Ombrine? Start with [Getting started](getting-started.md).
 |---|---|
 | [Reading the code](internals.md) | A guided tour of the source for new contributors. |
 | [Architecture](../ARCHITECTURE.md) | The packages, who owns what, and the contracts between them. |
+| [Tab isolation](tab-isolation.md) | Design for running each tab in its own sandboxed process (not implemented yet). |
 | [Building](building.md) | Building from source, cross-compiling and packaging. |
 | [Testing](testing.md) | Running the tests, conformance suites and fuzzing. |
 | [Releasing](releasing.md) | Reproducible builds, release archives with SHA-256 checksums, the Android APK, the iOS IPA you sign yourself, and icons. |

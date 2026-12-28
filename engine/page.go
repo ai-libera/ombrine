@@ -586,6 +586,11 @@ type Page struct {
 	hidTrimmed atomic.Bool
 	// hl: the layout a hidden page gave back (hiddenlayout.go)
 	hl hidLayout
+
+	// directPaint makes paintTiled decline every frame (tests of the
+	// damage-tracked direct path). Atomic: tests set it while the page
+	// loop paints.
+	directPaint atomic.Bool
 }
 
 // NewPage creates a page showing about:blank and starts its event loop.
@@ -1443,6 +1448,7 @@ func (p *Page) shutdown() {
 	p.swShutdown()  // serviceworker.go
 	p.bfFlush("masked")
 	p.dropFrameBuffers() // framemem.go: a closed page referenced a while longer keeps no frames
+	p.a11yClose()        // a11y.go: the UI's tree outlives the page
 	if ds := p.cur; ds != nil {
 		p.closeUnload(ds) // closeunload.go: pagehide, visibilitychange, unload (bounded)
 		p.safely("close", func() { ds.destroy() })
