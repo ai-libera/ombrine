@@ -347,7 +347,10 @@ func TestHostWorkStopsOnInterrupt(t *testing.T) {
 			t.Logf("%s finished before the interrupt", c.name)
 			continue
 		}
-		if lat > 200*time.Millisecond {
+		// 500 ms: well under the uninterrupted time of the slow cases
+		// (over 1 s each), with room for a machine busy with other
+		// packages' tests (toString itself takes about 0.2 s).
+		if lat > 500*time.Millisecond {
 			t.Errorf("%s: stopped %v after the interrupt", c.name, lat)
 		}
 	}
