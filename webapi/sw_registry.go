@@ -303,7 +303,10 @@ func (r *SWRegistry) loadLocked(key SWKey, st *swstore.Store) {
 				return nil
 			}
 			su, err := netload.ParseURL(sv.ScriptURL)
-			if err != nil {
+			if err != nil || !origin.SameOriginURL(key.origin(), su) {
+				// register requires a same-origin script (runRegister);
+				// a stored record that is not (a damaged or planted
+				// profile file) is not run
 				return nil
 			}
 			r.nextVer++
