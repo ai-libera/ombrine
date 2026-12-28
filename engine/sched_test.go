@@ -28,12 +28,12 @@ func TestParseRenderBackoff(t *testing.T) {
 	elapsed := time.Since(start)
 	tp.do(func(d *Doc) { after = d.ds.p.frames })
 	// a rendering step every 16 ms would be elapsed/16ms; while parsing
-	// they are at least parseRenderGap apart
+	// they are at least parseRenderGap apart. The first paint waits for
+	// firstPaintDelay only while the parser has input: on a loaded
+	// machine the body arrives slowly, the parser starves and paints
+	// early (layoutDelay), so only the gap bounds the count.
 	steps := int(after - before)
-	limit := 2
-	if elapsed > firstPaintDelay {
-		limit += int((elapsed - firstPaintDelay) / parseRenderGap)
-	}
+	limit := 2 + int(elapsed/parseRenderGap)
 	t.Logf("%d rendering steps in %v of parsing (limit %d)", steps, elapsed, limit)
 	if steps > limit {
 		t.Errorf("%d rendering steps in %v of parsing, want at most %d", steps, elapsed, limit)

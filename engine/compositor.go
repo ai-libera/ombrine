@@ -1500,7 +1500,8 @@ func (p *Page) present(frame *image.RGBA) (uint64, bool) {
 	if dmgOK && cp.prevLoop && cp.prevSeq == p.paintSeq-1 && cp.prev != nil && cp.prev.Rect == frame.Rect {
 		// the frame differs from the last presented one only inside dmg
 		// (an unchanged stationary frame: nothing to compare)
-		if dirty := cp.diffInLocked(frame, dmg); !dirty.Empty() && cp.p.cfg.OnFrame != nil {
+		dirty := cp.diffInLocked(frame, dmg)
+		if !dirty.Empty() && cp.p.cfg.OnFrame != nil {
 			cp.p.cfg.OnFrame(frame, dirty)
 		}
 		if ds := p.cur; ds != nil {
@@ -1509,7 +1510,11 @@ func (p *Page) present(frame *image.RGBA) (uint64, bool) {
 		now := time.Now()
 		cp.lastLoopAt = now
 		cp.stats.noteShown(0, now)
-		cp.compShown = false
+		// as below: a frame identical to the presented one keeps the
+		// compositor frame on screen (and its swap fast path)
+		if !dirty.Empty() {
+			cp.compShown, cp.compComplete = false, false
+		}
 		cp.stats.partialPresents++
 		cp.prevSeq = p.paintSeq
 		cp.prevGen++
