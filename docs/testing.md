@@ -53,6 +53,12 @@ weekly and manual runs add the race gate, full suite and bounded fuzz
 campaigns. Real native sandbox probes still need provisioned hosts. A green
 core job does not cover them.
 
+The [0.4 → 0.5 audit](security-audit-0.4-to-0.5.md) records the addition
+of DevTools and JSON-module regression evidence to six existing contracts,
+including document binding, response provenance, storage editing, inert
+previews and debugger limits. The contract gate runs these exact tests;
+independent parser fuzz campaigns are recorded separately.
+
 ## Unit tests
 
 Every package has unit tests. Run them all from the repository root:

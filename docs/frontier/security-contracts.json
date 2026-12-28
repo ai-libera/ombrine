@@ -455,7 +455,11 @@
         "engine/navsec.go",
         "engine/doc.go",
         "engine/policy.go",
-        "webapi/frames.go"
+        "webapi/frames.go",
+        "engine/inspectpage.go",
+        "engine/inspectdebugreload.go",
+        "engine/inspectmove.go",
+        "ui/inspect_dock.go"
       ],
       "tests": [
         {
@@ -477,6 +481,34 @@
         {
           "package": "./engine",
           "name": "TestBFCacheTimersAndTasksFrozen"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectDocumentBinding"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectDocumentBindingAfterTabRestore"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectBackBeforeRefresh"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectReloadRequiresSameScriptAndDocument"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectReloadFromScriptDoesNotRearm"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectReloadCannotOutliveInspector"
+        },
+        {
+          "package": "./ui",
+          "name": "TestInspectDockMoveToTab"
         }
       ]
     },
@@ -528,7 +560,14 @@
         "engine/coi.go",
         "webapi/csp.go",
         "engine/sri.go",
-        "webapi/security.go"
+        "webapi/security.go",
+        "engine/inspectnetwork.go",
+        "engine/inspectnetworkhar.go",
+        "agent/inspect.go",
+        "agent/netobs.go",
+        "webapi/modulegraph.go",
+        "engine/inspectedit.go",
+        "engine/inspectmapstate.go"
       ],
       "tests": [
         {
@@ -586,6 +625,58 @@
         {
           "package": "./webapi",
           "name": "TestCSPEval"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectNetworkScope"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectNetworkViews"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectNetworkTimingHAR"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectEditRulePolicy"
+        },
+        {
+          "package": "./agent",
+          "name": "TestInspectResponseCapture"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestJSONModuleCSP"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestJSONModuleMIMEType"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestJSONModuleIntegrity"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestJSONModulePrefetchKeyedByType"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestJSONModuleRequest"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestJSONModuleServiceWorkerRefused"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectMapPastedBreakpoint"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectInlineMap"
         }
       ]
     },
@@ -633,7 +724,13 @@
         "profile/buckets.go",
         "profile/privacy.go",
         "profile/profile.go",
-        "netload/netstate.go"
+        "netload/netstate.go",
+        "engine/inspectstorage.go",
+        "engine/inspectstorageedit.go",
+        "engine/inspectidbread.go",
+        "profile/storage_inspect.go",
+        "profile/inspectidb.go",
+        "profile/idb/inspect.go"
       ],
       "tests": [
         {
@@ -663,6 +760,38 @@
         {
           "package": "./netload",
           "name": "TestDNSCachePartitionsAndClear"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectStorageEditUI"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectStorageEditStale"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectStorageEditBounds"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectIDB"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectIDBSelection"
+        },
+        {
+          "package": "./profile",
+          "name": "TestInspectReplaceStorageAtomic"
+        },
+        {
+          "package": "./profile",
+          "name": "TestInspectIDBPartition"
+        },
+        {
+          "package": "./profile/idb",
+          "name": "TestInspectDatabaseCommitted"
         }
       ]
     },
@@ -1054,7 +1183,12 @@
         "engine/internalchannel.go",
         "engine/policy.go",
         "engine/internalpages_passwords.go",
-        "engine/doc.go"
+        "engine/doc.go",
+        "engine/inspectpage.go",
+        "engine/inspectvalues.go",
+        "js/debug_preview.go",
+        "js/debug_condition.go",
+        "ui/inspect.go"
       ],
       "tests": [
         {
@@ -1072,6 +1206,38 @@
         {
           "package": "./engine",
           "name": "TestSec3BackClickInternalActions"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectSourceActionBoundary"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectConsole"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectEvalJavaScriptOff"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectConsoleEvalObjectPromise"
+        },
+        {
+          "package": "./ui",
+          "name": "TestUIInspectConsole"
+        },
+        {
+          "package": "./js",
+          "name": "TestDebugPreviews"
+        },
+        {
+          "package": "./js",
+          "name": "TestDebugConditionUsesSlotsOnly"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectMapDisplayOnly"
         }
       ]
     },
@@ -1771,7 +1937,12 @@
       "title": "Script-visible queues and network retention",
       "impact": "P3",
       "paths": [
-        "webapi/netbudget.go"
+        "webapi/netbudget.go",
+        "agent/recorder.go",
+        "engine/inspectnetworkresponse.go",
+        "engine/inspectmap.go",
+        "profile/idb/kv/inspect.go",
+        "webapi/idb_inspect.go"
       ],
       "invariant": "Bound queued and in-flight work and retained bodies; retries/cancellation return reservations without losing accounting.",
       "tests": [
@@ -1808,6 +1979,36 @@
         {
           "package": "./webapi",
           "name": "TestWorkerNameAndQueueBytes",
+          "suite": "core"
+        },
+        {
+          "package": "./agent",
+          "name": "TestInspectResponseEviction",
+          "suite": "core"
+        },
+        {
+          "package": "./agent",
+          "name": "TestInspectConsoleDetailsLifetime",
+          "suite": "core"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectResponseFormat",
+          "suite": "core"
+        },
+        {
+          "package": "./engine",
+          "name": "TestInspectMapInvalid",
+          "suite": "core"
+        },
+        {
+          "package": "./profile/idb/kv",
+          "name": "TestInspectPrefixLimits",
+          "suite": "core"
+        },
+        {
+          "package": "./webapi",
+          "name": "TestInspectIDBPreviewBounds",
           "suite": "core"
         }
       ]
@@ -1852,7 +2053,10 @@
         "js/jsstring.go",
         "js/builtins_string.go",
         "js/realm.go",
-        "js/syntax/lexer.go"
+        "js/syntax/lexer.go",
+        "js/debug_pause.go",
+        "js/debug_bytecode.go",
+        "js/debug_preview.go"
       ],
       "invariant": "Compilation and runtime allocations stay charged; recursion, regexp steps/backtracking and Wasm store memory/host reentry are bounded. Selected execution paths honor interrupts; whole-string preprocessing and regexp literal scanning have known polling gaps documented in the resource register.",
       "tests": [
@@ -1914,6 +2118,26 @@
         {
           "package": "./wasm",
           "name": "TestSecBrNullBrCastInterruptible",
+          "suite": "core"
+        },
+        {
+          "package": "./js",
+          "name": "TestDebugLiveTimeLimit",
+          "suite": "core"
+        },
+        {
+          "package": "./js",
+          "name": "TestDebugLiveInterrupt",
+          "suite": "core"
+        },
+        {
+          "package": "./js",
+          "name": "TestDebugPreviewLimits",
+          "suite": "core"
+        },
+        {
+          "package": "./js",
+          "name": "TestDebugBytecodeArchiveBudget",
           "suite": "core"
         }
       ]
