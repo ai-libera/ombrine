@@ -160,7 +160,6 @@ setInterval(function() { counter++; }, 10);
 }
 
 func TestBFCacheTimersAndTasksFrozen(t *testing.T) {
-	t.Parallel()
 	s := newBFServer(t, bfPages(`<script>
 window.ticks = 0; window.frozenTicks = -1;
 setInterval(function() { ticks++; }, 5);
@@ -429,7 +428,6 @@ func TestBFCacheEviction(t *testing.T) {
 // traversal to another entry of the cached document (pushState) restores
 // it and then traverses within it.
 func TestBFCacheScriptTraversalAndPushState(t *testing.T) {
-	t.Parallel()
 	s := newBFServer(t, bfPages(""))
 	tp := newWebPage(t)
 	tp.load(s.URL + "/a")
@@ -579,7 +577,6 @@ func TestBFCacheBusyWorkerParkedOrEvicted(t *testing.T) {
 // the traversal (the target index was out of range afterwards and every
 // later navigation panicked).
 func TestBFCachePushStateInPagehideDuringTraversal(t *testing.T) {
-	t.Parallel()
 	for _, unload := range []bool{false, true} {
 		extra := ""
 		if unload {

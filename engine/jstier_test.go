@@ -249,7 +249,6 @@ func TestJSTierFromProfile(t *testing.T) {
 
 // A page cached under one tier is loaded again under another.
 func TestJSTierBFCache(t *testing.T) {
-	t.Parallel()
 	s := newBFServer(t, bfPages(`<script>document.title = "A-JS"</script>`))
 	ov := &jsTierOverride{}
 	ov.set("127.0.0.1", profile.JSFirstParty)

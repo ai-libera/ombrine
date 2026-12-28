@@ -49,7 +49,6 @@ func guiProfile() *profile.Profile {
 }
 
 func TestJSBlockedByDefaultNoscript(t *testing.T) {
-	t.Parallel()
 	s := newBFServer(t, map[string]string{
 		"/p": `<!doctype html><title>static</title><body><noscript><p id=ns>Please enable JavaScript</p></noscript>
 <script>document.title = "JS-RAN"</script><script src="/x.js"></script><script type="module">document.title = "MOD"</script>
@@ -212,7 +211,6 @@ func TestJSSettingsSection(t *testing.T) {
 // runs scripts, and about:settings selects "Allowed on all sites
 // (default)".
 func TestJSAllowedByDefault(t *testing.T) {
-	t.Parallel()
 	prof := profile.OpenInMemory()
 	if p := prof.Prefs().Get(); !p.JavaScript || p.JavaScriptSet || p.JSTier() != profile.JSAllowed {
 		t.Fatalf("new profile: %+v", p)

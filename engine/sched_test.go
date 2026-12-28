@@ -10,7 +10,6 @@ import (
 // rendering steps (first paint not before parsing ends or
 // firstPaintDelay; then adaptive back-off).
 func TestParseRenderBackoff(t *testing.T) {
-	t.Parallel()
 	var b strings.Builder
 	b.WriteString(`<!DOCTYPE html><title>big</title><body>`)
 	for i := 0; b.Len() < 600<<10; i++ {
