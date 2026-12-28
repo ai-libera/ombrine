@@ -239,3 +239,39 @@ func TestNavigationRevokes(t *testing.T) {
 		t.Fatal("the newest document lost its authority to a late one:", err)
 	}
 }
+
+// A page navigation built before a newer document committed (so its
+// document is revoked) gets nothing when it then runs: the interleaving
+// a compromised tab could aim for, forced here between Build and do.
+func TestRevokedPageNavigationAfterBuild(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("doc")) }))
+	defer srv.Close()
+	n := NewNet(NewDocs(), &netload.Loader{})
+	browserNav := func(path string) DocID {
+		u, _ := url.Parse(srv.URL + path)
+		resp, s, err := n.Do(context.Background(), NetRequest{URL: u.String(), Dest: netload.DestDocument, Mode: "navigate", Credentials: "include", NavToken: n.IssueNavToken(u)})
+		if s != nil {
+			s.Close()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return DocID(resp.Client)
+	}
+	a := browserNav("/a")
+	r := NetRequest{Client: a, URL: srv.URL + "/from-a", Dest: netload.DestDocument, Mode: "navigate", Credentials: "include"}
+	q, err := n.Build(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := browserNav("/b") // revokes a
+	if _, s, err := n.do(context.Background(), r, q); err == nil {
+		if s != nil {
+			s.Close()
+		}
+		t.Fatal("a revoked document's navigation was fetched")
+	}
+	if _, err := n.Build(NetRequest{Client: b, URL: srv.URL + "/x", Mode: "no-cors", Credentials: "include"}); err != nil {
+		t.Fatal("the newer document lost its authority:", err)
+	}
+}

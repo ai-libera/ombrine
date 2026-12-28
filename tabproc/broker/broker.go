@@ -354,12 +354,27 @@ func (n *Net) Do(ctx context.Context, r NetRequest) (*netload.Response, *netload
 	if err != nil {
 		return nil, nil, err
 	}
+	return n.do(ctx, r, q)
+}
+
+// do fetches a request Build has made from r.
+func (n *Net) do(ctx context.Context, r NetRequest, q netload.Request) (*netload.Response, *netload.Stream, error) {
 	if n.Loader == nil || n.Loader.Remote != nil {
 		return nil, nil, ErrDenied
 	}
 	var gen uint64
 	if r.Dest == netload.DestDocument {
 		n.mu.Lock()
+		// A page navigation carries its document's authority, checked
+		// by Build: a newer top-level document may have revoked it
+		// since. Checked again under the lock commits take, so a
+		// revoked document can never get a generation.
+		if r.NavToken == 0 {
+			if _, ok := n.Docs.Get(r.Client); !ok {
+				n.mu.Unlock()
+				return nil, nil, ErrDenied
+			}
+		}
 		n.navGen++
 		gen = n.navGen
 		n.mu.Unlock()
