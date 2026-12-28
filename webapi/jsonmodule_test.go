@@ -370,3 +370,18 @@ func TestJSONModuleCSPReportOnly(t *testing.T) {
 	}
 	e.Expect(`reports.filter(function(r) { return r != "connect-src report" }).join()`, "")
 }
+
+// upgrade-insecure-requests applies to module prefetches too: an http:
+// import from an http page goes out as https (which the plain HTTP test
+// server cannot answer), never over cleartext.
+func TestModulePrefetchUpgradeInsecureRequests(t *testing.T) {
+	s := newJSONModuleServers(t)
+	e := cspEnv(t, s.a.URL+"/", "upgrade-insecure-requests", "", "<!doctype html><body></body>")
+	checkJSONImports(t, e, [][2]string{
+		{s.a.URL + "/x.json", "TypeError"},
+		{"js:" + s.a.URL + "/js.js", "TypeError"},
+	})
+	if n := len(s.requests("a/x.json")) + len(s.requests("a/js.js")); n != 0 {
+		t.Errorf("%d module requests went out over cleartext HTTP", n)
+	}
+}

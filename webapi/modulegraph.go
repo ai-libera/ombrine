@@ -280,10 +280,17 @@ func (w *Window) modFetchIntegrity(k modKey, integrity string) *modEntry {
 	if len(m.entries) >= maxModEntries || m.bytes >= maxModBytes {
 		return nil
 	}
+	if w.wk != nil && w.wk.sw != nil {
+		// a service worker's modules come from its script resource map
+		// (loadModuleSource), never from a prefetch: fetching one would
+		// reach the network and keep the unused body
+		return nil
+	}
 	pu, err := netload.ParseURL(u)
 	if err != nil {
 		return nil
 	}
+	pu = w.cspUpgrade(pu) // upgrade-insecure-requests, as loadModuleSource
 	if !w.cspAllowsModule(pu, k.json, false) {
 		// CSP would block it as far as known now (the importer's nonce
 		// may not be): no speculative request; LoadModule checks again
