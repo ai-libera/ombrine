@@ -60,11 +60,11 @@ func TestSettingsPrivateWindowEditsRegular(t *testing.T) {
 	}
 
 	// a global setting: saved in the regular profile, followed privately
-	ipChange(tp, section("appearance"), "zoom", "125")
-	if z := reg.Prefs().Get().DefaultZoom; z != 1.25 {
+	ipChange(tp, section("appearance"), "zoom", "120")
+	if z := reg.Prefs().Get().DefaultZoom; z != 1.2 {
 		t.Fatalf("regular zoom %v", z)
 	}
-	if z := priv.Prefs().Get().DefaultZoom; z != 1.25 {
+	if z := priv.Prefs().Get().DefaultZoom; z != 1.2 {
 		t.Errorf("the private profile did not follow: zoom %v", z)
 	}
 	if _, ok := reg.Prefs().Site("site-info.example"); ok {
@@ -92,8 +92,8 @@ func TestSettingsUnlinkedPrivate(t *testing.T) {
 	if strings.Contains(docText(tp), "These are your regular settings") {
 		t.Error("note shown without a regular profile")
 	}
-	ipChange(tp, section("appearance"), "zoom", "125")
-	if z := priv.Prefs().Get().DefaultZoom; z != 1.25 {
+	ipChange(tp, section("appearance"), "zoom", "120")
+	if z := priv.Prefs().Get().DefaultZoom; z != 1.2 {
 		t.Errorf("zoom %v", z)
 	}
 }

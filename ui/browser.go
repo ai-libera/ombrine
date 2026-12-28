@@ -1162,9 +1162,8 @@ func (b *Browser) zoom(dir int) {
 		t.page.PDFZoomStep(dir) // pdfzoom.go: zoom PDF pages, not the viewer UI
 		return
 	}
-	// steps are relative to the default zoom (the display scale), so
-	// "100%" is always the default
-	steps := []float64{0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5}
+	// steps are relative to the display scale (100%)
+	steps := []float64{0.3, 0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.2, 1.33, 1.5, 1.7, 2, 2.4, 3}
 	base := b.cfg.DPR
 	rel := t.zoom / base
 	i := 0
@@ -1181,7 +1180,7 @@ func (b *Browser) zoom(dir int) {
 	}
 	t.zoom = steps[i] * base
 	if dir == 0 {
-		t.zoom = b.defaultZoom() // the settings' default zoom
+		t.zoom = base // 100%, whatever the settings' default zoom
 	}
 	t.page.SetZoom(t.zoom)
 	b.rememberSiteZoom(t) // per-site zoom (settings.go)

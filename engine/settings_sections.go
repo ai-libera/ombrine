@@ -286,8 +286,8 @@ func markupTag(tag, href, text string) htmltemplate.HTML {
 	return htmltemplate.HTML(open + htmltemplate.HTMLEscapeString(text) + "</" + tag + ">")
 }
 
-// zoomSteps are the zoom choices (percent), as in Chromium.
-var zoomSteps = []int{25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500}
+// zoomSteps are the zoom choices (percent), the steps of ui's Browser.zoom.
+var zoomSteps = []int{30, 50, 67, 80, 90, 100, 110, 120, 133, 150, 170, 200, 240, 300}
 
 func zoomOptions(cur float64, withDefault bool) []optView {
 	var out []optView

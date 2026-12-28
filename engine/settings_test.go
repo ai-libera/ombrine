@@ -81,11 +81,11 @@ func TestSettingsSectionActions(t *testing.T) {
 	if p := ps.Get(); p.StartupMode != profile.StartupRestore || p.HomePage != "https://example.com" {
 		t.Fatalf("startup = %+v", p)
 	}
-	ipAct(tp, section("appearance"), map[string]string{"theme": "dark", "zoom": "125", "forceddark": "on", "bookmarksbar": "", "smoothscroll": "on"}, "")
-	if p := ps.Get(); p.Theme != "dark" || p.DefaultZoom != 1.25 || !p.ForcedDark || p.ShowBookmarksBar || !p.SmoothScroll {
+	ipAct(tp, section("appearance"), map[string]string{"theme": "dark", "zoom": "120", "forceddark": "on", "bookmarksbar": "", "smoothscroll": "on"}, "")
+	if p := ps.Get(); p.Theme != "dark" || p.DefaultZoom != 1.2 || !p.ForcedDark || p.ShowBookmarksBar || !p.SmoothScroll {
 		t.Fatalf("appearance = %+v", p)
 	}
-	ipAct(tp, section("appearance"), map[string]string{"theme": "dark", "zoom": "125", "forceddark": "on", "bookmarksbar": "", "smoothscroll": ""}, "")
+	ipAct(tp, section("appearance"), map[string]string{"theme": "dark", "zoom": "120", "forceddark": "on", "bookmarksbar": "", "smoothscroll": ""}, "")
 	if ps.Get().SmoothScroll {
 		t.Fatal("smoothscroll not cleared")
 	}

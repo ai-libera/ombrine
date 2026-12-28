@@ -110,7 +110,8 @@ const (
 	pdfViewerPrefsKey       = "pdfViewer" // profile prefs section
 )
 
-var pdfZoomSteps = []float64{0.25, 0.333, 0.5, 0.667, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5}
+// pdfZoomSteps are the PDF zoom steps, the same as ui's Browser.zoom.
+var pdfZoomSteps = []float64{0.3, 0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.2, 1.33, 1.5, 1.7, 2, 2.4, 3}
 
 // isPDFMIME reports whether a navigation response type is shown by the
 // PDF viewer (downloads.go canRender, doc.go loadResponse).

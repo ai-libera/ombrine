@@ -77,8 +77,8 @@ func TestPDFZoomWheelAnchored(t *testing.T) {
 		if !(v.zoom > z0) {
 			t.Fatalf("viewer zoom did not increase: %v -> %v", z0, v.zoom)
 		}
-		if math.Abs(v.zoom-1.75) > 1e-6 {
-			t.Errorf("viewer zoom = %v, want 1.75 (next pdfZoomSteps after 1.5)", v.zoom)
+		if math.Abs(v.zoom-1.7) > 1e-6 {
+			t.Errorf("viewer zoom = %v, want 1.7 (next pdfZoomSteps after 1.5)", v.zoom)
 		}
 		if math.Abs(d.ds.p.dpr-1) > 1e-6 {
 			t.Errorf("page dpr changed to %v, want 1", d.ds.p.dpr)

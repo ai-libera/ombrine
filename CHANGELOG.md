@@ -20,6 +20,12 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   textarea while the pointer is held past its edge, faster the further
   it is.
 
+### Changed
+
+- Zoom levels are now 30, 50, 67, 80, 90, 100, 110, 120, 133, 150, 170,
+  200, 240 and 300%, for pages, PDFs and in Settings. Ctrl+0 always
+  resets pages to 100%, not to the default zoom from Settings.
+
 ### Fixed
 
 - Keep the text cursor of form fields in step with the text when the page

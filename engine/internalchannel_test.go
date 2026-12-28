@@ -283,9 +283,9 @@ func TestSettingsApplyPerControl(t *testing.T) {
 	}) {
 		t.Fatal("about:settings still has Save buttons or tokens")
 	}
-	// Appearance: zoom 125 % applies on its own
-	ipChange(tp, section("appearance"), "zoom", "125")
-	if z := ps.Get().DefaultZoom; z != 1.25 {
+	// Appearance: zoom 120 % applies on its own
+	ipChange(tp, section("appearance"), "zoom", "120")
+	if z := ps.Get().DefaultZoom; z != 1.2 {
 		t.Fatalf("zoom after change = %v", z)
 	}
 	// the GPC checkbox, clicked with the mouse further down the page
@@ -295,7 +295,7 @@ func TestSettingsApplyPerControl(t *testing.T) {
 		t.Logf("page did not need scrolling to reach GPC")
 	}
 	p := ps.Get()
-	if !p.GPC || p.DefaultZoom != 1.25 {
+	if !p.GPC || p.DefaultZoom != 1.2 {
 		t.Fatalf("after ticking GPC: gpc=%v zoom=%v (an edit of another section was lost)", p.GPC, p.DefaultZoom)
 	}
 	if u := tp.url(); u != "about:settings" {
@@ -342,7 +342,7 @@ func TestSettingsApplyPerControl(t *testing.T) {
 	if strings.Contains(docText(tp), "expired") {
 		t.Fatal("reload reports an expired link")
 	}
-	if p := ps.Get(); p.DefaultZoom != 1.25 || p.JavaScript || p.HomePage != "https://example.com" {
+	if p := ps.Get(); p.DefaultZoom != 1.2 || p.JavaScript || p.HomePage != "https://example.com" {
 		t.Fatalf("after reload: %+v", p)
 	}
 }
@@ -688,7 +688,7 @@ func TestInternalChannelScreenshots(t *testing.T) {
 			f.Close()
 		}
 		tp.load("about:settings")
-		ipChange(tp, section("appearance"), "zoom", "125")
+		ipChange(tp, section("appearance"), "zoom", "120")
 		clickWhere(tp, named("input", "gpc", ""))
 		shot("settings-after-gpc")
 		tp.load("about:settings#clear-data")
