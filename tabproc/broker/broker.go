@@ -3,6 +3,8 @@ package broker
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"net/http"
 	"net/url"
@@ -116,14 +118,16 @@ type Net struct {
 	tokens map[uint64]string
 }
 
-var tokens atomic.Uint64
-
 func NewNet(d *Docs, l *netload.Loader) *Net {
 	if d == nil {
 		d = NewDocs()
 	}
 	return &Net{Docs: d, Loader: l, tokens: make(map[uint64]string)}
 }
+
+// maxDocURL bounds the URL a document record keeps (as request URLs).
+const maxDocURL = 16384
+
 func validURL(u *url.URL) bool {
 	return u != nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil && u.Opaque == ""
 }
@@ -136,12 +140,19 @@ func (n *Net) IssueNavToken(u *url.URL) uint64 {
 	if len(n.tokens) >= 1024 {
 		return 0
 	}
-	id := tokens.Add(1)
-	if id == 0 {
-		return 0
+	// Random, not sequential: the token alone lets a tab make a
+	// browser-class (no address rules) document fetch, so it must not be
+	// guessable from an earlier one. A wrong guess burns the token.
+	for range 4 {
+		var b [8]byte
+		rand.Read(b[:])
+		id := binary.LittleEndian.Uint64(b[:])
+		if _, dup := n.tokens[id]; id != 0 && !dup {
+			n.tokens[id] = u.String()
+			return id
+		}
 	}
-	n.tokens[id] = u.String()
-	return id
+	return 0
 }
 func forbidden(k string) bool {
 	k = strings.ToLower(k)
@@ -316,6 +327,14 @@ func (n *Net) Do(ctx context.Context, r NetRequest) (*netload.Response, *netload
 	}
 	// Response policy filters belong here, before committing any document.
 	if r.Dest == netload.DestDocument || r.Dest == netload.DestIframe {
+		// The response URL is the server's (redirects): bound what each of
+		// the table's entries keeps in the parent.
+		if resp.URL == nil || len(resp.URL.String()) > maxDocURL {
+			if s != nil {
+				s.Close()
+			}
+			return nil, nil, ErrDenied
+		}
 		org := origin.FromURL(resp.URL)
 		v := Doc{URL: resp.URL, Parent: r.FrameParent}
 		if !org.IsOpaque() {

@@ -2,9 +2,11 @@ package broker
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"browser/netload"
@@ -117,5 +119,39 @@ func TestDocsBoundsAndCopies(t *testing.T) {
 	}
 	if _, err = d.add(Doc{URL: u}); err == nil {
 		t.Fatal("unbounded table")
+	}
+}
+
+// Navigation tokens are not predictable from one another, and a guess
+// burns the token it hits.
+func TestNavTokensRandom(t *testing.T) {
+	n := NewNet(NewDocs(), nil)
+	u, _ := url.Parse("https://192.0.2.1/")
+	a, b := n.IssueNavToken(u), n.IssueNavToken(u)
+	if a == 0 || b == 0 || b == a+1 || a == b+1 {
+		t.Fatalf("tokens %d, %d look sequential", a, b)
+	}
+}
+
+// A redirect to a huge URL is not recorded as a document: the parent's
+// table must stay small.
+func TestDocURLBounded(t *testing.T) {
+	long := "/" + strings.Repeat("a", maxDocURL)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			http.Redirect(w, r, long, http.StatusFound)
+			return
+		}
+		w.Write([]byte("hello"))
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL + "/")
+	n := NewNet(NewDocs(), &netload.Loader{})
+	resp, s, err := n.Do(context.Background(), NetRequest{URL: u.String(), Dest: netload.DestDocument, Mode: "navigate", Credentials: "include", NavToken: n.IssueNavToken(u)})
+	if s != nil {
+		s.Close()
+	}
+	if !errors.Is(err, ErrDenied) {
+		t.Fatalf("document with a %d-byte URL: %v %v", len(long), resp, err)
 	}
 }
