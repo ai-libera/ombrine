@@ -8,7 +8,7 @@ func unpackGlyphsForTest(gs text.PackedGlyphs, fonts *text.GlyphFonts) text.Glyp
 	out := make(text.Glyphs, len(gs))
 	for i, g := range gs {
 		out[i] = text.Glyph{
-			Face: g.FaceOf(fonts), ID: g.ID, Upright: g.Upright(), Size: g.SizeOf(fonts),
+			Face: g.FaceOf(fonts), ID: g.ID, Upright: g.UprightOf(fonts), Size: g.SizeOf(fonts),
 			Cluster: int(g.Cluster), X: g.X, Advance: g.Advance,
 			XOffset: float64(g.XOffset), YOffset: float64(g.YOffset),
 		}

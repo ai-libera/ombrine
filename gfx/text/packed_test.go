@@ -23,7 +23,7 @@ func TestPackedGlyphSizeAndPack(t *testing.T) {
 	if gs[0].FontIndex() != gs[1].FontIndex() || gs[0].FontIndex() == gs[2].FontIndex() {
 		t.Errorf("font indices %d %d %d", gs[0].FontIndex(), gs[1].FontIndex(), gs[2].FontIndex())
 	}
-	if gs[0].Upright() || gs[1].Upright() || !gs[2].Upright() || gs[2].FontIndex() != 1 {
+	if gs[0].UprightOf(fonts) || gs[1].UprightOf(fonts) || !gs[2].UprightOf(fonts) || gs[2].FontIndex() != 1 {
 		t.Errorf("upright flag lost or leaked into the font index: %+v", gs)
 	}
 	if gs[1].Cluster != 1 || gs[2].Cluster != 3 {
@@ -32,6 +32,10 @@ func TestPackedGlyphSizeAndPack(t *testing.T) {
 	if gs[1].YOffset != -2.25 || gs[2].XOffset != 1.5 || gs[2].SizeOf(fonts) != 20 {
 		t.Errorf("field lost: %+v %+v", gs[1], gs[2])
 	}
+	u := unpackGlyphs(gs, fonts, nil)
+	if u[0].Upright || u[1].Upright || !u[2].Upright || u[1].YOffset != -2.25 || u[2].Size != 20 {
+		t.Errorf("round trip lost a field: %+v", u)
+	}
 	var other GlyphFonts
 	reuse := other.Pack(src[:1])
 	if len(reuse) != 1 || reuse[0].ID != 7 || other.Len() != 1 {
@@ -39,26 +43,68 @@ func TestPackedGlyphSizeAndPack(t *testing.T) {
 	}
 }
 
-// The font table saturates at the 15-bit index so the upright flag is
-// never overwritten, and out-of-range clusters saturate rather than wrap.
-func TestPackedGlyphLimits(t *testing.T) {
+// A small limit exercises the overflow path of the 16-bit table: a font
+// that does not fit gets the overflow index, which resolves to no face, so
+// the glyph is skipped instead of being drawn with another run font.
+func TestPackedGlyphOverflow(t *testing.T) {
 	var fonts GlyphFonts
-	var last uint16
-	for i := 0; i < maxGlyphFonts+10; i++ {
-		last = fonts.Add(nil, float64(i))
+	if i := fonts.add(nil, 1, false, 2); i != 0 {
+		t.Fatalf("first font: index %d", i)
 	}
-	if fonts.Len() != maxGlyphFonts || last != maxGlyphFonts-1 {
-		t.Errorf("table len %d, last index %d", fonts.Len(), last)
+	if i := fonts.add(nil, 2, true, 2); i != 1 {
+		t.Fatalf("second font: index %d", i)
 	}
-	gs := fonts.Pack(Glyphs{{Size: 1e9, Upright: true, Cluster: 1 << 40}, {Size: 3, Cluster: -1 << 40}})
-	if !gs[0].Upright() || gs[0].FontIndex() != maxGlyphFonts-1 || gs[1].Upright() || gs[1].FontIndex() != 3 {
-		t.Errorf("index/flag: %+v", gs)
+	if i := fonts.add(nil, 1, false, 2); i != 0 || fonts.Overflow() {
+		t.Fatalf("known font: index %d, overflow %v", i, fonts.Overflow())
 	}
+	if i := fonts.add(nil, 3, false, 2); i != packedFontOverflow || !fonts.Overflow() {
+		t.Fatalf("overflow font: index %d, overflow %v", i, fonts.Overflow())
+	}
+
+	var packed GlyphFonts
+	gs := packed.pack(Glyphs{{Size: 1, Advance: 5}, {Size: 2, Advance: 6}, {Size: 3, Advance: 7}, {Size: 1, Advance: 8}}, 2)
+	if len(gs) != 4 || !packed.Overflow() || packed.Len() != 2 {
+		t.Fatalf("packed %d glyphs, overflow %v, %d fonts", len(gs), packed.Overflow(), packed.Len())
+	}
+	if gs[2].FontIndex() != packedFontOverflow || gs[2].Advance != 7 || gs[3].FontIndex() != 0 {
+		t.Errorf("overflow glyph %+v, next %+v", gs[2], gs[3])
+	}
+	g := gs[2]
+	if g.FaceOf(&packed) != nil || g.SizeOf(&packed) != 0 || g.UprightOf(&packed) {
+		t.Error("overflow index resolves to a real font")
+	}
+	if maxGlyphFonts != int(packedFontOverflow) {
+		t.Errorf("maxGlyphFonts %d reaches the overflow index", maxGlyphFonts)
+	}
+}
+
+func TestPackedGlyphClusterLimits(t *testing.T) {
+	var fonts GlyphFonts
+	gs := fonts.Pack(Glyphs{{Size: 1, Upright: true, Cluster: 1 << 40}, {Size: 3, Cluster: -1 << 40}})
 	if gs[0].Cluster != 1<<31-1 || gs[1].Cluster != -1<<31 {
 		t.Errorf("clusters not clamped: %d %d", gs[0].Cluster, gs[1].Cluster)
 	}
 	u := unpackGlyphs(gs, &fonts, nil)
-	if !u[0].Upright || u[1].Upright || u[1].Size != 3 {
+	if !u[0].Upright || u[1].Upright || u[1].Size != 3 || u[0].Size != 1 {
 		t.Errorf("unpack: %+v", u)
+	}
+}
+
+// Orientation is part of a table entry: the same face and size upright
+// and sideways get two entries, and indexes past bit 15 (the old upright
+// flag) resolve unmasked.
+func TestPackedGlyphOrientationAndHighIndex(t *testing.T) {
+	var fonts GlyphFonts
+	gs := fonts.Pack(Glyphs{{Size: 16}, {Size: 16, Upright: true}, {Size: 16}})
+	if fonts.Len() != 2 || gs[0].FontIndex() != gs[2].FontIndex() || gs[0].FontIndex() == gs[1].FontIndex() ||
+		gs[0].UprightOf(&fonts) || !gs[1].UprightOf(&fonts) {
+		t.Errorf("orientation entries: %d fonts, %+v", fonts.Len(), gs)
+	}
+
+	big := GlyphFonts{list: make([]GlyphFont, 40000)}
+	big.list[33000] = GlyphFont{Size: 33, Upright: true}
+	g := PackedGlyph{font: 33000}
+	if g.FontIndex() != 33000 || g.SizeOf(&big) != 33 || !g.UprightOf(&big) {
+		t.Errorf("high index: %d, size %v, upright %v", g.FontIndex(), g.SizeOf(&big), g.UprightOf(&big))
 	}
 }

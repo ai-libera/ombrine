@@ -12,7 +12,9 @@ type GlyphSink interface {
 	// DrawGlyphs fills (stroke nil) or strokes the glyphs of run, its
 	// baseline origin at origin (user space). src, when not empty, is the
 	// text the run was shaped from (Glyph.Cluster are byte offsets in
-	// it). It returns false to have the caller draw the outlines instead.
+	// it). The run is valid only for the duration of the call; copy it if
+	// the sink retains it. It returns false to have the caller draw the
+	// outlines instead.
 	DrawGlyphs(run ShapedRun, src string, origin geom.Point, paint gfx.Paint, stroke *gfx.StrokeStyle, st *gfx.VectorState) bool
 }
 

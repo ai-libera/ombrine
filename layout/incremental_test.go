@@ -118,7 +118,7 @@ func glyphsSamePacked(a text.PackedGlyphs, af *text.GlyphFonts, b text.PackedGly
 		// the font indices may differ between the two tables
 		if x.X != y.X || x.Advance != y.Advance || x.Cluster != y.Cluster ||
 			x.XOffset != y.XOffset || x.YOffset != y.YOffset ||
-			x.ID != y.ID || x.Upright() != y.Upright() {
+			x.ID != y.ID || x.UprightOf(af) != y.UprightOf(bf) {
 			return false
 		}
 	}

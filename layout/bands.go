@@ -1762,7 +1762,7 @@ func (t *Tree) hashFrag(h *hasher, fr *frag) {
 		writeF(h, g.X)
 		writeF(h, 0) // glyph Y is always zero for shaped text
 		writeF(h, g.Advance)
-		if g.Upright() {
+		if g.UprightOf(fr.gfonts) {
 			h.wu(1)
 		}
 		writeF(h, float64(g.XOffset))
