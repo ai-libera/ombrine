@@ -7,6 +7,16 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [0.5.0] - 2026-12-28
+
+### Added
+
+- Developer tools with a desktop dock and a separate tab on phones:
+  inspect elements and accessibility, edit CSS and storage, inspect
+  network responses, debug JavaScript with breakpoints and watches,
+  record performance and compare memory snapshots. Open them with F12,
+  Ctrl+Shift+I or Inspect in a page's context menu.
+
 ### Changed
 
 - Follow the system text size on Android and iOS, including live changes.

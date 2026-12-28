@@ -141,11 +141,15 @@ A certificate manager in Settings, kept per profile:
 
 ## 0.5
 
-- What didn't make it into 0.4: text size on phones, sound, camera and
-  microphone on iOS, more interpreter speed-ups, Trusted Types and
-  smoother video on older phones.
+This section records the original plan for 0.5. Developer tools,
+phone text sizing and more interpreter speed-ups shipped. See the
+changelog for the complete list.
+
+## 0.6
+
+- Sound, camera and microphone on iOS.
+- Trusted Types and smoother video on older phones.
 - Pointer Lock, for games that steer with the mouse.
-- Developer tools.
 
 ## Later
 
