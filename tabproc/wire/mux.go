@@ -479,6 +479,24 @@ type body struct {
 	// (which fails the connection).
 	sendMu    sync.Mutex
 	canceling bool
+	owed      int // bytes read but not yet credited (under sendMu)
+}
+
+// returnWindow credits read bytes in batches: once a quarter of the
+// window is owed, or when the buffer is empty (the peer may be waiting
+// for window). One credit per Read would let small reads fill the
+// bounded control queue and fail the connection.
+func (b *body) returnWindow(n int, drained bool) error {
+	b.sendMu.Lock()
+	b.owed += n
+	if !drained && b.owed < b.m.o.Window/4 {
+		b.sendMu.Unlock()
+		return nil
+	}
+	owed := b.owed
+	b.owed = 0
+	b.sendMu.Unlock()
+	return b.credit(owed)
 }
 
 // credit returns n bytes of window to the peer, unless the body is
@@ -520,10 +538,11 @@ func (b *body) Read(p []byte) (int, error) {
 		b.mu.Lock()
 		n := copy(p, b.buf)
 		b.buf = b.buf[n:]
+		drained := len(b.buf) == 0
 		end, e := b.ended, b.err
 		b.mu.Unlock()
 		if n > 0 {
-			return n, b.credit(n)
+			return n, b.returnWindow(n, drained)
 		}
 		if end {
 			b.Close()

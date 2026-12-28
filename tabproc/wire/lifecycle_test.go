@@ -2,6 +2,7 @@ package wire
 
 import (
 	"context"
+	"io"
 	"net"
 	"sync"
 	"testing"
@@ -317,5 +318,45 @@ func TestCreditsNeverFollowCancel(t *testing.T) {
 		time.Sleep(time.Duration(i%7) * 50 * time.Microsecond)
 		body.Close()
 		<-done
+	}
+}
+
+// Reading a stream with a tiny buffer must not send one credit per Read
+// (the control queue is bounded and fills).
+func TestSmallReads(t *testing.T) {
+	a, b := net.Pipe()
+	const total = 4 << 20
+	x := NewMux(NewStreamConn(a), nil, MuxOptions{})
+	y := NewMux(NewStreamConn(b), func(m Msg, r Responder) {
+		s := r.Stream()
+		chunk := make([]byte, 1024)
+		for sent := 0; sent < total; sent += len(chunk) {
+			if _, err := s.Write(chunk); err != nil {
+				return
+			}
+		}
+		s.Close(nil)
+	}, MuxOptions{})
+	defer x.Close()
+	defer y.Close()
+	_, body, err := x.CallStream(context.Background(), 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer body.Close()
+	buf := make([]byte, 7)
+	got := 0
+	for {
+		n, err := body.Read(buf)
+		got += n
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("after %d bytes: %v", got, err)
+		}
+	}
+	if got != total {
+		t.Fatalf("read %d bytes, want %d", got, total)
 	}
 }

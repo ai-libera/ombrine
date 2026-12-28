@@ -108,8 +108,10 @@ func (c packetConn) ReadMsg(p []byte) (int, error) {
 	return n, nil
 }
 
-// Close closes the connection; the child's inherited descriptor stays
-// open (Ready and Fail write to it) until the process exits.
+// Close closes this side's descriptor. In the child the inherited one
+// stays open (Ready and Fail write to it), so the browser sees the end
+// of the connection only when the process exits: a role ends by
+// returning from Main, not by closing Conn.
 func (c packetConn) Close() error { return c.c.Close() }
 
 const msgTrunc = 0x20 // MSG_TRUNC
