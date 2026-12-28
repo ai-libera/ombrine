@@ -103,6 +103,18 @@ drivers, and TrueType bytecode hinting — are intentionally left out.
 
 ## Debugging
 
+### JavaScript module formats
+
+Static imports and `import()` support JSON modules through
+`with { type: "json" }`, including in module workers. A JSON module has
+one default export. Its response must declare a JSON MIME type; a plain
+JavaScript import cannot load it. JSON requests follow CSP `connect-src`,
+CORS, credentials and integrity checks.
+
+CSS and text modules, service-worker JSON modules and JSON
+modulepreloads are not supported. JSON modules do not appear in the
+developer tools' source list. See [JavaScript limitations](../js/TODO.md).
+
 ### In the browser
 
 - **about:inspect**: press F12 or Ctrl+Shift+I (⌘⌥I on macOS), or choose

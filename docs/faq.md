@@ -5,10 +5,11 @@
 ### What is Ombrine?
 
 A web browser written from scratch in Go. It has its own engines for HTML,
-CSS, JavaScript, SVG, fonts, images, PDF, media and WebAssembly, and it reads
-everything that comes from the web with memory-safe Go code, not with C
-libraries. It blocks ads and trackers from the start and sends no
-telemetry.
+CSS, JavaScript, SVG, fonts, images, PDF, media and WebAssembly. Page
+markup, styles, scripts, images and fonts are parsed in memory-safe Go.
+System video decoding and optional GPU rendering use native code, with
+the boundaries described in the [security model](security-model.md).
+It blocks ads and trackers from the start and sends no telemetry.
 
 ### Is it based on Chromium, Firefox, Safari or Ladybird?
 
@@ -70,9 +71,10 @@ Ombrine never reads other browsers' files by itself.
 
 ### Is Ombrine safe for banking and shopping?
 
-Ombrine parses every page, image, font and media file with memory-safe Go
-code, which rules out the memory bugs behind most browser attacks. But be
-aware of its limits:
+Ombrine parses page markup, styles, scripts, images and fonts in Go,
+whose bounds checks and memory management prevent many memory errors.
+Native video codecs and GPU drivers remain exceptions. Be aware of
+its limits:
 
 - It runs as one process, with no operating-system sandbox around pages. A
   serious bug could reach your files with your user's rights.
@@ -129,9 +131,10 @@ in Settings. See [JavaScript](javascript.md).
 Yes. VP8, VP9, AV1, Opus, Vorbis, AAC, MP3 and FLAC are decoded by
 Ombrine's own Go code. H.264 and HEVC use your system's or graphics card's
 decoders where supported. On Linux this requires VA-API or V4L2 hardware.
-The static Linux release and iOS preview lack H.264 and HEVC. On
-Linux, VP9 and AV1 also use the graphics card when it decodes them, which
-saves CPU and battery.
+The static Linux release lacks H.264 and HEVC. The iOS preview uses
+VideoToolbox for those formats and hardware VP9/AV1 where supported, but
+does not play sound yet. On Linux, VP9 and AV1 also use the graphics card
+when it decodes them, which saves CPU and battery.
 
 Videos don't start by themselves: Ombrine blocks autoplay by default, so
 click a video to play it. To let a site autoplay, click the icon left of

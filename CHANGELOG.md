@@ -11,6 +11,11 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Import JSON modules with `with { type: "json" }`, in static and dynamic
+  imports and module workers. Module loading checks the response MIME
+  type, CSP, CORS and integrity metadata. Contributed by
+  [@drewwells](https://github.com/drewwells) in
+  [#20](https://github.com/ombrine/ombrine/pull/20).
 - Developer tools with a desktop dock and a separate tab on phones:
   inspect elements and accessibility, edit CSS and storage, inspect
   network responses, debug JavaScript with breakpoints and watches,
@@ -30,6 +35,11 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Show focus indicators for autofocus and page-script focus according
+  to keyboard or pointer use, including dialog focusing and explicit
+  `focusVisible` options. Contributed by
+  [@drewwells](https://github.com/drewwells) in
+  [#19](https://github.com/ombrine/ombrine/pull/19).
 - Buttons inside links now follow the link when they have no form action
   to perform. Contributed by
   [@drewwells](https://github.com/drewwells) in

@@ -41,7 +41,8 @@ below for why EU alternative app marketplaces cannot install unsigned
   copy. Deleting one copy leaves the other in place. Choose Open in the
   downloads list to share the browser’s copy.
 - **Graphics and video:** WebGL runs in software (no GPU WebGL); H.264
-  and HEVC video do not play.
+  and HEVC video use the system's VideoToolbox decoder. VP9 and AV1 can
+  use hardware decoding on supported devices. Sound is not supported yet.
 
 ### Read pages with VoiceOver
 
@@ -51,6 +52,11 @@ controls. The rotor covers what's on screen. Scroll to reach more items.
 Double-tap a text field to edit it.
 
 ### Fonts
+
+Browser controls follow the system text size, including live changes.
+Pages can opt in to Dynamic Type with `font: -apple-system-body`;
+ordinary CSS text keeps its size. See [Text size and page
+zoom](browsing.md#zoom-in-and-out).
 
 Ombrine includes Noto fonts for color emoji and Simplified Chinese.
 You don't need to download fonts to read that text offline.
@@ -63,7 +69,7 @@ download two files from the newest release into the same folder:
 - `ombrine-VERSION-ios-unsigned.ipa`
 - `SHA256SUMS`
 
-Replace `VERSION` with the release version, for example `0.3.0`.
+Replace `VERSION` with the release version, for example `0.5.0`.
 
 Before you sign or install the `.ipa`, check its SHA-256 hash against
 `SHA256SUMS`. This confirms the file was not corrupted or modified in

@@ -9,9 +9,11 @@
 
 Ombrine is a desktop web browser with its own engines: HTML, CSS,
 JavaScript, SVG, fonts, image decoders, PDF, media, WebRTC and WebAssembly,
-all written in Go. Everything that comes from the web is parsed by
-memory-safe Go code, never by C libraries, and the network stack uses Go's
-own TLS. It is not built on Blink (Chromium), WebKit (Safari), Gecko
+written in Go. Page markup, styles, scripts, images and fonts are parsed
+by memory-safe Go code, and the network stack uses Go's own TLS. System
+video codecs and optional GPU rendering use native code; see the
+[security model](docs/security-model.md) for those boundaries.
+It is not built on Blink (Chromium), WebKit (Safari), Gecko
 (Firefox) or Ladybird. Ombrine blocks ads and trackers from the start, uses secure DNS and
 HTTPS-Only mode in new profiles, and sends no telemetry.
 
@@ -25,6 +27,8 @@ HTTPS-Only mode in new profiles, and sends no telemetry.
   telemetry. Choose Strict, Balanced or Permissive on the welcome page.
 - **JavaScript under your control:** one button sets each site to Blocked,
   First-party only or Allowed.
+- **JSON modules:** static and dynamic imports with
+  `with { type: "json" }`, including in module workers.
 - **Tabs your way:** pinned tabs, tab groups, vertical tabs, tab search,
   session restore and Memory Saver.
 - **Private windows and containers** to keep sites apart.
@@ -36,7 +40,8 @@ HTTPS-Only mode in new profiles, and sends no telemetry.
 - **Calls:** WebRTC with camera, microphone and screen sharing (on by
   default; turn it off in Settings or with `-no-webrtc`).
 - **Media:** VP8, VP9 and AV1 video and the common audio formats decoded in
-  Go; H.264 and HEVC through the system's hardware decoders.
+  Go; H.264 and HEVC through system decoders, with hardware acceleration
+  where available.
 - **Text mode:** a full browser in your terminal, plus `-dump` to print
   pages as text, JSON or Markdown.
 - **AI, on your terms:** an optional assistant panel (off until you add a
@@ -53,6 +58,8 @@ HTTPS-Only mode in new profiles, and sends no telemetry.
   Headless mode supports screenshots, PDF and saving.
 - **Accessibility:** screen reader support on Linux, Windows and macOS,
   keyboard access to the toolbar, tabs and menus, and caret browsing.
+  Mobile controls follow system text size, with TalkBack on Android and
+  VoiceOver on iOS.
 
 <p align="center">
   <img src="docs/images/welcome.png" alt="The welcome page: choose Strict, Balanced or Permissive" width="49%">
@@ -70,6 +77,8 @@ HTTPS-Only mode in new profiles, and sends no telemetry.
 From source, Ombrine also builds for other architectures.
 Android is an early preview: an APK you install yourself (see
 [Getting started](docs/getting-started.md#android)).
+iPhone and iPad have a native preview too: [sign and install the IPA
+yourself](docs/ios-install.md).
 
 ## Install
 
@@ -84,8 +93,9 @@ to check a download against `SHA256SUMS`.
 
 ### Build from source
 
-You need Go 1.27.5 or later and nothing else: no C compiler, no system
-libraries:
+For a desktop build, you need Go 1.27.5 or later, without a C compiler.
+Android packaging also needs the Android SDK and JDK; iOS needs a Mac
+with Xcode. For a desktop build:
 
 ```sh
 git clone https://github.com/ombrine/ombrine
@@ -115,13 +125,14 @@ keys in [Keyboard shortcuts](docs/shortcuts.md).
 
 ## Status and limitations
 
-Ombrine is young: it is an early public release (0.1.1), and many
+Ombrine is young: it is an early public release (0.5.0), and many
 everyday sites work well. Please know its limits before you rely on it:
 
 - **Web pages share one process, without an operating-system sandbox.**
   Their safety comes from memory-safe parsing and strict limits, not from
-  isolating pages in separate processes. Only video codecs and GPU
-  drivers run in sandboxed helper processes. See the
+  isolating pages in separate processes. Desktop video codecs and GPU
+  drivers run in sandboxed helper processes. Android uses a separate
+  media process; iOS video decoding runs in the app process. See the
   [security model](docs/security-model.md).
 - **Slower on heavy web apps.** JavaScript and WebAssembly run in
   interpreters, without a JIT compiler.

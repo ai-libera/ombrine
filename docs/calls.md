@@ -204,4 +204,7 @@ that:
   permission only when a page uses them, and releases them when the call
   ends or Ombrine goes to the background); screen sharing and hardware
   H.264 sending aren't supported yet.
+- On iOS, sound, camera and microphone are not supported yet, so the
+  native preview cannot take part in calls. Video playback support does
+  not enable video calling.
 - macOS needs a signed app bundle for camera and microphone access.

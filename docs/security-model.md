@@ -38,9 +38,12 @@ Ombrine does not try to protect you from:
 ### Memory safety: Go code parses web content
 
 Most browser exploits start with a memory bug in C or C++ code that
-parses web content. Ombrine has no C or C++ code of its own, and is built
-with cgo turned off. Every parser that reads web content is written in
-Go: HTML, CSS, JavaScript, XML and SVG, images, fonts (WOFF, WOFF2 and
+parses web content. Ombrine's web engines are written in Go. Desktop,
+Android and WebAssembly builds have cgo turned off; the native iOS app
+uses cgo only to connect its Swift shell to Go startup and memory
+notifications.
+The main browser parses content in Go: HTML, CSS, JavaScript, XML and SVG,
+images, fonts (WOFF, WOFF2 and
 OpenType, with our own shaping), PDF, WebAssembly, compression (gzip,
 Brotli, Zstandard), text encodings, HTTP, TLS (Go's `crypto/tls`) and
 DNS over HTTPS. Go checks array bounds and manages memory for us, so a
@@ -48,7 +51,8 @@ whole class of bugs (buffer overflows, use-after-free) mostly
 disappears. `unsafe` is not used in parsers. It appears in the platform
 backends and in a few audited places in the JavaScript engine: memory
 accounting, string storage (`js/jsstring.go` shares bytes between strings
-and never mutates them), the property cache, and SharedArrayBuffer atomics
+and never mutates them), the value representation (`js/value.go`), the
+property cache, and SharedArrayBuffer atomics
 over bounds- and alignment-checked shared memory (`internal/sharedmem`).
 
 Ombrine still calls native code in a few places, which is where this
@@ -56,13 +60,14 @@ guarantee stops:
 
 | Platform | Native code Ombrine calls | What reaches it |
 |---|---|---|
-| All | The operating system's video codecs and GPU drivers, for H.264 and HEVC video (and VP9/AV1 on Windows when the OS provides them). On Linux, macOS and Windows they run only in the sandboxed media helper, not in the browser process (see "Native drivers and codecs") | Compressed video, after a Go pre-parser has checked its structure |
+| All | The operating system's video codecs and GPU drivers, for H.264 and HEVC video (and VP9/AV1 on Windows and iOS when supported). On Linux, macOS and Windows they run only in the sandboxed media helper, not in the browser process (see "Native drivers and codecs") | Compressed video, after a Go pre-parser has checked its structure |
 | Linux | VA-API (`libva`, loaded through `purego`) and the GPU's VA-API driver; V4L2 kernel drivers (media helper only). For sites you allow to use the GPU, `libEGL`/`libGLESv2` and the GPU driver (GPU helper only) | Same as above; shader code Ombrine writes itself |
 | macOS | AppKit, Foundation, CoreGraphics and CoreFoundation through `purego`; VideoToolbox for video (media helper only) | Window events, text input, clipboard; decoded pixels to draw; video as above |
 | macOS | Security framework (certificate checks) and the system resolver, called by Go's standard library | Servers' certificates; host names when secure DNS is off |
 | Windows | `user32`, `gdi32`, `imm32`, `ole32` and other system DLLs through `syscall`; Media Foundation and Direct3D 11 for video (media helper only) | Window events, text input, clipboard; decoded pixels to draw; video as above |
 | Windows | CryptoAPI (certificate checks) and `GetAddrInfoW`, called by Go's standard library | Servers' certificates; host names when secure DNS is off |
 | Android | None for video: MediaCodec runs in the app's separate `:media` process (Java), and the codecs themselves in Android's media codec processes | Compressed video, after the Go pre-parser, over a socket |
+| iOS | UIKit and system services in the Swift shell; VideoToolbox in the app process, outside Go, with no separate media helper | Window events, clipboard, key storage; checked compressed video |
 | All | The OS keyring (Secret Service over D-Bus on Linux, DPAPI, Keychain) | Keys that Ombrine stores, never web content |
 
 Some things this table means in practice:
@@ -410,6 +415,11 @@ answering, Ombrine kills and restarts it, and after three failures in
 two minutes hardware video stays off for the session (VP9 and AV1
 continue in Ombrine's own decoders). Video encoding for WebRTC does not
 use MediaCodec yet.
+
+On iOS, VideoToolbox runs in the Swift shell inside the app process.
+Go validates compressed access units and parameter sets before handing
+them to the decoder. iOS has no separate media helper: a native decoder
+crash terminates the app, and a native compromise has the app's access.
 
 On Windows, Media Foundation runs in the media helper as well, inside a
 Windows AppContainer with no network and no access to your files or
