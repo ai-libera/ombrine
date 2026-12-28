@@ -108,11 +108,8 @@ func (c packetConn) ReadMsg(p []byte) (int, error) {
 	return n, nil
 }
 
-func (c packetConn) Close() error {
-	if c.orig != nil {
-		c.orig.Close()
-	}
-	return c.c.Close()
-}
+// Close closes the connection; the child's inherited descriptor stays
+// open (Ready and Fail write to it) until the process exits.
+func (c packetConn) Close() error { return c.c.Close() }
 
 const msgTrunc = 0x20 // MSG_TRUNC

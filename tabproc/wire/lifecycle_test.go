@@ -181,9 +181,9 @@ func TestStreamCloseBeforeCredit(t *testing.T) {
 	}
 }
 
-// A late credit for a retired stream is ignored; a credit for a request
-// that never existed still fails the connection.
-func TestLateCreditRetiredStream(t *testing.T) {
+// A credit after the cancel that retired its stream is a protocol error:
+// the mux never sends one (credits and cancel are ordered).
+func TestCreditAfterCancelFails(t *testing.T) {
 	a, b := net.Pipe()
 	m := NewMux(NewStreamConn(a), func(_ Msg, r Responder) {
 		s := r.Stream()
@@ -214,19 +214,10 @@ func TestLateCreditRetiredStream(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	time.Sleep(50 * time.Millisecond)
-	select {
-	case <-m.Done():
-		t.Fatal("late credit for a retired stream failed the connection")
-	default:
-	}
-	if err := peer.Send(Msg{Flags: flagCredit, ID: 99, Payload: credit}); err != nil {
-		t.Fatal(err)
-	}
 	select {
 	case <-m.Done():
 	case <-time.After(2 * time.Second):
-		t.Fatal("credit for an unknown request accepted")
+		t.Fatal("credit after the cancel accepted")
 	}
 }
 
@@ -284,5 +275,47 @@ func TestOversizeReplyThenError(t *testing.T) {
 	defer cancel()
 	if _, err := x.Call(ctx, 1, nil); err == nil || err.Error() != "too big" {
 		t.Fatalf("got %v, want the fallback error", err)
+	}
+}
+
+// Readers racing Close never send a credit after the cancel (the peer
+// would fail the connection): many reading streams closed mid-read.
+func TestCreditsNeverFollowCancel(t *testing.T) {
+	a, b := net.Pipe()
+	x := NewMux(NewStreamConn(a), nil, MuxOptions{})
+	y := NewMux(NewStreamConn(b), func(m Msg, r Responder) {
+		s := r.Stream()
+		for {
+			if _, err := s.Write(make([]byte, 512)); err != nil {
+				return
+			}
+			select {
+			case <-r.Canceled():
+				s.Close(nil)
+				return
+			default:
+			}
+		}
+	}, MuxOptions{})
+	defer x.Close()
+	defer y.Close()
+	for i := 0; i < 300; i++ {
+		_, body, err := x.CallStream(context.Background(), 1, nil)
+		if err != nil {
+			t.Fatalf("iteration %d: %v", i, err)
+		}
+		done := make(chan struct{})
+		go func() {
+			buf := make([]byte, 100)
+			for {
+				if _, err := body.Read(buf); err != nil {
+					close(done)
+					return
+				}
+			}
+		}()
+		time.Sleep(time.Duration(i%7) * 50 * time.Microsecond)
+		body.Close()
+		<-done
 	}
 }

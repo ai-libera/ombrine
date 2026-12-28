@@ -43,28 +43,10 @@ type Mux struct {
 	// Close cancels all of them.
 	live   map[*response]struct{}
 	lastIn uint64 // highest request ID admitted: IDs must increase
-	// retired holds the IDs of the last streams retired by a cancel: the
-	// caller may have queued credits behind its cancel, which are then
-	// ignored. Credits for any other unknown ID fail the connection.
-	retired [retiredStreams]uint64
-	nextRet int
-	q       chan *response
-	queued  atomic.Int64 // payload bytes in controls
-	done    chan struct{}
-	once    sync.Once
-}
-
-// retiredStreams bounds the late-credit memory; a caller sends no credit
-// after its cancel, so only credits already queued can arrive late.
-const retiredStreams = 64
-
-func (m *Mux) wasRetired(id uint64) bool {
-	for _, r := range m.retired {
-		if r == id {
-			return true
-		}
-	}
-	return false
+	q      chan *response
+	queued atomic.Int64 // payload bytes in controls
+	done   chan struct{}
+	once   sync.Once
 }
 
 type call struct {
@@ -233,11 +215,6 @@ func (m *Mux) read() {
 		switch {
 		case v.Flags == flagCredit:
 			r := m.incoming[v.ID]
-			if r == nil && v.ID != 0 && len(v.Payload) == 4 && m.wasRetired(v.ID) {
-				// A credit the caller earned before its cancel reached
-				// us: the stream is retired, nothing to account.
-				break
-			}
 			if r == nil || r.s == nil || len(v.Payload) != 4 {
 				bad = true
 				break
@@ -261,10 +238,6 @@ func (m *Mux) read() {
 				delete(m.incoming, v.ID)
 				delete(m.live, r)
 				canceled = r
-				if r.s != nil {
-					m.retired[m.nextRet] = v.ID
-					m.nextRet = (m.nextRet + 1) % retiredStreams
-				}
 			}
 		case v.Flags&FlagReply != 0:
 			c := m.calls[v.ID]
@@ -339,7 +312,7 @@ func (m *Mux) read() {
 			}
 			m.mu.Unlock()
 			if initial {
-				if m.control(Msg{ID: v.ID, Flags: flagCredit, Payload: binary.LittleEndian.AppendUint32(nil, uint32(m.o.Window))}) != nil {
+				if c.s.credit(m.o.Window) != nil {
 					return
 				}
 			}
@@ -500,6 +473,23 @@ type body struct {
 	done    chan struct{}
 	once    sync.Once
 	started bool
+	// sendMu orders the body's credits and its cancel on the wire: no
+	// credit follows the cancel, so the peer, which retires the stream
+	// on the cancel, never sees a credit for a stream it no longer has
+	// (which fails the connection).
+	sendMu    sync.Mutex
+	canceling bool
+}
+
+// credit returns n bytes of window to the peer, unless the body is
+// canceled.
+func (b *body) credit(n int) error {
+	b.sendMu.Lock()
+	defer b.sendMu.Unlock()
+	if b.canceling {
+		return nil
+	}
+	return b.m.control(Msg{ID: b.id, Flags: flagCredit, Payload: binary.LittleEndian.AppendUint32(nil, uint32(n))})
 }
 
 func (b *body) push(v Msg) bool {
@@ -533,8 +523,7 @@ func (b *body) Read(p []byte) (int, error) {
 		end, e := b.ended, b.err
 		b.mu.Unlock()
 		if n > 0 {
-			e := b.m.control(Msg{ID: b.id, Flags: flagCredit, Payload: binary.LittleEndian.AppendUint32(nil, uint32(n))})
-			return n, e
+			return n, b.credit(n)
 		}
 		if end {
 			b.Close()
@@ -565,7 +554,10 @@ func (b *body) Close() error {
 			b.mu.Unlock()
 		}
 		b.m.mu.Unlock()
+		b.sendMu.Lock()
+		b.canceling = true
 		b.m.control(Msg{ID: b.id, Flags: FlagCancel})
+		b.sendMu.Unlock()
 	})
 	return nil
 }
