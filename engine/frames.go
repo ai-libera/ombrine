@@ -532,6 +532,7 @@ func (ds *docState) commitFrame(el *dom.Node, nav *frameNav, sb sandboxFlags, re
 		ds.p.coiNext = coiNext // coi.go
 	}
 	child := ds.p.newDocIn(u, ds, el, sb, creator, err != nil)
+	child.responseClient(resp)
 	child.carryActivation(ds.frames[el]) // autoplay after a same-origin navigation (activation.go)
 	child.refCommit(&req, resp, err)     // referrer policy, document.referrer (referrer.go)
 	if err == nil && resp != nil && req.srcdoc == nil {
