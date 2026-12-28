@@ -149,7 +149,7 @@ func (ds *docState) showContextMenu(target *dom.Node, keyboard bool) {
 	switch {
 	case f != nil && isTextControl(f) && !f.IsReadOnly() && !f.IsDisabled():
 		if ds.doc.Focused() != f {
-			ds.focus(f, false)
+			ds.focusByPointer(f)
 			if !ds.current() || ds.doc.Focused() != f {
 				return
 			}
@@ -187,7 +187,7 @@ func (ds *docState) showContextMenu(target *dom.Node, keyboard bool) {
 		m.CanUndo, m.CanRedo = ds.ctxUndoState(f)
 	case host != nil:
 		if ds.doc.Focused() != host {
-			ds.focus(host, false)
+			ds.focusByPointer(host)
 			if !ds.current() {
 				return
 			}
@@ -426,7 +426,7 @@ func (ds *docState) contextCommand(cmd, arg string) {
 		return
 	}
 	if ds.doc.Focused() != n {
-		ds.focus(n, false)
+		ds.focusByPointer(n)
 		if !ds.current() || ds.doc.Focused() != n {
 			return
 		}

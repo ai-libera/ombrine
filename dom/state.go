@@ -288,6 +288,37 @@ func (d *Document) SetFocus(el *Node, focusVisible bool) {
 	}
 }
 
+// SetFocusIndicated records whether the user's way of moving around the
+// document calls for a focus indicator: false once the pointer focuses an
+// element, true once the keyboard is used. It outlives blur, and
+// ScriptFocusVisible follows it. A new document indicates focus.
+func (d *Document) SetFocusIndicated(v bool) { d.focusUnindicated = !v }
+
+// ScriptFocusVisible reports whether el matches :focus-visible when it is
+// focused by neither the pointer nor the keyboard (focus(), autofocus):
+// always for an element that takes text, otherwise only while focus is
+// indicated.
+func (d *Document) ScriptFocusVisible(el *Node) bool {
+	return el != nil && (!d.focusUnindicated || el.takesText())
+}
+
+// takesText reports whether el always matches :focus-visible when focused:
+// it takes typed input.
+func (el *Node) takesText() bool {
+	if el.IsHTMLElement("textarea") || el.IsContentEditable() {
+		return true
+	}
+	if !el.IsHTMLElement("input") {
+		return false
+	}
+	switch el.InputType() {
+	case "text", "search", "url", "tel", "email", "password", "number",
+		"date", "month", "week", "time", "datetime-local":
+		return true
+	}
+	return false
+}
+
 // ActiveElement implements document.activeElement: the focused element, or
 // the body element, or the document element.
 func (d *Document) ActiveElement() *Node {

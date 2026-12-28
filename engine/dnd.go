@@ -322,7 +322,7 @@ func (ds *docState) dndInsert(n *dom.Node, s string) {
 	}
 	if isTextControl(n) {
 		if ds.doc.Focused() != n {
-			ds.focus(n, false)
+			ds.focusByPointer(n)
 			if !ds.current() || ds.doc.Focused() != n {
 				return
 			}
@@ -343,7 +343,7 @@ func (ds *docState) dndInsert(n *dom.Node, s string) {
 		return
 	}
 	if ds.doc.Focused() != h {
-		ds.focus(h, false)
+		ds.focusByPointer(h)
 		if !ds.current() {
 			return
 		}

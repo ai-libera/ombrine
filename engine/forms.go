@@ -89,6 +89,19 @@ func (ds *docState) activation(target *dom.Node, ev *dom.Event) {
 	}
 }
 
+// clickCount returns a click event's detail. A pointer's click counts
+// itself there; the keyboard's and assistive technology's are trusted too,
+// but have 0.
+func clickCount(ev *dom.Event) (int, bool) {
+	switch d := ev.Detail.(type) {
+	case *MouseDetail:
+		return d.Detail, true
+	case *webapi.EventData: // once a script window has seen the event
+		return int(d.Detail), true
+	}
+	return 0, false
+}
+
 // formActivator is implemented by script windows that implement form
 // submission (webapi). The engine's own submission code below is used
 // when scripting is disabled.
@@ -188,7 +201,15 @@ func (ds *docState) activateLabel(label *dom.Node, ev *dom.Event) {
 		}
 	}
 	if control.IsFocusable() {
-		ds.focus(control, false)
+		switch n, ok := clickCount(ev); {
+		case !ok || !ev.IsTrusted:
+			ds.focus(control, false)
+		case n > 0:
+			ds.focusByPointer(control)
+		default:
+			ds.doc.SetFocusIndicated(true)
+			ds.focus(control, false)
+		}
 	}
 	if isButtonLike(control) {
 		d := ds.mouseDetail(0, ptZero)
