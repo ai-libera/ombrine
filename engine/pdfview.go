@@ -111,7 +111,8 @@ const (
 )
 
 // pdfZoomSteps are the PDF zoom steps, the same as ui's Browser.zoom.
-var pdfZoomSteps = []float64{0.3, 0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.2, 1.33, 1.5, 1.7, 2, 2.4, 3}
+var pdfZoomSteps = []float64{0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2,
+	2.2, 2.4, 2.6, 2.8, 3, 4, 5}
 
 // isPDFMIME reports whether a navigation response type is shown by the
 // PDF viewer (downloads.go canRender, doc.go loadResponse).
@@ -1493,7 +1494,7 @@ func (v *pdfViewer) fitZoom(mode string) float64 {
 	default: // auto (the initial view): fit the widest page's width, at most 100% (Chromium)
 		z = math.Min(zw, 1)
 	}
-	return pdfClamp(z, 0.25, 5)
+	return pdfClamp(z, 0.2, 5)
 }
 
 func pdfClamp(v, lo, hi float64) float64 {
@@ -1637,7 +1638,7 @@ func (v *pdfViewer) applyViewParams(frag string, scroll bool) bool {
 			if scroll {
 				v.setZoom(f/100, "", false)
 			} else {
-				v.zoom, v.fit = pdfClamp(f/100, 0.25, 5), ""
+				v.zoom, v.fit = pdfClamp(f/100, 0.2, 5), ""
 			}
 			handled = true
 		}

@@ -287,7 +287,8 @@ func markupTag(tag, href, text string) htmltemplate.HTML {
 }
 
 // zoomSteps are the zoom choices (percent), the steps of ui's Browser.zoom.
-var zoomSteps = []int{30, 50, 67, 80, 90, 100, 110, 120, 133, 150, 170, 200, 240, 300}
+var zoomSteps = []int{20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200,
+	220, 240, 260, 280, 300, 400, 500}
 
 func zoomOptions(cur float64, withDefault bool) []optView {
 	var out []optView
@@ -318,7 +319,7 @@ func abs(f float64) float64 {
 // parseZoom reads a zoom percentage field (0, false if empty/invalid).
 func parseZoom(s string) (float64, bool) {
 	n, err := strconv.Atoi(strings.TrimSpace(s))
-	if err != nil || n < 25 || n > 500 {
+	if err != nil || n < 20 || n > 500 {
 		return 0, false
 	}
 	return float64(n) / 100, true

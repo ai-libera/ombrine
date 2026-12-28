@@ -312,7 +312,7 @@ func TestUIPDFZoomEmbedded(t *testing.T) {
 	// Ctrl+wheel over the <embed> zooms the outer page.
 	h.win.Inject(platform.WheelEvent{X: 300, Y: int(chromeH) + 200, DY: -48, Mods: platform.ModCtrl})
 	waitUntil(t, "outer page zooms on Ctrl+wheel over embed", func() bool {
-		return math.Abs(readPDFMetrics(t, h).dpr-1.25) < 1e-6
+		return math.Abs(readPDFMetrics(t, h).dpr-1.2) < 1e-6
 	})
 }
 

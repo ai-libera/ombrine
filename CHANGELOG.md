@@ -27,6 +27,11 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   site's own origin.
 - The security model describes the update check and the revocation list.
 
+### Changed
+
+- Zoom now goes from 20% to 200% in steps of 10%, to 300% in steps of
+  20%, then to 400% and 500%, for pages, PDFs and in Settings.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added

@@ -269,7 +269,7 @@ func (v *pdfViewer) zoomStepAt(dir int, vx, vy float64) {
 // zoomByAt scales zoom continuously by scale anchored around viewport
 // CSS point (vx, vy) (touch pinch).
 func (v *pdfViewer) zoomByAt(scale, vx, vy float64) {
-	next := pdfClamp(v.zoom*scale, 0.25, 5)
+	next := pdfClamp(v.zoom*scale, 0.2, 5)
 	if math.Abs(next-v.zoom) < 1e-9 && v.fit == "" {
 		return
 	}
@@ -315,7 +315,7 @@ func (v *pdfViewer) zoomWheel(e platform.WheelEvent, vx, vy float64) {
 // viewport CSS point (vx, vy) (when hasPt and over the pages pane) or
 // the current page's top under the toolbar (when keepAnchor) in place.
 func (v *pdfViewer) setZoomAt(z float64, fit string, keepAnchor bool, vx, vy float64, hasPt bool) {
-	z = pdfClamp(z, 0.25, 5)
+	z = pdfClamp(z, 0.2, 5)
 	if !v.bind() {
 		v.zoom, v.fit = z, fit
 		if v.ds.parent == nil {

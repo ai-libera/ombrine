@@ -58,9 +58,9 @@ The mouse's back and forward side buttons also go back and forward.
 | Caret browsing on or off | F7 | F7 |
 
 You can also zoom with Ctrl and the mouse wheel (⌘ and the wheel, or a
-trackpad pinch, on macOS). The zoom levels are 30, 50, 67, 80, 90, 100,
-110, 120, 133, 150, 170, 200, 240 and 300%. Reset zoom goes back to 100%
-(in the PDF viewer, to the automatic fit).
+trackpad pinch, on macOS). Zoom goes from 20% to 200% in steps
+of 10%, to 300% in steps of 20%, then to 400% and 500%. Reset zoom goes
+back to 100% (in the PDF viewer, to the automatic fit).
 
 ## Pages, files and tools
 

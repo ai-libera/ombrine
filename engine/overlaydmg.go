@@ -45,7 +45,7 @@ func (ds *docState) popupBounds() (geom.Rect, bool) {
 	}
 	// Select popup uses Shadow{OffsetY:2, Blur:6} (sigma 3 -> pad 10 dev px);
 	// autofill popup uses Shadow{OffsetY:2, Blur:8} (sigma 4 -> pad 13 dev px).
-	dpr := max(ds.p.dpr, 0.25)
+	dpr := max(ds.p.dpr, 0.2)
 	pad := 16.0/dpr + 1.0
 	r := geom.Rect{
 		Min: geom.Pt(pp.rect.Min.X+ds.scrollX-pad, pp.rect.Min.Y+ds.scrollY-pad),

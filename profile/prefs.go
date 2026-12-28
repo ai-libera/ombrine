@@ -96,7 +96,7 @@ const (
 // Zoom bounds (DefaultZoom and SiteSettings.Zoom are factors relative to
 // the window's default zoom: 1 = 100%).
 const (
-	MinZoom = 0.25
+	MinZoom = 0.2
 	MaxZoom = 5
 )
 

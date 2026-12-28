@@ -767,8 +767,8 @@ func (p *Page) Stop() {
 
 // SetZoom changes the device pixel ratio (zoom factor).
 func (p *Page) SetZoom(dpr float64) {
-	if dpr < 0.25 {
-		dpr = 0.25
+	if dpr < 0.2 {
+		dpr = 0.2
 	}
 	if dpr > 5 {
 		dpr = 5
