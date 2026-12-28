@@ -265,6 +265,14 @@ cost (resident and private memory, start-up time, idle, hidden, first
 script) must be measured in step 2 before the cap and spare policy are
 fixed.
 
+First measurement (2026-12-28, Linux, `TestTabCost` in tabproc/host,
+on a busy laptop): a 1280x800 tab with scripting that loads a small
+styled page with a script starts in 0.3 to 0.7 s and has painted after
+0.5 to 0.8 s; it then has about 100 MB resident, 75 MB proportional
+(PSS) and 58 MB private dirty. That is far above the estimate above:
+find where it goes (each tab builds its own font database and engine
+state; frame memory is shared) before the cap and spare policy.
+
 ## When it ships
 
 - CLAUDE.md: tab processes become a helper role; GPU drivers and OS
