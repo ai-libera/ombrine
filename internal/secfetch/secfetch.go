@@ -258,7 +258,7 @@ func doFetch(ctx context.Context, l *netload.Loader, req Request, stream bool) (
 			header.Set("Origin", ser)
 		}
 		if httpish && tainting == CORSOK && (req.ForcePreflight || !IsSimpleMethod(method) || len(unsafe) > 0) {
-			if err := preflight(ctx, l, &req, cur, method, unsafe, ser); err != nil {
+			if err := preflight(ctx, l, &req, cur, urlList, method, unsafe, ser); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -268,7 +268,7 @@ func doFetch(ctx context.Context, l *netload.Loader, req Request, stream bool) (
 			Referrer: referrer, NoReferrer: noReferrer, ReferrerPolicy: refPolicy,
 			Cache: req.Cache, Redirect: netload.RedirectManual, MaxBodySize: req.MaxBodySize,
 			Credentials: netload.CredentialsOmit, Live: req.Live, CrossSiteAncestor: req.CrossSiteAncestor,
-			UpgradeHTTP: req.UpgradeHTTP,
+			UpgradeHTTP: req.UpgradeHTTP, Earlier: urlList, // A -> B -> A stays cross-site
 		}
 		if include {
 			lr.Credentials = netload.CredentialsInclude
@@ -514,7 +514,7 @@ func containsFold(list []string, s string) bool {
 // ---------------------------------------------------------------------------
 // CORS preflight
 
-func preflight(ctx context.Context, l *netload.Loader, req *Request, u *url.URL, method string, unsafe []string, ser string) error {
+func preflight(ctx context.Context, l *netload.Loader, req *Request, u *url.URL, earlier []*url.URL, method string, unsafe []string, ser string) error {
 	include := req.Credentials == CredInclude
 	key := pfKey(req, ser, u, include)
 	if preflightAllowed(l, key, include, method, unsafe) {
@@ -526,9 +526,13 @@ func preflight(ctx context.Context, l *netload.Loader, req *Request, u *url.URL,
 	if len(unsafe) > 0 {
 		ph.Set("Access-Control-Request-Headers", strings.Join(unsafe, ","))
 	}
+	// a preflight is a CORS request with no destination of its own
+	// (Fetch Metadata; Chromium and Firefox send the same)
+	ph.Set("Sec-Fetch-Mode", "cors")
+	ph.Set("Sec-Fetch-Dest", "empty")
 	pr := netload.Request{URL: u, Method: "OPTIONS", Header: ph, Dest: req.Dest, Initiator: req.Initiator, TopLevel: req.TopLevel, CrossSiteAncestor: req.CrossSiteAncestor,
 		Credentials: netload.CredentialsOmit, InitiatorAddressSpace: req.InitiatorAddressSpace, Redirect: netload.RedirectError, Cache: netload.CacheNoStore,
-		NoReferrer: req.NoReferrer, Referrer: req.Referrer, ReferrerPolicy: req.ReferrerPolicy}
+		NoReferrer: req.NoReferrer, Referrer: req.Referrer, ReferrerPolicy: req.ReferrerPolicy, Earlier: earlier}
 	presp, err := l.Fetch(ctx, pr)
 	if err != nil {
 		return err

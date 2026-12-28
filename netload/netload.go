@@ -196,6 +196,12 @@ type Request struct {
 	// partition, whatever its Initiator URL (about:srcdoc and about:blank
 	// documents of a cross-site frame, A>B>A nesting; isolation.go).
 	CrossSiteAncestor bool
+	// Earlier: the URLs of the redirect hops a caller that follows
+	// redirects itself (RedirectManual, internal/secfetch) already
+	// fetched for this request, oldest first. They count as earlier hops
+	// of this fetch for Sec-Fetch-Site, SameSite cookies, HTTP auth and
+	// the cache partition, so an A -> B -> A chain stays cross-site.
+	Earlier []*url.URL
 
 	crossSiteChain   bool       // an earlier hop of this fetch was cross-site (isolation.go)
 	crossOriginChain bool       // an earlier hop of this fetch was cross-origin to Initiator
