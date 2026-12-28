@@ -35,6 +35,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Remove the empty subtitle space under single-line site-control switches,
+  including **Clear site data on leaving**.
 - Show focus indicators for autofocus and page-script focus according
   to keyboard or pointer use, including dialog focusing and explicit
   `focusVisible` options. Contributed by

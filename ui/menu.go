@@ -87,7 +87,12 @@ func (it popItem) height() float64 {
 		return popSepH
 	case itemZoom:
 		return 34
-	case itemToggle, itemSecurity:
+	case itemToggle:
+		if it.hint == "" {
+			return popItemH
+		}
+		return 42
+	case itemSecurity:
 		return 42
 	case itemHeader:
 		return 34
@@ -917,7 +922,7 @@ func (b *Browser) paintPopItem(p *painter, it popItem, row geom.Rect, hl bool, i
 			col = colTextDim
 		}
 		if !p.paintWrappedItem(it, row, lx, col) {
-			if it.hint == "" && b.phoneLayout() {
+			if it.hint == "" {
 				p.text(it.label, lx, p.baseline(row.Min.Y, row.H()), row.W()-90, col)
 			} else {
 				p.text(it.label, lx, row.Min.Y+17, row.W()-90, col)
