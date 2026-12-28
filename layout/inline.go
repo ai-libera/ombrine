@@ -40,7 +40,8 @@ type inlineItem struct {
 	style      *css.ComputedStyle
 	start, end int // byte range in ifcData.para
 	font       *fontInfo
-	glyphs     text.Glyphs
+	glyphs     text.PackedGlyphs
+	gfonts     *text.GlyphFonts
 	cum        []float64 // cum[i] = advance of para[start:start+i]
 	decos      []decoration
 	edge       float64   // open: start edge (margin+border+padding); close: end edge
@@ -541,6 +542,7 @@ func (l *lctx) shapeItems(d *ifcData) {
 		for k < len(glyphs) && glyphs[k].Cluster < off {
 			k++ // joiner context
 		}
+		var pfonts text.GlyphFonts // one face table for the whole shaped run
 		for mi, m := range members {
 			mt := &items[m]
 			mt.shaped = true
@@ -566,7 +568,10 @@ func (l *lctx) shapeItems(d *ifcData) {
 				g[q].X = x
 				x += g[q].Advance
 			}
-			mt.glyphs = g
+			mt.glyphs = pfonts.Pack(g)
+			if len(mt.glyphs) > 0 {
+				mt.gfonts = &pfonts
+			}
 			l.finishItem(mt, para)
 		}
 		changed = true
@@ -709,8 +714,8 @@ func (it *inlineItem) insideCluster(rel int, s string) bool {
 	case ' ', '\n', '\t':
 		return false
 	}
-	k := sort.Search(len(g), func(i int) bool { return g[i].Cluster >= rel })
-	if k < len(g) && g[k].Cluster == rel {
+	k := sort.Search(len(g), func(i int) bool { return int(g[i].Cluster) >= rel })
+	if k < len(g) && int(g[k].Cluster) == rel {
 		return false
 	}
 	// no glyph starts at rel: it is covered by the cluster before it
@@ -730,11 +735,10 @@ func (l *lctx) shapeItem(it *inlineItem, para string) {
 	}
 	if it.font.face != nil {
 		rtl := it.level%2 == 1
-		it.glyphs = shapeWith(it.font, s, l.itemOpts(it), synthCapsFor(it.style, it.font))
+		g := shapeWith(it.font, s, l.itemOpts(it), synthCapsFor(it.style, it.font))
 		if rtl {
 			// RTL shaping mirrors brackets and returns visual order; keep
 			// logical order here (lines reverse RTL runs when emitted)
-			g := it.glyphs
 			for a, b := 0, len(g)-1; a < b; a, b = a+1, b-1 {
 				g[a], g[b] = g[b], g[a]
 			}
@@ -744,6 +748,7 @@ func (l *lctx) shapeItem(it *inlineItem, para string) {
 				x += g[k].Advance
 			}
 		}
+		it.glyphs, it.gfonts = text.PackGlyphs(g)
 	}
 	l.finishItem(it, para)
 }
@@ -758,7 +763,7 @@ func (l *lctx) finishItem(it *inlineItem, para string) {
 	g := 0
 	w := 0.0
 	for i := 0; i <= n; i++ {
-		for g < len(it.glyphs) && it.glyphs[g].Cluster < i {
+		for g < len(it.glyphs) && int(it.glyphs[g].Cluster) < i {
 			w += it.glyphs[g].Advance
 			g++
 		}
@@ -780,10 +785,10 @@ func (l *lctx) finishItem(it *inlineItem, para string) {
 			it.cum[i] += add
 			if i < n && s[i] == '\t' {
 				add += extra
-				for gi < len(it.glyphs) && it.glyphs[gi].Cluster < i {
+				for gi < len(it.glyphs) && int(it.glyphs[gi].Cluster) < i {
 					gi++
 				}
-				for gi < len(it.glyphs) && it.glyphs[gi].Cluster == i {
+				for gi < len(it.glyphs) && int(it.glyphs[gi].Cluster) == i {
 					it.glyphs[gi].Advance += extra
 					gi++
 				}
@@ -804,13 +809,13 @@ func (it *inlineItem) splitLigatures(s string) {
 	g := it.glyphs
 	var gb []int
 	for k := 0; k < len(g); k++ {
-		c := g[k].Cluster
-		if k > 0 && g[k-1].Cluster == c || k+1 < len(g) && g[k+1].Cluster == c {
+		c := int(g[k].Cluster)
+		if k > 0 && int(g[k-1].Cluster) == c || k+1 < len(g) && int(g[k+1].Cluster) == c {
 			continue // several glyphs share the cluster: keep it whole
 		}
 		end := len(s)
 		if k+1 < len(g) {
-			end = g[k+1].Cluster
+			end = int(g[k+1].Cluster)
 		}
 		if c < 0 || end > len(s) || end-c < 2 || g[k].Advance == 0 {
 			continue
@@ -1186,8 +1191,8 @@ func firstLineEnd(ln *lineBox, d *ifcData) int {
 	end := 0
 	var atomics map[*Box]bool
 	for _, fr := range ln.frags {
-		if fr.kind == fragText && fr.end > end && fr.gen == "" {
-			end = fr.end
+		if fr.kind == fragText && int(fr.end) > end && fr.gen == "" {
+			end = int(fr.end)
 		}
 		if fr.kind == fragAtomic {
 			if atomics == nil {
@@ -1211,7 +1216,7 @@ func firstLineEnd(ln *lineBox, d *ifcData) int {
 func (d *ifcData) withFirstLine(end int, derive func(*css.ComputedStyle) *css.ComputedStyle, decos func([]decoration) []decoration) []inlineItem {
 	out := make([]inlineItem, 0, len(d.base)+1)
 	reset := func(it inlineItem) inlineItem {
-		it.shaped, it.glyphs, it.cum, it.font = false, nil, nil, nil
+		it.shaped, it.glyphs, it.gfonts, it.cum, it.font = false, nil, nil, nil, nil
 		return it
 	}
 	for _, it := range d.base {

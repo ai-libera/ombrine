@@ -58,6 +58,7 @@ func (l *lctx) symbolItem(it *inlineItem, s string) {
 		w += -1 + f.size
 	}
 	it.glyphs = nil
+	it.gfonts = nil
 	it.cum = make([]float64, len(s)+1)
 	for i := 1; i <= len(s); i++ {
 		it.cum[i] = w

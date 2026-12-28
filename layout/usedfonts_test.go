@@ -44,7 +44,8 @@ func TestUsedFontsWidenLineHeightNormal(t *testing.T) {
 	glyphs := text.Glyphs{{Face: lat, Size: 16, Cluster: 0}, {Face: cjk, Size: 16, Cluster: 1}, {Face: cjk, Size: 16, Cluster: 4}}
 	lb := &lineBreaker{}
 	run := func(cs *css.ComputedStyle, from, to int) (float64, float64) {
-		it := &inlineItem{kind: itText, style: cs, font: f, glyphs: glyphs, start: 10, end: 17}
+		pg, pf := text.PackGlyphs(glyphs)
+		it := &inlineItem{kind: itText, style: cs, font: f, glyphs: pg, gfonts: pf, start: 10, end: 17}
 		n := vnode{font: f, lh: f.normalLineHeight()}
 		lb.setBounds(&n, cs)
 		lb.addUsedFonts(&n, it, from, to)

@@ -42,13 +42,7 @@ func (bd *builder) newBox(n *dom.Node, cs *css.ComputedStyle, kind boxKind) *Box
 }
 
 func anonStyle(parent *css.ComputedStyle, d css.Display) *css.ComputedStyle {
-	s := css.InitialStyle()
-	if parent != nil {
-		*s.InheritedStyle = *parent.InheritedStyle // s owns its group (InitialStyle clones)
-		s.Custom = parent.Custom
-	}
-	s.Display = d
-	return s
+	return css.AnonymousStyle(parent, d)
 }
 
 func (b *Box) add(c *Box) {

@@ -1752,20 +1752,21 @@ func (t *Tree) hashFrag(h *hasher, fr *frag) {
 	var last any
 	for i := range fr.glyphs {
 		g := &fr.glyphs[i]
-		if g.Face != last {
-			last = g.Face
-			h.wu(identity(g.Face))
+		face := g.FaceOf(fr.gfonts)
+		if face != last {
+			last = face
+			h.wu(identity(face))
 		}
 		h.wu(uint64(g.ID))
-		writeF(h, g.Size)
+		writeF(h, g.SizeOf(fr.gfonts))
 		writeF(h, g.X)
-		writeF(h, g.Y)
+		writeF(h, 0) // glyph Y is always zero for shaped text
 		writeF(h, g.Advance)
-		if g.Upright {
+		if g.Upright() {
 			h.wu(1)
 		}
-		writeF(h, g.XOffset)
-		writeF(h, g.YOffset)
+		writeF(h, float64(g.XOffset))
+		writeF(h, float64(g.YOffset))
 	}
 	for _, d := range fr.decos {
 		h.wu(uint64(d.line))

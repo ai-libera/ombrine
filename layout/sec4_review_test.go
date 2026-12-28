@@ -146,16 +146,18 @@ func TestSec4GenContentBounded(t *testing.T) {
 func TestSec4RTLTabStops(t *testing.T) {
 	// RTL sliceGlyphs reverses glyphs into visual order (descending Cluster),
 	// while tabWidths populates tabs in ascending byte offset order.
+	pg, pf := text.PackGlyphs(text.Glyphs{
+		{Cluster: 0, Advance: 10},
+		{Cluster: 2, Advance: 8}, // tab 1
+		{Cluster: 3, Advance: 10},
+		{Cluster: 5, Advance: 8}, // tab 2
+		{Cluster: 6, Advance: 10},
+	})
 	it := &inlineItem{
-		start: 10,
-		level: 1,
-		glyphs: text.Glyphs{
-			{Cluster: 0, Advance: 10},
-			{Cluster: 2, Advance: 8}, // tab 1
-			{Cluster: 3, Advance: 10},
-			{Cluster: 5, Advance: 8}, // tab 2
-			{Cluster: 6, Advance: 10},
-		},
+		start:  10,
+		level:  1,
+		glyphs: pg,
+		gfonts: pf,
 	}
 	lb := &lineBreaker{d: &ifcData{items: []inlineItem{*it}}}
 	g := lb.sliceGlyphs(0, 10, 17, true, true)
