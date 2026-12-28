@@ -1,0 +1,159 @@
+package wire
+
+import (
+	"context"
+	"net"
+	"sync"
+	"testing"
+	"time"
+)
+
+// A peer that stops reading must not block Notify (the caller may be the
+// ui goroutine): notifications queue, and a full queue fails the
+// connection.
+func TestNotifyNonReadingPeer(t *testing.T) {
+	a, b := net.Pipe()
+	defer b.Close()
+	m := NewMux(NewStreamConn(a), nil, MuxOptions{})
+	defer m.Close()
+	done := make(chan error, 1)
+	go func() {
+		p := make([]byte, 60<<10)
+		var err error
+		for i := 0; i < 1000 && err == nil; i++ {
+			err = m.Notify(1, p)
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("60 MB of notifications queued for a peer that never reads")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Notify blocked on a peer that never reads")
+	}
+	select {
+	case <-m.Done():
+	case <-time.After(time.Second):
+		t.Fatal("connection not failed when the queue filled")
+	}
+}
+
+// Close cancels every handler, notifications included.
+func TestCloseCancelsNotificationHandlers(t *testing.T) {
+	a, b := net.Pipe()
+	got := make(chan Responder, 1)
+	m := NewMux(NewStreamConn(a), func(_ Msg, r Responder) {
+		got <- r
+		<-r.Canceled()
+	}, MuxOptions{})
+	peer := NewStreamConn(b)
+	defer peer.Close()
+	if err := peer.Send(Msg{Kind: 3}); err != nil {
+		t.Fatal(err)
+	}
+	r := <-got
+	m.Close()
+	select {
+	case <-r.Canceled():
+	case <-time.After(2 * time.Second):
+		t.Fatal("notification handler not canceled by Close")
+	}
+}
+
+// After a cancel, the Mux answers the caller itself; the old handler's
+// late reply is dropped, and a reused request ID fails the connection.
+func TestCanceledRequestRetired(t *testing.T) {
+	a, b := net.Pipe()
+	got := make(chan Responder, 1)
+	m := NewMux(NewStreamConn(a), func(_ Msg, r Responder) { got <- r }, MuxOptions{})
+	defer m.Close()
+	peer := NewStreamConn(b)
+	defer peer.Close()
+	msgs := make(chan Msg, 8)
+	go func() {
+		for {
+			v, err := peer.Recv()
+			if err != nil {
+				close(msgs)
+				return
+			}
+			v.Payload = append([]byte(nil), v.Payload...)
+			msgs <- v
+		}
+	}()
+	if err := peer.Send(Msg{Kind: 5, ID: 7}); err != nil {
+		t.Fatal(err)
+	}
+	old := <-got
+	if err := peer.Send(Msg{Flags: FlagCancel, ID: 7}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case v := <-msgs:
+		if v.ID != 7 || v.Flags != FlagReply|FlagError {
+			t.Fatalf("answer to cancel: %+v", v)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("cancel not answered")
+	}
+	if err := old.Reply(5, []byte("late")); err == nil {
+		t.Error("late reply of a canceled request accepted")
+	}
+	if err := peer.Send(Msg{Kind: 5, ID: 7}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-m.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("reused request ID accepted")
+	}
+	for v := range msgs {
+		if string(v.Payload) == "late" {
+			t.Error("late reply reached the peer")
+		}
+	}
+}
+
+// Calls racing their deadline against the reply never leave the call
+// table charged.
+func TestCallCancelRaceRestoresCapacity(t *testing.T) {
+	a, b := net.Pipe()
+	x := NewMux(NewStreamConn(a), nil, MuxOptions{MaxCalls: 64})
+	y := NewMux(NewStreamConn(b), func(m Msg, r Responder) { r.Reply(m.Kind, nil) }, MuxOptions{})
+	defer x.Close()
+	defer y.Close()
+	var wg sync.WaitGroup
+	for i := 0; i < 2000; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			ctx, cancel := context.WithTimeout(context.Background(), time.Duration(i%50)*time.Microsecond)
+			defer cancel()
+			x.Call(ctx, 1, nil)
+		}(i)
+		if i%32 == 31 {
+			wg.Wait()
+		}
+	}
+	wg.Wait()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		x.mu.Lock()
+		n := len(x.calls)
+		x.mu.Unlock()
+		if n == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d calls still charged after all completed", n)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := x.Call(ctx, 1, nil); err != nil {
+		t.Fatal("call after the race:", err)
+	}
+}
