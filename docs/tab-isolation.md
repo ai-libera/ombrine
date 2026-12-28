@@ -1,8 +1,22 @@
 # Tab isolation: one sandboxed process per tab
 
-Status: **design, not implemented.** Decisions taken 2026-12-28. Until
-this ships, Ombrine runs all web content in one process, as
-[security-model.md](security-model.md) describes.
+Status: **in progress, not used by the browser yet.** Decisions taken
+2026-12-28. Until this ships, Ombrine runs all web content in one
+process, as [security-model.md](security-model.md) describes.
+
+Done so far (step 2, partly): the portable sandbox (`platform/sandbox`,
+tested on Linux, macOS and Windows), the wire protocol, the frame
+buffers, the broker, and a first remote page: `tabproc/host` starts a
+sandboxed tab that runs `engine.Page` (`tabproc/tab`), loads documents
+only through the broker with the browser's navigation token, sends its
+frames through shared memory and its title, URL and loading state as
+messages, and takes mouse, wheel and key input. Navigations started by the page (links,
+forms, scripts) go through the broker with the starting document's
+authority, never the browser's; a new top-level document revokes every
+earlier document and frame of the tab, and a navigation overtaken by a
+newer one commits nothing. Tested end to end on Linux. Not yet: the
+crash page, revoking a frame's previous document on a frame
+navigation, CORS/CORP/COEP in the broker, and anything of the UI.
 
 ## Goal
 
@@ -253,6 +267,21 @@ and an empty JavaScript runtime about 0.5 MB of Go heap. A visible
 cost (resident and private memory, start-up time, idle, hidden, first
 script) must be measured in step 2 before the cap and spare policy are
 fixed.
+
+First measurement (2026-12-28, Linux, `TestTabCost` in tabproc/host,
+on a busy laptop): a 1280x800 tab with scripting that loads a small
+styled page with a script starts in 0.3 to 0.7 s and has painted after
+0.5 to 0.8 s; it then has about 100 MB resident, 75 MB proportional
+(PSS) and 58 MB private dirty. Where it goes (heap profile of the same
+page in one process, `TestPageCostInProcess` in tabproc/tab): about
+7 MB of tables every process builds at start-up (internal-page
+templates, codec and content-blocker tables, regular expressions),
+about 19 MB of pixel buffers (paint target, compositor copy, tile
+bands; the 8 MB of frame slots are shared), the page itself a few MB,
+and Go's heap headroom on top. A hidden tab that the browser trims
+(`host.Tab.SetVisible(false)` then `Trim`) drops to about 36 MB
+private, 51 MB PSS, and repaints when shown. Next: build the start-up
+tables on first use; fewer full-size copies of the viewport.
 
 ## When it ships
 
