@@ -35,7 +35,7 @@ func inspectEvalValue(rt *js.Runtime, v js.Value, maxBytes int, send func(agentE
 		if o := value.Object(); o == nil {
 			result.s = (&agentSer{rt: rt, max: maxBytes}).top(value)
 		} else if o.Brand() == js.BrandError || o.Brand() == js.BrandDate || o.Brand() == js.BrandRegExp {
-			result.s = agentCutBytes(js.Inspect(rt, value), maxBytes)
+			result.s = agentCutBytes(js.InspectLimit(rt, value, maxBytes), maxBytes)
 		} else if n, ok := o.Host().(*dom.Node); ok && n != nil && n.Type == dom.ElementNode {
 			result.s = "<" + inspectLabel(n) + ">"
 		} else {

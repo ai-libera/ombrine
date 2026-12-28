@@ -19,11 +19,27 @@ func Inspect(rt *Runtime, v Value) string {
 	return b.String()
 }
 
+// InspectLimit is Inspect for a reader that keeps at most about maxBytes
+// of the result (the DevTools Console): a string value or an error's own
+// stack string is converted only up to that size, not in full and then
+// cut. The result can still exceed maxBytes; the caller cuts it.
+func InspectLimit(rt *Runtime, v Value, maxBytes int) string {
+	if v.kind == KindString {
+		s, _ := v.StringPrefix(maxBytes + 1)
+		return s
+	}
+	var b strings.Builder
+	ins := &inspector{rt: rt, b: &b, seen: map[*Object]bool{}, max: maxBytes + 1}
+	ins.value(v, 0)
+	return b.String()
+}
+
 type inspector struct {
 	rt   *Runtime
 	b    *strings.Builder
 	seen map[*Object]bool
 	n    int
+	max  int // InspectLimit: bound of the strings converted (0: none)
 }
 
 func quoteInspect(s string) string {
@@ -118,6 +134,15 @@ func (ins *inspector) object(o *Object, depth int) {
 	}
 	switch o.class {
 	case classError:
+		if ins.max > 0 {
+			// InspectLimit: convert only the part the reader keeps
+			st := ins.rt.errorStackLimit(o, ins.max)
+			if st == "" {
+				st = ins.rt.describeErrorLimit(o, nil, ins.max)
+			}
+			b.WriteString(st)
+			return
+		}
 		if st := ins.rt.errorStackString(o); st != "" {
 			b.WriteString(st)
 		} else {

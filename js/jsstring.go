@@ -275,6 +275,78 @@ func (s *jsString) flat() string {
 	return s.s
 }
 
+// prefixGo returns the first maxUnits code units of s as valid UTF-8,
+// the same text as s.Substring(0, maxUnits).GoString() (lone surrogates,
+// also a pair the bound splits, become U+FFFD), reading only the rope
+// leaves and bytes it needs: unlike Substring it neither flattens a rope
+// nor builds the UTF-16 view. Its work is bounded by maxUnits plus the
+// number of rope nodes on the way to the first leaves (the depth of the
+// rope the page built), not by the length of s.
+func (s *jsString) prefixGo(maxUnits int) string {
+	if maxUnits <= 0 {
+		return ""
+	}
+	buf := make([]byte, 0, min(s.nb, 3*maxUnits))
+	left := maxUnits
+	stack := []*jsString{s}
+	for len(stack) > 0 && left > 0 {
+		x := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		switch {
+		case x.left == unitsLeaf:
+			u := unsafe.Slice(x.u, x.n)[:min(left, x.n)]
+			left -= len(u)
+			if len(u) > 0 && !(len(u) > 1 && isHighUnit(u[0]) && isLowUnit(u[1])) {
+				// the first unit may complete a pair the previous leaf
+				// ended with (as flat joins leaves)
+				buf = wtf8.AppendUnit(buf, u[0])
+				u = u[1:]
+			}
+			buf = wtf8.AppendUTF16(buf, u)
+		case x.left != nil:
+			stack = append(stack, x.right, x.left)
+		case x.ascii:
+			k := min(left, len(x.s))
+			buf = append(buf, x.s[:k]...)
+			left -= k
+		default:
+			// WTF-8: one unit per sequence of up to three bytes, two
+			// for a four-byte one (a pair)
+			i, split := 0, false
+			for i < len(x.s) && left > 0 {
+				w, units := 1, 1
+				switch c := x.s[i]; {
+				case c >= 0xF0:
+					w, units = 4, 2
+				case c >= 0xE0:
+					w = 3
+				case c >= 0xC0:
+					w = 2
+				}
+				if i+w > len(x.s) {
+					break
+				}
+				if units > left {
+					split = true // the bound falls inside the pair
+					break
+				}
+				i += w
+				left -= units
+			}
+			buf = wtf8.AppendString(buf, x.s[:i])
+			if split {
+				r, _ := wtf8.DecodeRune(x.s[i:])
+				buf = wtf8.AppendRune(buf, 0xD800+(r-0x10000)>>10) // its high half
+				left = 0
+			}
+		}
+	}
+	return wtf8.ToValidUTF8(unsafe.String(unsafe.SliceData(buf), len(buf)))
+}
+
+func isHighUnit(c uint16) bool { return c >= 0xD800 && c <= 0xDBFF }
+func isLowUnit(c uint16) bool  { return c >= 0xDC00 && c <= 0xDFFF }
+
 // units returns the UTF-16 code units (cached for non-ASCII strings).
 func (s *jsString) units() []uint16 {
 	if s.u != nil {

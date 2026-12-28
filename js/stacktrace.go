@@ -392,7 +392,7 @@ func (fr *stackFrame) funcName() string {
 	}
 	if fn := fr.fn; fn != nil && fn.isCallable() && (fr.code == nil || !fr.code.isTopLevel) {
 		if v, ok := lookupDataNoSide(fn, wkey("name")); ok && v.kind == KindString {
-			s := v.str().GoString()
+			s := v.str().prefixGo(maxStackText + 1) // the trace keeps no more
 			switch {
 			case fr.code == nil:
 				debug = s
@@ -440,7 +440,9 @@ func (fr *stackFrame) appendTo(b []byte, rt *Runtime) []byte {
 // appendMethodCall is V8's AppendMethodCall: "Type.fn [as method]".
 func (fr *stackFrame) appendMethodCall(b []byte, rt *Runtime, fname string) []byte {
 	typeName := receiverTypeName(rt, fr.this)
-	method := fr.methodName(rt)
+	// a property key can be as long as a page string: keep no more of it
+	// than the trace keeps (format cuts the text at maxStackText)
+	method := truncWTF8(fr.methodName(rt), maxStackText)
 	if fname != "" {
 		if typeName != "" && fname != typeName && isIdentName(fname) {
 			b = append(b, typeName...)
@@ -707,7 +709,7 @@ func constructorName(o *Object) string {
 			}
 		}
 		if v, ok := cur.getOwnDataNoSide(tagKey); ok && v.kind == KindString {
-			return v.str().GoString()
+			return v.str().prefixGo(maxStackText + 1) // the trace keeps no more
 		}
 		if cur == o {
 			continue
@@ -810,7 +812,7 @@ func (fr *stackFrame) methodName(rt *Runtime) string {
 			}
 		}
 	} else if v, ok := fn.getOwnDataNoSide(wkey("name")); ok && v.kind == KindString {
-		name = v.str().GoString()
+		name = v.str().prefixGo(maxStackText + 1) // the trace keeps no more
 	}
 	if strings.HasPrefix(name, "get ") || strings.HasPrefix(name, "set ") {
 		name = name[4:]
@@ -1087,6 +1089,63 @@ func (rt *Runtime) stackAccessorIntact(o *Object) bool {
 	}
 	a, ok := o.slots[s].payload().(*accessor)
 	return ok && a.get == rt.stackGet
+}
+
+// errorStackLimit is errorStackString for a reader that keeps about
+// limit bytes: the strings it reads (a set stack, the error's name and
+// message) are converted only up to limit code units each, so a page's
+// huge message or name costs no more than the part shown. The result can
+// still exceed limit (a long trace); the caller cuts it.
+func (rt *Runtime) errorStackLimit(o *Object, limit int) string {
+	if st, ok := o.getOwnDataNoSide(wkey("stack")); ok {
+		if st.kind == KindString {
+			return st.str().prefixGo(limit)
+		}
+		return ""
+	}
+	d := errorDataOf(o)
+	if d == nil || !rt.stackAccessorIntact(o) {
+		return ""
+	}
+	if d.done {
+		if d.val.kind == KindString {
+			return d.val.str().prefixGo(limit)
+		}
+		return ""
+	}
+	if !d.captured {
+		return ""
+	}
+	head := rt.describeErrorLimit(o, d.msg, limit)
+	if len(head) >= limit {
+		return head
+	}
+	if trace := d.trace.format(rt); trace != "" {
+		return head + "\n" + trace
+	}
+	return head
+}
+
+// describeErrorLimit is describeError converting the name and message
+// only up to limit code units each.
+func (rt *Runtime) describeErrorLimit(o *Object, msg *jsString, limit int) string {
+	name := "Error"
+	if nv, ok := lookupDataNoSide(o, wkey("name")); ok && nv.kind == KindString {
+		name = nv.str().prefixGo(limit)
+	}
+	m := ""
+	if msg != nil {
+		m = msg.prefixGo(limit)
+	} else if mv, ok := lookupDataNoSide(o, wkey("message")); ok && mv.kind == KindString {
+		m = mv.str().prefixGo(limit)
+	}
+	switch {
+	case name == "":
+		return m
+	case m == "":
+		return name
+	}
+	return name + ": " + m
 }
 
 // errorStackString renders the stack of an error object without running
